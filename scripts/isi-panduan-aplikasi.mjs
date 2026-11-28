@@ -41,7 +41,7 @@ const PROCEDURES = [
 |---|---|---|
 | PKWTT | 40 jam | 160 jam |
 | PKWT | 20 jam | 80 jam |
-| Intern | 20 jam | 80 jam |
+| Intern | 10 jam | 40 jam |
 
 ### Mengubah, menghapus, melihat periode lain
 
@@ -285,6 +285,8 @@ Kata kunci: permintaan pembayaran, bayar vendor, invoice, transfer, rekening, vi
 
 **Tujuan:** mengajukan penugasan dinas, mendapat surat tugas, uang muka (bila perlu), dan menyelesaikan laporannya.
 
+**Hanya untuk tugas yang komersil bagi perusahaan**, misalnya client meeting, closing, visit calon investor, kunjungan partnership, signing agreement, pelatihan, atau negosiasi dengan klien. Perjalanan yang tidak punya nilai komersil bagi perusahaan tidak mendapat uang dinas.
+
 **Siapa:** pemohon (karyawan yang berangkat), penugas (head/pimpinan yang menugaskan), Corporate Affairs (surat tugas), Finance (verifikasi & uang muka).
 
 ### Langkah pemohon
@@ -292,15 +294,15 @@ Kata kunci: permintaan pembayaran, bayar vendor, invoice, transfer, rekening, vi
 1. Buka **Pengajuan**, tekan **+ Perjalanan dinas**. Ajukan **minimal 3 hari kerja** sebelum berangkat.
 2. Isi form:
    - **Ditugaskan oleh**: pilih penugas (head/pimpinan yang menugaskan).
-   - **Tujuan / lokasi** dan **Target tugas**.
+   - **Tujuan / lokasi** dan **Target tugas**. Di Target tugas, tulis klien atau mitra yang dituju dan **nilai komersilnya bagi perusahaan**. Penugas dan Finance dapat menolak tugas yang tidak komersil.
    - **Tanggal berangkat** dan **Tanggal kembali**.
-   - **Jarak dari kantor (km)**: menentukan zona (Lokal ≤ 30 km, Dalam provinsi ≤ 150 km, Luar provinsi).
-   - **Tiket pesawat/kereta/bus (estimasi)**, **Kendaraan pribadi (km pulang-pergi)**, **Estimasi representasi** (hanya golongan tertentu).
-   - **Uang muka diminta?** Ya/Tidak.
-3. Periksa kotak **Perhitungan estimasi** (zona, jumlah hari, uang harian, hotel, transport, total). Angkanya dihitung otomatis dari golongan jabatan Anda.
+   - **Jarak (km)**: isi **jarak dari rumah Anda ke lokasi acara** (bukan dari kantor), sesuai Google Maps. Jarak ini menentukan zona (Lokal ≤ 30 km, Dalam provinsi ≤ 150 km, Luar provinsi). Di form tulisannya masih "Jarak dari kantor"; tetap isi dengan jarak dari rumah.
+   - **Tiket pesawat/kereta/bus (estimasi)**, **Kendaraan pribadi (km pulang-pergi)**, **Estimasi representasi** (plafon per kegiatan: Direktur Rp700.000, Head dan Leader Rp500.000, lainnya Rp300.000).
+   - **Uang muka diminta?** Ya/Tidak. Uang muka boleh diminta, termasuk untuk uang harian.
+3. Periksa kotak **Perhitungan estimasi** (zona, jumlah hari, uang harian, hotel, transport, total). Angkanya dihitung otomatis dari golongan jabatan Anda. Perhitungan memakai semua hari kalender; **Sabtu, Minggu, dan libur hanya dibayar bila ada agenda tugas; Finance menyesuaikan saat verifikasi.**
 4. Bila kurang dari 3 hari kerja sebelum berangkat, tulis **alasan darurat**.
 5. Tekan **Kirim penugasan**.
-6. Setelah kembali, buka pengajuan dan tempel link FPTD & laporan misi di bagian **FPTD & laporan misi**, lalu tekan **Kirim FPTD & laporan misi**. Batasnya **3 hari kerja** setelah kembali (tertulis di rincian).
+6. Setelah kembali, buka pengajuan dan tempel link FPTD & **laporan misi** di bagian **FPTD & laporan misi**, lalu tekan **Kirim FPTD & laporan misi**. Batasnya **3 hari kerja** setelah kembali (tertulis di rincian). Dinas baru dinyatakan selesai dan diperhitungkan (selisih dengan uang muka) setelah laporan misi masuk.
 
 ![Form perjalanan dinas](/prosedur/gambar/app06-form)
 
@@ -322,12 +324,16 @@ Kata kunci: permintaan pembayaran, bayar vendor, invoice, transfer, rekening, vi
 ### Aturan penting
 
 - Golongan jabatan diatur admin (Admin > Karyawan); tarif per golongan di Admin > Tarif dinas.
-- Representasi tidak boleh melebihi plafon golongan.
+- Uang dinas hanya untuk tugas **komersil** bagi perusahaan, dengan surat tugas atau perintah dari atasan.
+- Zona **Lokal** tidak mendapat uang harian: transport (Rp30.000–100.000) dan makan (Rp50.000–100.000) diganti sesuai nota.
+- Sabtu, Minggu, dan libur hanya dibayar bila ada agenda tugas; Finance menyesuaikan saat verifikasi.
+- Representasi tidak boleh melebihi plafon golongan, wajib ada bukti (struk/invoice), hanya untuk rapat atau kegiatan kerja resmi, dan tidak boleh untuk keperluan pribadi.
+- Pengeluaran melebihi plafon menjadi tanggung jawab pribadi kecuali ada persetujuan khusus.
 - FPTD & laporan misi yang lewat batas bertanda **Terlambat**.
 
 ### Kalau ada masalah
 
-- **"Representasi melebihi plafon golongan Anda"** / **"Golongan Anda tidak mendapat biaya representasi"**: kurangi atau kosongkan representasi.
+- **"Representasi melebihi plafon golongan Anda"**: kurangi nilai representasi sampai sesuai plafon.
 - **Golongan/tarif tidak sesuai**: hubungi admin (Corporate Affairs).
 - **"Tanggal kembali tidak boleh sebelum tanggal berangkat"**: periksa tanggal.
 
@@ -365,7 +371,8 @@ Kata kunci: dinas, perjalanan dinas, surat tugas, ST, uang muka, uang harian, ho
 | 7 | TechOps / pemohon | **Diterima sesuai (GRN/BAST)** atau **Retur ke vendor** → **Pengganti diterima sesuai** | Barang/jasa diterima |
 | 8 | Head F&A | **Setujui pembayaran (PO, GRN, invoice cocok)** | Pembayaran disetujui |
 | 9 | Finance | **Tandai dibayar ke vendor** | Dibayar ke vendor |
-| 10 | Finance / TechOps | **Selesai: aset/stok dicatat** (catatan wajib) | Selesai |
+| 10 | TechOps / Finance | Setelah barang diterima: bagian **Catat barang ke Stok / Aset**, pilih **Masuk stok**, **Jadi aset**, atau **Jasa / habis pakai** (jumlah boleh dibagi, total harus sama dengan jumlah PR), lalu **Simpan ke Stok / Aset** | Barang tercatat |
+| 11 | Finance / TechOps | **Selesai: aset/stok dicatat** (catatan wajib; tombol baru muncul setelah langkah 10) | Selesai |
 
 ![Perbandingan vendor oleh TechOps](/prosedur/gambar/app07-vendor)
 
@@ -373,7 +380,7 @@ Kata kunci: dinas, perjalanan dinas, surat tugas, ST, uang muka, uang harian, ho
 
 - Minimal **3 vendor** dibandingkan, utamakan vendor di Approved Vendor List.
 - PR sampai PO maksimal 5 hari kerja; retur maksimal 1×24 jam.
-- Setelah selesai, barang dicatat di **[Aset](/aset)** atau **[Stok](/stok)**.
+- Barang dicatat ke **[Stok](/stok)** atau **[Aset](/aset)** langsung dari halaman pengadaan: stok bertambah dengan referensi nomor PR/PO, dan aset baru dibuat berstatus *Diterima* dengan nilai dari harga vendor terpilih (F&A mendapat notifikasi registrasi). Pencatatan hanya sekali; koreksi lewat stock opname atau halaman aset.
 - Di setiap tahap, peninjau bisa **Perlu perbaikan** atau **Tolak** (wajib catatan).
 
 ### Kalau ada masalah
@@ -502,17 +509,21 @@ Kata kunci: penjualan, sales, lead, pipeline, quotation, CMO, closing, sales ord
 
 ### Stok
 
-1. Halaman **Stok** menampilkan per barang: **Tersedia**, **Kebutuhan** (dari lead di tahap quotation sampai lunas), dan **Selisih**. Stok di bawah batas minimal diberi tanda.
-2. Barang baru: tekan **+ Barang stok**, isi nama barang/komponen, kode, produk terkait, **Satuan**, **Stok minimal**, lalu **Simpan**.
-3. Mencatat barang masuk/keluar: di **Catat mutasi stok**, pilih **Barang**, **Jenis** (Masuk, Keluar, Penyesuaian (opname)), jumlah, **Tanggal**, dan **Catatan** (no. PR/PO/GRN, no. lead), lalu **Simpan mutasi stok**.
-4. Work order instalasi di Penjualan mengurangi stok **otomatis**; jangan dicatat dua kali.
-5. Koreksi dilakukan lewat **Penyesuaian (opname)**, bukan menghapus mutasi.
+1. Halaman **Stok** berupa daftar: satu baris per barang dengan **Tersedia**, **Kebutuhan** (dari lead di tahap quotation sampai lunas), dan label **Kondisi** (*Cukup*, *Menipis*, *Habis*, *Kurang …*). Angka di atas menunjukkan berapa barang yang kurang atau menipis.
+2. Pakai tombol **Perlu perhatian**, **Produk jual**, **Komponen**, atau kolom pencarian untuk menyaring daftar.
+3. Barang baru: tekan **+ Barang stok**, isi nama barang/komponen, kode, produk terkait, **Satuan**, **Stok minimal**, lalu **Simpan**.
+4. Mencatat barang masuk/keluar: **klik baris barangnya**, lalu tekan **+ Masuk**, **− Keluar**, atau **Stock opname**; isi jumlah, **Tanggal**, **Referensi**, dan **Catatan**, lalu **Simpan mutasi stok**. Lima mutasi terakhir barang itu tampil di baris yang sama.
+5. Barang dari pengadaan dicatat dari halaman pengadaannya (lihat *Panduan: Pengadaan barang & jasa*), bukan di sini, agar tertaut ke PR-nya.
+6. Work order instalasi di Penjualan mengurangi stok **otomatis**; jangan dicatat dua kali.
+7. Koreksi dilakukan lewat **Stock opname** (penyesuaian), bukan menghapus mutasi. Riwayat semua barang ada di bagian **Riwayat mutasi semua barang**.
 
 ![Halaman Stok](/prosedur/gambar/app10-stok)
 
 ### Aset
 
-1. **Serah terima (TechOps):** tekan **+ Serah terima aset**, isi **Nama aset**, **Kategori**, **Tanggal serah terima (BAST)**, **Lokasi**, nilai perolehan, umur manfaat (bulan), referensi (No. PO/GRN/link BAST), lalu **Simpan serah terima**. Status: *Diterima (belum terdaftar)*.
+Daftar aset dibagi per tab: **Semua aktif**, **Perlu tindakan** (belum diregistrasi, rusak, hilang, usul hapus), **Ditempatkan**, **Terdaftar, belum ditempatkan**, dan **Dihapus**. Saring dengan **kategori**, **lokasi**, atau pencarian (kode, nama, penerima, nomor PR), lalu tekan **Terapkan**.
+
+1. **Serah terima (TechOps):** aset dari pengadaan dibuat otomatis saat barang pengadaan dicatat. Untuk aset lain, tekan **+ Serah terima aset**, isi **Nama aset**, **Kategori**, **Tanggal serah terima (BAST)**, **Lokasi**, nilai perolehan, umur manfaat (bulan), referensi (No. PO/GRN/link BAST), lalu **Simpan serah terima**. Status: *Diterima (belum terdaftar)*.
 2. **Registrasi (Finance, ≤ 5 hari kerja setelah BAST):** buka aset, isi bagian **Registrasi aset**, tekan **Registrasi & beri kode**. Kode unik dibuat otomatis. Status: *Terdaftar*.
 3. **Penempatan (TechOps):** isi **Penerima** dan **Lokasi penempatan**, tekan **Tandai ditempatkan**. Untuk menarik kembali: **Tarik kembali ke gudang**.
 4. **Pemeliharaan & stock opname:** catat di riwayat aset dengan **Jenis catatan** *Pemeliharaan* atau *Stock opname*, lalu **Simpan**.
@@ -524,7 +535,7 @@ Kata kunci: penjualan, sales, lead, pipeline, quotation, CMO, closing, sales ord
 ### Aturan penting
 
 - Lapor rusak/hilang, usul hapus, tolak, dan kembali terdaftar **wajib** keterangan di kolom catatan.
-- Barang dari pengadaan yang sudah diterima dicatat ke Aset atau Stok (tahap terakhir pengadaan).
+- Barang dari pengadaan yang sudah diterima dicatat ke Aset atau Stok lewat tombol **Simpan ke Stok / Aset** di halaman pengadaan; aset dan mutasi stoknya menampilkan nomor PR yang bisa diklik.
 
 ### Kalau ada masalah
 
@@ -658,9 +669,9 @@ Kata kunci: komisi, klaim komisi, referral, kode referral, CRU, HPP, profit, per
   },
   {
     code: "APP-13",
-    title: "Panduan: Ubah banyak data lewat Excel (Tugas, KPI, Milestone, Lead, Produk, Aset, Stok)",
+    title: "Panduan: Ubah banyak data lewat Excel (Tugas, KPI, Milestone, Lead, Produk, Aset, Stok, Pengiriman)",
     sort: 113,
-    body: `> Tombolnya ada di bagian **"Ubah ... lewat Excel"** pada halaman **[Tugas](/tugas)**, **[Monitoring KPI](/kpi)**, **[Program](/program)** (dan detail program), **[Penjualan](/penjualan)**, **[Produk](/produk)**, **[Aset](/aset)**, dan **[Stok](/stok)**. Berlaku untuk semua karyawan, sesuai hak masing-masing.
+    body: `> Tombolnya ada di bagian **"Ubah ... lewat Excel"** pada halaman **[Tugas](/tugas)**, **[Monitoring KPI](/kpi)**, **[Program](/program)** (dan detail program), **[Penjualan](/penjualan)**, **[Produk](/produk)**, **[Aset](/aset)**, **[Stok](/stok)**, dan **[Pengiriman alat](/pengiriman)**. Berlaku untuk semua karyawan, sesuai hak masing-masing.
 
 **Tujuan:** mengubah banyak data sekaligus (mis. mundurkan deadline puluhan tugas, isi realisasi KPI satu kuartal) tanpa mengetik satu per satu. Alurnya: **unduh ke Excel, ubah, impor kembali, periksa pratinjau, terapkan.**
 
@@ -692,6 +703,7 @@ Kata kunci: komisi, klaim komisi, referral, kode referral, CRU, HPP, profit, per
 | Produk (admin/F&A) | ya | harga, HPP, % komisi, dll. | tidak | Satu baris = satu versi harga. Baris baru dengan **Kode produk yang sama** = versi harga baru (versi lama ditutup otomatis); Kode kosong = produk baru |
 | Aset (TechOps/Finance/admin) | ya | data aset | tidak | **Status aset tidak bisa diubah lewat file** (ada alur persetujuan sendiri) |
 | Stok (TechOps/Finance/admin) | ya | data barang | tidak | Kolom **Hitung fisik** = stok opname: selisih dengan Stok tercatat dicatat otomatis sebagai penyesuaian. Dilewati bila stok sudah bergerak sejak ekspor |
+| Pengiriman (TechOps/F&A/admin/CEO) | ya (jadi permintaan, Menunggu ongkir) | data kiriman, ekspedisi, resi, ongkir, nota | tidak | Satu baris = satu kiriman; kolom **Alat** dipisah titik koma, jumlah pakai x: *EBII x1 Unit; Mini Aerator x4 Unit*. **Tahap tidak bisa diubah lewat file**; kiriman Selesai/Batal dilewati |
 
 ### Aturan penting
 
@@ -718,7 +730,7 @@ Pratinjau tetap wajib Anda periksa sebelum menekan **Terapkan**.
 - **Baris "Dilewati: tidak berhak"**: Anda tidak punya hak mengubah data itu; minta PIC atau head-nya.
 - **Impor terasa lama**: perubahan dikirim bertahap (sekitar 10 baris per kiriman); tunggu sampai hasil akhir muncul.
 
-Kata kunci: excel, ekspor, impor, unggah, unduh, ubah massal, bulk, xlsx, tugas, deadline, realisasi KPI, milestone, lead, produk, harga, komisi, aset, stok, opname, hitung fisik, bentrok, pratinjau, hapus massal, Claude`,
+Kata kunci: excel, ekspor, impor, unggah, unduh, ubah massal, bulk, xlsx, tugas, deadline, realisasi KPI, milestone, lead, produk, harga, komisi, aset, stok, pengiriman, ongkir, resi, opname, hitung fisik, bentrok, pratinjau, hapus massal, Claude`,
   },
   {
     code: "APP-14",
@@ -768,6 +780,52 @@ Kata kunci: excel, ekspor, impor, unggah, unduh, ubah massal, bulk, xlsx, tugas,
 - **Tombol salin tidak bereaksi**: pakai kotak teks yang muncul, lalu salin manual.
 
 Kata kunci: reminder, morning brief, whatsapp, salin, tenggat, terlambat, hari ini, besok, beranda, dashboard tim, pengingat`,
+  },
+  {
+    code: "APP-15",
+    title: "Panduan: Pengiriman alat (permintaan kirim, ongkir, serah terima)",
+    sort: 115,
+    body: `> Buka menu **Penjualan & Aset > [Pengiriman alat](/pengiriman)** (menggantikan file Excel *Delivery Recap*).
+
+**Tujuan:** setiap alat yang dikirim (ke pelanggan, pameran, workshop, lokasi proyek) tercatat dari permintaan sampai diterima, ongkirnya disetujui F&A, dan nota serta bukti serah terimanya lengkap.
+
+**Siapa:** semua karyawan bisa melihat dan meminta pengiriman. TechOps (dan peminta) mengurus booking, pengiriman, dan penerimaan. **F&A** menyetujui ongkir dan melengkapi nota. Admin dan CEO bisa semuanya.
+
+### Langkah
+
+| Tahap | Siapa | Yang dilakukan |
+|---|---|---|
+| 1. Menunggu ongkir | Peminta / TechOps | **+ Minta pengiriman**: keperluan, alat & jumlah, berat, pengirim (titik jemput) dan penerima (nama, no. HP, lokasi, alamat), lalu **minimal 2 opsi ongkir**. Pakai kotak **Cek ongkir** di form: ketik kota tujuan, tekan **Pakai** pada tarif yang cocok |
+| 2. Ongkir disetujui | F&A | Pilih satu opsi, tekan **Setujui ongkir**. Bisa **Kembalikan: revisi ongkir** (wajib alasan) |
+| 3. Booking / Dalam perjalanan | Peminta / TechOps | Isi ekspedisi, no. resi, tanggal kirim, lalu **Tandai booking** atau **Sudah dikirim** |
+| 4. Diterima | Peminta / TechOps | Isi tanggal (& jam) terima, kondisi barang, link bukti serah terima, lalu **Tandai diterima** |
+| 5. Selesai | F&A / TechOps | Isi link nota, siapa yang membayar (F&A langsung / ditalangi karyawan + nama), ongkir akhir & biaya tambahan, lalu **Selesai: nota lengkap** |
+
+- Dari halaman lead penjualan: bagian **Pengiriman alat > + Buat pengiriman** mengisi penerima dan alat dari lead. Di form, pilihan **Lead penjualan** hanya berisi lead yang sudah closing; memilihnya juga mengisi penerima dan alat. Bila lead belum Lunas, muncul peringatan.
+- Setiap alat punya **sumber**: **Barang stok**, **Aset Crustea**, atau **Lainnya**. Alat dari lead otomatis tertaut ke barang stok produknya.
+- Nama dan lokasi pengirim/penerima bisa dipilih dari **buku alamat** (terisi otomatis dari kiriman sebelumnya).
+- **Cek ongkir** (tombol di halaman daftar): semua tarif tersimpan (saring per wilayah Jawa/Luar Jawa, kota asal, atau cari tujuan/ekspedisi), kalkulator **berat volume**, dan prosedur pengiriman.
+- **Kelola tarif** (TechOps, F&A, admin, CEO): di halaman Cek ongkir, **+ Tarif** untuk menambah; **Ubah** di setiap baris untuk mengubah harga, diskon (%), estimasi, kesimpulan (Rekomendasi/Termurah), tanggal dicek, atau **Hapus tarif**. Banyak tarif sekaligus: bagian **Ubah banyak tarif lewat Excel** (tulis HAPUS di kolom Hapus untuk menghapus).
+- **Urutkan** (kanan atas daftar): nomor terbaru/terlama, tanggal kirim, tanggal terima, ongkir terbesar/terkecil, atau tahap.
+- Daftar dibuat rapat: **klik satu baris** untuk melihat tanggal kirim/terima, PIC (yang meminta), pengirim & penerima lengkap dengan alamat, ekspedisi, resi, dan link nota/serah terima.
+- **Catat banyak sekaligus** (TechOps, F&A, admin, CEO): bagian **Catat / ubah banyak pengiriman lewat Excel** di bawah daftar. Ekspor, isi/ubah di Excel (mis. resi, ongkir, link nota), lalu impor; ada pratinjau dulu. Baris baru menjadi permintaan (Menunggu ongkir). Lihat juga panduan *Ubah banyak data lewat Excel*.
+
+### Aturan penting
+
+- Alat yang dipilih sebagai **aset Crustea** (unit demo, alat kantor) otomatis pindah lokasi & penerima saat kiriman ditandai diterima, dan tercatat di riwayat aset.
+- Kiriman untuk penjualan **tidak** mengurangi stok lagi: stok sudah berkurang saat work order di lead.
+- Kiriman **bukan penjualan** (sampel, hibah, ganti unit): centang **Kurangi stok saat dikirim** pada barang stok. Stok berkurang sekali saat **Sudah dikirim**, dan mutasinya di halaman Stok bertuliskan nomor K-… yang bisa diklik. Jangan dicentang untuk pindah gudang atau pameran yang barangnya kembali.
+- Kondisi selain *Baik* (rusak ringan, rusak berat, kurang jumlah) wajib dijelaskan di catatan.
+- Ongkir yang ditalangi karyawan diajukan lewat **Reimburse** seperti biasa.
+- Opsi ongkir terkunci setelah disetujui F&A. Kiriman yang sudah selesai atau batal tidak bisa diubah.
+
+### Kalau ada masalah
+
+- **Tombol Setujui ongkir tidak ada**: hanya F&A, admin, dan CEO; pastikan sudah ada opsi ongkir.
+- **Tarif tujuan tidak ditemukan**: cek di rajaongkir.com / berdu.id / cek-ongkir.com, lalu isi lewat **+ Opsi manual**.
+- **Tab Nota belum lengkap**: kiriman yang sudah diterima tetapi notanya belum diisi F&A.
+
+Kata kunci: pengiriman, kirim alat, delivery, ekspedisi, kargo, travel, ongkir, cek ongkir, resi, booking, serah terima, nota, reimburse ongkir, berat volume, volumetrik, J&T, JNE, Lion, buku alamat`,
   },
 ];
 

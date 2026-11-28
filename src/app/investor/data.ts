@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { createServiceClient } from "@/lib/supabase/service";
 import { normalizeLedger, type LedgerData } from "@/lib/project-ledger";
 import type { AquaStage, ProjectType } from "@/lib/aquaculture";
+import type { PlanCommodity } from "@/lib/investor-performance";
 
 export const INVESTOR_COOKIE = "crustea_investor";
 export const INVESTOR_COOKIE_OPTIONS = {
@@ -26,6 +27,7 @@ export type InvestorDashboard = {
     investor_capital: number;
     investor_count: number;
     params: Record<string, number>;
+    commodity?: PlanCommodity; // target SR/FCR dari RAB (ada setelah migrasi 032)
   };
   ledger: LedgerData;
   updatedAt: string;

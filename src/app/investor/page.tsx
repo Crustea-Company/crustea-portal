@@ -4,6 +4,8 @@ import { cookies } from "next/headers";
 import AuthCard from "@/components/AuthCard";
 import AutoRefresh from "@/components/project-dashboard/AutoRefresh";
 import ProfitCharts from "@/components/project-dashboard/Charts";
+import PerformanceSection from "@/components/project-dashboard/Performance";
+import { investorPerformance } from "@/lib/investor-performance";
 import JournalTable from "@/components/project-dashboard/JournalTable";
 import { BudgetSection, ProfitSection, StockSection, SummaryCards, rp } from "@/components/project-dashboard/Views";
 import { STAGE_LABEL, STAGE_STYLE, TYPE_LABEL } from "@/lib/aquaculture";
@@ -39,6 +41,7 @@ export default async function InvestorPage() {
   const profit = profitReport(ledger, params);
   const balances = stockBalances(ledger);
   const lineNames = Object.fromEntries(ledger.budget.map((b) => [b.id, `${b.grp} · ${b.item}`]));
+  const perf = investorPerformance({ ledger, budget, profit, params, commodity: project.commodity, investorCapital: project.investor_capital });
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -82,6 +85,7 @@ export default async function InvestorPage() {
         </div>
 
         <SummaryCards budget={budget} profit={profit} />
+        <PerformanceSection perf={perf} />
         <ProfitCharts report={profit} />
         <BudgetSection report={budget} />
         <ProfitSection report={profit} showShares />

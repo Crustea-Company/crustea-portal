@@ -14,6 +14,7 @@ import LogForm from "./LogForm";
 import LogList, { type WorkLog } from "./LogList";
 import PeriodPicker from "./PeriodPicker";
 import LogSummaryCards from "./LogSummaryCards";
+import SalaryEstimateCard from "./SalaryEstimateCard";
 import ExportPanel from "./ExportPanel";
 import { exportableEmployees } from "@/lib/access";
 import EmployeePicker from "./EmployeePicker";
@@ -54,7 +55,7 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
   const exportEmployeesPromise = exportableEmployees(me);
 
   // Selalu batasi ke satu karyawan: admin, CEO, dan head juga boleh membaca log orang lain.
-  const [periodRes, weekRes, listRes, monthsRes, lockedRes, snapshotRes] = await Promise.all([
+  const [periodRes, weekRes, listRes, monthsRes, lockedRes, snapshotRes, salaryRes] = await Promise.all([
     supabase.from("work_logs").select("minutes").eq("employee_id", viewed.id).eq("period_month", currentPeriod),
     supabase
       .from("work_logs")
@@ -76,6 +77,10 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
       .select("period_month, emp_status, total_hours, expected_hours, achievement, source, locked_at")
       .eq("employee_id", viewed.id)
       .order("period_month", { ascending: false }),
+    // Gaji hanya milik sendiri: tidak dimuat saat admin membuka log orang lain.
+    viewingOther
+      ? Promise.resolve({ data: null })
+      : supabase.from("employee_salaries").select("monthly_salary").eq("employee_id", me.id).maybeSingle(),
   ]);
 
   const error =
@@ -139,6 +144,16 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
         today={today}
         currentPeriod={currentPeriod}
       />
+
+      {/* Muncul setelah ada log di periode berjalan. Galat (mis. migrasi 038 belum dijalankan) diabaikan. */}
+      {!viewingOther && viewed.ats_required && salaryRes.data && sumMinutes(periodRes.data) > 0 && (
+        <SalaryEstimateCard
+          salary={Number(salaryRes.data.monthly_salary)}
+          empStatus={viewed.emp_status}
+          periodMinutes={sumMinutes(periodRes.data)}
+          currentPeriod={currentPeriod}
+        />
+      )}
 
       {!viewingOther && (
         <section className="rounded-xl border border-slate-200 bg-white p-4">

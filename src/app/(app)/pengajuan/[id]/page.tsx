@@ -10,9 +10,10 @@ import {
   PAYMENT_CONTRACT,
   PAYMENT_PRIORITIES,
   REIMBURSE_TITLE_MAX,
-  REQUEST_COLUMNS,
+  RECEIPT_STATUSES,
   canApproveAsCeo,
   canReviewRequests,
+  type ReceivedItems,
   isFaHead,
   isProcurementHead,
   isTechOps,
@@ -30,6 +31,8 @@ import { DeleteDraftButton, NoteForm, ReviewPanel, TravelReportForm, type Review
 import { LOCAL_ZONE_NOTE, ZONE_LABEL, type TravelData } from "@/lib/travel";
 import type { AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { ChooseVendorForm, VendorCompareForm } from "./ProcurementPanels";
+import { ReceiptForm, ReceiptSummary } from "./ReceiptPanel";
+import { ASSET_CATEGORIES } from "@/lib/sales";
 import { formatPct, type CommissionData } from "@/lib/commission";
 import { isAquaEditor, type RabData } from "@/lib/aquaculture";
 import AquaPlanDetails from "./AquaPlanDetails";
@@ -332,7 +335,8 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
 
   const supabase = await createClient();
   const [reqRes, eventRes, fileRes] = await Promise.all([
-    supabase.from("requests").select(REQUEST_COLUMNS).eq("id", id).maybeSingle(),
+    // "*" agar kolom received_items (migrasi 034) ikut terbaca bila sudah ada, tanpa error bila belum.
+    supabase.from("requests").select("*, requester:employees!requests_requester_id_fkey(full_name)").eq("id", id).maybeSingle(),
     supabase
       .from("request_events")
       .select("id, action, from_status, to_status, note, at, actor:employees!request_events_actor_fkey(full_name)")
@@ -397,6 +401,19 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
     else if (!isOwner && (isAssigner || isHr)) mode = "viewer";
   } else if (isCeo) mode = "ceo";
   else if (isReviewer) mode = "fa";
+  // Barang pengadaan dicatat ke Stok / Aset setelah diterima (migrasi 034).
+  const received = (req as unknown as { received_items?: ReceivedItems | null }).received_items ?? null;
+  const receiptOpen =
+    procurement !== null && (RECEIPT_STATUSES as readonly string[]).includes(req.status) && (isTo || canReviewRequests(me));
+  const [receiptStockRes, receiptAssetRes] = await Promise.all([
+    receiptOpen && !received
+      ? supabase.from("stock_items").select("id, code, name, unit").eq("is_active", true).order("code")
+      : null,
+    received ? supabase.from("assets").select("id, code, name").eq("request_id", req.id).order("created_at") : null,
+  ]);
+  const chosen = procurement?.selected !== undefined ? procurement?.vendors?.[procurement.selected] : undefined;
+  const unitPrice =
+    chosen && procurement && procurement.quantity > 0 ? Math.round(chosen.price / procurement.quantity) : null;
   const canNote =
     isReviewer ||
     (travel !== null && !isOwner && (isAssigner || isHr)) ||
@@ -517,6 +534,24 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
       {procurement && mode === "fahead" && req.status === "fa_verified" && (
         <ChooseVendorForm id={req.id} vendors={procurement.vendors ?? []} recommended={procurement.recommended ?? null} />
       )}
+      {procurement && received && (
+        <ReceiptSummary
+          received={received}
+          assets={(receiptAssetRes?.data ?? []) as { id: string; code: string | null; name: string }[]}
+        />
+      )}
+      {procurement && receiptOpen && !received && (
+        <ReceiptForm
+          id={req.id}
+          title={req.title}
+          quantity={procurement.quantity}
+          unit={procurement.unit || "unit"}
+          unitPrice={unitPrice}
+          stockItems={(receiptStockRes?.data ?? []) as { id: string; code: string; name: string; unit: string }[]}
+          categories={ASSET_CATEGORIES}
+          today={todayJakarta()}
+        />
+      )}
 
       {travel && ["approved", "paid", "completed"].includes(req.status) && (
         <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -555,6 +590,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
           advance={travel?.advance ?? false}
           canNote={canNote}
           manualSalesLines={manualSalesLines}
+          receiptMissing={procurement !== null && !received}
         />
       )}
 

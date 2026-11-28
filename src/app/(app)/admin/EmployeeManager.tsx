@@ -20,7 +20,7 @@ const ROLE_LABEL: Record<EmployeeInput["app_role"], string> = {
 const STATUS_LABEL: Record<EmployeeInput["emp_status"], string> = {
   PKWTT: "PKWTT (40 jam/minggu)",
   PKWT: "PKWT (20 jam/minggu)",
-  INTERN: "Intern (20 jam/minggu)",
+  INTERN: "Intern (10 jam/minggu)",
 };
 
 const inputClass =

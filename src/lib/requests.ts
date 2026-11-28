@@ -283,6 +283,22 @@ export type ProcurementData = Omit<ProcurementInput, "title"> & {
   po_number?: string; // PO-2026-001
 };
 
+// Pencatatan barang pengadaan yang diterima (record_procurement_receipt, migrasi 034).
+export type ReceiptLineInput =
+  | { target: "stock"; item_id: string; qty: number }
+  | { target: "asset"; name: string; category: string; qty: number; value_each: number | null; location: string }
+  | { target: "none"; qty: number };
+
+export type ReceivedItems = {
+  at: string;
+  by: string;
+  received_on: string;
+  lines: { target: "stock" | "asset" | "none"; qty: number; label: string }[];
+};
+
+// Status pengadaan saat barang boleh dicatat ke Stok / Aset.
+export const RECEIPT_STATUSES = ["received", "payment_approved", "paid"] as const;
+
 // Sama dengan is_techops() di database.
 export function isTechOps(me: { dept_code: string | null; app_role: string }): boolean {
   return me.dept_code === "TO" || me.app_role === "admin";

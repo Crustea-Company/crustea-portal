@@ -21,6 +21,7 @@ import {
   type PaymentInput,
   type ProcurementData,
   type ProcurementInput,
+  type ReceiptLineInput,
   type ReimburseData,
   type ReimburseInput,
   type RequestKind,
@@ -420,6 +421,35 @@ export async function chooseProcurementVendor(
   if (!Number.isInteger(selected) || selected < 0) return { ok: false, message: "Pilih vendor." };
   if (!method.trim()) return { ok: false, message: "Pilih metode pengadaan." };
   return runStatus(id, "fa_approved", note, null, { selected, method: method.trim() });
+}
+
+// TechOps / Finance: catat barang pengadaan yang diterima ke Stok, Aset baru, atau Jasa (migrasi 034).
+export async function recordProcurementReceipt(
+  id: string,
+  lines: ReceiptLineInput[],
+  receivedOn: string,
+): Promise<SimpleResult> {
+  if (!lines.length) return { ok: false, message: "Isi minimal satu baris." };
+  if (lines.length > 20) return { ok: false, message: "Maksimal 20 baris." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)) return { ok: false, message: "Tanggal terima tidak valid." };
+  const payload = lines.map((l) =>
+    l.target === "stock"
+      ? { target: "stock", item_id: l.item_id, qty: l.qty }
+      : l.target === "asset"
+        ? { target: "asset", name: l.name.trim(), category: l.category, qty: l.qty, value_each: l.value_each, location: l.location.trim() }
+        : { target: "none", qty: l.qty },
+  );
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("record_procurement_receipt", { p_id: id, p_lines: payload, p_received_on: receivedOn });
+  if (error) {
+    if (/record_procurement_receipt/.test(error.message))
+      return { ok: false, message: "Fitur ini belum aktif: migrasi 034 belum dijalankan di Supabase." };
+    return { ok: false, message: error.message };
+  }
+  revalidateRequests(id);
+  revalidatePath("/stok");
+  revalidatePath("/aset");
+  return { ok: true };
 }
 
 async function runStatus(

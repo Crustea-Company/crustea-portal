@@ -24,6 +24,7 @@ import {
 } from "@/lib/sales";
 import { loadLeadClaims } from "@/lib/sales-data";
 import { LeadNoteForm, StagePanel } from "./StagePanel";
+import { SHIPMENT_STAGE_LABEL, SHIPMENT_STAGE_STYLE, type ShipmentStage } from "@/lib/shipments";
 
 export const metadata: Metadata = { title: "Detail Lead - Crustea Portal" };
 
@@ -57,7 +58,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [leadRes, eventRes, productRes, paymentRes] = await Promise.all([
+  const [leadRes, eventRes, productRes, paymentRes, shipmentRes] = await Promise.all([
     supabase.from("sales_leads").select(LEAD_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("sales_lead_events")
@@ -66,7 +67,16 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
       .order("created_at"),
     supabase.from("products").select("code, name, valid_from").order("valid_from"),
     supabase.from("revenue_leads").select("revenue:revenues(id, revenue_date, amount, description, status)").eq("lead_id", id),
+    // Pengiriman alat untuk lead ini (migrasi 036; kosong bila belum dijalankan).
+    supabase.from("shipments").select("id, number, stage, ship_date, received_on").eq("lead_id", id).order("number"),
   ]);
+  const shipments = (shipmentRes.data ?? []) as {
+    id: string;
+    number: string;
+    stage: ShipmentStage;
+    ship_date: string | null;
+    received_on: string | null;
+  }[];
   if (!leadRes.data) notFound();
   const lead = toLead(leadRes.data as Record<string, unknown>);
   const events = (eventRes.data ?? []) as unknown as LeadEvent[];
@@ -220,6 +230,36 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {(shipments.length > 0 || (closed && !shipmentRes.error)) && (
+        <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold text-slate-900">Pengiriman alat</h2>
+            <Link href={`/pengiriman/baru?lead=${lead.id}`} className="text-sm font-medium text-brand-700 hover:underline">
+              + Buat pengiriman
+            </Link>
+          </div>
+          {shipments.length === 0 ? (
+            <p className="text-sm text-slate-500">Belum ada pengiriman untuk penjualan ini.</p>
+          ) : (
+            <ul className="flex flex-col divide-y divide-slate-100 text-sm">
+              {shipments.map((s) => (
+                <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <Link href={`/pengiriman/${s.id}`} className="font-semibold text-brand-700 hover:underline">
+                    {s.number}
+                  </Link>
+                  <span className="text-xs text-slate-500">
+                    {s.received_on ? `diterima ${formatDate(s.received_on)}` : s.ship_date ? `kirim ${formatDate(s.ship_date)}` : ""}
+                  </span>
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${SHIPMENT_STAGE_STYLE[s.stage]}`}>
+                    {SHIPMENT_STAGE_LABEL[s.stage]}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
 

@@ -7,7 +7,6 @@ import { formatDate, formatDateTime, formatNumber, todayJakarta } from "@/lib/fo
 import { canApproveAsCeo, canReviewRequests, isFaHead, isTechOps } from "@/lib/requests";
 import {
   ASSET_CATEGORIES,
-  ASSET_COLUMNS,
   ASSET_STATUS_LABEL,
   ASSET_STATUS_STYLE,
   LEAD_STAGES,
@@ -47,7 +46,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
   const supabase = await createClient();
   const today = todayJakarta();
   const [assetRes, eventRes] = await Promise.all([
-    supabase.from("assets").select(`${ASSET_COLUMNS}, disposal_ceo_by, disposal_fa_by`).eq("id", id).maybeSingle(),
+    supabase.from("assets").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("asset_events")
       .select("id, action, from_status, to_status, note, done_on, created_at, actor:employees!asset_events_actor_fkey(full_name)")
@@ -123,6 +122,10 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
               <a href={asset.reference} target="_blank" rel="noreferrer" className="text-brand-700 hover:underline">
                 {asset.reference}
               </a>
+            ) : asset.request_id ? (
+              <Link href={`/pengajuan/${asset.request_id}`} className="text-brand-700 hover:underline">
+                {asset.reference || "Lihat pengadaan"}
+              </Link>
             ) : (
               asset.reference || "-"
             )}

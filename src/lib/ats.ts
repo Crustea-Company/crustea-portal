@@ -8,9 +8,10 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "
 const toDate = (d: string) => new Date(`${d}T00:00:00Z`);
 const toStr = (d: Date) => d.toISOString().slice(0, 10);
 
-// Jam mingguan: PKWTT 40, PKWT 20, Intern 20 (sama dengan fungsi weekly_hours di database).
+// Jam mingguan: PKWTT 40, PKWT 20, Intern 10 (sama dengan fungsi weekly_hours di database).
 export function weeklyHours(status: Employee["emp_status"]): number {
-  return status === "PKWTT" ? 40 : 20;
+  if (status === "PKWTT") return 40;
+  return status === "INTERN" ? 10 : 20;
 }
 
 // Ekspektasi bulanan = jam mingguan x 4.
@@ -79,4 +80,15 @@ export function formatDuration(minutes: number): string {
   if (h && m) return `${h} jam ${m} menit`;
   if (h) return `${h} jam`;
   return `${m} menit`;
+}
+
+// Estimasi gaji dari ATS periode berjalan. Upah per menit = gaji / menit ekspektasi bulanan
+// (mis. Rp3.000.000 / 9.600 menit = Rp312,5). Estimasi = menit tercatat x upah per menit,
+// maksimal gaji yang disepakati (tidak ada lembur).
+export function salaryEstimate(monthlySalary: number, status: Employee["emp_status"], periodMinutes: number) {
+  const expectedMinutes = monthlyExpectedHours(status) * 60;
+  const perMinute = monthlySalary / expectedMinutes;
+  const achievement = periodMinutes / expectedMinutes;
+  const estimate = Math.round(Math.min(monthlySalary, periodMinutes * perMinute));
+  return { perMinute, achievement, estimate, shortfall: monthlySalary - estimate, full: estimate >= monthlySalary };
 }

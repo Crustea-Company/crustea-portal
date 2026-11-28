@@ -226,7 +226,7 @@ export function JournalEditor({
           <button type="button" onClick={() => open(null)} className={PRIMARY}>
             + Tambah transaksi
           </button>
-          {aquaculture && <ImportJournal projectId={projectId} />}
+          {aquaculture && <ImportJournal projectId={projectId} budget={budget} />}
         </div>
       )}
 
@@ -389,7 +389,7 @@ export function JournalEditor({
 }
 
 // Impor dari template "Laporan Budidaya Ikan" (.xlsx) atau dari file Export jurnal.
-function ImportJournal({ projectId }: { projectId: string }) {
+function ImportJournal({ projectId, budget }: { projectId: string; budget: BudgetLine[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<{ rows: TxInput[]; warnings: string[]; fileName: string } | null>(null);
   const [msg, setMsg] = useState("");
@@ -399,7 +399,7 @@ function ImportJournal({ projectId }: { projectId: string }) {
     setMsg("");
     setError("");
     try {
-      const res = await readJournalWorkbook(file);
+      const res = await readJournalWorkbook(file, budget);
       if (res.rows.length === 0) return setError("Tidak ada baris transaksi yang terbaca di file ini.");
       setPreview({ ...res, fileName: file.name });
     } catch (e) {
@@ -442,7 +442,9 @@ function ImportJournal({ projectId }: { projectId: string }) {
                   ))}
                 </ul>
               )}
-              <p className="mt-1 text-xs text-slate-500">Semua baris ditambahkan sebagai transaksi baru (tanpa pos anggaran). Pastikan file ini belum pernah diimpor.</p>
+              <p className="mt-1 text-xs text-slate-500">
+                {formatNumber(preview.rows.filter((t) => t.budget_line_id).length)} baris tertaut ke pos anggaran (dari kolom "Pos anggaran"); sisanya masuk "di luar anggaran" dan bisa diubah satu per satu. Semua baris ditambahkan sebagai transaksi baru; pastikan file ini belum pernah diimpor.
+              </p>
               <div className="mt-2 flex gap-2">
                 <button
                   type="button"

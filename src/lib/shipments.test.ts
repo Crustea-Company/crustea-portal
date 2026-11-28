@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { findRates, inShipmentTab, itemsFromLead, itemsLabel, sortShipments, toShipment, volumetricKg, type ShippingRate } from "./shipments";
+
+const rate = (p: Partial<ShippingRate>): ShippingRate => ({
+  id: 1,
+  region: "jawa",
+  origin: "Jakarta",
+  destination: "Indramayu",
+  courier: "JNE",
+  service: "JTR",
+  eta_days: "4",
+  price: 275000,
+  discount: null,
+  final_price: 275000,
+  notes: null,
+  conclusion: null,
+  source: null,
+  ...p,
+});
+
+describe("findRates", () => {
+  const rates = [
+    rate({ id: 1, final_price: 275000 }),
+    rate({ id: 2, courier: "REX", final_price: 250000 }),
+    rate({ id: 3, destination: "Bandung Barat", final_price: 60000 }),
+    rate({ id: 4, origin: "Semarang", destination: "Demak", final_price: 90000 }),
+  ];
+
+  it("cocokkan asal & tujuan tanpa peduli huruf besar, termurah dulu", () => {
+    expect(findRates(rates, "jakarta", "INDRAMAYU").map((r) => r.id)).toEqual([2, 1]);
+  });
+
+  it("semua kata harus ada; asal kosong = semua asal", () => {
+    expect(findRates(rates, "", "bandung").map((r) => r.id)).toEqual([3]);
+    expect(findRates(rates, "jakarta", "bandung timur")).toEqual([]);
+    expect(findRates(rates, "", "demak").map((r) => r.id)).toEqual([4]);
+  });
+});
+
+describe("berat volume", () => {
+  it("aerator mini 50 × 40 × 60 cm, pembagi 6000 = 20 kg; 4000 = 30 kg", () => {
+    expect(volumetricKg(50, 40, 60, 6000)).toBe(20);
+    expect(volumetricKg(50, 40, 60, 4000)).toBe(30);
+  });
+  it("dibulatkan ke atas; isian kosong = 0", () => {
+    expect(volumetricKg(10, 10, 61, 6000)).toBe(2);
+    expect(volumetricKg(0, 40, 60, 6000)).toBe(0);
+  });
+});
+
+describe("tab & label", () => {
+  it("tab Booking memuat ongkir disetujui; Diterima memuat selesai; nota belum lengkap = diterima", () => {
+    expect(inShipmentTab("booked", { stage: "approved" })).toBe(true);
+    expect(inShipmentTab("received", { stage: "done" })).toBe(true);
+    expect(inShipmentTab("nota", { stage: "received" })).toBe(true);
+    expect(inShipmentTab("nota", { stage: "done" })).toBe(false);
+    expect(inShipmentTab("open", { stage: "in_transit" })).toBe(true);
+    expect(inShipmentTab("open", { stage: "cancelled" })).toBe(false);
+  });
+
+  it("label alat dengan jumlah", () => {
+    expect(itemsLabel([{ name: "EBII", qty: 1 }, { name: "Alat Demo", qty: null }])).toBe("EBII ×1 · Alat Demo");
+  });
+
+  it("toShipment: angka dari database jadi number, alat diurutkan", () => {
+    const s = toShipment({
+      shipping_cost: "308800",
+      extra_cost: null,
+      total_cost: "308800",
+      weight: "61.60",
+      options: null,
+      items: [
+        { id: 2, name: "B", qty: "1", unit: "Unit", asset_id: null, sort: 1 },
+        { id: 1, name: "A", qty: "4", unit: "Unit", asset_id: null, sort: 0 },
+      ],
+    });
+    expect(s.shipping_cost).toBe(308800);
+    expect(s.weight).toBe(61.6);
+    expect(s.options).toEqual([]);
+    expect(s.items.map((i) => [i.name, i.qty])).toEqual([
+      ["A", 4],
+      ["B", 1],
+    ]);
+  });
+});
+
+describe("itemsFromLead", () => {
+  it("satu baris per produk, tertaut ke barang stok produk itu, tidak memotong stok", () => {
+    const items = itemsFromLead(
+      { items: [{ product_code: "MINI", units: 4 }, { product_code: null, units: 1 }], notes: null },
+      (it) => (it.product_code === "MINI" ? "Aerator Mini" : "Produk lain"),
+      new Map([["MINI", "st-mini"]]),
+    );
+    expect(items).toEqual([
+      { name: "Aerator Mini", qty: 4, unit: "Unit", asset_id: null, stock_item_id: "st-mini", deduct_stock: false },
+      { name: "Produk lain", qty: 1, unit: "Unit", asset_id: null, stock_item_id: null, deduct_stock: false },
+    ]);
+  });
+});
+
+describe("sortShipments", () => {
+  const rows = [
+    { number: "K-009", ship_date: "2026-08-13", received_on: "2026-08-13", total_cost: 100000, stage: "done" as const },
+    { number: "K-010", ship_date: null, received_on: null, total_cost: 0, stage: "requested" as const },
+    { number: "K-100", ship_date: "2026-10-05", received_on: null, total_cost: 2500000, stage: "in_transit" as const },
+    { number: "K-022", ship_date: "2026-10-01", received_on: "2026-10-03", total_cost: 0, stage: "received" as const },
+  ];
+  const nums = (sort: Parameters<typeof sortShipments>[1]) => sortShipments(rows, sort).map((r) => r.number);
+
+  it("nomor diurutkan sebagai angka (K-100 sesudah K-022)", () => {
+    expect(nums("terbaru")).toEqual(["K-100", "K-022", "K-010", "K-009"]);
+    expect(nums("terlama")).toEqual(["K-009", "K-010", "K-022", "K-100"]);
+  });
+  it("tanggal terbaru dulu, yang kosong di bawah", () => {
+    expect(nums("kirim")).toEqual(["K-100", "K-022", "K-009", "K-010"]);
+    expect(nums("terima")).toEqual(["K-022", "K-009", "K-100", "K-010"]);
+  });
+  it("ongkir: terkecil menaruh yang kosong di bawah; tahap paling awal dulu", () => {
+    expect(nums("ongkir_besar")).toEqual(["K-100", "K-009", "K-022", "K-010"]);
+    expect(nums("ongkir_kecil")).toEqual(["K-009", "K-100", "K-022", "K-010"]);
+    expect(nums("tahap")).toEqual(["K-010", "K-100", "K-022", "K-009"]);
+  });
+  it("tidak mengubah daftar aslinya", () => {
+    sortShipments(rows, "terlama");
+    expect(rows[0].number).toBe("K-009");
+  });
+});

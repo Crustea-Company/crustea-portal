@@ -10,7 +10,12 @@ const nextConfig: NextConfig = {
   },
   // Menu Aquaculture pindah ke Project Management (migrasi 024): link lama tetap berfungsi.
   async redirects() {
-    return [{ source: "/aquaculture/:path*", destination: "/projects/:path*", permanent: true }];
+    return [
+      { source: "/aquaculture/:path*", destination: "/projects/:path*", permanent: true },
+      // Mitra (migrasi 028) lalu Pelanggan (035) diganti Pengiriman alat (036).
+      { source: "/mitra", destination: "/pengiriman", permanent: false },
+      { source: "/pelanggan/:path*", destination: "/pengiriman", permanent: false },
+    ];
   },
 };
 

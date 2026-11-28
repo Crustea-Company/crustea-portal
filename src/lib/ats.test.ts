@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatDuration,
+  salaryEstimate,
   formatHours,
   formatPercent,
   monthlyExpectedHours,
@@ -15,16 +16,16 @@ import {
 // Nilai yang diharapkan berasal dari aturan ATS di CLAUDE.md, bukan dari keluaran kode.
 
 describe("jam mingguan & ekspektasi bulanan", () => {
-  it("PKWTT 40 jam, PKWT 20 jam, Intern 20 jam per minggu", () => {
+  it("PKWTT 40 jam, PKWT 20 jam, Intern 10 jam per minggu", () => {
     expect(weeklyHours("PKWTT")).toBe(40);
     expect(weeklyHours("PKWT")).toBe(20);
-    expect(weeklyHours("INTERN")).toBe(20);
+    expect(weeklyHours("INTERN")).toBe(10);
   });
 
   it("ekspektasi bulanan = jam mingguan x 4", () => {
     expect(monthlyExpectedHours("PKWTT")).toBe(160);
     expect(monthlyExpectedHours("PKWT")).toBe(80);
-    expect(monthlyExpectedHours("INTERN")).toBe(80);
+    expect(monthlyExpectedHours("INTERN")).toBe(40);
   });
 });
 
@@ -115,5 +116,25 @@ describe("format tampilan", () => {
     expect(formatDuration(120)).toBe("2 jam");
     expect(formatDuration(45)).toBe("45 menit");
     expect(formatDuration(0)).toBe("0 menit");
+  });
+});
+
+describe("estimasi gaji", () => {
+  it("contoh Athar: Rp3 jt PKWTT, 8.000 menit = Rp312,5/menit, estimasi Rp2,5 jt", () => {
+    const r = salaryEstimate(3_000_000, "PKWTT", 8_000);
+    expect(r.perMinute).toBe(312.5);
+    expect(r.estimate).toBe(2_500_000);
+    expect(r.shortfall).toBe(500_000);
+    expect(r.full).toBe(false);
+  });
+  it("ketercapaian 150% tetap dibayar gaji yang disepakati (tanpa lembur)", () => {
+    const r = salaryEstimate(3_000_000, "PKWTT", 9_600 * 1.5);
+    expect(r.achievement).toBe(1.5);
+    expect(r.estimate).toBe(3_000_000);
+    expect(r.full).toBe(true);
+  });
+  it("ekspektasi mengikuti status kerja (PKWT 80 jam, Intern 40 jam per bulan)", () => {
+    expect(salaryEstimate(2_400_000, "PKWT", 2_400).estimate).toBe(1_200_000);
+    expect(salaryEstimate(1_200_000, "INTERN", 2_400).estimate).toBe(1_200_000);
   });
 });

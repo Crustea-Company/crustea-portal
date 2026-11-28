@@ -258,6 +258,19 @@ export type StockItem = {
 export const STOCK_MOVE_LABEL = { in: "Masuk", out: "Keluar", adjust: "Penyesuaian (opname)" } as const;
 export type StockMoveKind = keyof typeof STOCK_MOVE_LABEL;
 
+export type StockRow = { item: StockItem; onHand: number; demand: number };
+
+// Kondisi barang di daftar Stok: dibandingkan kebutuhan pipeline dan batas minimal.
+export function stockCondition(r: StockRow): { label: string; style: string; attention: boolean } {
+  const gap = r.onHand - r.demand;
+  if (r.onHand < 0) return { label: "Minus", style: "bg-red-100 text-red-800", attention: true };
+  if (gap < 0) return { label: `Kurang ${new Intl.NumberFormat("id-ID").format(-gap)}`, style: "bg-red-100 text-red-800", attention: true };
+  if (r.onHand === 0) return { label: "Habis", style: "bg-orange-100 text-orange-800", attention: true };
+  if (r.item.min_qty > 0 && r.onHand <= r.item.min_qty)
+    return { label: "Menipis", style: "bg-orange-100 text-orange-800", attention: true };
+  return { label: "Cukup", style: "bg-brand-100 text-brand-800", attention: false };
+}
+
 export function canManageStock(me: Me): boolean {
   return me.dept_code === "TO" || me.dept_code === "FA" || me.app_role === "admin";
 }
@@ -314,7 +327,32 @@ export type Asset = {
   disposal_ceo_at: string | null;
   disposal_fa_at: string | null;
   created_at: string;
+  request_id?: string | null; // pengadaan asal (migrasi 034)
 };
+
+// Tab di daftar aset: dikelompokkan menurut pekerjaan, bukan nama status.
+export const ASSET_TABS = {
+  all: "Semua aktif",
+  attention: "Perlu tindakan",
+  placed: "Ditempatkan",
+  registered: "Terdaftar, belum ditempatkan",
+  disposed: "Dihapus",
+} as const;
+export type AssetTab = keyof typeof ASSET_TABS;
+
+export function assetTabOf(status: AssetStatus): AssetTab[] {
+  if (status === "disposed") return ["disposed"];
+  if (status === "placed") return ["all", "placed"];
+  if (status === "registered") return ["all", "registered"];
+  return ["all", "attention"]; // diterima (belum terdaftar), rusak, hilang, diusulkan dihapus
+}
+
+// Label status singkat di baris daftar aset.
+export function assetRowLabel(status: AssetStatus): string {
+  if (status === "received") return "Perlu registrasi F&A";
+  if (status === "disposal_proposed") return "Usul hapus";
+  return ASSET_STATUS_LABEL[status];
+}
 
 export const ASSET_COLUMNS =
   "id, code, name, category, status, status_since, received_on, location, holder, value, useful_life_months, reference, lead_id, notes, registered_on, disposal_ceo_at, disposal_fa_at, created_at";

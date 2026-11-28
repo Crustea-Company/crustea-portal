@@ -18,8 +18,10 @@ import {
   profitReport,
   stockBalances,
 } from "@/lib/project-ledger";
+import { investorPerformance, type PlanCommodity } from "@/lib/investor-performance";
 import AutoRefresh from "@/components/project-dashboard/AutoRefresh";
 import ProfitCharts from "@/components/project-dashboard/Charts";
+import PerformanceSection from "@/components/project-dashboard/Performance";
 import { BudgetSection, ProfitSection, StockSection, SummaryCards, rp } from "@/components/project-dashboard/Views";
 import { AccessPanel, BudgetEditor, JournalEditor, ProjectPicker, StockEditor, type AccessCode } from "./Editors";
 
@@ -124,7 +126,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
   const [projectRes, listRes, budgetRes, txRes, itemsRes, movesRes, codesRes] = await Promise.all([
     supabase
       .from("aqua_projects")
-      .select("id, number, name, type, category, stage, pic_id, plan_id, investors, plan:requests!aqua_projects_plan_id_fkey(params:data->params)")
+      .select("id, number, name, type, category, stage, pic_id, plan_id, investors, plan:requests!aqua_projects_plan_id_fkey(params:data->params, commodity:data->commodity)")
       .eq("id", projectId)
       .maybeSingle(),
     supabase.from("aqua_projects").select("id, number, name, stage").neq("stage", "cancelled").order("created_at", { ascending: false }),
@@ -138,7 +140,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
       .eq("project_id", projectId)
       .order("created_at", { ascending: false }),
   ]);
-  const project = projectRes.data as (ProjectRow & { plan: { params: Record<string, number> | null } | null }) | null;
+  const project = projectRes.data as (ProjectRow & { plan: { params: Record<string, number> | null; commodity: PlanCommodity } | null }) | null;
   if (!project) notFound();
   const error = budgetRes.error ?? txRes.error ?? itemsRes.error ?? movesRes.error;
 
@@ -152,6 +154,14 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
   const budget = budgetReport(data);
   const profit = profitReport(data, params);
   const balances = stockBalances(data);
+  const perf = investorPerformance({
+    ledger: data,
+    budget,
+    profit,
+    params,
+    commodity: project.plan?.commodity,
+    investorCapital: (project.investors ?? []).reduce((s, i) => s + (Number(i.capital) || 0), 0),
+  });
   const isPic = project.pic_id === me.id;
   const canEdit = isAquaEditor(me) || me.dept_code === "FA" || isPic;
   const canAccess = isAquaEditor(me) || isPic;
@@ -205,6 +215,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
 
       {tab === "ringkasan" && (
         <>
+          <PerformanceSection perf={perf} />
           <ProfitCharts report={profit} />
           <BudgetSection report={budget} />
           <ProfitSection report={profit} showShares />

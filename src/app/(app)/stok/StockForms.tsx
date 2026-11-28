@@ -115,10 +115,21 @@ export function StockItemForm({ item, products }: { item?: StockItem; products: 
 }
 
 // Catat stok masuk / keluar / penyesuaian opname.
-export function StockMoveForm({ items, today }: { items: StockItem[]; today: string }) {
+// Satu barang saja = pilihan barang disembunyikan (dibuka dari baris barang di daftar).
+export function StockMoveForm({
+  items,
+  today,
+  initialKind = "in",
+  onDone,
+}: {
+  items: StockItem[];
+  today: string;
+  initialKind?: StockMoveKind;
+  onDone?: () => void;
+}) {
   const router = useRouter();
   const [itemId, setItemId] = useState(items[0]?.id ?? "");
-  const [kind, setKind] = useState<StockMoveKind>("in");
+  const [kind, setKind] = useState<StockMoveKind>(initialKind);
   const [qty, setQty] = useState(0);
   const [date, setDate] = useState(today);
   const [reference, setReference] = useState("");
@@ -139,21 +150,24 @@ export function StockMoveForm({ items, today }: { items: StockItem[]; today: str
     setNote("");
     setDone("Tersimpan.");
     router.refresh();
+    onDone?.();
   }
 
   return (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className={labelClass}>
-          Barang
-          <select value={itemId} onChange={(e) => setItemId(e.target.value)} className={inputClass}>
-            {items.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.code} · {i.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {items.length > 1 && (
+          <label className={labelClass}>
+            Barang
+            <select value={itemId} onChange={(e) => setItemId(e.target.value)} className={inputClass}>
+              {items.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.code} · {i.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className={labelClass}>
           Jenis
           <select value={kind} onChange={(e) => setKind(e.target.value as StockMoveKind)} className={inputClass}>

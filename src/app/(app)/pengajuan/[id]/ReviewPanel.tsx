@@ -100,6 +100,7 @@ export function ReviewPanel({
   advance = false,
   canNote = true,
   manualSalesLines = true,
+  receiptMissing = false,
 }: {
   id: string;
   status: RequestStatus;
@@ -110,6 +111,7 @@ export function ReviewPanel({
   advance?: boolean; // dinas: uang muka diminta
   canNote?: boolean; // add_request_note: pemohon, F&A, dan (dinas) penugas & HR/CA
   manualSalesLines?: boolean; // klaim komisi punya baris di luar modul Penjualan (wajib centang lunas)
+  receiptMissing?: boolean; // pengadaan: barang belum dicatat ke Stok / Aset (tombol Selesai disembunyikan)
 }) {
   const router = useRouter();
   const [note, setNote] = useState("");
@@ -170,7 +172,9 @@ export function ReviewPanel({
     router.refresh();
   }
 
-  const actions = actionsFor(status, kind, mode, advance);
+  const actions = actionsFor(status, kind, mode, advance).filter(
+    (a) => !(receiptMissing && kind === "procurement" && a.to === "completed"),
+  );
   const procurement = kind === "procurement";
   const showPay =
     mode === "fa" &&

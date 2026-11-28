@@ -151,3 +151,25 @@ export async function saveTravelRates(rates: TravelRate[], params: TravelParams)
   revalidatePath("/admin");
   return { ok: true, message: "Tarif dinas disimpan." };
 }
+
+// Simpan gaji bulanan satu karyawan (tab Admin > Gaji). salary null/0 = hapus.
+// Gaji hanya bisa dibaca pemiliknya dan admin (RLS migrasi 038).
+export async function saveSalary(employeeId: string, salary: number | null): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (me?.app_role !== "admin") return { ok: false, message: "Hanya admin yang boleh melakukan ini." };
+  if (salary !== null && (!Number.isSafeInteger(salary) || salary < 0)) {
+    return { ok: false, message: "Gaji tidak valid." };
+  }
+
+  const supabase = await createClient();
+  const { error } = salary
+    ? await supabase
+        .from("employee_salaries")
+        .upsert({ employee_id: employeeId, monthly_salary: salary, updated_by: me.id, updated_at: new Date().toISOString() })
+    : await supabase.from("employee_salaries").delete().eq("employee_id", employeeId);
+  if (error) return { ok: false, message: `Gagal menyimpan gaji: ${error.message}` };
+
+  revalidatePath("/admin");
+  revalidatePath("/log-kerja");
+  return { ok: true, message: salary ? "Gaji disimpan." : "Gaji dihapus." };
+}

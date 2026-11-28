@@ -3,7 +3,7 @@
 // 2. File hasil "Export ke Excel" jurnal di dashboard.
 import type { Worksheet } from "exceljs";
 import { cellValue, isoDate, key, text } from "./xlsx-core";
-import { TX_KIND_SHORT, type TxKind } from "./project-ledger";
+import { TX_KIND_SHORT, type BudgetLine, type TxKind } from "./project-ledger";
 import type { TxInput } from "@/app/(app)/projects/dashboard/actions";
 
 function num(v: unknown): number | null {
@@ -28,7 +28,7 @@ const TEMPLATE_CATEGORY: Record<string, string> = {
 };
 
 type Cols = Partial<Record<
-  "date" | "cycle" | "status" | "direction" | "kind" | "category" | "desc" | "qty" | "uom" | "kgsack" | "fishkg" | "price" | "in" | "out" | "pond" | "proof" | "note",
+  "date" | "cycle" | "status" | "direction" | "kind" | "category" | "desc" | "qty" | "uom" | "kgsack" | "fishkg" | "price" | "in" | "out" | "pond" | "proof" | "note" | "line",
   number
 >>;
 
@@ -55,6 +55,7 @@ function findHeader(ws: Worksheet): { row: number; cols: Cols } | null {
       else if (k === "idkolam") cols.pond = c;
       else if (k === "bukti") cols.proof = c;
       else if (k === "catatan") cols.note = c;
+      else if (k === "posanggaran") cols.line = c;
     });
     if (cols.date && cols.desc && (cols.in || cols.out)) return { row: r, cols };
   }
@@ -63,7 +64,24 @@ function findHeader(ws: Worksheet): { row: number; cols: Cols } | null {
 
 const KIND_BY_LABEL = new Map((Object.entries(TX_KIND_SHORT) as [TxKind, string][]).map(([k, v]) => [key(v), k]));
 
-export async function readJournalWorkbook(file: File): Promise<{ rows: TxInput[]; warnings: string[] }> {
+// Pos anggaran yang cocok dengan teks di kolom "Pos anggaran" (format "Kelompok · Item" seperti hasil Export, atau nama item saja
+// bila hanya satu pos yang bernama itu). Jenis harus sama: pemasukan -> target pendapatan, capex -> capex, biaya -> biaya.
+export type BudgetRef = Pick<BudgetLine, "id" | "kind" | "grp" | "item">;
+const BUDGET_KIND_OF: Record<TxKind, BudgetLine["kind"] | null> = { income: "income", expense: "expense", capex: "capex", capital_in: null };
+
+export function matchBudgetLine(label: string, kind: TxKind, budget: BudgetRef[]): { id: string | null; reason?: "unknown" | "kind" } {
+  const k = key(label);
+  if (!k || k === "diluaranggaran") return { id: null };
+  const wanted = BUDGET_KIND_OF[kind];
+  let hits = budget.filter((b) => key(`${b.grp} · ${b.item}`) === k);
+  if (hits.length === 0) hits = budget.filter((b) => key(b.item) === k);
+  if (hits.length === 0) return { id: null, reason: "unknown" };
+  const same = hits.filter((b) => b.kind === wanted);
+  if (same.length === 0) return { id: null, reason: "kind" };
+  return same.length === 1 ? { id: same[0].id } : { id: null, reason: "unknown" };
+}
+
+export async function readJournalWorkbook(file: File, budget: BudgetRef[] = []): Promise<{ rows: TxInput[]; warnings: string[] }> {
   if (file.size > 10_000_000) throw new Error("File terlalu besar (maks. 10 MB).");
   if (/\.xlsb$/i.test(file.name)) throw new Error("File .xlsb belum bisa dibaca. Buka di Excel lalu Save As .xlsx.");
   const ExcelJS = (await import("exceljs")).default;
@@ -93,6 +111,7 @@ export async function readJournalWorkbook(file: File): Promise<{ rows: TxInput[]
 
   const rows: TxInput[] = [];
   const warnings: string[] = [];
+  const unmatched = new Set<string>();
   for (let r = header.row + 1; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
     const date = isoDate(get(row, c.date));
@@ -125,11 +144,14 @@ export async function readJournalWorkbook(file: File): Promise<{ rows: TxInput[]
     const qty = num(get(row, c.qty));
     const price = num(get(row, c.price));
     const pond = text(get(row, c.pond));
+    const lineText = text(get(row, c.line));
+    const link = matchBudgetLine(lineText, kind, budget);
+    if (link.reason) unmatched.add(lineText);
     rows.push({
       tx_date: date,
       kind,
       category,
-      budget_line_id: "",
+      budget_line_id: link.id ?? "",
       description: desc,
       qty: qty && qty > 0 ? qty : null,
       uom: text(get(row, c.uom)),
@@ -143,6 +165,12 @@ export async function readJournalWorkbook(file: File): Promise<{ rows: TxInput[]
       proof: text(get(row, c.proof)),
       note: text(get(row, c.note)),
     });
+  }
+  if (unmatched.size) {
+    const names = [...unmatched];
+    warnings.push(
+      `${names.length} nama pos anggaran tidak cocok (tidak ada, atau jenisnya berbeda) sehingga barisnya masuk "di luar anggaran": ${names.slice(0, 3).join("; ")}${names.length > 3 ? "; …" : ""}.`,
+    );
   }
   return { rows, warnings };
 }

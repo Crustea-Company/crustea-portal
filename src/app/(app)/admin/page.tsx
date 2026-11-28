@@ -7,6 +7,7 @@ import { periodLabel, periodOf, periodRange } from "@/lib/ats";
 import PeriodRow, { type PeriodInfo } from "./PeriodRow";
 import EmployeeManager, { type AdminEmployee } from "./EmployeeManager";
 import TravelRatesEditor from "./TravelRatesEditor";
+import SalaryEditor, { type SalaryRow } from "./SalaryEditor";
 import { loadTravelSetup } from "@/lib/travel-data";
 
 export const metadata: Metadata = { title: "Admin - Crustea Portal" };
@@ -76,6 +77,7 @@ const TABS = [
   { key: "karyawan", label: "Karyawan" },
   { key: "periode", label: "Periode ATS" },
   { key: "dinas", label: "Tarif dinas" },
+  { key: "gaji", label: "Gaji" },
   { key: "riwayat", label: "Riwayat perubahan" },
 ] as const;
 
@@ -98,7 +100,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   const today = todayJakarta();
   const currentPeriod = periodOf(today);
 
-  const [periodsRes, snapshotsRes, employeesRes, departmentsRes, travel, auditRes] = await Promise.all([
+  const [periodsRes, snapshotsRes, employeesRes, departmentsRes, travel, auditRes, salariesRes] = await Promise.all([
     supabase.from("periods").select("period_month, locked_at"),
     supabase.from("period_snapshots").select("period_month"),
     supabase
@@ -113,6 +115,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       .select("id, table_name, row_id, action, old_data, new_data, actor, reason, at")
       .order("at", { ascending: false })
       .limit(30),
+    // gaji hanya dimuat di tab Gaji (data rahasia; hanya admin dan pemiliknya yang bisa membaca)
+    tab === "gaji"
+      ? supabase.from("employee_salaries").select("employee_id, monthly_salary")
+      : Promise.resolve({ data: [], error: null }),
   ]);
 
   const error = periodsRes.error ?? snapshotsRes.error ?? employeesRes.error ?? departmentsRes.error ?? auditRes.error;
@@ -210,6 +216,36 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
             Dipakai kalkulator form dinas. Pengajuan yang sudah dikirim tetap memakai tarif saat diajukan.
           </p>
           <TravelRatesEditor rates={travel.rates} params={travel.params} />
+        </section>
+      )}
+
+      {tab === "gaji" && (
+        <section>
+          <h2 className="mb-1 font-semibold text-slate-900">Gaji bulanan</h2>
+          <p className="mb-3 text-sm text-slate-600">
+            Dipakai untuk &quot;Estimasi gaji&quot; di halaman Log Kerja: gaji x ketercapaian ATS periode berjalan,
+            maksimal sebesar gaji (tanpa lembur). Setiap karyawan hanya bisa melihat gajinya sendiri. Kosongkan lalu
+            Simpan untuk menghapus.
+          </p>
+          {salariesRes.error ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              Data gaji belum bisa dimuat. Jalankan dulu migrasi 038_gaji_karyawan.sql di Supabase. ({salariesRes.error.message})
+            </p>
+          ) : (
+            <SalaryEditor
+              rows={(employeesRes.data ?? [])
+                .filter((e) => e.is_active)
+                .map((e): SalaryRow => ({
+                  id: e.id,
+                  full_name: e.full_name,
+                  dept_code: e.dept_code,
+                  emp_status: e.emp_status,
+                  ats_required: e.ats_required,
+                  salary:
+                    (salariesRes.data ?? []).find((s) => s.employee_id === e.id)?.monthly_salary ?? null,
+                }))}
+            />
+          )}
         </section>
       )}
 

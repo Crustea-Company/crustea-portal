@@ -40,3 +40,4 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+scripts/sekali-jalan/2026-11-28-impor-pengiriman.sql

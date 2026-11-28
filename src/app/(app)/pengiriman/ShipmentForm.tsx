@@ -1,0 +1,717 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import RupiahInput from "@/components/requests/RupiahInput";
+import { formatNumber } from "@/lib/format";
+import {
+  ITEM_UNITS,
+  findRates,
+  type ShipmentItem,
+  type ShipmentOption,
+  type ShippingRate,
+} from "@/lib/shipments";
+import type { LeadChoice, StockChoice } from "@/lib/shipments-data";
+import { saveShipment, type ShipmentInput } from "./actions";
+
+const inputClass =
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
+const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
+const hintClass = "font-normal text-slate-500";
+const SMALL =
+  "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100";
+
+export type BookEntry = { name: string; detail: string | null };
+
+export type ShipmentFormProps = {
+  initial: ShipmentInput;
+  id?: string;
+  optionsLocked?: boolean; // ongkir sudah disetujui
+  contacts: BookEntry[];
+  locations: BookEntry[];
+  rates: ShippingRate[];
+  assets: {
+    id: string;
+    code: string | null;
+    name: string;
+    location: string | null;
+  }[];
+  stockItems: StockChoice[];
+  leads: LeadChoice[]; // hanya lead yang sudah closing
+  projects: { id: string; number: string; name: string }[];
+};
+
+const emptyItem = (): ShipmentItem => ({
+  name: "",
+  qty: 1,
+  unit: "Unit",
+  asset_id: null,
+});
+const emptyOption = (): ShipmentOption => ({
+  courier: "",
+  service: "",
+  price: 0,
+  eta: "",
+  note: "",
+});
+
+export default function ShipmentForm({
+  initial,
+  id,
+  optionsLocked,
+  contacts,
+  locations,
+  rates,
+  assets,
+  stockItems,
+  leads,
+  projects,
+}: ShipmentFormProps) {
+  const router = useRouter();
+  const [form, setForm] = useState<ShipmentInput>(initial);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const set = (p: Partial<ShipmentInput>) => setForm((f) => ({ ...f, ...p }));
+  const contactBy = useMemo(
+    () => new Map(contacts.map((c) => [c.name.trim().toLowerCase(), c.detail])),
+    [contacts],
+  );
+  const locationBy = useMemo(
+    () =>
+      new Map(locations.map((c) => [c.name.trim().toLowerCase(), c.detail])),
+    [locations],
+  );
+  const assetBy = useMemo(
+    () => new Map(assets.map((a) => [a.id, a])),
+    [assets],
+  );
+  const stockBy = useMemo(
+    () => new Map(stockItems.map((x) => [x.id, x])),
+    [stockItems],
+  );
+  const leadBy = useMemo(() => new Map(leads.map((l) => [l.id, l])), [leads]);
+  const lead = form.lead_id ? leadBy.get(form.lead_id) : undefined;
+
+  // Lead dipilih: isi keperluan, penerima, dan alat (bila masih kosong) dari lead; kiriman lead tidak memotong stok.
+  function pickLead(leadId: string) {
+    const l = leadBy.get(leadId);
+    setForm((f) => {
+      const blankItems = f.items.every((it) => !it.name.trim());
+      return {
+        ...f,
+        lead_id: leadId,
+        purpose: f.purpose || (l ? `${l.number} · ${l.customer}` : ""),
+        receiver_name: f.receiver_name || l?.customer || "",
+        receiver_phone: f.receiver_phone || l?.contact || "",
+        receiver_location: f.receiver_location || l?.location || "",
+        items: (l && blankItems ? l.items : f.items).map((it) => ({
+          ...it,
+          deduct_stock: leadId ? false : it.deduct_stock,
+        })),
+      };
+    });
+  }
+
+  // Sumber alat: "" = lainnya, "stock:<id>" = barang stok, "asset:<id>" = aset Crustea.
+  function pickSource(i: number, value: string) {
+    const [kind, sid] = value.split(":");
+    const it = form.items[i];
+    if (kind === "stock") {
+      const x = stockBy.get(sid);
+      setItem(i, {
+        stock_item_id: sid,
+        asset_id: null,
+        name: it.name || x?.name || "",
+        unit: it.unit || x?.unit || "Unit",
+      });
+    } else if (kind === "asset") {
+      const a = assetBy.get(sid);
+      setItem(i, {
+        asset_id: sid,
+        stock_item_id: null,
+        deduct_stock: false,
+        name: it.name || a?.name || "",
+      });
+    } else {
+      setItem(i, { asset_id: null, stock_item_id: null, deduct_stock: false });
+    }
+  }
+
+  // Nama dari buku alamat: isi no. HP / alamat yang masih kosong.
+  function pickContact(side: "sender" | "receiver", name: string) {
+    const detail = contactBy.get(name.trim().toLowerCase());
+    setForm((f) => ({
+      ...f,
+      [`${side}_name`]: name,
+      [`${side}_phone`]: f[`${side}_phone`] || detail || "",
+    }));
+  }
+  function pickLocation(side: "sender" | "receiver", name: string) {
+    const detail = locationBy.get(name.trim().toLowerCase());
+    setForm((f) => ({
+      ...f,
+      [`${side}_location`]: name,
+      [`${side}_address`]: f[`${side}_address`] || detail || "",
+    }));
+  }
+  const setItem = (i: number, p: Partial<ShipmentItem>) =>
+    setForm((f) => ({
+      ...f,
+      items: f.items.map((it, j) => (j === i ? { ...it, ...p } : it)),
+    }));
+  const setOption = (i: number, p: Partial<ShipmentOption>) =>
+    setForm((f) => ({
+      ...f,
+      options: f.options.map((o, j) => (j === i ? { ...o, ...p } : o)),
+    }));
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setPending(true);
+    const res = await saveShipment(form, id ?? null);
+    if (!res.ok) {
+      setPending(false);
+      return setError(res.message);
+    }
+    router.push(`/pengiriman/${res.id}`);
+    router.refresh();
+  }
+
+  const party = (side: "sender" | "receiver", title: string) => (
+    <fieldset className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3">
+      <legend className="px-1 text-sm font-semibold text-slate-900">
+        {title}
+      </legend>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className={labelClass}>
+          Nama
+          <input
+            type="text"
+            list="book-contacts"
+            autoComplete="off"
+            value={form[`${side}_name`]}
+            onChange={(e) => pickContact(side, e.target.value)}
+            placeholder="Pilih atau ketik nama"
+            className={inputClass}
+          />
+        </label>
+        <label className={labelClass}>
+          No. HP
+          <input
+            type="text"
+            inputMode="tel"
+            value={form[`${side}_phone`]}
+            onChange={(e) => set({ [`${side}_phone`]: e.target.value })}
+            placeholder="08…"
+            className={inputClass}
+          />
+        </label>
+        <label className={labelClass}>
+          Lokasi
+          <input
+            type="text"
+            list="book-locations"
+            autoComplete="off"
+            value={form[`${side}_location`]}
+            onChange={(e) => pickLocation(side, e.target.value)}
+            placeholder="mis. Workshop Tangerang"
+            className={inputClass}
+          />
+        </label>
+        <label className={labelClass}>
+          Alamat lengkap
+          <input
+            type="text"
+            value={form[`${side}_address`]}
+            onChange={(e) => set({ [`${side}_address`]: e.target.value })}
+            placeholder="Jalan, desa, kecamatan, kota"
+            className={inputClass}
+          />
+        </label>
+      </div>
+    </fieldset>
+  );
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-4">
+      <datalist id="book-contacts">
+        {contacts.map((c) => (
+          <option key={c.name} value={c.name}>
+            {c.detail ?? ""}
+          </option>
+        ))}
+      </datalist>
+      <datalist id="book-locations">
+        {locations.map((c) => (
+          <option key={c.name} value={c.name}>
+            {c.detail ?? ""}
+          </option>
+        ))}
+      </datalist>
+
+      <label className={labelClass}>
+        <span>
+          Keperluan{" "}
+          <span className={hintClass}>
+            (mis. Pesanan Gracielia, Pameran DKP Jateng, Kembalikan ke workshop)
+          </span>
+        </span>
+        <input
+          type="text"
+          required
+          value={form.purpose}
+          onChange={(e) => set({ purpose: e.target.value })}
+          className={inputClass}
+        />
+      </label>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start">
+        <label className={labelClass}>
+          <span>
+            Lead penjualan{" "}
+            <span className={hintClass}>(closing, opsional)</span>
+          </span>
+          <select
+            value={form.lead_id}
+            onChange={(e) => pickLead(e.target.value)}
+            className={inputClass}
+          >
+            <option value="">Tidak terkait penjualan</option>
+            {leads.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.number} · {l.customer} · {l.stageLabel}
+              </option>
+            ))}
+          </select>
+          {lead && !lead.paid && (
+            <span className="rounded-lg bg-amber-50 px-2 py-1 text-xs font-normal text-amber-800">
+              Lead ini belum Lunas. Menurut alur penjualan, work order dan
+              pengiriman dilakukan setelah lunas.
+            </span>
+          )}
+        </label>
+        <label className={labelClass}>
+          <span>
+            Proyek <span className={hintClass}>(opsional)</span>
+          </span>
+          <select
+            value={form.project_id}
+            onChange={(e) => set({ project_id: e.target.value })}
+            className={inputClass}
+          >
+            <option value="">Tidak terkait proyek</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.number} · {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium text-slate-700">
+          Alat yang dikirim{" "}
+          <span className={hintClass}>
+            (pilih sumbernya: barang stok, aset Crustea, atau lainnya)
+          </span>
+        </legend>
+        {form.items.map((it, i) => (
+          <div
+            key={i}
+            className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2 rounded-xl border border-slate-200 p-2 sm:grid-cols-[minmax(0,1fr)_5rem_6rem]"
+          >
+            <input
+              type="text"
+              value={it.name}
+              onChange={(e) => setItem(i, { name: e.target.value })}
+              placeholder="Nama alat, mis. EBII, Mini Aerator"
+              aria-label={`Alat ${i + 1}`}
+              className={`${inputClass} col-span-2 sm:col-span-1`}
+            />
+            <input
+              type="number"
+              min={0}
+              step="any"
+              inputMode="decimal"
+              value={it.qty ?? ""}
+              onChange={(e) =>
+                setItem(i, {
+                  qty: e.target.value === "" ? null : Number(e.target.value),
+                })
+              }
+              aria-label={`Jumlah alat ${i + 1}`}
+              placeholder="Jml"
+              className={inputClass}
+            />
+            <select
+              value={it.unit ?? ""}
+              onChange={(e) => setItem(i, { unit: e.target.value })}
+              aria-label={`Satuan alat ${i + 1}`}
+              className={inputClass}
+            >
+              {[...new Set([...ITEM_UNITS, it.unit ?? ""])]
+                .filter(Boolean)
+                .map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+            </select>
+            <div className="col-span-2 flex flex-col gap-1 sm:col-span-3">
+              <div className="flex items-center gap-2">
+                <select
+                  value={
+                    it.stock_item_id
+                      ? `stock:${it.stock_item_id}`
+                      : it.asset_id
+                        ? `asset:${it.asset_id}`
+                        : ""
+                  }
+                  onChange={(e) => pickSource(i, e.target.value)}
+                  aria-label={`Sumber alat ${i + 1}`}
+                  className={`${inputClass} min-w-0 flex-1 text-sm`}
+                >
+                  <option value="">
+                    Sumber: lainnya (tanpa stok/aset)
+                  </option>
+                  {stockItems.length > 0 && (
+                    <optgroup label="Barang stok">
+                      {stockItems.map((x) => (
+                        <option key={x.id} value={`stock:${x.id}`}>
+                          {x.code} · {x.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {assets.length > 0 && (
+                    <optgroup label="Aset Crustea">
+                      {assets.map((a) => (
+                        <option key={a.id} value={`asset:${a.id}`}>
+                          {a.code ?? "Belum ada kode"} · {a.name}
+                          {a.location ? ` · ${a.location}` : ""}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                {form.items.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      set({ items: form.items.filter((_, j) => j !== i) })
+                    }
+                    className="shrink-0 px-1 text-sm font-medium text-red-700 hover:underline"
+                  >
+                    Hapus
+                  </button>
+                )}
+              </div>
+              {it.asset_id && (
+                <span className="text-xs text-slate-500">
+                  Aset ini pindah ke lokasi & penerima saat kiriman diterima.
+                </span>
+              )}
+              {it.stock_item_id &&
+                (form.lead_id ? (
+                  <span className="text-xs text-slate-500">
+                    Kiriman penjualan: stok tidak dipotong lagi (sudah saat Work
+                    order).
+                  </span>
+                ) : (
+                  <label className="flex items-center gap-2 text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={!!it.deduct_stock}
+                      onChange={(e) =>
+                        setItem(i, { deduct_stock: e.target.checked })
+                      }
+                      className="h-4 w-4 accent-brand-700"
+                    />
+                    Kurangi stok saat dikirim (sampel, hibah, ganti unit; bukan
+                    pindah gudang / pameran)
+                  </label>
+                ))}
+            </div>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() => set({ items: [...form.items, emptyItem()] })}
+          className={`self-start ${SMALL}`}
+        >
+          + Tambah alat
+        </button>
+      </fieldset>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <label className={labelClass}>
+          Berat
+          <input
+            type="number"
+            min={0}
+            step="any"
+            inputMode="decimal"
+            value={form.weight ?? ""}
+            onChange={(e) =>
+              set({
+                weight: e.target.value === "" ? null : Number(e.target.value),
+              })
+            }
+            className={inputClass}
+          />
+        </label>
+        <label className={labelClass}>
+          Satuan berat
+          <select
+            value={form.weight_unit}
+            onChange={(e) =>
+              set({ weight_unit: e.target.value as "kg" | "koli" })
+            }
+            className={inputClass}
+          >
+            <option value="kg">kg</option>
+            <option value="koli">koli</option>
+          </select>
+        </label>
+        <label className={`${labelClass} col-span-2 sm:col-span-1`}>
+          <span>
+            Rencana kirim <span className={hintClass}>(opsional)</span>
+          </span>
+          <input
+            type="date"
+            value={form.ship_date}
+            onChange={(e) => set({ ship_date: e.target.value })}
+            className={inputClass}
+          />
+        </label>
+      </div>
+
+      {party("sender", "Pengirim (titik jemput)")}
+      {party("receiver", "Penerima")}
+
+      {optionsLocked ? (
+        <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+          Opsi ongkir terkunci karena sudah disetujui F&A.
+        </p>
+      ) : (
+        <fieldset className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3">
+          <legend className="px-1 text-sm font-semibold text-slate-900">
+            Opsi ongkir{" "}
+            <span className={hintClass}>
+              (cari yang ekonomis, ajukan minimal 2 ke F&A)
+            </span>
+          </legend>
+          <RateFinder
+            rates={rates}
+            onPick={(o) =>
+              set({
+                options: [
+                  ...form.options.filter((x) => x.courier.trim()),
+                  o,
+                ].slice(0, 6),
+              })
+            }
+          />
+          {form.options.map((o, i) => (
+            <div
+              key={i}
+              className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-[1fr_1fr_10rem_5rem_auto]"
+            >
+              <input
+                type="text"
+                value={o.courier}
+                onChange={(e) => setOption(i, { courier: e.target.value })}
+                placeholder="Ekspedisi / travel"
+                aria-label={`Ekspedisi opsi ${i + 1}`}
+                className={inputClass}
+              />
+              <input
+                type="text"
+                value={o.service}
+                onChange={(e) => setOption(i, { service: e.target.value })}
+                placeholder="Layanan"
+                aria-label={`Layanan opsi ${i + 1}`}
+                className={inputClass}
+              />
+              <RupiahInput
+                id={`opt-price-${i}`}
+                value={o.price}
+                onChange={(n) => setOption(i, { price: n })}
+              />
+              <input
+                type="text"
+                value={o.eta}
+                onChange={(e) => setOption(i, { eta: e.target.value })}
+                placeholder="Hari"
+                aria-label={`Estimasi hari opsi ${i + 1}`}
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  set({ options: form.options.filter((_, j) => j !== i) })
+                }
+                className="text-sm font-medium text-red-700 hover:underline"
+              >
+                Hapus
+              </button>
+              <input
+                type="text"
+                value={o.note}
+                onChange={(e) => setOption(i, { note: e.target.value })}
+                placeholder="Catatan (mis. ada pick up, tarif per kg min. 10 kg)"
+                aria-label={`Catatan opsi ${i + 1}`}
+                className={`${inputClass} col-span-2 text-sm sm:col-span-5`}
+              />
+            </div>
+          ))}
+          {form.options.length < 6 && (
+            <button
+              type="button"
+              onClick={() => set({ options: [...form.options, emptyOption()] })}
+              className={`self-start ${SMALL}`}
+            >
+              + Opsi manual
+            </button>
+          )}
+        </fieldset>
+      )}
+
+      <label className={labelClass}>
+        <span>
+          Catatan{" "}
+          <span className={hintClass}>
+            (packing, foto packing, komponen yang dipisah, dll.)
+          </span>
+        </span>
+        <textarea
+          rows={3}
+          value={form.notes}
+          onChange={(e) => set({ notes: e.target.value })}
+          className={inputClass}
+        />
+      </label>
+
+      {error && (
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={pending}
+        className="rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
+      >
+        {pending
+          ? "Menyimpan..."
+          : id
+            ? "Simpan perubahan"
+            : "Kirim permintaan ke F&A"}
+      </button>
+    </form>
+  );
+}
+
+// Cari di tabel tarif (kota asal + tujuan), lalu pakai sebagai opsi ongkir.
+export function RateFinder({
+  rates,
+  onPick,
+}: {
+  rates: ShippingRate[];
+  onPick?: (o: ShipmentOption) => void;
+}) {
+  const origins = useMemo(
+    () => [...new Set(rates.map((r) => r.origin))].sort(),
+    [rates],
+  );
+  const [origin, setOrigin] = useState("");
+  const [dest, setDest] = useState("");
+  const found = dest.trim() ? findRates(rates, origin, dest).slice(0, 12) : [];
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
+        <select
+          value={origin}
+          onChange={(e) => setOrigin(e.target.value)}
+          aria-label="Kota asal"
+          className={inputClass}
+        >
+          <option value="">Semua kota asal</option>
+          {origins.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+        <input
+          type="search"
+          value={dest}
+          onChange={(e) => setDest(e.target.value)}
+          placeholder="Cek ongkir: ketik kota tujuan, mis. Subang"
+          aria-label="Kota tujuan"
+          className={inputClass}
+        />
+      </div>
+      {dest.trim() &&
+        (found.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            Belum ada tarif tersimpan untuk tujuan ini. Cek di rajaongkir.com /
+            berdu.id / cek-ongkir.com, lalu isi sebagai opsi manual.
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
+            {found.map((r) => (
+              <li
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+              >
+                <span className="min-w-0">
+                  <span className="font-medium text-slate-900">
+                    {r.courier} {r.service}
+                  </span>{" "}
+                  <span className="text-slate-500">
+                    · {r.origin} → {r.destination}
+                    {r.eta_days ? ` · ${r.eta_days} hari` : ""}
+                    {r.notes ? ` · ${r.notes}` : ""}
+                  </span>
+                  {r.conclusion && (
+                    <span className="ml-1 rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-800">
+                      {r.conclusion === "cheapest" ? "Termurah" : "Rekomendasi"}
+                    </span>
+                  )}
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="font-semibold tabular-nums">
+                    Rp{formatNumber(r.final_price)}
+                  </span>
+                  {onPick && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPick({
+                          courier: r.courier,
+                          service: r.service ?? "",
+                          price: r.final_price,
+                          eta: r.eta_days ?? "",
+                          note: [
+                            r.notes,
+                            `tarif ${r.origin} → ${r.destination}`,
+                          ]
+                            .filter(Boolean)
+                            .join(" · "),
+                        })
+                      }
+                      className={SMALL}
+                    >
+                      Pakai
+                    </button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ))}
+    </div>
+  );
+}
