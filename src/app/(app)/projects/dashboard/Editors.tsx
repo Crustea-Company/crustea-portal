@@ -443,7 +443,7 @@ function ImportJournal({ projectId, budget }: { projectId: string; budget: Budge
                 </ul>
               )}
               <p className="mt-1 text-xs text-slate-500">
-                {formatNumber(preview.rows.filter((t) => t.budget_line_id).length)} baris tertaut ke pos anggaran (dari kolom "Pos anggaran"); sisanya masuk "di luar anggaran" dan bisa diubah satu per satu. Semua baris ditambahkan sebagai transaksi baru; pastikan file ini belum pernah diimpor.
+                {formatNumber(preview.rows.filter((t) => t.budget_line_id).length)} baris tertaut ke pos anggaran (dari kolom &ldquo;Pos anggaran&rdquo;); sisanya masuk &ldquo;di luar anggaran&rdquo; dan bisa diubah satu per satu. Semua baris ditambahkan sebagai transaksi baru; pastikan file ini belum pernah diimpor.
               </p>
               <div className="mt-2 flex gap-2">
                 <button
