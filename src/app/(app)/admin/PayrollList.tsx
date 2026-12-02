@@ -157,11 +157,13 @@ function PayrollCard({
   period,
   slip,
   adjustmentsReady,
+  importedPeriod,
 }: {
   row: PayrollRow;
   period: string;
   slip: PublishedSlip | undefined;
   adjustmentsReady: boolean;
+  importedPeriod: boolean;
 }) {
   const data = slipOf(row, period);
   const value =
@@ -226,7 +228,7 @@ function PayrollCard({
           {row.net !== null && row.net < 0 && (
             <p className="mt-1 text-xs text-red-700">Potongan lebih besar dari gaji; gaji bersih minus.</p>
           )}
-          {adjustmentsReady && <AdjustmentEditor row={row} period={period} />}
+          {adjustmentsReady && !importedPeriod && <AdjustmentEditor row={row} period={period} />}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -256,6 +258,7 @@ export default function PayrollList({
   periodLabel,
   sort,
   adjustmentsReady,
+  importedPeriod,
 }: {
   rows: PayrollRow[];
   published: PublishedSlip[];
@@ -263,6 +266,7 @@ export default function PayrollList({
   periodLabel: string;
   sort: PayrollSort;
   adjustmentsReady: boolean;
+  importedPeriod: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -354,8 +358,17 @@ export default function PayrollList({
         </p>
       )}
 
+      {importedPeriod && (
+        <p className="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-700">
+          <span className="font-semibold text-slate-900">Periode hasil impor.</span> Angka {periodLabel} diambil apa
+          adanya dari Excel Remunerasi 2026 (Final Salary) dan tidak dihitung ulang dari ATS. {published.length} slip sudah
+          terbit dan bisa dilihat karyawan di Log Kerja; potongan, terbit ulang, dan tarik slip tidak tersedia untuk
+          periode ini.
+        </p>
+      )}
+
       {/* Slip gaji: terbitkan agar karyawan bisa melihat slipnya sendiri di Log Kerja */}
-      {adjustmentsReady && (
+      {adjustmentsReady && !importedPeriod && (
         <section className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -463,6 +476,7 @@ export default function PayrollList({
                 period={period}
                 slip={slipOfEmp.get(r.employeeId)}
                 adjustmentsReady={adjustmentsReady}
+                importedPeriod={importedPeriod}
               />
             ))}
           </ul>

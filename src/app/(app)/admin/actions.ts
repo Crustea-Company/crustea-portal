@@ -178,6 +178,20 @@ export async function saveSalary(employeeId: string, salary: number | null): Pro
 
 // ---------- Rekap gaji: potongan/tambahan & slip (migrasi 039) ----------
 
+const IMPORTED_PERIOD_MSG =
+  "Periode ini hasil impor dari Excel Remunerasi; angkanya tidak bisa diubah, diterbitkan ulang, atau ditarik dari aplikasi.";
+
+// Periode yang slipnya hasil impor Excel (data.source = 'import') dikunci dari aplikasi.
+async function isImportedPeriod(supabase: Awaited<ReturnType<typeof createClient>>, periodMonth: string) {
+  const { data } = await supabase
+    .from("payroll_slips")
+    .select("employee_id")
+    .eq("period_month", periodMonth)
+    .eq("data->>source", "import")
+    .limit(1);
+  return (data ?? []).length > 0;
+}
+
 export type AdjustmentInput = {
   employeeId: string;
   periodMonth: string;
@@ -198,6 +212,7 @@ export async function addPayrollAdjustment(input: AdjustmentInput): Promise<Resu
   const note = input.note.trim().slice(0, 300) || null;
 
   const supabase = await createClient();
+  if (await isImportedPeriod(supabase, input.periodMonth)) return { ok: false, message: IMPORTED_PERIOD_MSG };
   const { error } = await supabase.from("payroll_adjustments").insert({
     employee_id: input.employeeId,
     period_month: input.periodMonth,
@@ -233,6 +248,7 @@ export async function publishPayslips(periodMonth: string): Promise<Result> {
   if (!PERIOD_RE.test(periodMonth)) return { ok: false, message: "Periode tidak valid." };
 
   const supabase = await createClient();
+  if (await isImportedPeriod(supabase, periodMonth)) return { ok: false, message: IMPORTED_PERIOD_MSG };
   const { rows, error: loadError, adjustmentsReady } = await loadPayroll(supabase, periodMonth);
   if (loadError) return { ok: false, message: loadError };
   if (!adjustmentsReady) return { ok: false, message: "Jalankan dulu migrasi 039_potongan_dan_slip_gaji.sql di Supabase." };
@@ -273,6 +289,7 @@ export async function unpublishPayslips(periodMonth: string): Promise<Result> {
   if (!PERIOD_RE.test(periodMonth)) return { ok: false, message: "Periode tidak valid." };
 
   const supabase = await createClient();
+  if (await isImportedPeriod(supabase, periodMonth)) return { ok: false, message: IMPORTED_PERIOD_MSG };
   const { error } = await supabase.from("payroll_slips").delete().eq("period_month", periodMonth);
   if (error) return { ok: false, message: `Gagal menarik slip: ${error.message}` };
 

@@ -11,6 +11,7 @@ import {
   sumAdjustments,
   type Adjustment,
   type AdjustmentKind,
+  rowFromSlip,
   type PayrollRow,
   type SlipData,
 } from "@/lib/payroll";
@@ -32,6 +33,7 @@ export async function loadPayroll(
   rows: PayrollRow[];
   published: PublishedSlip[];
   adjustmentsReady: boolean; // false = migrasi 039 belum dijalankan
+  importedPeriod: boolean; // periode hasil impor Excel: baris dari slip impor, tidak bisa diubah/diterbitkan ulang
   error: string | null;
 }> {
   const [empRes, snapRes, salaryRes, corrections, adjRes, slipRes, deptRes] =
@@ -72,6 +74,7 @@ export async function loadPayroll(
       rows: [],
       published: [],
       adjustmentsReady: false,
+      importedPeriod: false,
       error: error.message,
     };
   const adjustmentsReady = !adjRes.error && !slipRes.error;
@@ -120,7 +123,7 @@ export async function loadPayroll(
   const snapIds = new Set(
     (snapRes.data ?? []).map((s) => s.employee_id as string),
   );
-  const rows: PayrollRow[] = [
+  let rows: PayrollRow[] = [
     ...(snapRes.data ?? []).map((s) => {
       const id = s.employee_id as string;
       const e = empById.get(id);
@@ -174,6 +177,17 @@ export async function loadPayroll(
       }),
   ];
 
+  // Periode hasil impor Excel Remunerasi: angka diambil apa adanya dari slip impor, tidak dihitung ulang.
+  const importedSlips = adjustmentsReady
+    ? (slipRes.data ?? []).filter((s) => (s.data as SlipData | null)?.source === "import")
+    : [];
+  const importedPeriod = importedSlips.length > 0;
+  if (importedPeriod) {
+    rows = importedSlips.map((s) =>
+      rowFromSlip(s.employee_id as string, s.data as SlipData, empById.get(s.employee_id as string)?.is_active ?? false),
+    );
+  }
+
   const rowOf = new Map(rows.map((r) => [r.employeeId, r]));
   const published = adjustmentsReady
     ? (slipRes.data ?? []).map((s): PublishedSlip => {
@@ -184,11 +198,10 @@ export async function loadPayroll(
           publishedAt: s.published_at as string,
           verifyCode: (s.verify_code as string | null | undefined) ?? null,
           changed:
-            !now ||
-            slipFingerprint(now) !== slipFingerprint(s.data as SlipData),
+            !importedPeriod && (!now || slipFingerprint(now) !== slipFingerprint(s.data as SlipData)),
         };
       })
     : [];
 
-  return { rows, published, adjustmentsReady, error: null };
+  return { rows, published, adjustmentsReady, importedPeriod, error: null };
 }

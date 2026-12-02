@@ -32,7 +32,7 @@ export default async function PayrollRecap({
     );
   }
 
-  const { rows, published, adjustmentsReady, error } = await loadPayroll(supabase, selected);
+  const { rows, published, adjustmentsReady, importedPeriod, error } = await loadPayroll(supabase, selected);
   if (error) {
     return (
       <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
@@ -90,6 +90,7 @@ export default async function PayrollRecap({
         periodLabel={periodLabel(selected)}
         sort={sortKey}
         adjustmentsReady={adjustmentsReady}
+        importedPeriod={importedPeriod}
       />
 
       <p className="text-xs text-slate-500">

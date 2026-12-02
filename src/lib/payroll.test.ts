@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   netPay,
+  rowFromSlip,
+  slipFingerprint,
   slipOf,
   sortPayroll,
   sumAdjustments,
@@ -118,5 +120,13 @@ describe("slip tanpa lembur", () => {
     expect(s.achievement).toBe(1);
     expect(s.total_hours).toBe(160);
     expect(s.paid).toBe(4_000_000);
+  });
+});
+
+describe("slip hasil impor", () => {
+  it("baris dari slip impor menghasilkan slip yang sama (tidak dianggap berubah)", () => {
+    const data = { ...slipOf(row({ name: "Ani", adjustments: [{ kind: "addition", label: "Penyesuaian", amount: 500 }], additions: 500, net: 2_500_500 }), "2026-07-01")!, source: "import" as const };
+    const again = slipOf(rowFromSlip("x", data, true), "2026-07-01")!;
+    expect(slipFingerprint(again)).toBe(slipFingerprint(data));
   });
 });

@@ -41,3 +41,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 scripts/sekali-jalan/2026-11-28-impor-pengiriman.sql
+
+# File gaji untuk impor (rahasia, jangan ke GitHub)
+/impor-gaji/

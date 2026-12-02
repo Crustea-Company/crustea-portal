@@ -116,6 +116,7 @@ export type SlipData = {
   name: string;
   dept: string;
   dept_name?: string; // slip lama (sebelum 2 Des 2026) belum punya
+  source?: "import"; // slip hasil impor Excel Remunerasi (Jul-Okt 2026): angka apa adanya, tidak dihitung ulang
   job_title: string | null;
   emp_status: string;
   ats: "ats" | "noats";
@@ -178,4 +179,29 @@ export function slipFingerprint(s: SlipData): string {
       (a) => `${a.kind}:${a.label}:${a.amount}:${a.note ?? ""}`,
     ),
   ].join("|");
+}
+
+// Baris rekap dari slip hasil impor (angka diambil apa adanya).
+export function rowFromSlip(employeeId: string, d: SlipData, active: boolean): PayrollRow {
+  return {
+    employeeId,
+    kind: d.ats,
+    name: d.name,
+    dept: d.dept,
+    deptName: d.dept_name ?? d.dept,
+    jobTitle: d.job_title,
+    status: d.emp_status,
+    active,
+    totalHours: d.total_hours,
+    expectedHours: d.expected_hours,
+    achievement: d.achievement,
+    imported: true,
+    salary: d.salary,
+    paid: d.paid,
+    correctionHours: 0,
+    adjustments: d.adjustments,
+    additions: d.additions,
+    deductions: d.deductions,
+    net: d.net,
+  };
 }
