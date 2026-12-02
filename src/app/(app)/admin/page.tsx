@@ -8,6 +8,7 @@ import PeriodRow, { type PeriodInfo } from "./PeriodRow";
 import EmployeeManager, { type AdminEmployee } from "./EmployeeManager";
 import TravelRatesEditor from "./TravelRatesEditor";
 import SalaryEditor, { type SalaryRow } from "./SalaryEditor";
+import PayrollRecap from "./PayrollRecap";
 import { loadTravelSetup } from "@/lib/travel-data";
 
 export const metadata: Metadata = { title: "Admin - Crustea Portal" };
@@ -78,6 +79,7 @@ const TABS = [
   { key: "periode", label: "Periode ATS" },
   { key: "dinas", label: "Tarif dinas" },
   { key: "gaji", label: "Gaji" },
+  { key: "rekap-gaji", label: "Rekap gaji" },
   { key: "riwayat", label: "Riwayat perubahan" },
 ] as const;
 
@@ -164,16 +166,21 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
 
   const audit = (auditRes.data ?? []) as AuditRow[];
 
+  // Rekap gaji: periode yang punya snapshot (terbaru dulu); bawaan = periode terbaru yang dikunci.
+  const recapPeriods = [...snapshotCount.keys()].sort().reverse();
+  const askedPeriod = typeof params.periode === "string" ? params.periode : "";
+  const recapPeriod = recapPeriods.includes(askedPeriod) ? askedPeriod : (recapPeriods[0] ?? null);
+
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
       <h1 className="text-2xl font-bold text-slate-900">Admin</h1>
 
-      <nav className="flex rounded-lg border border-slate-300 bg-white p-0.5 text-sm">
+      <nav className="flex overflow-x-auto rounded-lg border border-slate-300 bg-white p-0.5 text-sm">
         {TABS.map((t) => (
           <Link
             key={t.key}
             href={`/admin?bagian=${t.key}`}
-            className={`flex-1 rounded-md px-2 py-1.5 text-center font-medium ${
+            className={`flex-1 whitespace-nowrap rounded-md px-2 py-1.5 text-center font-medium ${
               tab === t.key ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
             }`}
           >
@@ -246,6 +253,22 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                 }))}
             />
           )}
+        </section>
+      )}
+
+      {tab === "rekap-gaji" && (
+        <section>
+          <h2 className="mb-1 font-semibold text-slate-900">Rekap gaji per periode</h2>
+          <p className="mb-3 text-sm text-slate-600">
+            Gaji dibayar dari ketercapaian ATS periode yang sudah ditutup. Tutup periode dulu di tab Periode ATS agar
+            angkanya terkunci.
+          </p>
+          <PayrollRecap
+            supabase={supabase}
+            periods={recapPeriods}
+            selected={recapPeriod}
+            sort={typeof params.urut === "string" ? params.urut : "dept"}
+          />
         </section>
       )}
 

@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { TRAVEL_PARAM_KEYS, defaultGrade, type TravelParams, type TravelRate } from "@/lib/travel";
+import { ADJUSTMENT_LABEL, slipOf, type AdjustmentKind } from "@/lib/payroll";
+import { loadPayroll } from "@/lib/payroll-data";
 
 type Result = { ok: boolean; message: string };
 
@@ -172,4 +174,109 @@ export async function saveSalary(employeeId: string, salary: number | null): Pro
   revalidatePath("/admin");
   revalidatePath("/log-kerja");
   return { ok: true, message: salary ? "Gaji disimpan." : "Gaji dihapus." };
+}
+
+// ---------- Rekap gaji: potongan/tambahan & slip (migrasi 039) ----------
+
+export type AdjustmentInput = {
+  employeeId: string;
+  periodMonth: string;
+  kind: AdjustmentKind;
+  label: string;
+  amount: number;
+  note: string;
+};
+
+export async function addPayrollAdjustment(input: AdjustmentInput): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (me?.app_role !== "admin") return { ok: false, message: "Hanya admin yang boleh melakukan ini." };
+  if (!PERIOD_RE.test(input.periodMonth)) return { ok: false, message: "Periode tidak valid." };
+  if (input.kind !== "deduction" && input.kind !== "addition") return { ok: false, message: "Jenis tidak valid." };
+  const label = input.label.trim();
+  if (!label || label.length > 80) return { ok: false, message: "Nama potongan/tambahan wajib diisi (maks. 80 huruf)." };
+  if (!Number.isSafeInteger(input.amount) || input.amount <= 0) return { ok: false, message: "Jumlah harus lebih dari 0." };
+  const note = input.note.trim().slice(0, 300) || null;
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("payroll_adjustments").insert({
+    employee_id: input.employeeId,
+    period_month: input.periodMonth,
+    kind: input.kind,
+    label,
+    amount: input.amount,
+    note,
+    created_by: me.id,
+  });
+  if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
+
+  revalidatePath("/admin");
+  return { ok: true, message: `${ADJUSTMENT_LABEL[input.kind]} disimpan.` };
+}
+
+export async function deletePayrollAdjustment(id: number): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (me?.app_role !== "admin") return { ok: false, message: "Hanya admin yang boleh melakukan ini." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("payroll_adjustments").delete().eq("id", id);
+  if (error) return { ok: false, message: `Gagal menghapus: ${error.message}` };
+
+  revalidatePath("/admin");
+  return { ok: true, message: "Dihapus." };
+}
+
+// Terbitkan (atau terbitkan ulang) slip semua karyawan yang sudah bisa dihitung di periode ini.
+// Angka dihitung ulang di server dari data terbaru, lalu disalin beku ke payroll_slips.
+export async function publishPayslips(periodMonth: string): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (me?.app_role !== "admin") return { ok: false, message: "Hanya admin yang boleh melakukan ini." };
+  if (!PERIOD_RE.test(periodMonth)) return { ok: false, message: "Periode tidak valid." };
+
+  const supabase = await createClient();
+  const { rows, error: loadError, adjustmentsReady } = await loadPayroll(supabase, periodMonth);
+  if (loadError) return { ok: false, message: loadError };
+  if (!adjustmentsReady) return { ok: false, message: "Jalankan dulu migrasi 039_potongan_dan_slip_gaji.sql di Supabase." };
+
+  const now = new Date().toISOString();
+  const slips = rows.flatMap((r) => {
+    const data = slipOf(r, periodMonth);
+    return data
+      ? [{ employee_id: r.employeeId, period_month: periodMonth, data, net: data.net, published_by: me.id, published_at: now }]
+      : [];
+  });
+  if (slips.length === 0) return { ok: false, message: "Belum ada slip yang bisa diterbitkan (gaji belum diisi)." };
+
+  const { error } = await supabase.from("payroll_slips").upsert(slips);
+  if (error) return { ok: false, message: `Gagal menerbitkan: ${error.message}` };
+  // Slip lama milik karyawan yang kini tidak bisa dihitung (mis. gaji dihapus) ditarik.
+  const ids = slips.map((s) => s.employee_id);
+  const { error: cleanError } = await supabase
+    .from("payroll_slips")
+    .delete()
+    .eq("period_month", periodMonth)
+    .not("employee_id", "in", `(${ids.join(",")})`);
+  if (cleanError) return { ok: false, message: `Slip terbit, tetapi gagal merapikan slip lama: ${cleanError.message}` };
+
+  revalidatePath("/admin");
+  revalidatePath("/log-kerja");
+  const skipped = rows.length - slips.length;
+  return {
+    ok: true,
+    message: `${slips.length} slip diterbitkan.${skipped ? ` ${skipped} karyawan dilewati (gaji belum diisi / belum dihitung).` : ""}`,
+  };
+}
+
+// Tarik semua slip periode ini: karyawan tidak lagi bisa melihatnya. Potongan/tambahan tidak ikut terhapus.
+export async function unpublishPayslips(periodMonth: string): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (me?.app_role !== "admin") return { ok: false, message: "Hanya admin yang boleh melakukan ini." };
+  if (!PERIOD_RE.test(periodMonth)) return { ok: false, message: "Periode tidak valid." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("payroll_slips").delete().eq("period_month", periodMonth);
+  if (error) return { ok: false, message: `Gagal menarik slip: ${error.message}` };
+
+  revalidatePath("/admin");
+  revalidatePath("/log-kerja");
+  return { ok: true, message: "Slip ditarik. Karyawan tidak lagi bisa melihatnya." };
 }

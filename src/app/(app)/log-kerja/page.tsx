@@ -15,6 +15,8 @@ import LogList, { type WorkLog } from "./LogList";
 import PeriodPicker from "./PeriodPicker";
 import LogSummaryCards from "./LogSummaryCards";
 import SalaryEstimateCard from "./SalaryEstimateCard";
+import PayslipList from "./PayslipList";
+import type { SlipData } from "@/lib/payroll";
 import ExportPanel from "./ExportPanel";
 import { exportableEmployees } from "@/lib/access";
 import EmployeePicker from "./EmployeePicker";
@@ -55,7 +57,7 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
   const exportEmployeesPromise = exportableEmployees(me);
 
   // Selalu batasi ke satu karyawan: admin, CEO, dan head juga boleh membaca log orang lain.
-  const [periodRes, weekRes, listRes, monthsRes, lockedRes, snapshotRes, salaryRes] = await Promise.all([
+  const [periodRes, weekRes, listRes, monthsRes, lockedRes, snapshotRes, salaryRes, slipsRes] = await Promise.all([
     supabase.from("work_logs").select("minutes").eq("employee_id", viewed.id).eq("period_month", currentPeriod),
     supabase
       .from("work_logs")
@@ -81,6 +83,14 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
     viewingOther
       ? Promise.resolve({ data: null })
       : supabase.from("employee_salaries").select("monthly_salary").eq("employee_id", me.id).maybeSingle(),
+    // Slip gaji yang sudah diterbitkan admin (migrasi 039), hanya milik sendiri.
+    viewingOther
+      ? Promise.resolve({ data: null })
+      : supabase
+          .from("payroll_slips")
+          .select("*") // termasuk verify_code bila migrasi 040 sudah dijalankan
+          .eq("employee_id", me.id)
+          .order("period_month", { ascending: false }),
   ]);
 
   const error =
@@ -186,6 +196,17 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
         defaultPeriod={selectedPeriod}
         today={today}
       />
+
+      {/* Galat (mis. migrasi 039 belum dijalankan) diabaikan: bagian ini tidak tampil. */}
+      {!viewingOther && (slipsRes.data ?? []).length > 0 && (
+        <PayslipList
+          slips={(slipsRes.data ?? []).map((s) => ({
+            data: s.data as SlipData,
+            publishedAt: s.published_at as string,
+            verifyCode: (s.verify_code as string | null | undefined) ?? null,
+          }))}
+        />
+      )}
 
       <section>
         <h2 className="mb-3 font-semibold text-slate-900">Riwayat ketercapaian (periode ditutup)</h2>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatDuration,
+  paidSalary,
   salaryEstimate,
   formatHours,
   formatPercent,
@@ -136,5 +137,14 @@ describe("estimasi gaji", () => {
   it("ekspektasi mengikuti status kerja (PKWT 80 jam, Intern 40 jam per bulan)", () => {
     expect(salaryEstimate(2_400_000, "PKWT", 2_400).estimate).toBe(1_200_000);
     expect(salaryEstimate(1_200_000, "INTERN", 2_400).estimate).toBe(1_200_000);
+  });
+});
+
+describe("gaji dibayar dari snapshot", () => {
+  it("gaji x ketercapaian, maksimal gaji penuh, tidak negatif", () => {
+    expect(paidSalary(3_000_000, 0.85)).toBe(2_550_000);
+    expect(paidSalary(3_000_000, 1.2)).toBe(3_000_000);
+    expect(paidSalary(3_000_000, 0)).toBe(0);
+    expect(paidSalary(3_000_000, -0.1)).toBe(0);
   });
 });

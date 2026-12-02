@@ -89,6 +89,12 @@ export function salaryEstimate(monthlySalary: number, status: Employee["emp_stat
   const expectedMinutes = monthlyExpectedHours(status) * 60;
   const perMinute = monthlySalary / expectedMinutes;
   const achievement = periodMinutes / expectedMinutes;
-  const estimate = Math.round(Math.min(monthlySalary, periodMinutes * perMinute));
+  const estimate = paidSalary(monthlySalary, achievement);
   return { perMinute, achievement, estimate, shortfall: monthlySalary - estimate, full: estimate >= monthlySalary };
+}
+
+// Gaji dibayar dari ketercapaian (1.0 = 100%): gaji x ketercapaian, maksimal gaji penuh (tanpa lembur).
+// Dipakai estimasi di Log Kerja dan Rekap gaji di Admin (dari snapshot periode yang sudah dikunci).
+export function paidSalary(monthlySalary: number, achievement: number): number {
+  return Math.round(Math.min(monthlySalary, monthlySalary * Math.max(0, achievement)));
 }

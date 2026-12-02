@@ -1,0 +1,181 @@
+// Rekap gaji & slip gaji (Admin > Rekap gaji, Log Kerja > Slip gaji). Logika murni, tanpa database.
+// Gaji dibayar dari ATS = gaji bulanan x ketercapaian snapshot (maks. gaji penuh; tidak wajib ATS = penuh),
+// lalu ditambah tambahan dan dikurangi potongan per periode (migrasi 039).
+
+export type AdjustmentKind = "deduction" | "addition";
+export const ADJUSTMENT_LABEL: Record<AdjustmentKind, string> = {
+  deduction: "Potongan",
+  addition: "Tambahan",
+};
+
+export type Adjustment = {
+  id?: number;
+  kind: AdjustmentKind;
+  label: string;
+  amount: number;
+  note?: string | null;
+};
+
+// Jenis baris rekap: dari snapshot / tidak wajib ATS (gaji penuh) / wajib ATS tanpa snapshot (belum dihitung).
+export type PayrollKind = "ats" | "noats" | "nosnap";
+
+export type PayrollRow = {
+  employeeId: string;
+  kind: PayrollKind;
+  name: string;
+  dept: string;
+  deptName: string; // nama departemen lengkap (untuk slip)
+  jobTitle: string | null;
+  status: string;
+  active: boolean;
+  totalHours: number | null;
+  expectedHours: number;
+  achievement: number; // 1.0 = 100%
+  imported: boolean;
+  salary: number | null;
+  paid: number | null; // gaji dibayar dari ATS
+  correctionHours: number;
+  adjustments: Adjustment[];
+  additions: number;
+  deductions: number;
+  net: number | null; // gaji bersih = paid + additions - deductions
+};
+
+export function sumAdjustments(list: Adjustment[]) {
+  let additions = 0;
+  let deductions = 0;
+  for (const a of list) {
+    if (a.kind === "addition") additions += a.amount;
+    else deductions += a.amount;
+  }
+  return { additions, deductions };
+}
+
+export function netPay(paid: number | null, list: Adjustment[]): number | null {
+  if (paid === null) return null;
+  const { additions, deductions } = sumAdjustments(list);
+  return paid + additions - deductions;
+}
+
+// ---------- Urutkan ----------
+export const PAYROLL_SORTS = [
+  { key: "dept", label: "Departemen" },
+  { key: "nama", label: "Nama (A-Z)" },
+  { key: "bersih", label: "Gaji bersih terbesar" },
+  { key: "dibayar", label: "Gaji dibayar terbesar" },
+  { key: "gaji", label: "Gaji bulanan terbesar" },
+  { key: "capaian-rendah", label: "Ketercapaian terendah" },
+  { key: "capaian-tinggi", label: "Ketercapaian tertinggi" },
+  { key: "potongan", label: "Potongan terbesar" },
+] as const;
+export type PayrollSort = (typeof PAYROLL_SORTS)[number]["key"];
+
+const byName = (a: PayrollRow, b: PayrollRow) =>
+  a.name.localeCompare(b.name, "id");
+// Angka kosong (gaji belum diisi / belum dihitung) selalu di bawah.
+const desc =
+  (f: (r: PayrollRow) => number | null) => (a: PayrollRow, b: PayrollRow) =>
+    (f(b) ?? -Infinity) - (f(a) ?? -Infinity) || byName(a, b);
+// Ketercapaian hanya bermakna untuk baris dari snapshot; lainnya di bawah.
+const achievementOf = (r: PayrollRow) =>
+  r.kind === "ats" ? r.achievement : null;
+
+export function sortPayroll(
+  rows: PayrollRow[],
+  sort: PayrollSort,
+): PayrollRow[] {
+  const list = [...rows];
+  switch (sort) {
+    case "nama":
+      return list.sort(byName);
+    case "bersih":
+      return list.sort(desc((r) => r.net));
+    case "dibayar":
+      return list.sort(desc((r) => r.paid));
+    case "gaji":
+      return list.sort(desc((r) => r.salary));
+    case "potongan":
+      return list.sort(desc((r) => r.deductions));
+    case "capaian-tinggi":
+      return list.sort(desc(achievementOf));
+    case "capaian-rendah":
+      return list.sort(
+        (a, b) =>
+          (achievementOf(a) ?? Infinity) - (achievementOf(b) ?? Infinity) ||
+          byName(a, b),
+      );
+    default:
+      return list.sort((a, b) => a.dept.localeCompare(b.dept) || byName(a, b));
+  }
+}
+
+// ---------- Slip ----------
+// Isi slip yang dibekukan di payroll_slips.data saat diterbitkan.
+export type SlipData = {
+  period_month: string;
+  name: string;
+  dept: string;
+  dept_name?: string; // slip lama (sebelum 2 Des 2026) belum punya
+  job_title: string | null;
+  emp_status: string;
+  ats: "ats" | "noats";
+  total_hours: number | null;
+  expected_hours: number;
+  achievement: number;
+  salary: number;
+  paid: number;
+  adjustments: Adjustment[];
+  additions: number;
+  deductions: number;
+  net: number;
+};
+
+// Baris yang bisa dibuatkan slip: sudah ada gaji dan sudah dihitung.
+// Belum ada lembur: di slip ketercapaian dibatasi 100% dan jam tercatat dibatasi jam ekspektasi
+// (gaji dibayar memang sudah maksimal gaji penuh).
+export function slipOf(row: PayrollRow, periodMonth: string): SlipData | null {
+  if (
+    row.kind === "nosnap" ||
+    row.salary === null ||
+    row.paid === null ||
+    row.net === null
+  )
+    return null;
+  return {
+    period_month: periodMonth,
+    name: row.name,
+    dept: row.dept,
+    dept_name: row.deptName,
+    job_title: row.jobTitle,
+    emp_status: row.status,
+    ats: row.kind,
+    total_hours:
+      row.totalHours === null ? null : Math.min(row.totalHours, row.expectedHours),
+    expected_hours: row.expectedHours,
+    achievement: Math.min(Math.max(row.achievement, 0), 1),
+    salary: row.salary,
+    paid: row.paid,
+    adjustments: row.adjustments.map(({ kind, label, amount, note }) => ({
+      kind,
+      label,
+      amount,
+      note: note ?? null,
+    })),
+    additions: row.additions,
+    deductions: row.deductions,
+    net: row.net,
+  };
+}
+
+// Sidik angka slip untuk mendeteksi "berubah sejak diterbitkan" (urutan kunci jsonb tidak berpengaruh).
+export function slipFingerprint(s: SlipData): string {
+  return [
+    s.salary,
+    s.achievement,
+    s.paid,
+    s.net,
+    ...s.adjustments.map(
+      (a) => `${a.kind}:${a.label}:${a.amount}:${a.note ?? ""}`,
+    ),
+  ].join("|");
+}

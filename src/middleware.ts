@@ -11,7 +11,8 @@ import {
 
 // Halaman yang boleh dibuka tanpa login. /investor = dashboard proyek hanya-baca lewat kode investor
 // (datanya hanya dari fungsi database investor_dashboard yang dipanggil server dengan kunci server).
-const PUBLIC_PATHS = ["/login", "/auth", "/investor"];
+// /verifikasi-slip = cek keaslian slip gaji lewat kode di slip (fungsi verify_payslip, kunci server).
+const PUBLIC_PATHS = ["/login", "/auth", "/investor", "/verifikasi-slip"];
 
 let warnedSecret = false;
 
