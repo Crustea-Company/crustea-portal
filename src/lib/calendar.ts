@@ -38,7 +38,7 @@ const KIND_STYLE: Record<CalKind, KindStyle> = {
   milestone: { label: "Milestone", chip: "bg-indigo-50 text-indigo-800", dot: "bg-indigo-500" },
   program: { label: "Program", chip: "bg-violet-50 text-violet-800", dot: "bg-violet-500" },
   request: { label: "Pengajuan", chip: "bg-amber-50 text-amber-800", dot: "bg-amber-500" },
-  shipment: { label: "Pengiriman", chip: "bg-sky-50 text-sky-800", dot: "bg-sky-500" },
+  shipment: { label: "Pengiriman", chip: "bg-slate-100 text-slate-700", dot: "bg-slate-500" },
   event: { label: "Acara", chip: "bg-emerald-50 text-emerald-800", dot: "bg-emerald-500" },
   holiday: { label: "Libur", chip: "bg-rose-50 text-rose-700", dot: "bg-rose-400" },
 };

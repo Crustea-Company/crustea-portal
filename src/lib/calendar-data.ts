@@ -1,7 +1,7 @@
 // Pemuat data Kalender. Memakai client pengguna, jadi aturan akses (RLS) tetap berlaku.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Employee } from "@/lib/auth";
-import { REQUEST_COLUMNS, type RequestRow } from "@/lib/requests";
+import type { RequestRow } from "@/lib/requests";
 import { SHIPMENT_STAGE_LABEL, type ShipmentStage } from "@/lib/shipments";
 import { addDays } from "@/lib/reminder-brief";
 import {
@@ -121,7 +121,7 @@ export async function loadCalendar(
     want("request")
       ? supabase
           .from("requests")
-          .select(REQUEST_COLUMNS)
+          .select("id, kind, number, requester_id, dept_code, status, sla_due, assigner_id") // tanpa data/rupiah
           .not("status", "in", "(draft,completed,rejected)")
           .gte("sla_due", jakartaStart(from))
           .lt("sla_due", jakartaStart(addDays(to, 1)))
@@ -219,7 +219,7 @@ export async function loadCalendar(
       allDay: true,
       title: `${r.number} · ${requestWaitingOn(r)}`,
       href: `/pengajuan/${r.id}`,
-      overdue: isOverdue(date, today),
+      overdue: Date.parse(r.sla_due) < Date.now(), // SLA berupa waktu, bukan hanya tanggal
       dept,
     });
   }

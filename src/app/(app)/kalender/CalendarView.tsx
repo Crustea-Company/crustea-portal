@@ -18,7 +18,7 @@ function ItemChip({ item, compact }: { item: CalItem; compact?: boolean }) {
   const st = kindStyle(item.kind);
   const tone = item.overdue ? "bg-red-50 text-red-700" : st.chip;
   const text = `${item.time ? `${item.time} ` : ""}${item.title}`;
-  const cls = `block rounded-md px-1.5 ${compact ? "truncate py-0.5 text-[11px] leading-4" : "px-2.5 py-2 text-[15px] md:py-1.5 md:text-sm"} ${tone} ${
+  const cls = `block rounded-md ${compact ? "truncate px-1.5 py-0.5 text-[11px] leading-4" : "px-2.5 py-2 text-[15px] md:py-1.5 md:text-sm"} ${tone} ${
     item.done ? "line-through opacity-60" : ""
   }`;
   if (item.kind === "holiday") {

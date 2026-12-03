@@ -124,7 +124,7 @@ export default async function KalenderPage({ searchParams }: { searchParams: Pro
         })}
       </nav>
 
-      <CalendarView month={month} weeks={grid.weeks} items={items} today={today} />
+      <CalendarView key={month} month={month} weeks={grid.weeks} items={items} today={today} />
 
       <p className="text-[13px] text-slate-500 md:text-xs">
         Menampilkan tenggat dan jadwal dari semua modul. Mengubah tanggal dilakukan di halaman asalnya (klik itemnya).
