@@ -3,7 +3,7 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
 import { deptShort } from "@/lib/reminder-brief";
-import { resolveScope, type FlashScope } from "@/lib/reminder-brief-data";
+import { type FlashScope } from "@/lib/reminder-brief-data";
 import { loadCalendar } from "@/lib/calendar-data";
 import {
   CAL_KINDS,
@@ -32,18 +32,19 @@ export default async function KalenderPage({ searchParams }: { searchParams: Pro
   const month = parseMonth(sp.bulan, today);
   const kinds = parseKinds(sp.jenis);
 
-  // Hak cakupan dicek di server: yang tidak berhak otomatis menjadi "saya".
-  const scope: FlashScope = resolveScope(me, parseScope(sp.cakupan));
+  // Kalender terbuka untuk semua karyawan; "dept" selalu departemen pemanggil sendiri.
+  const requested = parseScope(sp.cakupan);
+  const scope: FlashScope =
+    requested === "semua" ? "all" : requested === "dept" && me.dept_code ? { dept: me.dept_code } : { mine: me.id };
   const active: CalScopeRequest = scope === "all" ? "semua" : "dept" in scope ? "dept" : "saya";
 
   const grid = monthGrid(month);
   const supabase = await createClient();
   const items = await loadCalendar(supabase, { me, today, from: grid.from, to: grid.to, scope, kinds });
 
-  const wide = me.app_role === "admin" || me.app_role === "ceo";
   const tabs: { key: CalScopeRequest; label: string }[] = [{ key: "saya", label: "Saya" }];
-  if (me.dept_code && (wide || me.app_role === "head")) tabs.push({ key: "dept", label: deptShort(me.dept_code) });
-  if (wide) tabs.push({ key: "semua", label: "Semua" });
+  if (me.dept_code) tabs.push({ key: "dept", label: deptShort(me.dept_code) });
+  tabs.push({ key: "semua", label: "Semua" });
 
   const href = (over: { bulan?: string; cakupan?: CalScopeRequest; jenis?: CalKind[] }) => {
     const q = new URLSearchParams();

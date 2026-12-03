@@ -1,5 +1,4 @@
-// Pemuat data Kalender. Memakai client pengguna, jadi aturan akses (RLS) tetap berlaku;
-// cakupan "semua"/"departemen" dicek ulang di sini (server), bukan hanya di tampilan.
+// Pemuat data Kalender. Memakai client pengguna, jadi aturan akses (RLS) tetap berlaku.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Employee } from "@/lib/auth";
 import { REQUEST_COLUMNS, type RequestRow } from "@/lib/requests";
@@ -61,15 +60,15 @@ function jakartaStart(day: string): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) - 7 * 3_600_000).toISOString();
 }
 
-/** Perkecil cakupan ke yang benar-benar boleh dilihat orang ini (sama dengan loadFlash). */
+/**
+ * Kalender terbuka untuk semua karyawan (keputusan Athar, 3 Des 2026): siapa pun boleh melihat
+ * cakupan "saya", departemennya sendiri, atau "semua". Yang tetap dijaga: cakupan "saya" selalu
+ * milik pemanggil, dan data yang dilindungi RLS (mis. pengajuan orang lain) tidak muncul bila tidak boleh.
+ */
 function effectiveScope(me: Employee, scope: FlashScope): FlashScope {
-  const wide = me.app_role === "admin" || me.app_role === "ceo";
-  if (scope === "all") return wide ? "all" : { mine: me.id };
-  if ("dept" in scope) {
-    const ownHead = me.app_role === "head" && me.dept_code === scope.dept;
-    return wide || ownHead ? scope : { mine: me.id };
-  }
-  return scope.mine === me.id ? scope : { mine: me.id };
+  if (scope === "all") return "all";
+  if ("dept" in scope) return me.dept_code ? { dept: me.dept_code } : { mine: me.id };
+  return { mine: me.id };
 }
 
 /**
