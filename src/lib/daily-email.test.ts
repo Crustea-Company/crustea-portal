@@ -31,7 +31,7 @@ const item = (o: Partial<FlashItem> = {}): FlashItem => ({
   code: "",
   title: "Susun <laporan> & kirim",
   dept_code: "FA",
-  people: ["Budi"],
+  people: ["Sari Dewi"],
   due: "2026-12-04",
   href: "/tugas",
   ...o,
@@ -117,6 +117,9 @@ describe("buildDigest", () => {
     expect(d.text).toContain("Selamat pagi, Budi!");
     expect(d.text).toContain("09:00–10:00 — Rapat tim");
     expect(d.text).toContain("Susun <laporan> & kirim");
+    expect(d.text).not.toContain("Sari"); // nama PIC tidak ditulis di email pribadi
+    expect(d.text).toContain("Hari ini");
+    expect(d.text).not.toContain("🟠");
     expect(d.text).toContain("Buka Crustea Portal: https://x.id");
     expect(d.html).toContain('Buka Crustea Portal: <a href="https://x.id">');
     expect(d.html).not.toContain("background:");

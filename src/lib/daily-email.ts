@@ -8,7 +8,9 @@ import {
   bucketHeading,
   formatDayLong,
   itemLine,
+  type Bucket,
   type DeptGroup,
+  type FlashItem,
 } from "@/lib/reminder-brief";
 
 export const PUSH_ACTIVE_DAYS = 14;
@@ -95,6 +97,16 @@ export function escapeHtml(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
+// Email bersifat pribadi: nama PIC tidak ditulis (beda dengan teks WhatsApp yang dibagikan ke grup).
+function emailLine(it: FlashItem, today: string): string {
+  return itemLine({ ...it, people: [] }, today);
+}
+
+// Judul kelompok tanpa emoji (🔴 dll.), supaya email terlihat seperti email biasa.
+function plainHeading(b: Bucket): string {
+  return bucketHeading(b).replace(/^[^\p{L}]+/u, "");
+}
+
 function stripBullet(line: string): string {
   return line.replace(/^•\s*/, "");
 }
@@ -132,8 +144,8 @@ export function buildDigest(args: {
     t.push(g.label.toUpperCase());
     for (const b of BUCKETS) {
       if (!g.buckets[b].length) continue;
-      t.push(bucketHeading(b));
-      for (const it of g.buckets[b]) t.push(itemLine(it, today));
+      t.push(plainHeading(b));
+      for (const it of g.buckets[b]) t.push(emailLine(it, today));
     }
     if (g.oldCount > 0) t.push(`+${g.oldCount} pekerjaan terlambat lebih dari ${LATE_WINDOW_DAYS} hari`);
     t.push("");
@@ -157,7 +169,7 @@ export function buildDigest(args: {
     h.push(`<p style="margin-bottom:0"><b>${escapeHtml(g.label.toUpperCase())}</b></p>`);
     for (const b of BUCKETS) {
       if (!g.buckets[b].length) continue;
-      h.push(section(bucketHeading(b), g.buckets[b].map((it) => stripBullet(itemLine(it, today)))));
+      h.push(section(plainHeading(b), g.buckets[b].map((it) => stripBullet(emailLine(it, today)))));
     }
     if (g.oldCount > 0) h.push(`<p><i>+${g.oldCount} pekerjaan terlambat lebih dari ${LATE_WINDOW_DAYS} hari</i></p>`);
   }
