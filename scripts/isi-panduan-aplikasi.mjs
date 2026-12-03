@@ -922,7 +922,18 @@ Notifikasi hanya bisa bila aplikasi ditambahkan ke Layar Utama: buka alamat apli
 - **"Belum diaktifkan di server"**: hubungi admin.
 - **Tidak ingin lagi**: Profil > **Matikan** (hanya untuk perangkat itu).
 
-Kata kunci: notifikasi, notification, push, pemberitahuan, pengingat, reminder, HP, android, iphone, browser, izin, allow, lonceng, jam tenang`,
+### Email ringkasan pagi
+
+Selain notifikasi di perangkat, ada **satu email tiap hari kerja pukul 07.00 WIB** berisi pekerjaan yang bertenggat sampai 3 hari ke depan (isinya sama dengan kartu Reminder di Beranda) dan acara hari ini.
+
+- Sakelar ada di **[Profil](/profil)** > **Email ringkasan pagi** (aktif secara bawaan). Email dikirim ke alamat email akun Anda.
+- **Tidak dikirim** bila: tidak ada pekerjaan/acara untuk Anda, hari itu Sabtu/Minggu/libur, atau Anda **sudah mengaktifkan notifikasi** di HP/komputer (supaya tidak dobel; dihitung aktif bila perangkat berhasil menerima notifikasi dalam 14 hari terakhir).
+- Mau tetap menerima email padahal notifikasi aktif? Tidak bisa; matikan notifikasi perangkat di Profil bila ingin kembali ke email.
+- Email tidak memuat nominal rupiah. Tombol **Buka Crustea Portal** membuka aplikasi.
+- Tidak ingin lagi: matikan sakelar di Profil.
+- **Email tidak masuk**: cek folder Spam/Promosi, lalu tandai *Bukan spam*. Bila tetap tidak ada, hubungi admin.
+
+Kata kunci: notifikasi, notification, push, pemberitahuan, pengingat, reminder, HP, android, iphone, browser, izin, allow, lonceng, jam tenang, email, ringkasan pagi, surel`,
   },
 ];
 

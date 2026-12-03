@@ -112,11 +112,11 @@ Ringkas urutan: L1 Sonnet High → review Opus Medium → L2 Opus Medium → L3 
 **Uji:** aktifkan di Chrome laptop & HP Android (tanpa install); panggil route manual dengan `CRON_SECRET` → notifikasi muncul, klik membuka tugas; tanpa header → 401; `sync_my_notifications` lama tetap menghasilkan notifikasi yang sama (bandingkan sebelum/sesudah).
 **Athar:** jalankan migrasi 043; aktifkan ekstensi pg_cron & pg_net (Dashboard → Database → Extensions); salin kunci ke `.env.local` & server (langkah bernomor diberikan saat itu). Push hanya jalan di https, jadi uji HP setelah aplikasi online.
 
-## Langkah 5 — Email ringkasan pagi · Sonnet Medium
+## Langkah 5 — Email ringkasan pagi · Sonnet Medium · **SELESAI 3 Des 2026** (kode; belum aktif sampai Resend + DNS + jadwal siap)
 1. `src/lib/email.ts` → kirim lewat API **Resend** dengan `fetch` biasa (tanpa SDK); kunci `RESEND_API_KEY`, pengirim `EMAIL_FROM` (mis. `portal@crustea.id`).
 2. Route `src/app/api/cron/ringkasan-pagi/route.ts` (CRON_SECRET), hari kerja 07.00 WIB (bukan Sabtu/Minggu/`holidays`): untuk karyawan aktif dengan `daily_email = true` dan **tanpa** `push_subscriptions` yang aktif (sukses ≤ 14 hari) → isi = `loadFlash` + `groupFlash` (`src/lib/reminder-brief*.ts`, sama dengan kartu Reminder) + acara hari ini. Tidak dikirim bila kosong. HTML sederhana + teks biasa, tombol "Buka Crustea Portal".
 3. Profil: sakelar "Email ringkasan pagi" (`employees.daily_email`).
-4. Mode uji `?uji=1` → hanya mengirim ke pemanggil (admin) untuk dicek.
+4. Mode uji `?uji=1&untuk=<email karyawan>` → hanya mengirim ke satu orang itu untuk dicek (route dilindungi CRON_SECRET, tidak ada sesi admin).
 
 **Uji:** mode uji terkirim ke email Athar; orang yang punya push aktif tidak dikirimi.
 **Athar:** daftar Resend (gratis 100 email/hari), minta Vio menambah catatan DNS domain `crustea.id`; jadwal pg_cron 07.00 WIB (= 00.00 UTC).

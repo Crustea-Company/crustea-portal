@@ -6,6 +6,7 @@ import CopyButton from "./CopyButton";
 import CalendarFeed from "@/components/calendar/CalendarFeed";
 import { feedView, loadFeedStatus } from "@/lib/calendar-data";
 import PushToggle from "@/components/PushToggle";
+import DailyEmailToggle from "@/components/DailyEmailToggle";
 import { pushPublicKey } from "@/lib/push";
 
 export const metadata: Metadata = { title: "Profil Saya - Crustea Portal" };
@@ -16,7 +17,7 @@ export default async function ProfilPage() {
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const [{ data }, feed] = await Promise.all([
-    supabase.from("employees").select("referral_code").eq("id", me.id).single(),
+    supabase.from("employees").select("referral_code, daily_email").eq("id", me.id).single(),
     loadFeedStatus(supabase, me.id),
   ]);
   const code = (data?.referral_code as string | null) ?? null;
@@ -72,6 +73,8 @@ export default async function ProfilPage() {
       </section>
 
       <PushToggle publicKey={pushPublicKey()} />
+
+      <DailyEmailToggle initial={(data?.daily_email as boolean | null) ?? true} email={me.email} />
 
       <CalendarFeed feed={feedView(feed)} />
     </main>
