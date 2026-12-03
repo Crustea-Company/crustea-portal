@@ -129,3 +129,35 @@ export async function deleteEvent(id: string): Promise<Result> {
   revalidatePath("/kalender");
   return { ok: true, id };
 }
+
+// ---------- Langganan kalender (.ics, migrasi 042) ----------
+type FeedResult = { ok: true; code: string } | { ok: false; message: string };
+
+function feedFriendly(msg: string): string {
+  if (msg.includes("calendar_feed") && (msg.includes("does not exist") || msg.includes("Could not find")))
+    return "Fitur langganan belum aktif: migrasi 042 belum dijalankan.";
+  return msg;
+}
+
+// Membuat alamat langganan baru untuk diri sendiri (alamat lama otomatis berhenti). Kode hanya dikembalikan sekali.
+export async function createCalendarFeed(): Promise<FeedResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi Anda sudah habis. Silakan masuk lagi." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_calendar_feed");
+  if (error) return { ok: false, message: feedFriendly(error.message) };
+  revalidatePath("/kalender");
+  revalidatePath("/profil");
+  return { ok: true, code: data as string };
+}
+
+export async function revokeCalendarFeed(): Promise<{ ok: true } | { ok: false; message: string }> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi Anda sudah habis. Silakan masuk lagi." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("revoke_calendar_feed");
+  if (error) return { ok: false, message: feedFriendly(error.message) };
+  revalidatePath("/kalender");
+  revalidatePath("/profil");
+  return { ok: true };
+}

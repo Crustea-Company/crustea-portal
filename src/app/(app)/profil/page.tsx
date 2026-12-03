@@ -3,6 +3,8 @@ import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import CopyButton from "./CopyButton";
+import CalendarFeed from "@/components/calendar/CalendarFeed";
+import { feedView, loadFeedStatus } from "@/lib/calendar-data";
 
 export const metadata: Metadata = { title: "Profil Saya - Crustea Portal" };
 
@@ -11,7 +13,10 @@ const ROLE_LABEL: Record<string, string> = { admin: "Admin", ceo: "CEO", head: "
 export default async function ProfilPage() {
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const { data } = await supabase.from("employees").select("referral_code").eq("id", me.id).single();
+  const [{ data }, feed] = await Promise.all([
+    supabase.from("employees").select("referral_code").eq("id", me.id).single(),
+    loadFeedStatus(supabase, me.id),
+  ]);
   const code = (data?.referral_code as string | null) ?? null;
 
   return (
@@ -63,6 +68,8 @@ export default async function ProfilPage() {
           Ajukan klaim komisi →
         </Link>
       </section>
+
+      <CalendarFeed feed={feedView(feed)} />
     </main>
   );
 }

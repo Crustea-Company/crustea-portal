@@ -88,7 +88,7 @@ Ringkas urutan: L1 Sonnet High → review Opus Medium → L2 Opus Medium → L3 
 **Uji:** buat acara "departemen" sebagai head → staff dept lain tidak melihat; peserta dapat notifikasi lonceng.
 **Athar:** jalankan migrasi 041 di SQL Editor (langkah bernomor diberikan saat itu).
 
-## Langkah 3 — Langganan Google Calendar (migrasi 042) · Opus High
+## Langkah 3 — Langganan Google Calendar (migrasi 042) · Opus High · **selesai 3 Des 2026**
 1. `migrations/042_kalender_feed.sql`: `calendar_feeds (employee_id unique, code_hash, created_at, last_used_at)`; RPC `create_calendar_feed()` (buat kode acak 32 karakter, simpan sha256, kembalikan kode **sekali**), `revoke_calendar_feed()`; fungsi `calendar_feed_items(p_code text)` hanya untuk kunci server → item milik pemilik kode saja (tugas saya, milestone saya, acara yang saya ikuti/umum/dept saya, libur). Pola sama dengan kode investor (`create_project_access_code` / `investor_dashboard()`, migrasi 031).
 2. Route `src/app/kalender/feed/[kode]/route.ts` → teks iCal (`text/calendar`), dibuat tangan di `src/lib/ics.ts` (tanpa pustaka; escape koma/titik-koma, UID stabil per item, zona Asia/Jakarta). Ditambahkan ke daftar publik `src/middleware.ts` seperti `/investor`; batas kode salah (10 per 15 menit per IP, pola yang sama).
 3. Tombol di `/kalender` dan Profil: "Tampilkan di Google Calendar" → salin alamat + langkah singkat; tombol "Cabut & buat baru".

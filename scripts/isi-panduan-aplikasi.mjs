@@ -827,6 +827,62 @@ Kata kunci: reminder, morning brief, whatsapp, salin, tenggat, terlambat, hari i
 
 Kata kunci: pengiriman, kirim alat, delivery, ekspedisi, kargo, travel, ongkir, cek ongkir, resi, booking, serah terima, nota, reimburse ongkir, berat volume, volumetrik, J&T, JNE, Lion, buku alamat`,
   },
+  {
+    code: "APP-16",
+    title: "Panduan: Kalender, acara, dan langganan Google Calendar",
+    sort: 116,
+    body: `> Buka menu **[Kalender](/kalender)**, atau **Lihat kalender** di kartu Reminder Beranda. Berlaku untuk semua karyawan.
+
+**Tujuan:** melihat semua tenggat dan jadwal di satu tempat (tugas, milestone, program, pengajuan, pengiriman, hari libur, dan acara), membuat acara sendiri, dan menampilkan jadwal pribadi di Google Calendar.
+
+**Siapa:** semua karyawan. Acara dibuat oleh siapa saja; mengubah/menghapus acara hanya pembuatnya, admin, dan CEO.
+
+### Membaca kalender
+
+1. Pilih cakupan: **Saya** (pekerjaan saya + acara untuk semua karyawan + acara yang saya buat/ikuti), **departemen saya**, atau **Semua**.
+2. Ganti bulan dengan tombol **‹** dan **›**; **Hari ini** kembali ke bulan berjalan.
+3. Saring jenis dengan tombol **Tugas, Milestone, Program, Pengajuan, Pengiriman, Acara, Libur** (ketuk untuk mematikan/menyalakan).
+4. Di HP kalender tampil sebagai daftar per hari (hari ini di atas); di komputer sebagai kotak bulan (maks. 3 item per tanggal + **n lagi**).
+5. Ketuk item untuk membuka halaman asalnya. Tanggal diubah di halaman asal itu, bukan di kalender.
+6. Pengajuan hanya ditulis **nomor dan tahapnya**, tanpa nilai rupiah. Tenggat pengajuan = batas SLA.
+
+### Membuat acara
+
+1. Tekan **+ Tambah acara**.
+2. Isi **judul**, tanggal, dan jam (atau centang **Sepanjang hari**). Boleh lebih dari satu hari.
+3. Isi **lokasi** dan/atau **Link meeting** (Google Meet/Zoom) bila ada.
+4. Pilih siapa yang melihat:
+   - **Semua karyawan**: semua orang.
+   - **Departemen**: anggota departemen itu, admin/CEO, dan peserta.
+   - **Pribadi**: hanya Anda dan peserta.
+5. Tambahkan **peserta**: mereka mendapat notifikasi lonceng *Undangan acara* yang membuka acaranya.
+6. Tekan **Tambah acara**. Ketuk acara di kalender untuk melihat detail, **Ubah**, atau **Hapus**.
+
+### Menampilkan jadwal di Google Calendar
+
+1. Di halaman Kalender tekan **Tampilkan di Google Calendar** (atau buka **[Profil](/profil)**).
+2. Tekan **Buat alamat langganan**, lalu **Salin alamat**. Alamat ini **hanya tampil sekali**.
+3. Tekan **Buka Google Calendar** (sebaiknya di komputer), atau buka calendar.google.com > **+** di samping *Kalender lain* > **Dari URL**.
+4. Tempel alamat, lalu **Tambahkan kalender**. Kalender *Crustea · nama Anda* muncul di Google Calendar komputer dan HP (akun Google yang sama).
+
+Isinya: tenggat tugas Anda (PIC/support), milestone Anda, acara (untuk semua karyawan, departemen Anda, atau yang Anda buat/ikuti), dan hari libur, dari 60 hari lalu sampai setahun ke depan. Tanpa nilai rupiah dan tanpa catatan.
+
+### Aturan penting
+
+- Langganan Google **hanya-baca**: mengubah atau menghapus di Google tidak mengubah aplikasi.
+- Google mengambil ulang isinya sendiri, **biasanya beberapa jam sekali**; perubahan di aplikasi tidak langsung tampil di Google.
+- **Jangan bagikan alamat langganan**: siapa pun yang memegangnya bisa melihat jadwal Anda. Bila tersebar atau hilang, tekan **Cabut & buat alamat baru** (alamat lama langsung berhenti), lalu tambahkan alamat baru di Google dan hapus kalender lama.
+- Karyawan yang dinonaktifkan otomatis berhenti mendapat isi langganan.
+
+### Kalau ada masalah
+
+- **Item tidak muncul**: cek cakupan (Saya/departemen/Semua) dan saringan jenis. Tugas hanya muncul bila punya tenggat.
+- **Tombol Ubah/Hapus acara tidak ada**: hanya pembuat acara, admin, dan CEO.
+- **Google Calendar kosong / "tidak dapat menambahkan"**: pastikan alamat disalin utuh (berakhiran .ics) dan belum dicabut; tunggu beberapa jam untuk pembaruan pertama.
+- **Alamat langganan lupa disalin**: tekan **Cabut & buat alamat baru**.
+
+Kata kunci: kalender, calendar, jadwal, agenda, acara, event, rapat, meeting, undangan, peserta, tenggat, deadline, libur, google calendar, langganan, ics, ical, sinkron, outlook`,
+  },
 ];
 
 const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, {

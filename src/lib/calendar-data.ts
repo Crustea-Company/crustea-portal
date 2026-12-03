@@ -4,6 +4,7 @@ import type { Employee } from "@/lib/auth";
 import type { RequestRow } from "@/lib/requests";
 import { SHIPMENT_STAGE_LABEL, type ShipmentStage } from "@/lib/shipments";
 import { addDays } from "@/lib/reminder-brief";
+import { formatDateTime } from "@/lib/format";
 import {
   OPEN_PROGRAM,
   requestWaitingOn,
@@ -324,4 +325,28 @@ export async function loadCalendar(
   }
 
   return { items, events };
+}
+
+/** Status langganan kalender saya (tanpa kode). ready = false bila migrasi 042 belum dijalankan. */
+export type FeedStatus = { ready: boolean; active: { created_at: string; last_used_at: string | null } | null };
+
+export async function loadFeedStatus(supabase: SupabaseClient, meId: string): Promise<FeedStatus> {
+  const { data, error } = await supabase
+    .from("calendar_feeds")
+    .select("created_at, last_used_at")
+    .eq("employee_id", meId)
+    .is("revoked_at", null)
+    .maybeSingle();
+  if (error) return { ready: false, active: null };
+  return { ready: true, active: data ?? null };
+}
+
+/** Status langganan untuk komponen CalendarFeed (tanggal sudah diformat WIB). */
+export function feedView(s: FeedStatus): { ready: boolean; active: { since: string; lastUsed: string | null } | null } {
+  return {
+    ready: s.ready,
+    active: s.active
+      ? { since: formatDateTime(s.active.created_at), lastUsed: s.active.last_used_at ? formatDateTime(s.active.last_used_at) : null }
+      : null,
+  };
 }

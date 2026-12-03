@@ -4,7 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
 import { deptShort } from "@/lib/reminder-brief";
 import { type FlashScope } from "@/lib/reminder-brief-data";
-import { EVENT_SELECT, loadCalendar, toCalEvent } from "@/lib/calendar-data";
+import { EVENT_SELECT, feedView, loadCalendar, loadFeedStatus, toCalEvent } from "@/lib/calendar-data";
+import CalendarFeed from "@/components/calendar/CalendarFeed";
 import type { EmployeeLite } from "@/lib/tasks";
 import {
   CAL_KINDS,
@@ -52,10 +53,11 @@ export default async function KalenderPage({ searchParams }: { searchParams: Pro
   const active: CalScopeRequest = scope === "all" ? "semua" : "dept" in scope ? "dept" : "saya";
 
   const grid = monthGrid(month);
-  const [{ items, events }, empRes, deptRes] = await Promise.all([
+  const [{ items, events }, empRes, deptRes, feed] = await Promise.all([
     loadCalendar(supabase, { me, today, from: grid.from, to: grid.to, scope, kinds }),
     supabase.from("employees").select("id, full_name, dept_code, is_active").eq("is_active", true).order("full_name"),
     supabase.from("departments").select("code, name").order("code"),
+    loadFeedStatus(supabase, me.id),
   ]);
 
   const tabs: { key: CalScopeRequest; label: string }[] = [{ key: "saya", label: "Saya" }];
@@ -157,6 +159,8 @@ export default async function KalenderPage({ searchParams }: { searchParams: Pro
       <p className="text-[13px] text-slate-500 md:text-xs">
         Menampilkan tenggat dan jadwal dari semua modul. Mengubah tanggal dilakukan di halaman asalnya (klik itemnya). Acara dibuat dan diubah langsung di sini.
       </p>
+
+      <CalendarFeed feed={feedView(feed)} collapsible />
     </main>
   );
 }
