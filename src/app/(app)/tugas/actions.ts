@@ -335,14 +335,12 @@ export async function bulkUpdateTasks(
   }
 
   if (patch.addPic) {
-    const rows = ids.map((id) => ({ task_id: id, employee_id: patch.addPic, role: "pic" }));
-    for (const part of chunks(rows)) {
-      const { data, error } = await supabase
-        .from("task_people")
-        .upsert(part, { onConflict: "task_id,employee_id,role", ignoreDuplicates: true })
-        .select("task_id");
+    // Hak per tugas, cek karyawan aktif, dan notifikasi delegasi diatur fungsi delegate_tasks di database
+    // (sama dengan tombol Delegasi satuan). Yang dikembalikan hanya tugas yang benar-benar bertambah PIC-nya.
+    for (const part of chunks(ids)) {
+      const { data, error } = await supabase.rpc("delegate_tasks", { p_tasks: part, p_employee: patch.addPic });
       if (error) return fail(`Gagal menambah PIC: ${error.message}`);
-      for (const r of data ?? []) changed.add(r.task_id);
+      for (const id of (data ?? []) as string[]) changed.add(id);
     }
   }
 
