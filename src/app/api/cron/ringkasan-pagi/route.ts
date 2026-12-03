@@ -10,6 +10,7 @@ import {
   isWorkday,
   jakartaDay,
   PUSH_ACTIVE_DAYS,
+  type Digest,
   type DigestEvent,
 } from "@/lib/daily-email";
 import { groupFlash, siteBaseUrl } from "@/lib/reminder-brief";
@@ -27,7 +28,10 @@ export const maxDuration = 60;
 //   - Isi = pekerjaan bertenggat (sama dengan kartu Reminder) + acara hari ini. Kosong = tidak dikirim.
 //   - Libur nasional/cuti bersama (tabel holidays) dan Sabtu/Minggu: tidak dikirim.
 //   - Mode uji: ?uji=1&untuk=<email karyawan> -> hanya ke satu orang itu, tanpa memeriksa hari/sakelar/perangkat,
-//     tetap dibuat walau kosong. Tambahan ?kirim_ke=<email> mengirim ke alamat itu (bukan ke email karyawan).
+//     tetap dibuat walau kosong. Tambahan ?kirim_ke=<email> mengirim ke alamat itu (bukan ke email karyawan),
+//     HANYA bila sama dengan EMAIL_TEST_TO di server (supaya rahasia yang bocor tidak bisa mengirim isi ke luar).
+//   - Tidak dobel: sebelum mengirim, ditandai di daily_email_log (migrasi 044, satu baris per orang per tanggal);
+//     yang sudah bertanda hari itu dilewati, yang gagal dikirim tandanya dihapus lagi.
 const CONCURRENCY = 6;
 
 function json(body: unknown, status = 200) {
@@ -74,8 +78,11 @@ async function run(req: NextRequest) {
   const test = url.searchParams.get("uji") === "1";
   const target = url.searchParams.get("untuk")?.trim().toLowerCase() ?? "";
   // Hanya mode uji: kirim ke alamat lain (mis. email akun Resend saat domain belum terverifikasi).
-  const sendTo = test ? url.searchParams.get("kirim_ke")?.trim() || "" : "";
+  const sendTo = test ? url.searchParams.get("kirim_ke")?.trim().toLowerCase() || "" : "";
   if (test && !target) return json({ error: "Mode uji butuh ?untuk=<email karyawan>." }, 400);
+  if (sendTo && sendTo !== (process.env.EMAIL_TEST_TO?.trim().toLowerCase() ?? "")) {
+    return json({ error: "kirim_ke hanya boleh alamat EMAIL_TEST_TO yang diatur di server." }, 400);
+  }
 
   const now = new Date();
   const today = jakartaDay(now);
@@ -122,7 +129,9 @@ async function run(req: NextRequest) {
   const withPush = recipients.filter((e) => hasActivePush(devices.get(e.id) ?? [], now)).length;
   const eligible = test ? recipients : recipients.filter((e) => e.daily_email && !hasActivePush(devices.get(e.id) ?? [], now));
 
-  const results = await mapLimit(eligible, CONCURRENCY, async (emp) => {
+  // 1. Susun email tiap orang (belum dikirim).
+  type Built = { emp: EmpRow; digest: Digest | null; error?: string };
+  const built = await mapLimit(eligible, CONCURRENCY, async (emp): Promise<Built> => {
     try {
       const items = await loadFlash(sb, { me: emp, today, scope: { mine: emp.id } });
       const digest = buildDigest({
@@ -133,18 +142,45 @@ async function run(req: NextRequest) {
         baseUrl: base,
         force: test,
       });
-      if (!digest) return "empty" as const;
-      const sent = await sendEmail({ to: sendTo || emp.email, ...digest });
-      if (!sent.ok) {
-        console.error("ringkasan-pagi:", emp.id, sent.message);
-        return test ? (`error: ${sent.message}` as const) : ("error" as const);
-      }
-      return "sent" as const;
+      return { emp, digest };
     } catch (e) {
       console.error("ringkasan-pagi:", emp.id, (e as Error).message);
-      return "error" as const;
+      return { emp, digest: null, error: (e as Error).message };
     }
   });
+  const ready = built.filter((b) => b.digest);
+
+  // 2. Tandai dulu (hanya yang belum bertanda hari ini), baru kirim. Mode uji tidak ditandai.
+  let claimed = new Set(ready.map((b) => b.emp.id));
+  if (!test && ready.length) {
+    const ins = await sb
+      .from("daily_email_log")
+      .upsert(
+        ready.map((b) => ({ employee_id: b.emp.id, day: today })),
+        { onConflict: "employee_id,day", ignoreDuplicates: true },
+      )
+      .select("employee_id");
+    if (ins.error) {
+      const missing = ins.error.message.includes("daily_email_log");
+      return json({ error: missing ? "Migrasi 044 belum dijalankan (tabel daily_email_log)." : `Gagal menandai: ${ins.error.message}` }, 503);
+    }
+    claimed = new Set((ins.data ?? []).map((r) => r.employee_id as string));
+  }
+
+  // 3. Kirim; yang gagal dihapus tandanya supaya bisa dicoba ulang.
+  const results = await mapLimit(built, CONCURRENCY, async (b): Promise<string> => {
+    if (b.error) return test ? `error: ${b.error}` : "error";
+    if (!b.digest) return "empty";
+    if (!claimed.has(b.emp.id)) return "already";
+    const sent = await sendEmail({ to: sendTo || b.emp.email, ...b.digest });
+    if (sent.ok) return "sent";
+    console.error("ringkasan-pagi:", b.emp.id, sent.message);
+    return test ? `error: ${sent.message}` : "error";
+  });
+  const failedIds = built.filter((b, i) => claimed.has(b.emp.id) && results[i].startsWith("error")).map((b) => b.emp.id);
+  if (!test && failedIds.length) {
+    await sb.from("daily_email_log").delete().eq("day", today).in("employee_id", failedIds);
+  }
 
   const count = (k: string) => results.filter((r) => r === k).length;
   return json({
@@ -153,6 +189,7 @@ async function run(req: NextRequest) {
     candidates: eligible.length,
     sent: count("sent"),
     empty: count("empty"),
+    alreadySent: count("already"),
     failed: results.filter((r) => r.startsWith("error")).length,
     ...(test ? { detail: results } : { skippedBecausePush: withPush, pushWindowDays: PUSH_ACTIVE_DAYS }),
   });

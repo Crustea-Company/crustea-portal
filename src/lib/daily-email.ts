@@ -64,8 +64,9 @@ export function eventsOnDay(events: DigestEvent[], day: string): DigestEvent[] {
     .filter((ev) => {
       const s = jakartaParts(ev.starts_at).date;
       const e = ev.ends_at ? jakartaParts(ev.ends_at) : null;
-      // Acara yang berakhir tepat 00.00 WIB tidak masuk ke hari berikutnya.
-      const lastDay = e ? (e.time === "00:00" && e.date > s ? shiftDay(e.date, -1) : e.date) : s;
+      // Sepanjang hari: ends_at = 00.00 WIB tanggal TERAKHIR (termasuk), sama dengan eventItem di calendar.ts.
+      // Acara berjam yang berakhir tepat 00.00 WIB tidak masuk ke hari berikutnya.
+      const lastDay = !e ? s : !ev.all_day && e.time === "00:00" && e.date > s ? shiftDay(e.date, -1) : e.date;
       return s <= day && day <= lastDay;
     })
     .sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.starts_at.localeCompare(b.starts_at));

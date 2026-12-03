@@ -116,7 +116,7 @@ Ringkas urutan: L1 Sonnet High → review Opus Medium → L2 Opus Medium → L3 
 1. `src/lib/email.ts` → kirim lewat API **Resend** dengan `fetch` biasa (tanpa SDK); kunci `RESEND_API_KEY`, pengirim `EMAIL_FROM` (mis. `portal@crustea.id`).
 2. Route `src/app/api/cron/ringkasan-pagi/route.ts` (CRON_SECRET), hari kerja 07.00 WIB (bukan Sabtu/Minggu/`holidays`): untuk karyawan aktif dengan `daily_email = true` dan **tanpa** `push_subscriptions` yang aktif (sukses ≤ 14 hari) → isi = `loadFlash` + `groupFlash` (`src/lib/reminder-brief*.ts`, sama dengan kartu Reminder) + acara hari ini. Tidak dikirim bila kosong. HTML sederhana + teks biasa, tombol "Buka Crustea Portal".
 3. Profil: sakelar "Email ringkasan pagi" (`employees.daily_email`).
-4. Mode uji `?uji=1&untuk=<email karyawan>` → hanya mengirim ke satu orang itu untuk dicek (route dilindungi CRON_SECRET, tidak ada sesi admin).
+4. Mode uji `?uji=1&untuk=<email karyawan>` → hanya mengirim ke satu orang itu untuk dicek (route dilindungi CRON_SECRET, tidak ada sesi admin). `&kirim_ke=` hanya ke `EMAIL_TEST_TO`. Kiriman harian ditandai di `daily_email_log` (migrasi 044) supaya tidak dobel bila route terpanggil dua kali.
 
 **Uji:** mode uji terkirim ke email Athar; orang yang punya push aktif tidak dikirimi.
 **Athar:** daftar Resend (gratis 100 email/hari), minta Vio menambah catatan DNS domain `crustea.id`; jadwal pg_cron 07.00 WIB (= 00.00 UTC).

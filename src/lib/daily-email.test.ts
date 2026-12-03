@@ -76,13 +76,24 @@ describe("acara", () => {
     expect(eventRelevantTo(ev({ visibility: "private", people: ["me"] }), me)).toBe(true);
     expect(eventRelevantTo(ev({ visibility: "private", created_by: "me" }), me)).toBe(true);
   });
-  it("eventsOnDay: hanya hari itu; sepanjang hari lebih dulu; akhir 00.00 tidak bocor ke hari berikutnya", () => {
-    const allDay = ev({ id: "a", all_day: true, starts_at: "2026-12-03T17:00:00Z", ends_at: "2026-12-04T17:00:00Z" }); // 4 Des 00.00 - 5 Des 00.00 WIB
+  it("eventsOnDay: hanya hari itu; sepanjang hari lebih dulu", () => {
+    const allDay = ev({ id: "a", all_day: true, starts_at: "2026-12-03T17:00:00Z", ends_at: null }); // 4 Des sepanjang hari
     const timed = ev({ id: "b" });
     const other = ev({ id: "c", starts_at: "2026-12-10T02:00:00Z", ends_at: null });
     const r = eventsOnDay([timed, allDay, other], "2026-12-04");
     expect(r.map((e) => e.id)).toEqual(["a", "b"]);
     expect(eventsOnDay([allDay], "2026-12-05")).toEqual([]);
+  });
+  it("eventsOnDay: sepanjang hari beberapa hari tetap tampil di hari terakhirnya (ends_at = tanggal terakhir)", () => {
+    const multi = ev({ all_day: true, starts_at: "2026-12-03T17:00:00Z", ends_at: "2026-12-04T17:00:00Z" }); // 4-5 Des WIB
+    expect(eventsOnDay([multi], "2026-12-04")).toHaveLength(1);
+    expect(eventsOnDay([multi], "2026-12-05")).toHaveLength(1);
+    expect(eventsOnDay([multi], "2026-12-06")).toHaveLength(0);
+  });
+  it("eventsOnDay: acara berjam yang berakhir tepat 00.00 tidak bocor ke hari berikutnya", () => {
+    const late = ev({ starts_at: "2026-12-04T13:00:00Z", ends_at: "2026-12-04T17:00:00Z" }); // 4 Des 20.00 - 5 Des 00.00 WIB
+    expect(eventsOnDay([late], "2026-12-04")).toHaveLength(1);
+    expect(eventsOnDay([late], "2026-12-05")).toHaveLength(0);
   });
 });
 
