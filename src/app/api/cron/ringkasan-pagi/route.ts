@@ -27,7 +27,7 @@ export const maxDuration = 60;
 //   - Isi = pekerjaan bertenggat (sama dengan kartu Reminder) + acara hari ini. Kosong = tidak dikirim.
 //   - Libur nasional/cuti bersama (tabel holidays) dan Sabtu/Minggu: tidak dikirim.
 //   - Mode uji: ?uji=1&untuk=<email karyawan> -> hanya ke satu orang itu, tanpa memeriksa hari/sakelar/perangkat,
-//     tetap dibuat walau kosong.
+//     tetap dibuat walau kosong. Tambahan ?kirim_ke=<email> mengirim ke alamat itu (bukan ke email karyawan).
 const CONCURRENCY = 6;
 
 function json(body: unknown, status = 200) {
@@ -73,6 +73,8 @@ async function run(req: NextRequest) {
   const url = new URL(req.url);
   const test = url.searchParams.get("uji") === "1";
   const target = url.searchParams.get("untuk")?.trim().toLowerCase() ?? "";
+  // Hanya mode uji: kirim ke alamat lain (mis. email akun Resend saat domain belum terverifikasi).
+  const sendTo = test ? url.searchParams.get("kirim_ke")?.trim() || "" : "";
   if (test && !target) return json({ error: "Mode uji butuh ?untuk=<email karyawan>." }, 400);
 
   const now = new Date();
@@ -132,7 +134,7 @@ async function run(req: NextRequest) {
         force: test,
       });
       if (!digest) return "empty" as const;
-      const sent = await sendEmail({ to: emp.email, ...digest });
+      const sent = await sendEmail({ to: sendTo || emp.email, ...digest });
       if (!sent.ok) {
         console.error("ringkasan-pagi:", emp.id, sent.message);
         return test ? (`error: ${sent.message}` as const) : ("error" as const);
