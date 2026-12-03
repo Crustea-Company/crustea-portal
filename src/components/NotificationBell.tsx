@@ -1,50 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatDate, formatDateTime } from "@/lib/format";
-import {
-  loadNotifications,
-  markAllNotificationsRead,
-  markNotificationRead,
-  type NotificationItem,
-} from "@/app/(app)/notifications";
+import { formatDateTime } from "@/lib/format";
+import { loadNotifications, markAllNotificationsRead, markNotificationRead } from "@/app/(app)/notifications";
+import { describeNotification as describe, notificationPath, type NotificationItem } from "@/lib/notification-view";
+import PushToggle from "./PushToggle";
 
 const REFRESH_MS = 60_000;
-
-// Selisih hari antara tanggal notifikasi dibuat (WIB) dan deadline: H-3, H-2, H-1.
-function daysBefore(deadline: string, createdAt: string): number {
-  const created = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date(createdAt));
-  return Math.round((Date.parse(deadline) - Date.parse(created)) / 86_400_000);
-}
-
-function describe(n: NotificationItem): { label: string; text: string } {
-  if (n.kind === "request") return { label: "Pengajuan", text: n.title };
-  if (n.kind === "sla") return { label: "Lewat SLA", text: n.title };
-  if (n.kind === "sales") return { label: "Penjualan", text: n.title };
-  if (n.kind === "asset") return { label: "Aset", text: n.title };
-  if (n.kind === "delivery") return { label: "Pengiriman", text: n.title };
-  if (n.kind === "event") return { label: "Acara", text: n.title };
-  if (n.kind === "aqua") return { label: "Project", text: n.title };
-  if (n.kind === "feedback") return { label: "Masukan", text: n.title };
-  if (n.kind === "program") return { label: "Program", text: n.title };
-  const code = n.task?.code ? `${n.task.code} ` : "";
-  if (n.kind === "delegation") {
-    return {
-      label: "Delegasi",
-      text: `${n.actor?.full_name ?? "Seseorang"} mendelegasikan tugas kepada Anda: ${code}${n.title}`,
-    };
-  }
-  if (n.kind === "comment") {
-    return { label: "Komentar", text: `${n.actor?.full_name ?? "Seseorang"} berkomentar di tugas Anda: ${code}${n.title}` };
-  }
-  if (n.kind === "deadline" && n.task?.deadline) {
-    return {
-      label: `Deadline H-${daysBefore(n.task.deadline, n.created_at)}`,
-      text: `${code}${n.title} (deadline ${formatDate(n.task.deadline)})`,
-    };
-  }
-  return { label: "Pengingat", text: `${code}${n.title}` };
-}
 
 const LABEL_STYLE: Record<NotificationItem["kind"], string> = {
   reminder: "bg-violet-100 text-violet-800",
@@ -62,7 +24,7 @@ const LABEL_STYLE: Record<NotificationItem["kind"], string> = {
   event: "bg-emerald-100 text-emerald-800",
 };
 
-export default function NotificationBell() {
+export default function NotificationBell({ pushKey }: { pushKey: string | null }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unread, setUnread] = useState(0);
@@ -92,23 +54,19 @@ export default function NotificationBell() {
 
   async function openItem(n: NotificationItem) {
     if (!n.read_at) await markNotificationRead(n.id);
-    if (n.link?.startsWith("/")) {
-      window.location.assign(n.link);
-    } else if (n.request_id) {
-      window.location.assign(`/pengajuan/${n.request_id}`);
-    } else if (n.task_id && n.task) {
-      const qs = new URLSearchParams({ dept: n.task.dept_code, sprint: "semua" });
-      // Muat ulang penuh supaya halaman Tugas langsung menggulir ke tugasnya.
-      // (Kalau alamatnya sama persis, mengganti # saja tidak memuat ulang halaman.)
-      const target = `/tugas?${qs}`;
-      if (window.location.pathname + window.location.search === target) {
-        window.location.hash = `task-${n.task_id}`;
-        window.location.reload();
-      } else {
-        window.location.assign(`${target}#task-${n.task_id}`);
-      }
-    } else {
+    const path = notificationPath(n);
+    if (path === "/") {
       refresh();
+      return;
+    }
+    const [target, hash] = path.split("#");
+    // Tugas: muat ulang penuh supaya halaman Tugas langsung menggulir ke tugasnya.
+    // (Kalau alamatnya sama persis, mengganti # saja tidak memuat ulang halaman.)
+    if (hash && window.location.pathname + window.location.search === target) {
+      window.location.hash = hash;
+      window.location.reload();
+    } else {
+      window.location.assign(path);
     }
   }
 
@@ -176,6 +134,9 @@ export default function NotificationBell() {
               })}
             </ul>
           )}
+          <div className="sticky bottom-0">
+            <PushToggle publicKey={pushKey} compact />
+          </div>
         </div>
       )}
     </div>

@@ -883,6 +883,47 @@ Isinya: tenggat tugas Anda (PIC/support), milestone Anda, acara (untuk semua kar
 
 Kata kunci: kalender, calendar, jadwal, agenda, acara, event, rapat, meeting, undangan, peserta, tenggat, deadline, libur, google calendar, langganan, ics, ical, sinkron, outlook`,
   },
+  {
+    code: "APP-17",
+    title: "Panduan: Notifikasi di HP dan komputer",
+    sort: 117,
+    body: `> Buka **[Profil](/profil)** > **Notifikasi di HP / komputer**, atau tekan lonceng 🔔 di kanan atas. Berlaku untuk semua karyawan.
+
+**Tujuan:** pemberitahuan aplikasi (pengingat tugas, deadline H-3 sampai H-1, pengajuan, lewat SLA, delegasi, komentar, undangan dan pengingat acara, dll.) muncul di layar HP atau komputer **walau aplikasi tidak sedang dibuka**.
+
+**Siapa:** semua karyawan, di setiap perangkat yang dipakai. Tidak perlu install aplikasi.
+
+### Mengaktifkan
+
+1. Buka aplikasi di browser perangkat itu (Chrome di Android, Chrome/Edge di komputer).
+2. Tekan lonceng 🔔 > **Aktifkan notifikasi di perangkat ini**, atau buka **Profil** > **Aktifkan notifikasi di perangkat ini**.
+3. Browser bertanya izin: pilih **Izinkan** / **Allow**.
+4. Di Profil tekan **Kirim notifikasi uji**. Dalam beberapa detik muncul pemberitahuan *Notifikasi uji*; ketuk untuk membuka aplikasi.
+5. Ulangi di setiap perangkat lain (HP dan laptop diaktifkan masing-masing).
+
+### iPhone / iPad
+
+Notifikasi hanya bisa bila aplikasi ditambahkan ke Layar Utama: buka alamat aplikasi di **Safari** > tombol **Bagikan** > **Tambah ke Layar Utama**, buka aplikasi dari ikon itu, lalu aktifkan seperti langkah di atas.
+
+### Aturan penting
+
+- Pemberitahuan **sama dengan isi lonceng**; mengetuknya membuka halaman terkait (tugas, pengajuan, acara, ...).
+- Pengingat dibuat otomatis **tiap 5 menit**, jadi bisa terlambat beberapa menit.
+- **Jam tenang 21.00–06.00 WIB**: pemberitahuan ditahan sampai pukul 06.00, kecuali pengingat acara yang mulai 30 menit lagi.
+- Bila lebih dari 3 pemberitahuan datang sekaligus, digabung menjadi satu: *Anda punya N pemberitahuan baru*.
+- **Pengingat acara**: untuk pembuat dan peserta acara, sehari sebelumnya (H-1) dan 30 menit sebelum mulai (acara berjam).
+- Pemberitahuan yang sudah Anda baca di lonceng tidak dikirim lagi ke perangkat.
+- Tekan **Keluar** di aplikasi = notifikasi di perangkat itu ikut dimatikan (aman untuk perangkat bersama).
+
+### Kalau ada masalah
+
+- **Tombol Aktifkan tidak ada / "diblokir"**: izin pernah ditolak. Ketuk ikon gembok/pengaturan di samping alamat situs > **Notifikasi** > **Izinkan**, lalu muat ulang halaman.
+- **Notifikasi uji tidak muncul**: cek pengaturan HP/komputer (Pengaturan > Aplikasi > Chrome > Notifikasi aktif; mode Jangan Ganggu mati), lalu tekan **Matikan** dan **Aktifkan** lagi.
+- **"Belum diaktifkan di server"**: hubungi admin.
+- **Tidak ingin lagi**: Profil > **Matikan** (hanya untuk perangkat itu).
+
+Kata kunci: notifikasi, notification, push, pemberitahuan, pengingat, reminder, HP, android, iphone, browser, izin, allow, lonceng, jam tenang`,
+  },
 ];
 
 const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SECRET_KEY, {

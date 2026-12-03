@@ -3,6 +3,7 @@ import { getCurrentEmployee } from "@/lib/auth";
 import AppShell from "@/components/AppShell";
 import { canSeeAllRequests } from "@/lib/requests";
 import { isFeedbackReviewer } from "@/lib/feedback";
+import { pushPublicKey } from "@/lib/push";
 
 // Semua halaman di dalam folder (app) hanya untuk karyawan aktif.
 export default async function AppLayout({
@@ -20,6 +21,7 @@ export default async function AppLayout({
       isAdmin={employee.app_role === "admin"}
       canSeeReview={canSeeAllRequests(employee)}
       canReviewFeedback={isFeedbackReviewer(employee)}
+      pushKey={pushPublicKey()}
     >
       {children}
     </AppShell>

@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import CopyButton from "./CopyButton";
 import CalendarFeed from "@/components/calendar/CalendarFeed";
 import { feedView, loadFeedStatus } from "@/lib/calendar-data";
+import PushToggle from "@/components/PushToggle";
+import { pushPublicKey } from "@/lib/push";
 
 export const metadata: Metadata = { title: "Profil Saya - Crustea Portal" };
 
@@ -68,6 +70,8 @@ export default async function ProfilPage() {
           Ajukan klaim komisi →
         </Link>
       </section>
+
+      <PushToggle publicKey={pushPublicKey()} />
 
       <CalendarFeed feed={feedView(feed)} />
     </main>

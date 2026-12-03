@@ -97,7 +97,7 @@ Ringkas urutan: L1 Sonnet High → review Opus Medium → L2 Opus Medium → L3 
 **Uji:** buka alamat .ics → file valid (cek dengan validator iCal), kode dicabut → 404; isi tidak memuat rupiah/catatan internal.
 **Athar:** jalankan migrasi 042. Langganan di Google baru bisa dicoba setelah aplikasi online di server.
 
-## Langkah 4 — Notifikasi browser/HP (migrasi 043) · Opus High
+## Langkah 4 — Notifikasi browser/HP (migrasi 043) · Opus High · **selesai 3 Des 2026**
 1. `migrations/043_push_notifikasi.sql`:
    - `push_subscriptions (id, employee_id default me(), endpoint unique, p256dh, auth, user_agent, created_at, last_ok_at)`; RLS hanya pemilik.
    - `notifications.pushed_at timestamptz`; `employees.daily_email boolean default true` (dipakai Langkah 5).

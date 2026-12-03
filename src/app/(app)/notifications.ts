@@ -3,18 +3,9 @@
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
-export type NotificationItem = {
-  id: number;
-  kind: "reminder" | "delegation" | "deadline" | "request" | "sla" | "sales" | "asset" | "aqua" | "feedback" | "comment" | "program" | "delivery" | "event";
-  title: string;
-  created_at: string;
-  read_at: string | null;
-  task_id: string | null;
-  request_id: string | null;
-  link: string | null; // halaman tujuan (penjualan, aset)
-  task: { code: string | null; dept_code: string; deadline: string | null } | null;
-  actor: { full_name: string } | null;
-};
+import type { NotificationItem } from "@/lib/notification-view";
+
+export type { NotificationItem };
 
 // Membuat notifikasi yang sudah jatuh waktu (pengingat, deadline H-3/H-2/H-1),
 // lalu mengambil 30 notifikasi terbaru milik pengguna.

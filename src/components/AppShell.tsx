@@ -7,6 +7,8 @@ import { Suspense, useEffect, useState } from "react";
 import NavLinks, { Icon } from "./NavLinks";
 import NotificationBell from "./NotificationBell";
 import StickyHeader from "./StickyHeader";
+import { forgetThisDevice } from "@/lib/push-client";
+import { removePushSubscription } from "@/app/(app)/push-actions";
 
 const TITLES: [string, string][] = [
   ["/tugas/riwayat", "Riwayat tugas"],
@@ -43,6 +45,7 @@ export default function AppShell({
   isAdmin,
   canSeeReview,
   canReviewFeedback,
+  pushKey,
   children,
 }: {
   fullName: string;
@@ -50,6 +53,7 @@ export default function AppShell({
   isAdmin: boolean;
   canSeeReview: boolean;
   canReviewFeedback: boolean;
+  pushKey: string | null; // kunci publik notifikasi perangkat (VAPID), null = belum diatur
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -84,7 +88,16 @@ export default function AppShell({
           <p className="truncate text-sm font-semibold text-slate-900">{fullName}</p>
           <p className="text-xs text-slate-500">{ROLE_LABEL[role] ?? role} · Profil & kode referral</p>
         </Link>
-        <form action="/auth/logout" method="post">
+        <form
+          action="/auth/logout"
+          method="post"
+          onSubmit={(e) => {
+            // Matikan notifikasi perangkat ini dulu, baru keluar.
+            const form = e.currentTarget;
+            e.preventDefault();
+            forgetThisDevice(removePushSubscription).finally(() => form.submit());
+          }}
+        >
           <button
             type="submit"
             className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-red-50 hover:text-red-700"
@@ -130,7 +143,7 @@ export default function AppShell({
             </button>
             <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-brand-900">{title}</h1>
             <span className="hidden text-sm text-slate-600 md:inline">{fullName}</span>
-            <NotificationBell />
+            <NotificationBell pushKey={pushKey} />
           </div>
         </StickyHeader>
         {children}

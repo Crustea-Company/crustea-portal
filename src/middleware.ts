@@ -14,7 +14,8 @@ import {
 // /verifikasi-slip = cek keaslian slip gaji lewat kode di slip (fungsi verify_payslip, kunci server).
 // /kalender/feed = langganan kalender pribadi .ics lewat kode (fungsi calendar_feed_items, kunci server);
 // halaman /kalender sendiri tetap butuh login.
-const PUBLIC_PATHS = ["/login", "/auth", "/investor", "/verifikasi-slip", "/kalender/feed"];
+// /api/cron = penjadwal (pg_cron); tiap route wajib memeriksa header Authorization: Bearer CRON_SECRET.
+const PUBLIC_PATHS = ["/login", "/auth", "/investor", "/verifikasi-slip", "/kalender/feed", "/api/cron"];
 
 let warnedSecret = false;
 
