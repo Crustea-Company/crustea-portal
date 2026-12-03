@@ -144,39 +144,31 @@ export function buildDigest(args: {
   t.push(`Buka Crustea Portal: ${base}`);
   t.push("", `Tidak ingin menerima email ini? Matikan di Profil: ${base}/profil`);
 
-  // ---- HTML sederhana ----
+  // ---- HTML polos (sengaja mirip email biasa: tanpa tombol/kotak berwarna, supaya Gmail tidak
+  //      menaruhnya di tab Promosi) ----
   const h: string[] = [];
-  h.push(`<p style="margin:0 0 4px;font-size:16px">Selamat pagi${first ? `, <b>${escapeHtml(first)}</b>` : ""}!</p>`);
-  h.push(`<p style="margin:0 0 16px;color:#475569">Ringkasan pekerjaan Anda, ${escapeHtml(dateLabel)}.</p>`);
+  h.push(`<p>Selamat pagi${first ? `, ${escapeHtml(first)}` : ""}!<br>Ringkasan pekerjaan Anda, ${escapeHtml(dateLabel)}.</p>`);
   const section = (title: string, rows: string[]) =>
-    `<h3 style="margin:16px 0 6px;font-size:14px;color:#0f172a">${escapeHtml(title)}</h3><ul style="margin:0;padding-left:20px;color:#1e293b">${rows
-      .map((r) => `<li style="margin:2px 0">${escapeHtml(r)}</li>`)
+    `<p style="margin-bottom:4px"><b>${escapeHtml(title)}</b></p><ul style="margin-top:0">${rows
+      .map((r) => `<li>${escapeHtml(r)}</li>`)
       .join("")}</ul>`;
   if (dayEvents.length) h.push(section("Acara hari ini", dayEvents.map((ev) => eventLine(ev, today))));
   for (const g of active) {
-    h.push(
-      `<h2 style="margin:20px 0 0;font-size:15px;color:#0f766e;border-bottom:1px solid #e2e8f0;padding-bottom:4px">${escapeHtml(g.label)}</h2>`,
-    );
+    h.push(`<p style="margin-bottom:0"><b>${escapeHtml(g.label.toUpperCase())}</b></p>`);
     for (const b of BUCKETS) {
       if (!g.buckets[b].length) continue;
       h.push(section(bucketHeading(b), g.buckets[b].map((it) => stripBullet(itemLine(it, today)))));
     }
-    if (g.oldCount > 0) {
-      h.push(
-        `<p style="margin:8px 0 0;color:#64748b;font-size:13px"><i>+${g.oldCount} pekerjaan terlambat lebih dari ${LATE_WINDOW_DAYS} hari</i></p>`,
-      );
-    }
+    if (g.oldCount > 0) h.push(`<p><i>+${g.oldCount} pekerjaan terlambat lebih dari ${LATE_WINDOW_DAYS} hari</i></p>`);
   }
   if (!active.length && !dayEvents.length) {
     h.push(`<p>Tidak ada acara atau tenggat dalam ${SOON_WINDOW_DAYS} hari ke depan.</p>`);
   }
+  h.push(`<p>Buka Crustea Portal: <a href="${escapeHtml(base)}">${escapeHtml(base)}</a></p>`);
   h.push(
-    `<p style="margin:24px 0"><a href="${escapeHtml(base)}" style="display:inline-block;background:#0f766e;color:#fff;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:8px">Buka Crustea Portal</a></p>`,
+    `<p style="color:#666;font-size:12px">Tidak ingin menerima email ini? Matikan di <a href="${escapeHtml(base)}/profil">Profil</a>.</p>`,
   );
-  h.push(
-    `<p style="margin:0;color:#94a3b8;font-size:12px">Tidak ingin menerima email ini? <a href="${escapeHtml(base)}/profil" style="color:#94a3b8">Matikan di Profil</a>.</p>`,
-  );
-  const html = `<!DOCTYPE html><html lang="id"><body style="margin:0;padding:16px;background:#f8fafc;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5"><div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:20px">${h.join("")}</div></body></html>`;
+  const html = `<!DOCTYPE html><html lang="id"><body>${h.join("")}</body></html>`;
 
   return { subject, text: t.join("\n"), html };
 }

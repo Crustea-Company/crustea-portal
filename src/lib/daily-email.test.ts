@@ -118,7 +118,8 @@ describe("buildDigest", () => {
     expect(d.text).toContain("09:00–10:00 — Rapat tim");
     expect(d.text).toContain("Susun <laporan> & kirim");
     expect(d.text).toContain("Buka Crustea Portal: https://x.id");
-    expect(d.html).toContain("Buka Crustea Portal</a>");
+    expect(d.html).toContain('Buka Crustea Portal: <a href="https://x.id">');
+    expect(d.html).not.toContain("background:");
   });
   it("HTML meloloskan karakter khusus", () => {
     const d = buildDigest({ name: "A", today, groups: groupFlash([item()], today), events: [], baseUrl: "https://x.id" })!;
