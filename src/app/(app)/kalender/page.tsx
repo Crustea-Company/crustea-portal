@@ -4,17 +4,21 @@ import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
 import { deptShort } from "@/lib/reminder-brief";
 import { type FlashScope } from "@/lib/reminder-brief-data";
-import { loadCalendar } from "@/lib/calendar-data";
+import { EVENT_SELECT, loadCalendar, toCalEvent } from "@/lib/calendar-data";
+import type { EmployeeLite } from "@/lib/tasks";
 import {
   CAL_KINDS,
+  jakartaParts,
   kindStyle,
   kindsParam,
   monthGrid,
   monthLabel,
   parseKinds,
+  parseEventId,
   parseMonth,
   parseScope,
   shiftMonth,
+  type CalEvent,
   type CalKind,
   type CalScopeRequest,
 } from "@/lib/calendar";
@@ -22,15 +26,24 @@ import CalendarView from "./CalendarView";
 
 export const metadata = { title: "Kalender" };
 
-type SP = { bulan?: string | string[]; cakupan?: string | string[]; jenis?: string | string[] };
+type SP = { bulan?: string | string[]; cakupan?: string | string[]; jenis?: string | string[]; acara?: string | string[] };
 
-// Kalender gabungan: tenggat tugas, milestone, program, pengajuan, pengiriman, dan hari libur.
+// Kalender gabungan: tenggat tugas, milestone, program, pengajuan, pengiriman, hari libur, dan acara.
 export default async function KalenderPage({ searchParams }: { searchParams: Promise<SP> }) {
   const me = (await getCurrentEmployee())!;
   const sp = await searchParams;
   const today = todayJakarta();
-  const month = parseMonth(sp.bulan, today);
   const kinds = parseKinds(sp.jenis);
+  const supabase = await createClient();
+
+  // ?acara=<id> (dari notifikasi): muat acaranya lebih dulu supaya bulan yang dibuka = bulan acara.
+  const focusId = parseEventId(sp.acara);
+  let focusEvent: CalEvent | null = null;
+  if (focusId) {
+    const { data } = await supabase.from("calendar_events").select(EVENT_SELECT).eq("id", focusId).maybeSingle();
+    if (data) focusEvent = toCalEvent(data as unknown as Parameters<typeof toCalEvent>[0], me);
+  }
+  const month = sp.bulan || !focusEvent ? parseMonth(sp.bulan, today) : jakartaParts(focusEvent.starts_at).date.slice(0, 7);
 
   // Kalender terbuka untuk semua karyawan; "dept" selalu departemen pemanggil sendiri.
   const requested = parseScope(sp.cakupan);
@@ -39,8 +52,11 @@ export default async function KalenderPage({ searchParams }: { searchParams: Pro
   const active: CalScopeRequest = scope === "all" ? "semua" : "dept" in scope ? "dept" : "saya";
 
   const grid = monthGrid(month);
-  const supabase = await createClient();
-  const items = await loadCalendar(supabase, { me, today, from: grid.from, to: grid.to, scope, kinds });
+  const [{ items, events }, empRes, deptRes] = await Promise.all([
+    loadCalendar(supabase, { me, today, from: grid.from, to: grid.to, scope, kinds }),
+    supabase.from("employees").select("id, full_name, dept_code, is_active").eq("is_active", true).order("full_name"),
+    supabase.from("departments").select("code, name").order("code"),
+  ]);
 
   const tabs: { key: CalScopeRequest; label: string }[] = [{ key: "saya", label: "Saya" }];
   if (me.dept_code) tabs.push({ key: "dept", label: deptShort(me.dept_code) });
@@ -124,10 +140,22 @@ export default async function KalenderPage({ searchParams }: { searchParams: Pro
         })}
       </nav>
 
-      <CalendarView key={month} month={month} weeks={grid.weeks} items={items} today={today} />
+      <CalendarView
+        key={month}
+        month={month}
+        weeks={grid.weeks}
+        items={items}
+        events={events}
+        focusId={focusId}
+        focusEvent={focusEvent}
+        today={today}
+        me={{ id: me.id, app_role: me.app_role, dept_code: me.dept_code }}
+        employees={(empRes.data ?? []) as EmployeeLite[]}
+        departments={deptRes.data ?? []}
+      />
 
       <p className="text-[13px] text-slate-500 md:text-xs">
-        Menampilkan tenggat dan jadwal dari semua modul. Mengubah tanggal dilakukan di halaman asalnya (klik itemnya).
+        Menampilkan tenggat dan jadwal dari semua modul. Mengubah tanggal dilakukan di halaman asalnya (klik itemnya). Acara dibuat dan diubah langsung di sini.
       </p>
     </main>
   );

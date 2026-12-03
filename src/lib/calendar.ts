@@ -174,3 +174,84 @@ export function parseKinds(v: string | string[] | undefined): CalKind[] {
 export function kindsParam(kinds: CalKind[]): string {
   return kinds.length === CAL_KINDS.length ? "" : kinds.join(",");
 }
+
+// ---------- Acara (migrasi 041) ----------
+
+export type EventVisibility = "company" | "dept" | "private";
+
+export const EVENT_VISIBILITY: Record<EventVisibility, { label: string; hint: string }> = {
+  company: { label: "Semua karyawan", hint: "Terlihat oleh seluruh karyawan." },
+  dept: { label: "Departemen", hint: "Terlihat oleh anggota departemen, admin/CEO, dan peserta." },
+  private: { label: "Pribadi", hint: "Hanya Anda dan peserta yang diundang." },
+};
+
+export type CalEvent = {
+  id: string;
+  title: string;
+  starts_at: string; // timestamptz (ISO)
+  ends_at: string | null;
+  all_day: boolean;
+  location: string | null;
+  meet_url: string | null;
+  note: string | null;
+  visibility: EventVisibility;
+  dept_code: string | null;
+  created_by: string;
+  creator_name: string | null;
+  people: { id: string; full_name: string }[];
+  canEdit: boolean;
+};
+
+const WIB_MS = 7 * 3_600_000;
+
+/** Waktu (ISO, zona apa pun) -> tanggal dan jam WIB: { date: "2026-12-07", time: "09:00" }. */
+export function jakartaParts(ts: string): { date: string; time: string } {
+  const s = new Date(Date.parse(ts) + WIB_MS).toISOString();
+  return { date: s.slice(0, 10), time: s.slice(11, 16) };
+}
+
+/** Tanggal + jam WIB -> waktu UTC (ISO). Tanpa jam = 00.00 WIB. */
+export function jakartaToUtc(date: string, time = "00:00"): string {
+  return new Date(Date.parse(`${date}T${time}:00Z`) - WIB_MS).toISOString();
+}
+
+/** Acara -> item kalender (bisa beberapa hari). Klik acara membuka panel detail. */
+export function eventItem(ev: CalEvent): CalItem {
+  const start = jakartaParts(ev.starts_at);
+  const end = ev.ends_at ? jakartaParts(ev.ends_at) : null;
+  return {
+    id: `ev-${ev.id}`,
+    kind: "event",
+    date: start.date,
+    end: end && end.date > start.date ? end.date : undefined,
+    allDay: ev.all_day,
+    time: ev.all_day ? undefined : start.time,
+    title: ev.title,
+    href: `/kalender?acara=${ev.id}`,
+    overdue: false,
+    dept: ev.dept_code,
+  };
+}
+
+/** "Senin, 7 Des 2026 · 09:00–10:30" atau "7–9 Des 2026 (sepanjang hari)". */
+export function eventWhen(ev: Pick<CalEvent, "starts_at" | "ends_at" | "all_day">): string {
+  const s = jakartaParts(ev.starts_at);
+  const e = ev.ends_at ? jakartaParts(ev.ends_at) : null;
+  const year = (d: string) => d.slice(0, 4);
+  const day = (d: string) => `${dayLabel(d)} ${year(d)}`;
+  if (ev.all_day) {
+    if (!e || e.date === s.date) return `${day(s.date)} (sepanjang hari)`;
+    return `${day(s.date)} – ${day(e.date)} (sepanjang hari)`;
+  }
+  if (!e) return `${day(s.date)} · ${s.time}`;
+  if (e.date === s.date) return `${day(s.date)} · ${s.time}–${e.time}`;
+  return `${day(s.date)} ${s.time} – ${day(e.date)} ${e.time}`;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** ?acara=<uuid>; selain uuid diabaikan. */
+export function parseEventId(v: string | string[] | undefined): string | null {
+  const s = Array.isArray(v) ? v[0] : v;
+  return s && UUID_RE.test(s) ? s.toLowerCase() : null;
+}

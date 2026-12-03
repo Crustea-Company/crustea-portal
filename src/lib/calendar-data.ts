@@ -11,7 +11,7 @@ import {
   waitingOnMe,
   type FlashScope,
 } from "@/lib/reminder-brief-data";
-import { isOverdue, type CalItem, type CalKind } from "@/lib/calendar";
+import { eventItem, isOverdue, type CalEvent, type CalItem, type CalKind, type EventVisibility } from "@/lib/calendar";
 
 type Empty = { data: [] };
 const none: Empty = { data: [] };
@@ -53,6 +53,48 @@ type ShipmentRow = {
 };
 
 type HolidayRow = { date: string; name: string };
+
+type EventRow = {
+  id: string;
+  title: string;
+  starts_at: string;
+  ends_at: string | null;
+  all_day: boolean;
+  location: string | null;
+  meet_url: string | null;
+  note: string | null;
+  visibility: EventVisibility;
+  dept_code: string | null;
+  created_by: string;
+  creator: { full_name: string } | null;
+  calendar_event_people: { employee_id: string; employees: { full_name: string } | null }[];
+};
+
+export const EVENT_SELECT =
+  "id, title, starts_at, ends_at, all_day, location, meet_url, note, visibility, dept_code, created_by, " +
+  "creator:employees!calendar_events_created_by_fkey(full_name), calendar_event_people(employee_id, employees(full_name))";
+
+/** Baris acara dari database -> CalEvent (canEdit = pembuat, admin, CEO; database tetap memeriksa). */
+export function toCalEvent(r: EventRow, me: Employee): CalEvent {
+  return {
+    id: r.id,
+    title: r.title,
+    starts_at: r.starts_at,
+    ends_at: r.ends_at,
+    all_day: r.all_day,
+    location: r.location,
+    meet_url: r.meet_url,
+    note: r.note,
+    visibility: r.visibility,
+    dept_code: r.dept_code,
+    created_by: r.created_by,
+    creator_name: r.creator?.full_name ?? null,
+    people: r.calendar_event_people
+      .map((p) => ({ id: p.employee_id, full_name: p.employees?.full_name ?? "?" }))
+      .sort((a, b) => a.full_name.localeCompare(b.full_name, "id")),
+    canEdit: r.created_by === me.id || me.app_role === "admin" || me.app_role === "ceo",
+  };
+}
 type EmpLite = { id: string; dept_code: string | null };
 
 /** Batas waktu (UTC) untuk tanggal Jakarta: awal hari 00.00 WIB. */
@@ -86,7 +128,7 @@ export async function loadCalendar(
     scope,
     kinds,
   }: { me: Employee; today: string; from: string; to: string; scope: FlashScope; kinds: CalKind[] },
-): Promise<CalItem[]> {
+): Promise<{ items: CalItem[]; events: CalEvent[] }> {
   const eff = effectiveScope(me, scope);
   const mineId = typeof eff === "object" && "mine" in eff ? eff.mine : null;
   const deptOnly = typeof eff === "object" && "dept" in eff ? eff.dept : null;
@@ -95,7 +137,7 @@ export async function loadCalendar(
   // Daftar karyawan hanya perlu bila memfilter menurut departemen orang lain (milestone, program, pengiriman, pengajuan).
   const needEmps = deptOnly !== null && (want("milestone") || want("program") || want("shipment") || want("request"));
 
-  const [tasksRes, msRes, progRes, reqRes, shipRes, holRes, empRes] = await Promise.all([
+  const [tasksRes, msRes, progRes, reqRes, shipRes, holRes, empRes, evRes] = await Promise.all([
     want("task")
       ? supabase
           .from("tasks")
@@ -135,10 +177,20 @@ export async function loadCalendar(
       : none,
     want("holiday") ? supabase.from("holidays").select("date, name").gte("date", from).lte("date", to) : none,
     needEmps ? supabase.from("employees").select("id, dept_code") : none,
+    // Acara yang bersinggungan dengan rentang: mulai sebelum akhir rentang, berakhir (atau mulai) sesudah awalnya.
+    // Siapa boleh melihat acara mana dijaga RLS (migrasi 041).
+    want("event")
+      ? supabase
+          .from("calendar_events")
+          .select(EVENT_SELECT)
+          .lt("starts_at", jakartaStart(addDays(to, 1)))
+          .or(`ends_at.gte."${jakartaStart(from)}",and(ends_at.is.null,starts_at.gte."${jakartaStart(from)}")`)
+          .order("starts_at")
+      : none,
   ]);
 
   // Kegagalan satu sumber tidak boleh menjatuhkan halaman, tapi harus terlihat di log server.
-  for (const [name, res] of Object.entries({ tasksRes, msRes, progRes, reqRes, shipRes, holRes, empRes })) {
+  for (const [name, res] of Object.entries({ tasksRes, msRes, progRes, reqRes, shipRes, holRes, empRes, evRes })) {
     const err = (res as { error?: { message: string } | null }).error;
     if (err) console.error(`[kalender] gagal memuat ${name}: ${err.message}`);
   }
@@ -258,5 +310,18 @@ export async function loadCalendar(
     });
   }
 
-  return items;
+  // ----- Acara -----
+  // Saya = acara untuk semua karyawan + yang saya buat/diundang; Departemen = itu + acara departemen saya;
+  // Semua = semua yang boleh saya lihat.
+  const events: CalEvent[] = [];
+  for (const r of (evRes.data ?? []) as unknown as EventRow[]) {
+    const ev = toCalEvent(r, me);
+    const involved = ev.created_by === me.id || ev.people.some((p) => p.id === me.id);
+    if (mineId && !(ev.visibility === "company" || involved)) continue;
+    if (deptOnly && !(ev.visibility === "company" || involved || ev.dept_code === deptOnly)) continue;
+    events.push(ev);
+    items.push(eventItem(ev));
+  }
+
+  return { items, events };
 }

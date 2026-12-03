@@ -10,6 +10,12 @@ import {
   parseScope,
   shiftMonth,
   CAL_KINDS,
+  eventItem,
+  eventWhen,
+  jakartaParts,
+  jakartaToUtc,
+  parseEventId,
+  type CalEvent,
   type CalItem,
 } from "@/lib/calendar";
 
@@ -141,5 +147,54 @@ describe("parameter alamat", () => {
     expect(parseKinds(undefined)).toEqual(CAL_KINDS);
     expect(kindsParam(CAL_KINDS)).toBe("");
     expect(kindsParam(["task"])).toBe("task");
+  });
+});
+
+describe("acara", () => {
+  const ev = (over: Partial<CalEvent>): CalEvent => ({
+    id: "11111111-2222-3333-4444-555555555555",
+    title: "Rapat",
+    starts_at: "2026-12-07T02:00:00Z", // 09:00 WIB
+    ends_at: "2026-12-07T03:30:00Z",
+    all_day: false,
+    location: null,
+    meet_url: null,
+    note: null,
+    visibility: "company",
+    dept_code: null,
+    created_by: "a",
+    creator_name: null,
+    people: [],
+    canEdit: false,
+    ...over,
+  });
+
+  it("mengubah waktu UTC ke WIB dan sebaliknya", () => {
+    expect(jakartaParts("2026-12-07T18:30:00Z")).toEqual({ date: "2026-12-08", time: "01:30" });
+    expect(jakartaToUtc("2026-12-08", "01:30")).toBe("2026-12-07T18:30:00.000Z");
+    expect(jakartaToUtc("2026-12-08")).toBe("2026-12-07T17:00:00.000Z");
+  });
+
+  it("acara berjam = satu item dengan jam mulai WIB", () => {
+    const it1 = eventItem(ev({}));
+    expect(it1).toMatchObject({ kind: "event", date: "2026-12-07", time: "09:00", allDay: false });
+    expect(it1.end).toBeUndefined();
+    expect(eventWhen(ev({}))).toBe("Senin, 7 Des 2026 · 09:00–10:30");
+  });
+
+  it("acara sepanjang hari beberapa hari muncul di setiap harinya", () => {
+    const e = ev({ all_day: true, starts_at: jakartaToUtc("2026-12-29"), ends_at: jakartaToUtc("2027-01-02") });
+    const it1 = eventItem(e);
+    expect(it1).toMatchObject({ date: "2026-12-29", end: "2027-01-02", allDay: true });
+    expect(it1.time).toBeUndefined();
+    const map = groupByDay([it1], { from: "2026-12-28", to: "2026-12-31" });
+    expect([...map.keys()]).toEqual(["2026-12-29", "2026-12-30", "2026-12-31"]);
+    expect(eventWhen(e)).toBe("Selasa, 29 Des 2026 – Sabtu, 2 Jan 2027 (sepanjang hari)");
+  });
+
+  it("?acara= hanya menerima uuid", () => {
+    expect(parseEventId("11111111-2222-3333-4444-555555555555")).toBe("11111111-2222-3333-4444-555555555555");
+    expect(parseEventId("1; drop")).toBeNull();
+    expect(parseEventId(undefined)).toBeNull();
   });
 });

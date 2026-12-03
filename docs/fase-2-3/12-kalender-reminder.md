@@ -76,7 +76,7 @@ Ringkas urutan: L1 Sonnet High → review Opus Medium → L2 Opus Medium → L3 
 
 **Uji:** `npm test`, `npm run build`; preview `/kalender` ukuran HP & desktop; cek satu tugas ber-tenggat muncul di tanggal benar; akun staff tidak bisa `?cakupan=semua`.
 
-## Langkah 2 — Acara (migrasi 041) · Opus Medium
+## Langkah 2 — Acara (migrasi 041) · Opus Medium · **selesai 3 Des 2026**
 1. `migrations/041_kalender_acara.sql`:
    - `calendar_events (id, title, starts_at timestamptz, ends_at, all_day bool, location, meet_url, note, visibility check in ('company','dept','private'), dept_code, created_by default me(), created_at)`;
    - `calendar_event_people (event_id, employee_id, primary key both)`;

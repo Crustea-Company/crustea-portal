@@ -23,6 +23,7 @@ function describe(n: NotificationItem): { label: string; text: string } {
   if (n.kind === "sales") return { label: "Penjualan", text: n.title };
   if (n.kind === "asset") return { label: "Aset", text: n.title };
   if (n.kind === "delivery") return { label: "Pengiriman", text: n.title };
+  if (n.kind === "event") return { label: "Acara", text: n.title };
   if (n.kind === "aqua") return { label: "Project", text: n.title };
   if (n.kind === "feedback") return { label: "Masukan", text: n.title };
   if (n.kind === "program") return { label: "Program", text: n.title };
@@ -58,6 +59,7 @@ const LABEL_STYLE: Record<NotificationItem["kind"], string> = {
   comment: "bg-amber-100 text-amber-800",
   program: "bg-brand-100 text-brand-800",
   delivery: "bg-indigo-100 text-indigo-800",
+  event: "bg-emerald-100 text-emerald-800",
 };
 
 export default function NotificationBell() {

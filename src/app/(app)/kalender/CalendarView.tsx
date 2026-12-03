@@ -1,15 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { createContext, useContext, useMemo, useState } from "react";
+import type { Employee } from "@/lib/auth";
+import type { EmployeeLite } from "@/lib/tasks";
 import {
   DAY_HEADERS,
   dayLabel,
   dayNumber,
   groupByDay,
   kindStyle,
+  type CalEvent,
   type CalItem,
 } from "@/lib/calendar";
+import EventForm from "./EventForm";
+import EventPanel from "./EventPanel";
+
+// Klik acara membuka panel detail (bukan pindah halaman).
+const OpenEventContext = createContext<(id: string) => void>(() => {});
 
 const MAX_PER_CELL = 3;
 
@@ -21,6 +30,19 @@ function ItemChip({ item, compact }: { item: CalItem; compact?: boolean }) {
   const cls = `block rounded-md ${compact ? "truncate px-1.5 py-0.5 text-[11px] leading-4" : "px-2.5 py-2 text-[15px] md:py-1.5 md:text-sm"} ${tone} ${
     item.done ? "line-through opacity-60" : ""
   }`;
+  const openEvent = useContext(OpenEventContext);
+  if (item.kind === "event") {
+    return (
+      <button
+        type="button"
+        onClick={() => openEvent(item.id.slice(3))}
+        className={`${cls} w-full text-left hover:brightness-95`}
+        title={`${st.label}: ${text}`}
+      >
+        {text}
+      </button>
+    );
+  }
   if (item.kind === "holiday") {
     return (
       <span className={cls} title={text}>
@@ -60,13 +82,43 @@ export default function CalendarView({
   month,
   weeks,
   items,
+  events,
+  focusId,
+  focusEvent,
   today,
+  me,
+  employees,
+  departments,
 }: {
   month: string;
   weeks: string[][];
   items: CalItem[];
+  events: CalEvent[];
+  focusId: string | null; // ?acara= (mis. dari notifikasi)
+  focusEvent: CalEvent | null; // acaranya, bila ada dan boleh dilihat
   today: string;
+  me: Pick<Employee, "id" | "app_role" | "dept_code">;
+  employees: EmployeeLite[];
+  departments: { code: string; name: string }[];
 }) {
+  const router = useRouter();
+  const [openId, setOpenId] = useState<string | null>(focusId);
+  // form: null = tertutup; { event: null } = acara baru
+  const [form, setForm] = useState<{ event: CalEvent | null; date: string } | null>(null);
+  const openEv = openId ? (events.find((e) => e.id === openId) ?? (focusEvent?.id === openId ? focusEvent : null)) : null;
+
+  const closePanel = () => {
+    setOpenId(null);
+    // Buang ?acara= dari alamat supaya muat ulang tidak membuka panel lagi.
+    if (focusId) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("acara");
+      // Tetap di bulan acara yang sedang dibuka.
+      if (!url.searchParams.has("bulan") && month !== today.slice(0, 7)) url.searchParams.set("bulan", month);
+      router.replace(url.pathname + url.search, { scroll: false });
+    }
+  };
+
   const range = useMemo(() => ({ from: weeks[0][0], to: weeks[weeks.length - 1][6] }), [weeks]);
   const byDay = useMemo(() => groupByDay(items, range), [items, range]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -81,7 +133,17 @@ export default function CalendarView({
   const selItems = selected ? (byDay.get(selected) ?? []) : [];
 
   return (
-    <>
+    <OpenEventContext.Provider value={setOpenId}>
+      <div className="flex justify-end md:-mt-2">
+        <button
+          type="button"
+          onClick={() => setForm({ event: null, date: selected ?? (today.startsWith(month) ? today : `${month}-01`) })}
+          className="rounded-lg bg-brand-700 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-800 md:text-sm"
+        >
+          + Tambah acara
+        </button>
+      </div>
+
       {/* HP: daftar agenda per hari */}
       <div className="flex flex-col gap-4 md:hidden">
         {total === 0 && (
@@ -171,9 +233,18 @@ export default function CalendarView({
           <div className="mt-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-xs font-semibold text-slate-500">Jadwal terpilih</span>
-              <button type="button" onClick={() => setSelected(null)} className="text-xs font-medium text-brand-700 hover:underline">
-                Tutup
-              </button>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setForm({ event: null, date: selected })}
+                  className="text-xs font-medium text-brand-700 hover:underline"
+                >
+                  + Acara di tanggal ini
+                </button>
+                <button type="button" onClick={() => setSelected(null)} className="text-xs font-medium text-brand-700 hover:underline">
+                  Tutup
+                </button>
+              </div>
             </div>
             {selItems.length === 0 ? (
               <p className="text-sm text-slate-500">{dayLabel(selected)}: tidak ada jadwal.</p>
@@ -183,6 +254,46 @@ export default function CalendarView({
           </div>
         )}
       </div>
-    </>
+
+      {openEv && !form && (
+        <EventPanel
+          event={openEv}
+          onClose={closePanel}
+          onEdit={() => setForm({ event: openEv, date: today })}
+          onDeleted={() => {
+            closePanel();
+            router.refresh();
+          }}
+        />
+      )}
+      {openId && openId === focusId && !focusEvent && !form && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={closePanel}>
+          <p className="rounded-2xl bg-white p-4 text-[15px] text-slate-700 shadow-xl md:text-sm">
+            Acara tidak ditemukan, sudah dihapus, atau Anda tidak berhak melihatnya.
+          </p>
+        </div>
+      )}
+      {form && (
+        <EventForm
+          event={form.event}
+          me={me}
+          employees={employees}
+          departments={departments}
+          defaultDate={form.date}
+          onClose={() => setForm(null)}
+          onSaved={(id, startMonth) => {
+            setForm(null);
+            setOpenId(id);
+            // Buka bulan acara itu dengan panel detailnya (cakupan & jenis tetap).
+            const url = new URL(window.location.href);
+            url.searchParams.set("acara", id);
+            if (startMonth === today.slice(0, 7)) url.searchParams.delete("bulan");
+            else url.searchParams.set("bulan", startMonth);
+            router.replace(url.pathname + url.search, { scroll: false });
+            router.refresh();
+          }}
+        />
+      )}
+    </OpenEventContext.Provider>
   );
 }
