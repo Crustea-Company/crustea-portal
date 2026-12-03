@@ -2,6 +2,8 @@
 // Gaji dibayar dari ATS = gaji bulanan x ketercapaian snapshot (maks. gaji penuh; tidak wajib ATS = penuh),
 // lalu ditambah tambahan dan dikurangi potongan per periode (migrasi 039).
 
+import { periodOf } from "./ats";
+
 export type AdjustmentKind = "deduction" | "addition";
 export const ADJUSTMENT_LABEL: Record<AdjustmentKind, string> = {
   deduction: "Potongan",
@@ -40,6 +42,17 @@ export type PayrollRow = {
   deductions: number;
   net: number | null; // gaji bersih = paid + additions - deductions
 };
+
+// Apakah karyawan tanpa snapshot tetap masuk rekap gaji periode ini?
+// Masih aktif = ya. Sudah nonaktif = ya bila tanggal keluarnya jatuh di periode ini atau sesudahnya
+// (gaji terakhir orang yang keluar di tengah periode tidak boleh hilang; audit K-2).
+export function onPayroll(
+  e: { is_active: boolean; left_at: string | null },
+  periodMonth: string,
+): boolean {
+  if (e.is_active) return true;
+  return e.left_at !== null && periodOf(e.left_at) >= periodMonth;
+}
 
 export function sumAdjustments(list: Adjustment[]) {
   let additions = 0;

@@ -6,6 +6,7 @@ import { fetchAll } from "@/lib/supabase/fetch-all";
 import { monthlyExpectedHours, paidSalary } from "@/lib/ats";
 import {
   netPay,
+  onPayroll,
   slipFingerprint,
   slipOf,
   sumAdjustments,
@@ -41,7 +42,7 @@ export async function loadPayroll(
       supabase
         .from("employees")
         .select(
-          "id, full_name, dept_code, job_title, emp_status, ats_required, is_active",
+          "id, full_name, dept_code, job_title, emp_status, ats_required, is_active, left_at",
         ),
       supabase
         .from("period_snapshots")
@@ -151,10 +152,10 @@ export async function loadPayroll(
         correctionHours: (correctionMin.get(id) ?? 0) / 60,
       });
     }),
-    // Karyawan aktif tanpa snapshot (sama dengan daftar tab Gaji):
-    // tidak wajib ATS (CEO, CTO, Head CA, dll.) = gaji penuh; wajib ATS = belum bisa dihitung.
+    // Karyawan tanpa snapshot: yang aktif, plus yang keluar di periode ini atau sesudahnya (onPayroll).
+    // Tidak wajib ATS (CEO, CTO, Head CA, dll.) = gaji penuh; wajib ATS = belum bisa dihitung.
     ...employees
-      .filter((e) => e.is_active && !snapIds.has(e.id))
+      .filter((e) => onPayroll(e, period) && !snapIds.has(e.id))
       .map((e) => {
         const salary = salaryOf.get(e.id) ?? null;
         return finish({
@@ -165,7 +166,7 @@ export async function loadPayroll(
           deptName: deptOf(e.dept_code),
           jobTitle: e.job_title ?? null,
           status: e.emp_status,
-          active: true,
+          active: e.is_active,
           totalHours: null,
           expectedHours: monthlyExpectedHours(e.emp_status),
           achievement: e.ats_required ? 0 : 1,

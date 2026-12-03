@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   netPay,
+  onPayroll,
   rowFromSlip,
   slipFingerprint,
   slipOf,
@@ -128,5 +129,25 @@ describe("slip hasil impor", () => {
     const data = { ...slipOf(row({ name: "Ani", adjustments: [{ kind: "addition", label: "Penyesuaian", amount: 500 }], additions: 500, net: 2_500_500 }), "2026-07-01")!, source: "import" as const };
     const again = slipOf(rowFromSlip("x", data, true), "2026-07-01")!;
     expect(slipFingerprint(again)).toBe(slipFingerprint(data));
+  });
+});
+
+describe("onPayroll (karyawan tanpa snapshot di rekap)", () => {
+  it("aktif selalu masuk", () => {
+    expect(onPayroll({ is_active: true, left_at: null }, "2026-11-01")).toBe(true);
+  });
+  it("keluar di tengah periode masuk periode itu", () => {
+    // Periode Nov = 29 Okt - 28 Nov.
+    expect(onPayroll({ is_active: false, left_at: "2026-11-15" }, "2026-11-01")).toBe(true);
+    expect(onPayroll({ is_active: false, left_at: "2026-10-30" }, "2026-11-01")).toBe(true);
+  });
+  it("keluar sebelum periode tidak masuk", () => {
+    expect(onPayroll({ is_active: false, left_at: "2026-10-28" }, "2026-11-01")).toBe(false);
+  });
+  it("keluar sesudah periode tetap masuk periode lama", () => {
+    expect(onPayroll({ is_active: false, left_at: "2026-12-10" }, "2026-11-01")).toBe(true);
+  });
+  it("nonaktif tanpa tanggal keluar tidak masuk", () => {
+    expect(onPayroll({ is_active: false, left_at: null }, "2026-11-01")).toBe(false);
   });
 });
