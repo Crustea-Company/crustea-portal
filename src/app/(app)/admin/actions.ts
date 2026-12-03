@@ -264,21 +264,25 @@ export async function publishPayslips(periodMonth: string): Promise<Result> {
 
   const { error } = await supabase.from("payroll_slips").upsert(slips);
   if (error) return { ok: false, message: `Gagal menerbitkan: ${error.message}` };
-  // Slip lama milik karyawan yang kini tidak bisa dihitung (mis. gaji dihapus) ditarik.
+  // Slip yang sudah terbit untuk orang yang kini tidak ikut dihitung (mis. sudah nonaktif, gaji dihapus)
+  // TIDAK dihapus: slip itu dokumen resmi yang mungkin sudah dicetak dan diverifikasi lewat QR (audit K-3).
+  // Bila memang harus dibatalkan, admin memakai "Tarik semua slip" lalu terbitkan ulang.
   const ids = slips.map((s) => s.employee_id);
-  const { error: cleanError } = await supabase
+  const { count: kept } = await supabase
     .from("payroll_slips")
-    .delete()
+    .select("employee_id", { count: "exact", head: true })
     .eq("period_month", periodMonth)
     .not("employee_id", "in", `(${ids.join(",")})`);
-  if (cleanError) return { ok: false, message: `Slip terbit, tetapi gagal merapikan slip lama: ${cleanError.message}` };
 
   revalidatePath("/admin");
   revalidatePath("/log-kerja");
   const skipped = rows.length - slips.length;
   return {
     ok: true,
-    message: `${slips.length} slip diterbitkan.${skipped ? ` ${skipped} karyawan dilewati (gaji belum diisi / belum dihitung).` : ""}`,
+    message:
+      `${slips.length} slip diterbitkan.` +
+      (skipped ? ` ${skipped} karyawan dilewati (gaji belum diisi / belum dihitung).` : "") +
+      (kept ? ` ${kept} slip lama milik karyawan yang kini tidak dihitung dibiarkan apa adanya.` : ""),
   };
 }
 

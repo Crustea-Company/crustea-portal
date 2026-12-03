@@ -198,8 +198,10 @@ export async function loadPayroll(
           employeeId: s.employee_id as string,
           publishedAt: s.published_at as string,
           verifyCode: (s.verify_code as string | null | undefined) ?? null,
+          // Slip milik orang yang kini tidak bisa dihitung (mis. gaji dihapus) tetap berlaku apa adanya:
+          // tidak ada angka baru untuk dibandingkan, jadi tidak ditandai berubah (audit K-3).
           changed:
-            !importedPeriod && (!now || slipFingerprint(now) !== slipFingerprint(s.data as SlipData)),
+            !importedPeriod && !!now && slipFingerprint(now) !== slipFingerprint(s.data as SlipData),
         };
       })
     : [];
