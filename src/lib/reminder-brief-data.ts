@@ -43,7 +43,7 @@ export function requestWaitingOn(r: Pick<RequestRow, "kind" | "status">): string
 }
 
 // Tindakan yang menunggu orang ini menurut perannya sendiri (sama dengan AttentionPanel).
-function waitingOnMe(me: Employee, r: RequestRow): boolean {
+export function waitingOnMe(me: Employee, r: RequestRow): boolean {
   if (me.dept_code === "FA" && faReviewStage(r) === "now") return true;
   if (me.app_role === "ceo" && r.status === "ceo_review") return true;
   if (r.kind === "travel" && r.status === "submitted" && r.assigner_id === me.id) return true;
@@ -55,7 +55,7 @@ function waitingOnMe(me: Employee, r: RequestRow): boolean {
 }
 
 // sla_due berupa waktu (UTC); tenggatnya dihitung menurut tanggal Jakarta (UTC+7).
-function slaDate(sla: string): string {
+export function slaDate(sla: string): string {
   return new Date(Date.parse(sla) + 7 * 3_600_000).toISOString().slice(0, 10);
 }
 
@@ -85,7 +85,7 @@ type ProgramRow = {
   program_people: { employee_id: string; is_lead: boolean }[];
 };
 
-const OPEN_PROGRAM = ["planned", "active", "on_hold"];
+export const OPEN_PROGRAM = ["planned", "active", "on_hold"];
 
 /**
  * Pekerjaan bertenggat sampai 3 hari ke depan (termasuk yang sudah lewat; yang lewat > 7 hari

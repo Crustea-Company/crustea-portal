@@ -100,11 +100,16 @@ export default async function ReminderBrief({
           <h2 className="text-lg font-bold text-slate-900">Reminder</h2>
           <p className="text-[13px] text-slate-500 md:text-xs">{formatDayLong(today)} · tenggat sampai 3 hari lagi</p>
         </div>
-        {!full && (
-          <Link href={`/reminder?flash=${active}`} className="text-[13px] font-medium text-brand-700 hover:underline md:text-xs">
-            Halaman penuh →
+        <div className="flex items-center gap-3">
+          <Link href="/kalender" className="text-[13px] font-medium text-brand-700 hover:underline md:text-xs">
+            Lihat kalender
           </Link>
-        )}
+          {!full && (
+            <Link href={`/reminder?flash=${active}`} className="text-[13px] font-medium text-brand-700 hover:underline md:text-xs">
+              Halaman penuh →
+            </Link>
+          )}
+        </div>
       </div>
 
       {tabs.length > 1 && (
