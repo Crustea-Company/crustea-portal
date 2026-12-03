@@ -37,7 +37,7 @@ export default function TaskForm({
   programs?: { id: string; name: string }[]; // program berjalan (Program & Prioritas)
   defaultSprintId: number | null;
   onClose: () => void;
-  onSaved: (task: Task, isNew: boolean, warning?: string) => void;
+  onSaved: (task: Task, isNew: boolean) => void;
 }) {
   const people = (role: "pic" | "support") =>
     task ? task.task_people.filter((p) => p.role === role).map((p) => p.employee_id) : [];
@@ -84,7 +84,7 @@ export default function TaskForm({
     startTransition(async () => {
       const res = task ? await updateTask(task.id, input) : await createTask(input);
       if (!res.ok) return setError(res.message);
-      onSaved(res.task, !task, res.warning);
+      onSaved(res.task, !task);
     });
   };
 

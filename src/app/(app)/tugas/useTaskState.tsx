@@ -149,14 +149,10 @@ export function useTaskState(
       programs={init.programs}
       defaultSprintId={opts.defaultSprintId ?? null}
       onClose={() => setEditing(null)}
-      onSaved={(task, isNew, warning) => {
+      onSaved={(task, isNew) => {
         setTasks((ts) => (isNew ? [task, ...ts] : ts.map((t) => (t.id === task.id ? task : t))));
         setEditing(null);
-        setMessage(
-          warning
-            ? { ok: false, text: warning }
-            : { ok: true, text: isNew ? `Tugas ${task.code ?? ""} ditambahkan.` : `Tugas ${task.code ?? ""} disimpan.` },
-        );
+        setMessage({ ok: true, text: isNew ? `Tugas ${task.code ?? ""} ditambahkan.` : `Tugas ${task.code ?? ""} disimpan.` });
       }}
     />
   );
