@@ -44,3 +44,8 @@ scripts/sekali-jalan/2026-11-28-impor-pengiriman.sql
 
 # File gaji untuk impor (rahasia, jangan ke GitHub)
 /impor-gaji/
+
+# Data pribadi / internal perusahaan: hanya di laptop, jangan ke GitHub (repo publik; audit K-4, 4 Des 2026)
+/seed/*.csv
+scripts/sekali-jalan/2026-10-29-impor-pipeline-order.sql
+scripts/sekali-jalan/2026-11-06-backup-kpi.json
