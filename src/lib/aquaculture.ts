@@ -280,8 +280,9 @@ export function computeRab(d: RabData): RabResult {
   const p = d.params;
   const otherPct = (num(p.bonus_pct) + num(p.zakat_pct)) / 100;
   const grossProfit = revenue - (workcap + opex);
-  const bonus = (grossProfit * num(p.bonus_pct)) / 100;
-  const zakat = (grossProfit * num(p.zakat_pct)) / 100;
+  // Bonus & zakat hanya dari laba (rugi = 0), sama dengan dashboard realisasi (profitReport; audit S-22).
+  const bonus = (Math.max(0, grossProfit) * num(p.bonus_pct)) / 100;
+  const zakat = (Math.max(0, grossProfit) * num(p.zakat_pct)) / 100;
   const otherExpense = bonus + zakat;
   const netProfit = grossProfit - otherExpense;
   const investorShare = (netProfit * num(p.investor_pct)) / 100;
