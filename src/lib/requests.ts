@@ -152,6 +152,23 @@ export type RequestRow = {
   requester?: { full_name: string } | null;
 };
 
+// Arsip = pengajuan yang tidak menunggu siapa pun lagi: Selesai, Ditolak, dan Ditransfer selain dinas/pengadaan
+// (dinas "Uang muka dicairkan" dan pengadaan "Dibayar ke vendor" masih punya tahap berikutnya).
+// Halaman Review F&A memuat semua yang BUKAN arsip, sedangkan arsip hanya dihitung + N terbaru per tab.
+// Aturan yang sama sebagai filter PostgREST untuk yang BUKAN arsip:
+//   .not("status", "in", OPEN_NOT_IN).or(OPEN_PAID_OR)
+export const ARCHIVE_STATUSES: RequestStatus[] = ["paid", "completed", "rejected"];
+export const ARCHIVE_PAGE = 100;
+export const OPEN_AFTER_PAID: RequestKind[] = ["travel", "procurement"];
+
+export function isArchived(r: { kind: RequestKind; status: RequestStatus }): boolean {
+  if (r.status === "completed" || r.status === "rejected") return true;
+  return r.status === "paid" && !OPEN_AFTER_PAID.includes(r.kind);
+}
+
+export const OPEN_NOT_IN = "(completed,rejected)";
+export const OPEN_PAID_OR = `status.neq.paid,kind.in.(${OPEN_AFTER_PAID.join(",")})`;
+
 // Kolom yang diambil untuk daftar & detail. sla_due dihitung database (2 hari kerja).
 export const REQUEST_COLUMNS =
   "id, kind, number, requester_id, dept_code, title, amount, status, status_since, sla_due, submitted_at, paid_on, assigner_id, st_number, created_at, data, requester:employees!requests_requester_id_fkey(full_name)";
