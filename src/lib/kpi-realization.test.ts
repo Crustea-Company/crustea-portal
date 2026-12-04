@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countedFromRevenue, isInvestorCapital, realization, type TargetSource } from "./kpi";
+import { allocationIssues, countedFromRevenue, isInvestorCapital, realization, type TargetSource } from "./kpi";
 
 const t = { id: 1, year: 2026, quarter: 4, total: 1000, notes: null };
 const src = (o: Partial<TargetSource>): TargetSource => ({
@@ -45,5 +45,23 @@ describe("dana masuk Aquagrowth = modal investor (audit D-1)", () => {
     expect(isInvestorCapital(revenues[1])).toBe(false);
     expect(isInvestorCapital({})).toBe(false);
     expect(realization(t, aqua, revenues, []).get("3")).toEqual([300, 0, 0]);
+  });
+});
+
+describe("label alokasi yang tidak cocok (audit D-5)", () => {
+  it("melaporkan pendapatan Lunas yang jatuh ke Alokasi lain", () => {
+    const revenues = [
+      { amount: 100, allocation: " aerator ", status: "paid" as const },
+      { amount: 50, allocation: "Aerater", status: "paid" as const },
+      { amount: 70, allocation: "aerater", status: "paid" as const },
+      { amount: 30, allocation: null, status: "paid" as const },
+      { amount: 999, allocation: "Salah", status: "unpaid" as const },
+      { amount: 999, allocation: "Salah", status: "paid" as const, project: { type: "aquagrowth" } },
+    ];
+    expect(allocationIssues(sources, revenues)).toEqual([
+      { label: "Aerater", count: 2, amount: 120 },
+      { label: null, count: 1, amount: 30 },
+    ]);
+    expect(allocationIssues(sources, [])).toEqual([]);
   });
 });

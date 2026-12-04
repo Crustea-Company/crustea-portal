@@ -8,6 +8,8 @@ import { formatDate, formatNumber, todayJakarta } from "@/lib/format";
 import {
   OTHER_KEY,
   TARGET_DIVISIONS,
+  allocationIssues,
+  allocationKey,
   hasTarget,
   isInvestorCapital,
   REVENUE_STATUS,
@@ -141,6 +143,11 @@ export default async function TargetPage({ searchParams }: { searchParams: Searc
   const shownLabels = new Set(shown.map((s) => s.alloc_label.trim().toLowerCase()));
   const shownRevenues = division ? revenues.filter((r) => shownLabels.has((r.allocation ?? "").trim().toLowerCase())) : revenues;
   const unpaid = shownRevenues.filter((r) => r.status === "unpaid");
+  // Audit D-5: pendapatan Lunas yang jatuh ke "Alokasi lain" karena label kosong / tidak cocok dengan sumber mana pun.
+  const issues = allocationIssues(sources, revenues);
+  const knownLabels = new Set(sources.map((s) => allocationKey(s.alloc_label)));
+  const labelUse: Record<string, number> = {};
+  for (const r of revenues) if (r.allocation) labelUse[allocationKey(r.allocation)] = (labelUse[allocationKey(r.allocation)] ?? 0) + 1;
 
   const th = "py-1.5 pr-3 font-medium";
   const td = "py-1.5 pr-3 text-right tabular-nums";
@@ -190,7 +197,14 @@ export default async function TargetPage({ searchParams }: { searchParams: Searc
       <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold text-slate-900">Target per divisi{division ? ` · ${division}` : ""}</h2>
-          {canManage && <TargetEditor target={picked} sources={sources} />}
+          {canManage && (
+            <TargetEditor
+              target={picked}
+              sources={sources}
+              revenueLabels={[...new Set(revenues.map((r) => r.allocation?.trim()).filter((l): l is string => Boolean(l)))]}
+              labelUse={labelUse}
+            />
+          )}
         </div>
         {picked.notes && <p className="text-xs text-slate-500">{picked.notes}</p>}
         {!division && totalWeight !== 100 && sources.some(hasTarget) && (
@@ -394,6 +408,20 @@ export default async function TargetPage({ searchParams }: { searchParams: Searc
           Proyek, trading, grant, dll. Dicatat F&A / admin / CEO. Hanya yang berstatus Lunas dihitung sebagai realisasi.
           {unpaid.length > 0 && ` Belum lunas: ${unpaid.length} catatan (${rp(sum(unpaid.map((r) => r.amount)))}).`}
         </p>
+        {issues.length > 0 && (
+          <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <p className="font-semibold">Masuk &quot;Alokasi lain&quot;, bukan ke sumber target:</p>
+            <ul className="mt-1 list-disc pl-4">
+              {issues.map((x) => (
+                <li key={x.label ?? ""}>
+                  {x.label ? `Label "${x.label}" tidak sama dengan label sumber mana pun kuartal ini` : "Alokasi belum dipilih"}: {x.count}{" "}
+                  catatan ({rp(x.amount)})
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1">Pilih alokasi yang benar lewat tombol Ubah di baris pendapatannya, atau samakan label sumber di Ubah target.</p>
+          </div>
+        )}
         {shownRevenues.length === 0 ? (
           <p className="text-sm text-slate-500">Belum ada catatan pendapatan di kuartal ini.</p>
         ) : (
@@ -406,6 +434,9 @@ export default async function TargetPage({ searchParams }: { searchParams: Searc
                     {formatDate(r.revenue_date)} · {r.allocation ?? "Alokasi belum dipilih"} ·{" "}
                     <span className={r.status === "paid" ? "font-medium text-logo-leaf" : "text-amber-700"}>{REVENUE_STATUS[r.status]}</span>
                     {r.creator ? ` · dicatat ${r.creator.full_name}` : ""}
+                    {r.status === "paid" && !isInvestorCapital(r) && r.allocation && !knownLabels.has(allocationKey(r.allocation)) && (
+                      <span className="mt-0.5 block text-amber-700">Label tidak cocok dengan sumber target kuartal ini (masuk Alokasi lain).</span>
+                    )}
                     {r.project_tx_id && <span className="mt-0.5 block">Dari jurnal proyek: nilai & tanggal diubah di sana.</span>}
                     {isInvestorCapital(r) && (
                       <span className="mt-0.5 block text-amber-700">Modal investor Aquagrowth (catatan lama): tidak dihitung ke target.</span>

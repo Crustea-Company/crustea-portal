@@ -175,12 +175,36 @@ export function realization(
     row[i] += amount;
     out.set(key, row);
   };
-  const byLabel = new Map(sources.map((s) => [s.alloc_label.trim().toLowerCase(), String(s.id)]));
+  const byLabel = new Map(sources.map((s) => [allocationKey(s.alloc_label), String(s.id)]));
   const salesSource = sources.find((s) => s.from_sales);
   for (const l of sales) if (l.paid_on && !l.linked) add(salesSource ? String(salesSource.id) : OTHER_KEY, l.paid_on, l.value);
   for (const r of revenues) {
     if (r.status !== "paid" || isInvestorCapital(r)) continue;
-    add(byLabel.get((r.allocation ?? "").trim().toLowerCase()) ?? OTHER_KEY, r.revenue_date, r.amount);
+    add(byLabel.get(allocationKey(r.allocation)) ?? OTHER_KEY, r.revenue_date, r.amount);
   }
   return out;
+}
+
+export const allocationKey = (label: string | null | undefined) => (label ?? "").trim().toLowerCase();
+
+export type AllocationIssue = { label: string | null; count: number; amount: number };
+
+// Pendapatan Lunas (yang dihitung ke target) yang jatuh ke "Alokasi lain" karena labelnya belum dipilih (label null)
+// atau tidak sama dengan label sumber mana pun di kuartal ini (audit D-5: dulu tanpa peringatan). Urut nilai terbesar.
+export function allocationIssues(
+  sources: Pick<TargetSource, "alloc_label">[],
+  revenues: Pick<Revenue, "amount" | "allocation" | "status" | "project">[],
+): AllocationIssue[] {
+  const known = new Set(sources.map((s) => allocationKey(s.alloc_label)));
+  const out = new Map<string, AllocationIssue>();
+  for (const r of revenues) {
+    if (r.status !== "paid" || isInvestorCapital(r)) continue;
+    const key = allocationKey(r.allocation);
+    if (key && known.has(key)) continue;
+    const row = out.get(key) ?? { label: key ? r.allocation!.trim() : null, count: 0, amount: 0 };
+    row.count += 1;
+    row.amount += r.amount;
+    out.set(key, row);
+  }
+  return [...out.values()].sort((a, b) => b.amount - a.amount);
 }

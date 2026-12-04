@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
-import { TARGET_DIVISIONS, quarterLabel, type QuarterTarget, type TargetSource } from "@/lib/kpi";
+import { TARGET_DIVISIONS, allocationKey, quarterLabel, type QuarterTarget, type TargetSource } from "@/lib/kpi";
 import { saveTarget, type SourceInput } from "../actions";
 
 const inputClass =
@@ -31,7 +31,17 @@ const toInput = (sources: TargetSource[]): SourceInput[] =>
   }));
 
 // Ubah target total, sumber (bobot, divisi PIC), dan strategi satu kuartal (admin, CEO).
-export default function TargetEditor({ target, sources }: { target: QuarterTarget; sources: TargetSource[] }) {
+export default function TargetEditor({
+  target,
+  sources,
+  revenueLabels,
+  labelUse,
+}: {
+  target: QuarterTarget;
+  sources: TargetSource[];
+  revenueLabels: string[]; // label alokasi yang sudah dipakai pendapatan kuartal ini (pilihan isian, audit D-5)
+  labelUse: Record<string, number>; // jumlah pendapatan kuartal ini per label (huruf kecil)
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [total, setTotal] = useState(target.total);
@@ -127,7 +137,25 @@ export default function TargetEditor({ target, sources }: { target: QuarterTarge
               </label>
               <label className={`${labelClass} col-span-2`}>
                 Label alokasi pendapatan
-                <input value={r.alloc_label} placeholder={r.name} onChange={(e) => setRow(i, { alloc_label: e.target.value })} className={inputClass} />
+                <input
+                  list="target-alloc-labels"
+                  value={r.alloc_label}
+                  placeholder={r.name}
+                  onChange={(e) => setRow(i, { alloc_label: e.target.value })}
+                  className={inputClass}
+                />
+                {(() => {
+                  // Label lama sumber ini masih dipakai pendapatan: mengganti label = pendapatan itu pindah ke "Alokasi lain".
+                  const old = sources.find((s) => s.id === r.id)?.alloc_label ?? "";
+                  const used = labelUse[allocationKey(old)] ?? 0;
+                  const now = allocationKey(r.alloc_label || r.name);
+                  return used > 0 && now !== allocationKey(old) ? (
+                    <span className="font-normal text-amber-700">
+                      {used} pendapatan kuartal ini memakai label &quot;{old}&quot;. Bila label diganti, pendapatan itu masuk Alokasi lain
+                      sampai alokasinya diubah.
+                    </span>
+                  ) : null;
+                })()}
               </label>
               <label className="col-span-2 flex items-center gap-2 text-sm text-slate-700">
                 <input
@@ -220,6 +248,11 @@ export default function TargetEditor({ target, sources }: { target: QuarterTarge
             Batal
           </button>
         </div>
+        <datalist id="target-alloc-labels">
+          {[...new Set([...sources.map((s) => s.alloc_label), ...revenueLabels])].map((l) => (
+            <option key={l} value={l} />
+          ))}
+        </datalist>
       </form>
     </div>
   );
