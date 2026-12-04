@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { SHIPMENT_COLUMNS, canManageShipments, toShipment } from "@/lib/shipments";
+import { canManageStock } from "@/lib/sales";
 import { loadShipmentFormProps } from "@/lib/shipments-data";
 import ShipmentForm from "../../ShipmentForm";
 
@@ -33,6 +34,7 @@ export default async function PengirimanUbahPage({ params }: { params: Promise<{
           id={s.id}
           optionsLocked={s.stage !== "requested"}
           departed={["in_transit", "received"].includes(s.stage)}
+          canLinkStockAssets={canManageStock(me)}
           {...props}
           initial={{
             purpose: s.purpose,

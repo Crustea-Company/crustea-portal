@@ -120,7 +120,8 @@ export async function saveShipment(input: ShipmentInput, id: string | null): Pro
   // Data kiriman + daftar alat disimpan dalam satu transaksi (berhasil semua atau batal semua).
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_shipment", { p_id: id, p_row: row, p_items: itemRows });
-  if (error) return { ok: false, message: error.code === "42501" ? "Anda tidak berhak mengubah pengiriman ini." : friendly(error.message) };
+  // Pesan database ditampilkan apa adanya (mis. alasan alat terkunci); penolakan RLS diterjemahkan friendly().
+  if (error) return { ok: false, message: friendly(error.message) };
   const sid = (data as string | null) ?? id;
   if (!sid) return { ok: false, message: "Pengiriman gagal disimpan." };
   revalidate(sid);

@@ -28,6 +28,8 @@ export type ShipmentFormProps = {
   id?: string;
   optionsLocked?: boolean; // ongkir sudah disetujui
   departed?: boolean; // sudah Dalam perjalanan / Diterima: stok tidak dipotong otomatis lagi
+  // TechOps/F&A/admin (canManageStock): boleh menandai "Kurangi stok" dan menautkan aset (dijaga database, migrasi 055).
+  canLinkStockAssets?: boolean;
   contacts: BookEntry[];
   locations: BookEntry[];
   rates: ShippingRate[];
@@ -61,6 +63,7 @@ export default function ShipmentForm({
   id,
   optionsLocked,
   departed = false,
+  canLinkStockAssets = false,
   contacts,
   locations,
   rates,
@@ -342,7 +345,7 @@ export default function ShipmentForm({
                   qty: e.target.value === "" ? null : Number(e.target.value),
                 })
               }
-              disabled={!!it.stock_move_id}
+              disabled={!!it.stock_move_id || (!canLinkStockAssets && !!it.deduct_stock)}
               aria-label={`Jumlah alat ${i + 1}`}
               placeholder="Jml"
               className={inputClass}
@@ -372,7 +375,7 @@ export default function ShipmentForm({
                         : ""
                   }
                   onChange={(e) => pickSource(i, e.target.value)}
-                  disabled={!!it.stock_move_id}
+                  disabled={!!it.stock_move_id || (!canLinkStockAssets && !!it.deduct_stock)}
                   aria-label={`Sumber alat ${i + 1}`}
                   className={`${inputClass} min-w-0 flex-1 text-sm`}
                 >
@@ -388,9 +391,10 @@ export default function ShipmentForm({
                       ))}
                     </optgroup>
                   )}
-                  {assets.length > 0 && (
+                  {/* Selain TechOps/F&A/admin: hanya aset yang sudah ditautkan pengelola (untuk ditampilkan). */}
+                  {assets.some((a) => canLinkStockAssets || a.id === it.asset_id) && (
                     <optgroup label="Aset Crustea">
-                      {assets.map((a) => (
+                      {assets.filter((a) => canLinkStockAssets || a.id === it.asset_id).map((a) => (
                         <option key={a.id} value={`asset:${a.id}`}>
                           {a.code ?? "Belum ada kode"} · {a.name}
                           {a.location ? ` · ${a.location}` : ""}
@@ -433,6 +437,12 @@ export default function ShipmentForm({
                   <span className="text-xs text-slate-500">
                     Kiriman penjualan: stok tidak dipotong lagi (sudah saat Work
                     order).
+                  </span>
+                ) : !canLinkStockAssets ? (
+                  <span className="text-xs text-slate-500">
+                    {it.deduct_stock
+                      ? "Stok dipotong saat dikirim (ditandai TechOps/F&A): jumlah dan barang stok terkunci."
+                      : "Bila barang ini keluar dari stok (sampel, hibah, ganti unit), minta TechOps/F&A menandai Kurangi stok."}
                   </span>
                 ) : (
                   <label className="flex items-center gap-2 text-xs text-slate-700">

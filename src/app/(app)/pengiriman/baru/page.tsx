@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getCurrentEmployee } from "@/lib/auth";
+import { canManageStock } from "@/lib/sales";
 import { createClient } from "@/lib/supabase/server";
 import { loadShipmentFormProps } from "@/lib/shipments-data";
 import ShipmentForm from "../ShipmentForm";
@@ -12,6 +14,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export default async function PengirimanBaruPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const leadId = typeof sp.lead === "string" && /^[0-9a-f-]{36}$/i.test(sp.lead) ? sp.lead : null;
+  const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const props = await loadShipmentFormProps(supabase, leadId);
   const lead = leadId ? (props.leads.find((l) => l.id === leadId) ?? null) : null;
@@ -48,7 +51,7 @@ export default async function PengirimanBaruPage({ searchParams }: { searchParam
         </p>
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <ShipmentForm initial={initial} {...props} />
+        <ShipmentForm initial={initial} canLinkStockAssets={canManageStock(me)} {...props} />
       </div>
       <Link href={lead ? `/penjualan/${lead.id}` : "/pengiriman"} className="text-sm font-medium text-brand-700 hover:underline">
         ← {lead ? lead.number : "Pengiriman alat"}
