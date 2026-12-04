@@ -15,7 +15,7 @@ import {
   type DigestEvent,
 } from "@/lib/daily-email";
 import { groupFlash, siteBaseUrl } from "@/lib/reminder-brief";
-import { loadFlash } from "@/lib/reminder-brief-data";
+import { buildFlash, fetchFlashRows } from "@/lib/reminder-brief-data";
 import { jakartaToUtc } from "@/lib/calendar";
 
 export const runtime = "nodejs";
@@ -25,7 +25,8 @@ export const maxDuration = 60;
 // Email ringkasan pagi (Langkah 5 docs/fase-2-3/12-kalender-reminder.md). Dipanggil pg_cron Supabase tiap
 // hari kerja 07.00 WIB (= 00.00 UTC, Senin-Jumat; lihat scripts/sekali-jalan/2026-12-03-jadwal-notifikasi.sql).
 // Publik di middleware, tetapi wajib "Authorization: Bearer <CRON_SECRET>".
-//   - Penerima: karyawan aktif, daily_email = true, TANPA perangkat notifikasi aktif (sukses <= 14 hari).
+//   - Penerima: karyawan aktif, daily_email = true, TANPA perangkat notifikasi aktif (notifikasi benar-benar
+//     sampai di perangkat <= 14 hari lalu, last_seen_at; audit S-31).
 //   - Isi = pekerjaan bertenggat (sama dengan kartu Reminder) + acara hari ini. Kosong = tidak dikirim.
 //   - Libur nasional/cuti bersama (tabel holidays) dan Sabtu/Minggu: tidak dikirim.
 //   - Mode uji: ?uji=1&untuk=<email karyawan> -> hanya ke satu orang itu, tanpa memeriksa hari/sakelar/perangkat,
@@ -36,7 +37,6 @@ export const maxDuration = 60;
 //   - Kirim satu per satu dengan jeda + coba ulang (email-queue.ts; Resend membatasi ~2/detik, audit P-21).
 //     Yang tetap gagal atau belum sempat dikirim sebelum SEND_BUDGET_MS dihapus tandanya, lalu dikirim oleh
 //     jadwal kedua 07.30 WIB (scripts/sekali-jalan/2026-12-04-jadwal-ringkasan-pagi-ulang.sql).
-const CONCURRENCY = 6; // hanya untuk menyusun isi email (membaca database), bukan mengirim
 const SEND_BUDGET_MS = 45_000; // pg_net menunggu maks. 55 detik
 
 function json(body: unknown, status = 200) {
@@ -55,20 +55,6 @@ function authorized(req: NextRequest, secret: string): boolean {
 
 type EmpRow = Employee & { daily_email: boolean };
 type EventRow = Omit<DigestEvent, "people"> & { calendar_event_people: { employee_id: string }[] };
-
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        out[i] = await fn(items[i]);
-      }
-    }),
-  );
-  return out;
-}
 
 async function run(req: NextRequest) {
   const secret = process.env.CRON_SECRET?.trim() ?? "";
@@ -104,7 +90,8 @@ async function run(req: NextRequest) {
       .from("employees")
       .select("id, email, full_name, dept_code, job_title, emp_status, app_role, ats_required, daily_email")
       .eq("is_active", true),
-    sb.from("push_subscriptions").select("employee_id, created_at, last_ok_at"),
+    // "*" supaya tetap jalan sebelum migrasi 076 (kolom last_seen_at) dijalankan.
+    sb.from("push_subscriptions").select("*"),
     sb
       .from("calendar_events")
       .select("id, title, starts_at, ends_at, all_day, location, visibility, dept_code, created_by, calendar_event_people(employee_id)")
@@ -115,10 +102,10 @@ async function run(req: NextRequest) {
   if (subRes.error) return json({ error: `Gagal membaca perangkat: ${subRes.error.message}` }, 503);
   if (evRes.error) return json({ error: `Gagal membaca acara: ${evRes.error.message}` }, 503);
 
-  const devices = new Map<string, { created_at: string; last_ok_at: string | null }[]>();
+  const devices = new Map<string, { created_at: string; last_seen_at: string | null }[]>();
   for (const s of subRes.data ?? []) {
     const list = devices.get(s.employee_id as string) ?? [];
-    list.push({ created_at: s.created_at as string, last_ok_at: s.last_ok_at as string | null });
+    list.push({ created_at: s.created_at as string, last_seen_at: (s.last_seen_at as string | null | undefined) ?? null });
     devices.set(s.employee_id as string, list);
   }
   const events: DigestEvent[] = ((evRes.data ?? []) as unknown as EventRow[]).map(({ calendar_event_people, ...ev }) => ({
@@ -135,11 +122,13 @@ async function run(req: NextRequest) {
   const withPush = recipients.filter((e) => hasActivePush(devices.get(e.id) ?? [], now)).length;
   const eligible = test ? recipients : recipients.filter((e) => e.daily_email && !hasActivePush(devices.get(e.id) ?? [], now));
 
-  // 1. Susun email tiap orang (belum dikirim).
+  // 1. Susun email tiap orang (belum dikirim). Data Reminder dimuat SEKALI untuk semua (audit S-33),
+  //    lalu disaring per orang dengan aturan yang sama dengan kartu Reminder (buildFlash, cakupan "saya").
   type Built = { emp: EmpRow; digest: Digest | null; error?: string };
-  const built = await mapLimit(eligible, CONCURRENCY, async (emp): Promise<Built> => {
+  const flashRows = eligible.length ? await fetchFlashRows(sb, today) : null;
+  const built = eligible.map((emp): Built => {
     try {
-      const items = await loadFlash(sb, { me: emp, today, scope: { mine: emp.id } });
+      const items = buildFlash(flashRows!, { me: emp, today, scope: { mine: emp.id } });
       const digest = buildDigest({
         name: emp.full_name,
         today,

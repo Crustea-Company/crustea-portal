@@ -52,14 +52,17 @@ describe("hari kerja", () => {
 
 describe("hasActivePush", () => {
   const now = new Date("2026-12-04T00:00:00Z");
-  it("sukses terakhir <= 14 hari = aktif", () => {
-    expect(hasActivePush([{ created_at: "2026-01-01T00:00:00Z", last_ok_at: "2026-11-25T00:00:00Z" }], now)).toBe(true);
+  it("notifikasi terakhir sampai di perangkat <= 14 hari = aktif", () => {
+    expect(hasActivePush([{ created_at: "2026-01-01T00:00:00Z", last_seen_at: "2026-11-25T00:00:00Z" }], now)).toBe(true);
   });
-  it("sukses terakhir > 14 hari = tidak aktif", () => {
-    expect(hasActivePush([{ created_at: "2026-01-01T00:00:00Z", last_ok_at: "2026-11-01T00:00:00Z" }], now)).toBe(false);
+  it("terakhir sampai > 14 hari = tidak aktif", () => {
+    expect(hasActivePush([{ created_at: "2026-01-01T00:00:00Z", last_seen_at: "2026-11-01T00:00:00Z" }], now)).toBe(false);
+  });
+  it("laptop yang tidak pernah dinyalakan (belum pernah melapor, didaftarkan lama) = tidak aktif (audit S-31)", () => {
+    expect(hasActivePush([{ created_at: "2026-10-01T00:00:00Z", last_seen_at: null }], now)).toBe(false);
   });
   it("baru didaftarkan (belum pernah dikirimi) dihitung aktif", () => {
-    expect(hasActivePush([{ created_at: "2026-12-02T00:00:00Z", last_ok_at: null }], now)).toBe(true);
+    expect(hasActivePush([{ created_at: "2026-12-02T00:00:00Z", last_seen_at: null }], now)).toBe(true);
   });
   it("tanpa perangkat = tidak aktif", () => {
     expect(hasActivePush([], now)).toBe(false);

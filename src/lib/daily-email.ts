@@ -26,13 +26,18 @@ export function isWorkday(day: string, holidays: ReadonlySet<string>): boolean {
   return dow !== 0 && dow !== 6 && !holidays.has(day);
 }
 
-/** Perangkat dianggap aktif bila pernah sukses dikirimi ≤ 14 hari; yang baru didaftarkan (belum pernah dikirimi) ikut dihitung. */
+/**
+ * Perangkat dianggap aktif bila notifikasi terakhir BENAR-BENAR sampai di perangkat itu ≤ 14 hari lalu
+ * (last_seen_at, dilaporkan public/sw.js lewat /api/push/diterima; migrasi 076). Bukan last_ok_at: layanan push
+ * menerima kiriman walau laptopnya tidak pernah dinyalakan (audit S-31). Perangkat yang belum pernah melapor
+ * dihitung dari tanggal didaftarkan (baru diaktifkan = sedang dipakai).
+ */
 export function hasActivePush(
-  devices: { created_at: string; last_ok_at: string | null }[],
+  devices: { created_at: string; last_seen_at?: string | null }[],
   now: Date,
 ): boolean {
   const limit = now.getTime() - PUSH_ACTIVE_DAYS * 86_400_000;
-  return devices.some((d) => Date.parse(d.last_ok_at ?? d.created_at) >= limit);
+  return devices.some((d) => Date.parse(d.last_seen_at ?? d.created_at) >= limit);
 }
 
 export type DigestEvent = {

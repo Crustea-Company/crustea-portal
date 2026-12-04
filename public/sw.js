@@ -34,15 +34,35 @@ self.addEventListener("push", (event) => {
   }
   const url = typeof data.url === "string" && data.url.startsWith("/") && !data.url.startsWith("//") ? data.url : "/";
   event.waitUntil(
-    self.registration.showNotification(data.title || "Crustea Portal", {
-      body: data.body || "",
-      icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
-      tag: data.tag || undefined,
-      data: { url },
-    }),
+    Promise.all([
+      self.registration.showNotification(data.title || "Crustea Portal", {
+        body: data.body || "",
+        icon: "/icons/icon-192.png",
+        badge: "/icons/icon-192.png",
+        tag: data.tag || undefined,
+        data: { url },
+      }),
+      reportSeen(),
+    ]),
   );
 });
+
+// Lapor ke server bahwa notifikasi benar-benar sampai di perangkat ini (audit S-31): email ringkasan pagi
+// hanya dilewati untuk orang yang perangkatnya memang menerima notifikasi. Gagal (offline/sesi habis) = diam.
+async function reportSeen() {
+  try {
+    const sub = await self.registration.pushManager.getSubscription();
+    if (!sub) return;
+    await fetch("/api/push/diterima", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ endpoint: sub.endpoint }),
+    });
+  } catch {
+    // diabaikan
+  }
+}
 
 // Klik notifikasi: pakai tab aplikasi yang sudah terbuka (pindah ke halamannya), atau buka tab baru.
 self.addEventListener("notificationclick", (event) => {

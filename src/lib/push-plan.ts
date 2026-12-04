@@ -4,7 +4,9 @@
 // - jam tenang 21.00–06.00 WIB: ditunda sampai pagi, kecuali pengingat "acara mulai 30 menit lagi";
 // - lebih dari 3 notifikasi untuk satu orang sekaligus = digabung "Anda punya N pemberitahuan baru";
 // - notifikasi yang sudah dibaca di aplikasi tidak dikirim lagi (langsung ditandai terkirim);
-// - penerima yang sudah nonaktif (keluar) tidak pernah dikirimi (langsung ditandai terkirim; audit P-20).
+// - penerima yang sudah nonaktif (keluar) tidak pernah dikirimi (langsung ditandai terkirim; audit P-20);
+// - pengingat "Besok: …" (event-h1) yang tertahan jam tenang sampai hari acara dikirim sebagai "Hari ini: …",
+//   dan tidak dikirim lagi bila acaranya sudah mulai (audit S-30).
 import { describeNotification, notificationPath, type NotificationItem } from "@/lib/notification-view";
 
 export type PendingNotification = NotificationItem & {
@@ -48,6 +50,14 @@ export function isUrgent(n: Pick<PendingNotification, "dedupe_key">): boolean {
   return !!n.dedupe_key?.startsWith("event-soon:");
 }
 
+const jakartaDate = (ms: number) => new Date(ms + 7 * 3_600_000).toISOString().slice(0, 10);
+
+/** Waktu mulai acara dari kunci pengingat H-1 ("event-h1:<id>:<epoch detik>"); null bila bukan pengingat H-1. */
+export function eventH1Start(n: Pick<PendingNotification, "dedupe_key">): number | null {
+  const m = n.dedupe_key?.match(/^event-h1:.+:(\d+)$/);
+  return m ? Number(m[1]) * 1000 : null;
+}
+
 export function planPushes(items: PendingNotification[], now: Date): PushPlan {
   const quiet = isQuietHour(now);
   const skip: number[] = [];
@@ -55,7 +65,9 @@ export function planPushes(items: PendingNotification[], now: Date): PushPlan {
   const perPerson = new Map<string, PendingNotification[]>();
 
   for (const n of items) {
+    const h1 = eventH1Start(n);
     if (n.read_at || n.owner?.is_active === false) skip.push(n.id);
+    else if (h1 !== null && h1 <= now.getTime()) skip.push(n.id); // acara sudah mulai: pengingat H-1 basi
     else if (quiet && !isUrgent(n)) held.push(n.id);
     else {
       const list = perPerson.get(n.employee_id) ?? [];
@@ -81,14 +93,17 @@ export function planPushes(items: PendingNotification[], now: Date): PushPlan {
     }
     for (const n of list) {
       const d = describeNotification(n);
+      const h1 = eventH1Start(n);
+      const sameDay = h1 !== null && jakartaDate(h1) === jakartaDate(now.getTime());
       messages.push({
         employeeId,
         ids: [n.id],
         title: d.label,
-        body: d.text,
+        body: sameDay ? d.text.replace(/^Besok: /, "Hari ini: ") : d.text,
         url: notificationPath(n),
         tag: `crustea-n${n.id}`,
-        ttl: isUrgent(n) ? 30 * 60 : DAY,
+        // Pengingat acara tidak berguna setelah acaranya mulai: jangan disimpan layanan push lebih lama dari itu.
+        ttl: isUrgent(n) ? 30 * 60 : h1 !== null ? Math.max(60, Math.min(DAY, Math.floor((h1 - now.getTime()) / 1000))) : DAY,
       });
     }
   }

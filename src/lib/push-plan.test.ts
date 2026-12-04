@@ -89,6 +89,38 @@ describe("planPushes", () => {
   });
 });
 
+// Audit S-30: pengingat "Besok" yang tertahan jam tenang tidak sampai sebagai "Besok" di hari acara.
+describe("planPushes pengingat acara H-1", () => {
+  const MORNING = new Date("2026-12-04T23:05:00Z"); // 06.05 WIB, 5 Des
+  const h1 = (startsAt: string) =>
+    n({
+      kind: "event",
+      request_id: null,
+      link: "/kalender?acara=e1",
+      title: "Besok: Rapat · 14.00",
+      dedupe_key: `event-h1:e1:${Date.parse(startsAt) / 1000}`,
+    });
+
+  it("dibuat malam sebelumnya, terkirim pagi hari acara = \"Hari ini: …\", berlaku sampai acara mulai", () => {
+    const a = h1("2026-12-05T07:00:00Z"); // 14.00 WIB, 5 Des
+    const plan = planPushes([a], MORNING);
+    expect(plan.messages).toEqual([expect.objectContaining({ body: "Hari ini: Rapat · 14.00" })]);
+    expect(plan.messages[0].ttl).toBe(Math.floor((Date.parse("2026-12-05T07:00:00Z") - MORNING.getTime()) / 1000));
+  });
+
+  it("acara besok tetap \"Besok: …\"", () => {
+    const a = h1("2026-12-06T07:00:00Z");
+    expect(planPushes([a], MORNING).messages[0].body).toBe("Besok: Rapat · 14.00");
+  });
+
+  it("acara sudah mulai = tidak dikirim, hanya ditandai", () => {
+    const a = h1("2026-12-04T23:00:00Z"); // 06.00 WIB
+    const plan = planPushes([a], MORNING);
+    expect(plan.messages).toEqual([]);
+    expect(plan.skip).toEqual([a.id]);
+  });
+});
+
 describe("notificationPath", () => {
   it("tautan dalam aplikasi diutamakan; tautan ke situs lain diabaikan", () => {
     expect(notificationPath({ link: "/aset?tab=x", request_id: "r", task_id: null, task: null })).toBe("/aset?tab=x");

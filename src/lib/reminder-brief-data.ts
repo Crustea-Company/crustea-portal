@@ -87,29 +87,17 @@ type ProgramRow = {
 
 export const OPEN_PROGRAM = ["planned", "active", "on_hold"];
 
-/**
- * Pekerjaan bertenggat sampai 3 hari ke depan (termasuk yang sudah lewat; yang lewat > 7 hari
- * tetap ikut dimuat supaya bisa dihitung jumlahnya oleh groupFlash). Lead dan proyek tidak
- * didaftar (tidak punya tenggat): tampilan hanya menaruh tautan tetap.
- */
-export async function loadFlash(
-  supabase: SupabaseClient,
-  { me, today, scope }: { me: Employee; today: string; scope: FlashScope },
-): Promise<FlashItem[]> {
-  // Hak dicek ulang di server: cakupan lebih luas dari hak dipaksa menjadi "saya".
-  let eff: FlashScope = scope;
-  if (scope === "all" && !(me.app_role === "admin" || me.app_role === "ceo")) {
-    eff = { mine: me.id };
-  } else if (typeof scope === "object" && "dept" in scope) {
-    const wide = me.app_role === "admin" || me.app_role === "ceo";
-    const ownHead = me.app_role === "head" && me.dept_code === scope.dept;
-    if (!wide && !ownHead) eff = { mine: me.id };
-  } else if (typeof scope === "object" && "mine" in scope && scope.mine !== me.id) {
-    eff = { mine: me.id };
-  }
+/** Data mentah Reminder (5 query bersamaan). Dipisah dari penyaringan supaya email pagi cukup memuat sekali. */
+export type FlashRows = {
+  tasks: TaskRow[];
+  milestones: MilestoneRow[];
+  programs: ProgramRow[];
+  requests: RequestRow[];
+  employees: EmpLite[];
+};
 
+export async function fetchFlashRows(supabase: SupabaseClient, today: string): Promise<FlashRows> {
   const end = addDays(today, SOON_WINDOW_DAYS);
-
   const [tasksRes, msRes, progRes, reqRes, empRes] = await Promise.all([
     supabase
       .from("tasks")
@@ -135,10 +123,47 @@ export async function loadFlash(
       .not("status", "in", "(draft,completed,rejected)"),
     supabase.from("employees").select("id, full_name, dept_code"),
   ]);
+  return {
+    tasks: (tasksRes.data ?? []) as unknown as TaskRow[],
+    milestones: (msRes.data ?? []) as unknown as MilestoneRow[],
+    programs: (progRes.data ?? []) as unknown as ProgramRow[],
+    requests: (reqRes.data ?? []) as unknown as RequestRow[],
+    employees: (empRes.data ?? []) as EmpLite[],
+  };
+}
 
-  const emps = new Map<string, EmpLite>(
-    ((empRes.data ?? []) as EmpLite[]).map((e) => [e.id, e]),
-  );
+/**
+ * Pekerjaan bertenggat sampai 3 hari ke depan (termasuk yang sudah lewat; yang lewat > 7 hari
+ * tetap ikut dimuat supaya bisa dihitung jumlahnya oleh groupFlash). Lead dan proyek tidak
+ * didaftar (tidak punya tenggat): tampilan hanya menaruh tautan tetap.
+ */
+export async function loadFlash(
+  supabase: SupabaseClient,
+  { me, today, scope }: { me: Employee; today: string; scope: FlashScope },
+): Promise<FlashItem[]> {
+  return buildFlash(await fetchFlashRows(supabase, today), { me, today, scope });
+}
+
+/** Saring data mentah menjadi daftar Reminder untuk satu orang dan cakupannya (murni, tanpa database). */
+export function buildFlash(
+  rows: FlashRows,
+  { me, today, scope }: { me: Employee; today: string; scope: FlashScope },
+): FlashItem[] {
+  // Hak dicek ulang di server: cakupan lebih luas dari hak dipaksa menjadi "saya".
+  let eff: FlashScope = scope;
+  if (scope === "all" && !(me.app_role === "admin" || me.app_role === "ceo")) {
+    eff = { mine: me.id };
+  } else if (typeof scope === "object" && "dept" in scope) {
+    const wide = me.app_role === "admin" || me.app_role === "ceo";
+    const ownHead = me.app_role === "head" && me.dept_code === scope.dept;
+    if (!wide && !ownHead) eff = { mine: me.id };
+  } else if (typeof scope === "object" && "mine" in scope && scope.mine !== me.id) {
+    eff = { mine: me.id };
+  }
+
+  const end = addDays(today, SOON_WINDOW_DAYS);
+
+  const emps = new Map<string, EmpLite>(rows.employees.map((e) => [e.id, e]));
   const nameOf = (id: string) => emps.get(id)?.full_name;
   const names = (ids: string[]) => ids.flatMap((id) => nameOf(id) ?? []);
 
@@ -148,7 +173,7 @@ export async function loadFlash(
   const items: FlashItem[] = [];
 
   // ----- Tugas -----
-  for (const t of (tasksRes.data ?? []) as unknown as TaskRow[]) {
+  for (const t of rows.tasks) {
     const pics = t.task_people.filter((p) => p.role === "pic").map((p) => p.employee_id);
     if (mineId && !pics.includes(mineId)) continue;
     if (deptOnly && t.dept_code !== deptOnly) continue;
@@ -165,7 +190,7 @@ export async function loadFlash(
   }
 
   // ----- Milestone program -----
-  for (const m of (msRes.data ?? []) as unknown as MilestoneRow[]) {
+  for (const m of rows.milestones) {
     if (!m.programs || !OPEN_PROGRAM.includes(m.programs.status)) continue;
     const pic = m.pic_id ? emps.get(m.pic_id) : undefined;
     const dept = pic?.dept_code ?? NO_DEPT;
@@ -184,7 +209,7 @@ export async function loadFlash(
   }
 
   // ----- Program (tenggat = tanggal selesai) -----
-  for (const p of (progRes.data ?? []) as unknown as ProgramRow[]) {
+  for (const p of rows.programs) {
     const leads = p.program_people.filter((x) => x.is_lead).map((x) => x.employee_id);
     if (mineId && !leads.includes(mineId)) continue;
     const dept = (leads.length ? emps.get(leads[0])?.dept_code : null) ?? NO_DEPT;
@@ -202,7 +227,7 @@ export async function loadFlash(
   }
 
   // ----- Pengajuan (tenggat = batas SLA) -----
-  for (const r of (reqRes.data ?? []) as unknown as RequestRow[]) {
+  for (const r of rows.requests) {
     if (!r.sla_due) continue;
     const due = slaDate(r.sla_due);
     if (due > end) continue;

@@ -15,6 +15,7 @@ import {
 // /kalender/feed = langganan kalender pribadi .ics lewat kode (fungsi calendar_feed_items, kunci server);
 // halaman /kalender sendiri tetap butuh login.
 // /api/cron = penjadwal (pg_cron); tiap route wajib memeriksa header Authorization: Bearer CRON_SECRET.
+const PUSH_SEEN_PATH = "/api/push/diterima";
 const PUBLIC_PATHS = ["/login", "/auth", "/investor", "/verifikasi-slip", "/kalender/feed", "/api/cron"];
 
 let warnedSecret = false;
@@ -70,7 +71,9 @@ export async function middleware(request: NextRequest) {
         response.cookies.delete(SESSION_COOKIE);
         loggedIn = false;
         sessionEnded = true;
-      } else if (check.refreshed) {
+      } else if (check.refreshed && path !== PUSH_SEEN_PATH) {
+        // Laporan "notifikasi sampai" dari service worker (audit S-31) bukan aktivitas pengguna:
+        // tidak memperpanjang batas 7 hari tanpa aktivitas.
         response.cookies.set(SESSION_COOKIE, await signSession(check.refreshed), SESSION_COOKIE_OPTIONS);
       }
     }
