@@ -16,6 +16,7 @@ import {
   REIMBURSE_CATEGORIES,
   REIMBURSE_DETAILS_MAX,
   REIMBURSE_TITLE_MAX,
+  planAttachmentSync,
   type AttachmentInput,
   type PaymentData,
   type PaymentInput,
@@ -54,29 +55,28 @@ function checkAttachments(list: AttachmentInput[], employeeId: string): string |
 async function syncAttachments(
   supabase: Supabase,
   requestId: string,
-  purpose: "proof" | "transfer" | "report",
+  purpose: "proof" | "transfer" | "report" | "document",
   list: AttachmentInput[],
+  replace = true,
 ): Promise<string | null> {
   const { data: existing, error: readErr } = await supabase
     .from("request_files")
-    .select("id, kind, path")
+    .select("id, kind, path, url")
     .eq("request_id", requestId)
     .eq("purpose", purpose);
   if (readErr) return readErr.message;
 
-  const keep = new Set(list.map((a) => a.id).filter(Boolean));
-  const removed = (existing ?? []).filter((f) => !keep.has(f.id));
-  if (removed.length) {
-    const { error } = await supabase.from("request_files").delete().in("id", removed.map((f) => f.id));
+  // Lampiran yang sama (link/path) tidak disimpan dua kali bila tombol diklik ulang (audit S-11).
+  const plan = planAttachmentSync(existing ?? [], list, replace);
+  if (plan.removeIds.length) {
+    const { error } = await supabase.from("request_files").delete().in("id", plan.removeIds);
     if (error) return error.message;
-    const paths = removed.filter((f) => f.kind === "file" && f.path).map((f) => f.path as string);
-    if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
+    if (plan.removePaths.length) await supabase.storage.from(BUCKET).remove(plan.removePaths);
   }
 
-  const added = list.filter((a) => !a.id);
-  if (added.length) {
+  if (plan.add.length) {
     const { error } = await supabase.from("request_files").insert(
-      added.map((a) =>
+      plan.add.map((a) =>
         a.kind === "file"
           ? { request_id: requestId, purpose, kind: "file", path: a.path, name: a.name, size_bytes: a.size_bytes }
           : { request_id: requestId, purpose, kind: "link", url: a.url.trim(), name: a.name.trim() || a.url.trim() },
@@ -483,8 +483,18 @@ export async function submitTravelReport(id: string, attachments: AttachmentInpu
   const supabase = await createClient();
   const err = await syncAttachments(supabase, id, "report", attachments);
   if (err) return { ok: false, message: `Gagal menyimpan: ${err}` };
-  await supabase.rpc("add_request_note", { p_id: id, p_note: "FPTD dan laporan misi sudah dilampirkan." });
+  // Catatan ini yang memberi tahu F&A; bila gagal, jangan dilaporkan berhasil (audit S-11).
+  const { error: noteErr } = await supabase.rpc("add_request_note", {
+    p_id: id,
+    p_note: "FPTD dan laporan misi sudah dilampirkan.",
+  });
   revalidateRequests(id);
+  if (noteErr) {
+    return {
+      ok: false,
+      message: `Lampiran tersimpan, tetapi pemberitahuan ke F&A gagal (${noteErr.message}). Klik Simpan sekali lagi.`,
+    };
+  }
   return { ok: true };
 }
 
@@ -514,14 +524,9 @@ export async function changeRequestStatus(
   if (documents.length) {
     const bad = checkAttachments(documents, me.id);
     if (bad) return { ok: false, message: bad };
-    const { error } = await supabase.from("request_files").insert(
-      documents.map((a) =>
-        a.kind === "file"
-          ? { request_id: id, purpose: "document", kind: "file", path: a.path, name: a.name, size_bytes: a.size_bytes }
-          : { request_id: id, purpose: "document", kind: "link", url: a.url.trim(), name: a.name.trim() || a.url.trim() },
-      ),
-    );
-    if (error) return { ok: false, message: `Gagal menyimpan dokumen: ${error.message}` };
+    // Hanya menambah; dokumen yang sama dari klik sebelumnya (mis. status gagal lalu diulang) tidak dobel.
+    const err = await syncAttachments(supabase, id, "document", documents, false);
+    if (err) return { ok: false, message: `Gagal menyimpan dokumen: ${err}` };
   }
 
   return runStatus(id, to, note, to === "paid" ? paidOn : null, null);
@@ -531,6 +536,17 @@ export async function addRequestNote(id: string, note: string): Promise<SimpleRe
   if (!note.trim()) return { ok: false, message: "Catatan belum diisi." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("add_request_note", { p_id: id, p_note: note.trim() });
+  if (error) return { ok: false, message: error.message };
+  revalidateRequests(id);
+  return { ok: true };
+}
+
+// Tarik (pemohon, Perlu perbaikan) atau batalkan PR setelah PO terbit / retur (Head F&A, admin, CEO).
+// Status akhir Ditolak, alasan wajib; hak dicek database (RPC cancel_request, migrasi 068, audit S-9).
+export async function cancelRequest(id: string, reason: string): Promise<SimpleResult> {
+  if (!reason.trim()) return { ok: false, message: "Alasan wajib diisi." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("cancel_request", { p_id: id, p_reason: reason.trim() });
   if (error) return { ok: false, message: error.message };
   revalidateRequests(id);
   return { ok: true };

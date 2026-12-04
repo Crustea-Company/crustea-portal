@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
-import type { RequestKind, RequestStatus } from "@/lib/requests";
-import { addRequestNote, approveCommission, changeRequestStatus, deleteDraft, submitTravelReport } from "../actions";
+import type { CancelMode, RequestKind, RequestStatus } from "@/lib/requests";
+import { addRequestNote, approveCommission, cancelRequest, changeRequestStatus, deleteDraft, submitTravelReport } from "../actions";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -341,6 +341,38 @@ export function DeleteDraftButton({ id }: { id: string }) {
       className={`rounded-lg px-4 py-2.5 text-sm font-medium disabled:opacity-60 ${DANGER}`}
     >
       Hapus draf
+    </button>
+  );
+}
+
+// Tarik pengajuan (pemohon, Perlu perbaikan) / batalkan PR setelah PO terbit atau retur. Status akhir Ditolak.
+export function CancelRequestButton({ id, mode }: { id: string; mode: CancelMode }) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const withdraw = mode === "withdraw";
+  async function run() {
+    const reason = window
+      .prompt(
+        withdraw
+          ? "Alasan menarik pengajuan ini? (wajib; status menjadi Ditolak dan tidak bisa dikirim ulang)"
+          : "Alasan membatalkan PR ini? (wajib; status menjadi Ditolak, pemohon dan TechOps dikabari)",
+      )
+      ?.trim();
+    if (!reason) return;
+    setPending(true);
+    const res = await cancelRequest(id, reason);
+    setPending(false);
+    if (!res.ok) return window.alert(res.message);
+    router.refresh();
+  }
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={run}
+      className={`rounded-lg px-4 py-2.5 text-sm font-medium disabled:opacity-60 ${DANGER}`}
+    >
+      {pending ? "Memproses..." : withdraw ? "Tarik pengajuan" : "Batalkan PR"}
     </button>
   );
 }

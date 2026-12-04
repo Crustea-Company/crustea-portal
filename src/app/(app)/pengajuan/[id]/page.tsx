@@ -13,6 +13,7 @@ import {
   RECEIPT_STATUSES,
   canApproveAsCeo,
   canReviewRequests,
+  cancelModeOf,
   type ReceivedItems,
   isFaHead,
   isProcurementHead,
@@ -27,7 +28,7 @@ import {
 import RequestStatusBadge, { SlaLabel } from "@/components/requests/RequestStatusBadge";
 import RequestTimeline, { type RequestEvent } from "@/components/requests/RequestTimeline";
 import RequestFileList, { type ViewFile } from "@/components/requests/RequestFileList";
-import { DeleteDraftButton, NoteForm, ReviewPanel, TravelReportForm, type ReviewMode } from "./ReviewPanel";
+import { CancelRequestButton, DeleteDraftButton, NoteForm, ReviewPanel, TravelReportForm, type ReviewMode } from "./ReviewPanel";
 import { LOCAL_ZONE_NOTE, ZONE_LABEL, type TravelData } from "@/lib/travel";
 import type { AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { ChooseVendorForm, VendorCompareForm } from "./ProcurementPanels";
@@ -419,6 +420,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
     (travel !== null && !isOwner && (isAssigner || isHr)) ||
     (procurement !== null && !isOwner && (isTo || isProcHead));
   const editable = isOwner && (req.status === "draft" || req.status === "needs_revision");
+  const cancelMode = cancelModeOf(me, req);
   const data = req.data as unknown as ReimburseData;
   // Pengajuan lama menaruh seluruh rincian di uraian: tampilkan lengkap di Detail transaksi.
   const reimburseDetails =
@@ -482,6 +484,12 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
             {req.status === "draft" ? "Lengkapi & kirim" : "Perbaiki & kirim ulang"}
           </Link>
           {req.status === "draft" && <DeleteDraftButton id={req.id} />}
+          {cancelMode === "withdraw" && <CancelRequestButton id={req.id} mode="withdraw" />}
+        </div>
+      )}
+      {cancelMode && !(editable && !aquaPlan && cancelMode === "withdraw") && (
+        <div className="flex flex-wrap gap-2">
+          <CancelRequestButton id={req.id} mode={cancelMode} />
         </div>
       )}
 

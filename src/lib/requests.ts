@@ -192,6 +192,40 @@ export type AttachmentInput =
   | { kind: "file"; path: string; name: string; size_bytes: number; id?: string }
   | { kind: "link"; url: string; name: string; id?: string };
 
+// Rencana sinkron lampiran (audit S-11): lampiran baru (tanpa id) yang link/path-nya sudah tersimpan dianggap
+// lampiran yang sama, jadi tombol yang diklik ulang tidak menyimpan dobel dan file-nya tidak ikut dihapus.
+// replace = false (dokumen pengadaan): hanya menambah, tidak pernah menghapus yang sudah ada.
+export type StoredAttachment = { id: string; kind: string; path: string | null; url: string | null };
+const attachmentKey = (a: { kind: string; path?: string | null; url?: string | null }) =>
+  a.kind === "file" ? `file:${a.path ?? ""}` : `link:${(a.url ?? "").trim()}`;
+export function planAttachmentSync(
+  existing: StoredAttachment[],
+  list: AttachmentInput[],
+  replace = true,
+): { removeIds: string[]; removePaths: string[]; add: AttachmentInput[] } {
+  const byKey = new Map(existing.map((f) => [attachmentKey(f), f.id]));
+  const keepIds = new Set<string>();
+  const add: AttachmentInput[] = [];
+  const seen = new Set<string>();
+  for (const a of list) {
+    if (a.id) {
+      keepIds.add(a.id);
+      continue;
+    }
+    const key = attachmentKey(a);
+    const match = byKey.get(key);
+    if (match) keepIds.add(match);
+    else if (!seen.has(key)) add.push(a);
+    seen.add(key);
+  }
+  const removed = replace ? existing.filter((f) => !keepIds.has(f.id)) : [];
+  return {
+    removeIds: removed.map((f) => f.id),
+    removePaths: removed.filter((f) => f.kind === "file" && f.path).map((f) => f.path as string),
+    add,
+  };
+}
+
 export const MAX_FILES = 10;
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const BUCKET = "request-files";
@@ -344,4 +378,23 @@ export function canApproveAsCeo(me: { app_role: string }): boolean {
 // Boleh membuka halaman Review (CEO hanya melihat).
 export function canSeeAllRequests(me: { dept_code: string | null; app_role: string }): boolean {
   return canReviewRequests(me) || me.app_role === "ceo";
+}
+
+// Tarik / batalkan pengajuan (RPC cancel_request, migrasi 068, audit S-9). Status akhir = Ditolak, alasan wajib.
+// - "withdraw": pemohon menarik pengajuannya sendiri yang berstatus Perlu perbaikan (semua jenis).
+// - "cancel_po": Head F&A, admin, atau CEO membatalkan PR pengadaan yang sudah PO terbit / Retur.
+// Aturan yang sama di database (cancel_request); ubah salah satu = ubah keduanya.
+export type CancelMode = "withdraw" | "cancel_po";
+export function cancelModeOf(
+  me: { id: string; dept_code: string | null; app_role: string },
+  req: { kind: RequestKind; status: RequestStatus; requester_id: string },
+): CancelMode | null {
+  if (req.status === "needs_revision" && req.requester_id === me.id) return "withdraw";
+  if (
+    req.kind === "procurement" &&
+    (req.status === "po_issued" || req.status === "returned") &&
+    (isFaHead(me) || canApproveAsCeo(me))
+  )
+    return "cancel_po";
+  return null;
 }
