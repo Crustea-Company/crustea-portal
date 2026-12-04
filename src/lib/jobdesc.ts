@@ -3,7 +3,15 @@ import { normalizeText } from "./search";
 
 export type JobdescItem = { id: number; item: string; keywords: string | null; sort: number };
 
-const STOP = new Set(["untuk", "dengan", "dalam", "kepada", "terhadap", "secara", "setiap", "seluruh", "semua", "antara", "sesuai", "proses", "kegiatan"]);
+// Isian editor -> baris yang dikirim ke RPC save_jobdesc (migrasi 065): uraian kosong dibuang, spasi dirapikan,
+// kata kunci kosong = null. Urutan daftar = urutan tampil.
+export function jobdescPayload(items: { item: string; keywords: string }[]): { item: string; keywords: string | null }[] {
+  return items
+    .filter((i) => i.item.trim())
+    .map((i) => ({ item: i.item.trim(), keywords: i.keywords.trim() || null }));
+}
+
+const STOP =new Set(["untuk", "dengan", "dalam", "kepada", "terhadap", "secara", "setiap", "seluruh", "semua", "antara", "sesuai", "proses", "kegiatan"]);
 
 // Kata kunci pencocokan: isian "kata kunci" (dipisah koma); bila kosong, kata >= 5 huruf dari uraian jobdesc.
 export function jobdescTerms(items: Pick<JobdescItem, "item" | "keywords">[]): string[] {
