@@ -2,6 +2,7 @@
 // Kunci dibuat sekali (lihat .env.example); perangkat yang sudah berlangganan terikat pada VAPID_PUBLIC_KEY,
 // jadi mengganti kunci = semua orang perlu mengaktifkan ulang notifikasi.
 import webpush from "web-push";
+import { isPushEndpoint } from "@/lib/push-endpoint";
 import { siteBaseUrl } from "@/lib/reminder-brief";
 
 export type PushDevice = { id: string; endpoint: string; p256dh: string; auth: string };
@@ -36,6 +37,11 @@ export function pushConfigured(): boolean {
 // "gone" = perangkat sudah mencabut izin / berganti langganan: hapus dari database.
 export async function sendPush(device: PushDevice, payload: PushPayload, ttl: number): Promise<PushResult> {
   if (!configure()) return "error";
+  // Baris lama dengan alamat di luar layanan push resmi tidak pernah dikirimi (audit P-19, migrasi 060).
+  if (!isPushEndpoint(device.endpoint)) {
+    console.error("web push dilewati: alamat perangkat bukan layanan push resmi", device.id);
+    return "error";
+  }
   try {
     await webpush.sendNotification(
       { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },

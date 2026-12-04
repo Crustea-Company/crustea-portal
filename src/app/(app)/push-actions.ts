@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentEmployee } from "@/lib/auth";
 import { pushConfigured, sendPush, type PushDevice } from "@/lib/push";
+import { isPushEndpoint } from "@/lib/push-endpoint";
 
 // Notifikasi perangkat (migrasi 043): simpan/hapus perangkat ini untuk karyawan yang login, cek status,
 // dan kirim notifikasi uji ke perangkat sendiri. Data hanya milik sendiri (RLS push_subscriptions).
@@ -17,14 +18,16 @@ function friendly(msg: string): string {
   return msg;
 }
 
+// Untuk mematikan/mengecek perangkat yang sudah tersimpan cukup https (baris lama sebelum migrasi 060
+// tetap bisa dimatikan); menyimpan perangkat baru wajib alamat layanan push resmi (isPushEndpoint).
 function validEndpoint(s: unknown): s is string {
   return typeof s === "string" && s.startsWith("https://") && s.length <= 1000;
 }
 
 export async function savePushSubscription(keys: DeviceKeys, userAgent: string): Promise<Result> {
   if (!(await getCurrentEmployee())) return { ok: false, message: "Sesi login berakhir. Silakan login ulang." };
-  if (!validEndpoint(keys?.endpoint) || typeof keys.p256dh !== "string" || typeof keys.auth !== "string")
-    return { ok: false, message: "Data perangkat tidak valid." };
+  if (!isPushEndpoint(keys?.endpoint) || typeof keys.p256dh !== "string" || typeof keys.auth !== "string")
+    return { ok: false, message: "Browser ini belum didukung untuk notifikasi. Coba Chrome, Edge, Firefox, atau Safari." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_push_subscription", {
     p_endpoint: keys.endpoint,
