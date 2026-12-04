@@ -77,7 +77,7 @@ export function shipmentSheetDef(): SheetDef<Shipment> {
       "Baris baru = permintaan pengiriman baru (tahap Menunggu ongkir). Keperluan, Alat, Penerima, dan Lokasi penerima wajib. Nomor K-… dibuat otomatis.",
       "Tahap, Tanggal terima, dan Kondisi TIDAK bisa diubah lewat file (ada persetujuan ongkir F&A dan serah terima); ubah di halaman pengiriman. Pengiriman tidak bisa dihapus lewat file.",
       "Pengiriman yang sudah Selesai atau Batal tidak bisa diubah (dilewati saat impor).",
-      "No. lead diisi nomor lead penjualan (mis. LD-2026-041) bila kiriman untuk penjualan; kosong = tidak terkait.",
+      "No. lead diisi nomor lead penjualan yang sudah closing (mis. LD-2026-041) bila kiriman untuk penjualan; kosong = tidak terkait. Kiriman lead tidak memotong stok (sudah saat Work order).",
       "Bila kolom Alat diubah, tautan ke aset Crustea / barang stok tetap dipertahankan untuk alat yang namanya sama. Tautan baru dipilih di halaman pengiriman.",
       "Yang boleh mengubah: peminta pengiriman, TechOps, F&A, admin, CEO; yang lain dilewati saat impor.",
     ],
