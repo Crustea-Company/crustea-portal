@@ -129,12 +129,18 @@ export function shipmentInputFromValues(v: RowValues, ctx: ShipmentSheetCtx): { 
   } else {
     const parsed = parseItems(textItems);
     problems.push(...parsed.problems);
-    // Tautan aset / barang stok dipertahankan untuk alat yang namanya sama.
-    const prevByName = new Map((s?.items ?? []).map((it) => [normalizeText(it.name), it]));
+    // Alat yang namanya sama memakai baris lamanya (id: tautan aset / barang stok dan tanda "stok sudah
+    // dipotong" tetap). Tiap baris lama dipakai sekali saja.
+    const prevByName = new Map<string, ShipmentItem[]>();
+    for (const it of s?.items ?? []) {
+      const key = normalizeText(it.name);
+      prevByName.set(key, [...(prevByName.get(key) ?? []), it]);
+    }
     items = parsed.items.map((it) => {
-      const prev = prevByName.get(normalizeText(it.name));
+      const prev = prevByName.get(normalizeText(it.name))?.shift();
       return {
         ...it,
+        ...(prev?.id !== undefined ? { id: prev.id } : {}),
         asset_id: prev?.asset_id ?? null,
         stock_item_id: prev?.stock_item_id ?? null,
         deduct_stock: prev?.deduct_stock ?? false,

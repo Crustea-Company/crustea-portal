@@ -32,6 +32,7 @@ export default async function PengirimanUbahPage({ params }: { params: Promise<{
         <ShipmentForm
           id={s.id}
           optionsLocked={s.stage !== "requested"}
+          departed={["in_transit", "received"].includes(s.stage)}
           {...props}
           initial={{
             purpose: s.purpose,

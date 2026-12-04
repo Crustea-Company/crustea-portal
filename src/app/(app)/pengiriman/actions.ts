@@ -105,36 +105,24 @@ export async function saveShipment(input: ShipmentInput, id: string | null): Pro
         }
       : {}),
   };
-  const itemRows = (sid: string) =>
-    items.map((it, i) => ({
-      shipment_id: sid,
-      name: it.name.trim(),
-      qty: it.qty,
-      unit: it.unit?.trim() || null,
-      asset_id: it.asset_id || null,
-      sort: i,
-      // Kolom stok (migrasi 037) hanya dikirim bila dipakai, agar tetap jalan sebelum migrasi dijalankan.
-      // Kiriman untuk lead tidak pernah mengurangi stok (sudah dikurangi saat Work order).
-      ...(it.stock_item_id ? { stock_item_id: it.stock_item_id, deduct_stock: !input.lead_id && !!it.deduct_stock } : {}),
-    }));
+  // Baris lama membawa id-nya agar diubah di tempat (tanda "stok sudah dipotong" tetap); lihat migrasi 053.
+  const itemRows = items.map((it) => ({
+    id: it.id ?? null,
+    name: it.name.trim(),
+    qty: it.qty,
+    unit: it.unit?.trim() || null,
+    asset_id: it.asset_id || null,
+    stock_item_id: it.stock_item_id || null,
+    // Kiriman untuk lead tidak pernah mengurangi stok (sudah dikurangi saat Work order).
+    deduct_stock: !!it.stock_item_id && !input.lead_id && !!it.deduct_stock,
+  }));
 
+  // Data kiriman + daftar alat disimpan dalam satu transaksi (berhasil semua atau batal semua).
   const supabase = await createClient();
-  if (id) {
-    const { data, error } = await supabase.from("shipments").update(row).eq("id", id).select("id");
-    if (error) return { ok: false, message: friendly(error.message) };
-    if (!data?.length) return { ok: false, message: "Anda tidak berhak mengubah pengiriman ini." };
-    const del = await supabase.from("shipment_items").delete().eq("shipment_id", id);
-    if (del.error) return { ok: false, message: friendly(del.error.message) };
-    const ins = await supabase.from("shipment_items").insert(itemRows(id));
-    if (ins.error) return { ok: false, message: friendly(ins.error.message) };
-    revalidate(id);
-    return { ok: true, id };
-  }
-  const { data, error } = await supabase.from("shipments").insert(row).select("id").single();
-  if (error) return { ok: false, message: friendly(error.message) };
-  const sid = data.id as string;
-  const ins = await supabase.from("shipment_items").insert(itemRows(sid));
-  if (ins.error) return { ok: false, message: `Pengiriman tersimpan, tetapi daftar alat gagal: ${friendly(ins.error.message)}` };
+  const { data, error } = await supabase.rpc("save_shipment", { p_id: id, p_row: row, p_items: itemRows });
+  if (error) return { ok: false, message: error.code === "42501" ? "Anda tidak berhak mengubah pengiriman ini." : friendly(error.message) };
+  const sid = (data as string | null) ?? id;
+  if (!sid) return { ok: false, message: "Pengiriman gagal disimpan." };
   revalidate(sid);
   return { ok: true, id: sid };
 }

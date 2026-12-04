@@ -73,6 +73,16 @@ describe("shipmentInputFromValues", () => {
       ["Panel surya", null, null, false],
       ["Sampel Pakan", null, "st1", true],
     ]);
+    // Baris lama dipakai lagi (id sama) agar tanda "stok sudah dipotong" tidak hilang; alat baru tanpa id.
+    expect(r.input.items.map((i) => i.id)).toEqual([2, undefined, 3]);
+  });
+
+  it("nama alat kembar: tiap baris lama dipakai sekali", () => {
+    const v = rowValues(def, shipment);
+    v[SH.items] = "Mini Aerator x4 Unit; Mini Aerator x1 Unit; Sampel pakan x2 Pcs";
+    const r = shipmentInputFromValues(v, ctx);
+    if (!("input" in r)) throw new Error(r.problems.join());
+    expect(r.input.items.map((i) => i.id)).toEqual([1, undefined, 3]);
   });
 
   it("lead tidak dikenal dan angka negatif ditolak", () => {

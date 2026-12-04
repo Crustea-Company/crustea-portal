@@ -27,6 +27,7 @@ export type ShipmentFormProps = {
   initial: ShipmentInput;
   id?: string;
   optionsLocked?: boolean; // ongkir sudah disetujui
+  departed?: boolean; // sudah Dalam perjalanan / Diterima: stok tidak dipotong otomatis lagi
   contacts: BookEntry[];
   locations: BookEntry[];
   rates: ShippingRate[];
@@ -59,6 +60,7 @@ export default function ShipmentForm({
   initial,
   id,
   optionsLocked,
+  departed = false,
   contacts,
   locations,
   rates,
@@ -106,7 +108,7 @@ export default function ShipmentForm({
         receiver_location: f.receiver_location || l?.location || "",
         items: (l && blankItems ? l.items : f.items).map((it) => ({
           ...it,
-          deduct_stock: leadId ? false : it.deduct_stock,
+          deduct_stock: leadId && !it.stock_move_id ? false : it.deduct_stock,
         })),
       };
     });
@@ -340,6 +342,7 @@ export default function ShipmentForm({
                   qty: e.target.value === "" ? null : Number(e.target.value),
                 })
               }
+              disabled={!!it.stock_move_id}
               aria-label={`Jumlah alat ${i + 1}`}
               placeholder="Jml"
               className={inputClass}
@@ -369,6 +372,7 @@ export default function ShipmentForm({
                         : ""
                   }
                   onChange={(e) => pickSource(i, e.target.value)}
+                  disabled={!!it.stock_move_id}
                   aria-label={`Sumber alat ${i + 1}`}
                   className={`${inputClass} min-w-0 flex-1 text-sm`}
                 >
@@ -395,7 +399,7 @@ export default function ShipmentForm({
                     </optgroup>
                   )}
                 </select>
-                {form.items.length > 1 && (
+                {form.items.length > 1 && !it.stock_move_id && (
                   <button
                     type="button"
                     onClick={() =>
@@ -413,7 +417,19 @@ export default function ShipmentForm({
                 </span>
               )}
               {it.stock_item_id &&
-                (form.lead_id ? (
+                (it.stock_move_id ? (
+                  <span className="text-xs text-slate-500">
+                    Stok sudah dipotong saat berangkat: jumlah dan barang stok
+                    terkunci. Bila jumlah yang dikirim berbeda, TechOps/F&A
+                    mencatat penyesuaian di menu Stok.
+                  </span>
+                ) : departed && !form.lead_id && !it.deduct_stock ? (
+                  <span className="text-xs text-slate-500">
+                    Kiriman sudah berangkat: stok tidak dipotong otomatis lagi.
+                    Bila barang ini keluar dari stok, TechOps/F&A mencatatnya di
+                    menu Stok.
+                  </span>
+                ) : form.lead_id ? (
                   <span className="text-xs text-slate-500">
                     Kiriman penjualan: stok tidak dipotong lagi (sudah saat Work
                     order).
