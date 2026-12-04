@@ -4,39 +4,15 @@ import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
+import { parseLogForm } from "@/lib/work-log-form";
 
 export type FormState = { ok: boolean; message: string } | null;
-
-type LogValues = { log_date: string; activity: string; minutes: number; proof: string | null };
-
-// Membaca dan memeriksa isian form (dipakai untuk catat baru dan ubah).
-function parseLogForm(formData: FormData): { error: string } | { values: LogValues } {
-  const logDate = String(formData.get("log_date") ?? "");
-  const activity = String(formData.get("activity") ?? "").trim();
-  const proof = String(formData.get("proof") ?? "").trim();
-  const hours = Number(formData.get("hours") || 0);
-  const mins = Number(formData.get("minutes") || 0);
-
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(logDate)) return { error: "Tanggal belum diisi." };
-  if (logDate > todayJakarta()) return { error: "Tanggal tidak boleh di masa depan." };
-  if (!activity) return { error: "Aktivitas belum diisi." };
-  if (!Number.isInteger(hours) || hours < 0) {
-    return { error: "Jam harus bilangan bulat 0 atau lebih." };
-  }
-  if (!Number.isInteger(mins) || mins < 0 || mins > 59) {
-    return { error: "Menit harus bilangan bulat 0-59." };
-  }
-  const minutes = hours * 60 + mins;
-  if (minutes <= 0) return { error: "Durasi harus lebih dari 0." };
-
-  return { values: { log_date: logDate, activity, minutes, proof: proof || null } };
-}
 
 export async function addWorkLog(_prev: FormState, formData: FormData): Promise<FormState> {
   const me = await getCurrentEmployee();
   if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
 
-  const parsed = parseLogForm(formData);
+  const parsed = parseLogForm(formData, todayJakarta());
   if ("error" in parsed) return { ok: false, message: parsed.error };
 
   const supabase = await createClient();
@@ -64,7 +40,7 @@ export async function updateWorkLog(_prev: FormState, formData: FormData): Promi
   if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
 
   const id = String(formData.get("id") ?? "");
-  const parsed = parseLogForm(formData);
+  const parsed = parseLogForm(formData, todayJakarta());
   if ("error" in parsed) return { ok: false, message: parsed.error };
 
   const supabase = await createClient();
@@ -106,7 +82,7 @@ export async function adminUpdateWorkLog(_prev: FormState, formData: FormData): 
   const id = String(formData.get("id") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
   if (!reason) return { ok: false, message: "Alasan wajib diisi." };
-  const parsed = parseLogForm(formData);
+  const parsed = parseLogForm(formData, todayJakarta());
   if ("error" in parsed) return { ok: false, message: parsed.error };
 
   const supabase = await createClient();
