@@ -5,7 +5,7 @@
 import type { RequestKind } from "./requests";
 
 // Sama dengan request_charge_kinds() di database.
-export const CHARGE_KINDS: readonly RequestKind[] = ["reimburse", "payment", "procurement"];
+export const CHARGE_KINDS: readonly RequestKind[] = ["reimburse", "payment", "procurement", "travel"];
 
 export type ChargeLine = { id: string; kind: "capex" | "expense"; grp: string; item: string; amount: number };
 // closed = Batal/Selesai: tidak bisa dipilih lagi (sama dengan check_request_project), kecuali sudah terpilih.
@@ -39,6 +39,13 @@ export function chargeInputOf(row: { project_id?: string | null; budget_line_id?
 // Jenis baris jurnal yang dibuat saat Dibayar (sama dengan record_request_project_cost).
 export function chargeTxKind(line: Pick<ChargeLine, "kind"> | null | undefined): "capex" | "expense" {
   return line?.kind === "capex" ? "capex" : "expense";
+}
+
+// Kapan baris jurnal dibuat (sama dengan record_request_project_cost, migrasi 080).
+export function chargeWhen(kind: RequestKind): string {
+  return kind === "travel"
+    ? "uang muka dinas dicairkan (atau dinas selesai bila tanpa uang muka)"
+    : "F&A menandai pengajuan ini Dibayar";
 }
 
 export function chargeLineLabel(line: Pick<ChargeLine, "grp" | "item">): string {

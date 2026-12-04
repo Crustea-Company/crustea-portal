@@ -37,7 +37,7 @@ import { ASSET_CATEGORIES } from "@/lib/sales";
 import { formatPct, type CommissionData } from "@/lib/commission";
 import { isAquaEditor, type RabData } from "@/lib/aquaculture";
 import AquaPlanDetails from "./AquaPlanDetails";
-import { chargeLineLabel } from "@/lib/project-charge";
+import { chargeLineLabel, chargeWhen } from "@/lib/project-charge";
 
 export const metadata: Metadata = { title: "Detail Pengajuan - Crustea Portal" };
 
@@ -531,7 +531,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
                   </Link>
                 </>
               ) : (
-                <span className="text-slate-500"> · masuk jurnal proyek otomatis saat Dibayar</span>
+                <span className="text-slate-500"> · masuk jurnal proyek otomatis saat {chargeWhen(req.kind)}</span>
               )}
             </Field>
           )}

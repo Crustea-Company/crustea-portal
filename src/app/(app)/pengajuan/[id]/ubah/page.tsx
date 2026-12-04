@@ -88,8 +88,10 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
             meId={me.id}
             fullName={me.full_name}
             {...travelProps}
+            projects={projects}
             initial={{
               id: req.id as string,
+              charge,
               input: {
                 assigner_id: (req.assigner_id as string | null) ?? "",
                 destination: travel.destination,

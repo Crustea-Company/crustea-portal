@@ -241,9 +241,12 @@ export async function submitTravel(
   input: TravelInput,
   attachments: AttachmentInput[],
   id: string | null,
+  charge: ChargeInput | null = null,
 ): Promise<Result> {
   const me = await getCurrentEmployee();
   if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  const ch = chargeRow(charge);
+  if ("error" in ch) return { ok: false, message: ch.error };
 
   const destination = input.destination.trim();
   const target = input.target.trim();
@@ -305,7 +308,7 @@ export async function submitTravel(
   };
   return saveAndSubmit(
     "travel",
-    { title: `Dinas ke ${destination}`.slice(0, 200), amount: calc.total, data, assigner_id },
+    { title: `Dinas ke ${destination}`.slice(0, 200), amount: calc.total, data, assigner_id, ...ch },
     attachments,
     id,
     null,

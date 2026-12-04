@@ -7,12 +7,18 @@ import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
 import { loadTravelFormProps } from "@/lib/travel-data";
 import TravelForm from "../TravelForm";
+import { loadChargeProjects } from "@/lib/project-charge-data";
+import { chargeOptions } from "@/lib/project-charge";
 
 export const metadata: Metadata = { title: "Penugasan Dinas - Crustea Portal" };
 
 export default async function DinasBaruPage() {
   const me = (await getCurrentEmployee())!;
-  const props = await loadTravelFormProps(await createClient(), me.id, todayJakarta());
+  const supabase = await createClient();
+  const [props, charge] = await Promise.all([
+    loadTravelFormProps(supabase, me.id, todayJakarta()),
+    loadChargeProjects(supabase),
+  ]);
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6">
       <div>
@@ -27,7 +33,7 @@ export default async function DinasBaruPage() {
         </Suspense>
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <TravelForm meId={me.id} fullName={me.full_name} {...props} />
+        <TravelForm meId={me.id} fullName={me.full_name} {...props} projects={chargeOptions(charge.projects, null)} />
       </div>
       <Link href="/pengajuan" className="text-sm font-medium text-brand-700 hover:underline">
         ← Pengajuan saya

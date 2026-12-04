@@ -7,6 +7,7 @@ import {
   chargeOptions,
   chargeRow,
   chargeTxKind,
+  chargeWhen,
   groupChargeProjects,
 } from "@/lib/project-charge";
 
@@ -47,6 +48,14 @@ describe("chargeTxKind (sama dengan record_request_project_cost)", () => {
     expect(chargeTxKind({ kind: "capex" })).toBe("capex");
     expect(chargeTxKind({ kind: "expense" })).toBe("expense");
     expect(chargeTxKind(null)).toBe("expense");
+  });
+});
+
+describe("chargeWhen (audit I-9, migrasi 080)", () => {
+  it("dinas masuk jurnal saat uang muka dicairkan / selesai, lainnya saat Dibayar", () => {
+    expect(CHARGE_KINDS).toContain("travel");
+    expect(chargeWhen("travel")).toContain("uang muka");
+    expect(chargeWhen("payment")).toContain("Dibayar");
   });
 });
 

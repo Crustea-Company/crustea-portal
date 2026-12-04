@@ -1,20 +1,23 @@
 "use client";
 
 import { formatNumber } from "@/lib/format";
-import { chargeLineLabel, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
+import { chargeLineLabel, chargeWhen, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
+import type { RequestKind } from "@/lib/requests";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
 
-// "Dibebankan ke proyek" (audit I-1): opsional. Saat F&A menandai Dibayar, biaya otomatis masuk jurnal proyek.
+// "Dibebankan ke proyek" (audit I-1, dinas I-9): opsional. Biaya otomatis masuk jurnal proyek (lihat chargeWhen).
 export default function ProjectChargeInput({
   projects,
   value,
   onChange,
+  kind,
 }: {
   projects: ChargeProject[];
   value: ChargeInput;
   onChange: (v: ChargeInput) => void;
+  kind: RequestKind;
 }) {
   const project = projects.find((p) => p.id === value.project_id) ?? null;
   return (
@@ -60,8 +63,7 @@ export default function ProjectChargeInput({
       )}
       {project && (
         <p className="text-sm text-slate-500">
-          Saat F&A menandai pengajuan ini Dibayar, nilainya otomatis masuk jurnal proyek {project.number} (tidak perlu
-          diketik ulang).
+          Saat {chargeWhen(kind)}, nilainya otomatis masuk jurnal proyek {project.number} (tidak perlu diketik ulang).
         </p>
       )}
     </fieldset>

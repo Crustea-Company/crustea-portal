@@ -188,7 +188,7 @@ export default function ProcurementForm({
         <FileOrLinkInput items={attachments} onChange={setAttachments} />
       </div>
 
-      <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} />
+      <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} kind="procurement" />
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 

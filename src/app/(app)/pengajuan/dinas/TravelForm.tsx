@@ -13,6 +13,8 @@ import {
   type TravelRate,
 } from "@/lib/travel";
 import { submitTravel } from "../actions";
+import ProjectChargeInput from "@/components/requests/ProjectChargeInput";
+import { NO_CHARGE, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -20,7 +22,7 @@ const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
 const hintClass = "font-normal text-slate-500";
 
 export type Assigner = { id: string; full_name: string; job_title: string | null };
-export type TravelInitial = { id: string; input: TravelInput };
+export type TravelInitial = { id: string; input: TravelInput; charge?: ChargeInput };
 
 const EMPTY: TravelInput = {
   assigner_id: "",
@@ -71,6 +73,7 @@ export default function TravelForm({
   today,
   assigners,
   initial,
+  projects,
 }: {
   meId: string;
   fullName: string;
@@ -80,9 +83,11 @@ export default function TravelForm({
   today: string;
   assigners: Assigner[];
   initial?: TravelInitial; // terisi saat mengubah pengajuan "Perlu perbaikan" / draf
+  projects: ChargeProject[]; // pilihan "Dibebankan ke proyek" (audit I-9)
 }) {
   const router = useRouter();
   const [input, setInput] = useState<TravelInput>(initial?.input ?? EMPTY);
+  const [charge, setCharge] = useState<ChargeInput>(initial?.charge ?? NO_CHARGE);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const set = <K extends keyof TravelInput>(key: K, value: TravelInput[K]) => setInput((v) => ({ ...v, [key]: value }));
@@ -107,7 +112,7 @@ export default function TravelForm({
     if (overRep) return setError("Representasi melebihi plafon golongan Anda.");
     if (!calc.meets_notice && !input.emergency_reason.trim()) return setError("Tuliskan alasan darurat.");
     setPending(true);
-    const res = await submitTravel(input, [], initial?.id ?? null);
+    const res = await submitTravel(input, [], initial?.id ?? null, charge);
     if (!res.ok) {
       setError(res.message);
       setPending(false);
@@ -298,6 +303,8 @@ export default function TravelForm({
           <p className="text-slate-600">Isi tanggal berangkat dan kembali untuk melihat perhitungan.</p>
         )}
       </section>
+
+      <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} kind="travel" />
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
