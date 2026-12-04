@@ -6,6 +6,7 @@ import {
   KIND_LABEL,
   REQUEST_COLUMNS,
   faReviewStage,
+  requestActionFor,
   statusLabel,
   type RequestRow,
 } from "@/lib/requests";
@@ -42,16 +43,9 @@ export function requestWaitingOn(r: Pick<RequestRow, "kind" | "status">): string
   return statusLabel(r.status, r.kind);
 }
 
-// Tindakan yang menunggu orang ini menurut perannya sendiri (sama dengan AttentionPanel).
+// Pengajuan yang menunggu tindakan orang ini. Aturannya satu: requestActionFor di src/lib/requests.ts (audit D-6).
 export function waitingOnMe(me: Employee, r: RequestRow): boolean {
-  if (me.dept_code === "FA" && faReviewStage(r) === "now") return true;
-  if (me.app_role === "ceo" && r.status === "ceo_review") return true;
-  if (r.kind === "travel" && r.status === "submitted" && r.assigner_id === me.id) return true;
-  if (r.kind === "procurement" && r.status === "submitted" && me.app_role === "head" && me.dept_code === r.dept_code) {
-    return true;
-  }
-  if (r.kind === "procurement" && r.status === "head_approved" && me.dept_code === "TO") return true;
-  return false;
+  return requestActionFor(me, r) !== null;
 }
 
 // sla_due berupa waktu (UTC); tenggatnya dihitung menurut tanggal Jakarta (UTC+7).

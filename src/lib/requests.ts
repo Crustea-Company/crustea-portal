@@ -398,3 +398,47 @@ export function cancelModeOf(
     return "cancel_po";
   return null;
 }
+
+// ---------- Siapa yang harus bertindak (audit D-6) ----------
+// SATU-SATUNYA tempat aturan ini di kode aplikasi. Dipakai Beranda ("Menunggu saya"), Reminder, dan Kalender.
+// Pasangannya di database: sync_notifications_for bagian 3 (pengingat lewat SLA), migrasi 069 dan sesudahnya.
+// Ubah alur pengajuan = ubah fungsi ini dan fungsi database itu bersamaan (tes requests-turn.test.ts memeriksa
+// bahwa status di sini juga tertulis di migrasi terakhir). Peran cadangan admin sengaja tidak dihitung supaya
+// Beranda tidak ramai; pengajuan yang hanya bisa dilanjutkan admin diberi tahu lewat notifikasi (request_needs_admin).
+type Turn = { id: string; dept_code: string | null; app_role: string };
+
+export function requestActionFor(
+  me: Turn,
+  r: Pick<RequestRow, "kind" | "status" | "requester_id" | "dept_code" | "assigner_id">,
+): string | null {
+  if (r.requester_id === me.id) return null;
+  const { kind, status } = r;
+  const fa = me.dept_code === "FA";
+  const faHead = fa && me.app_role === "head";
+
+  if (status === "ceo_review") return me.app_role === "ceo" ? "Persetujuan CEO" : null;
+
+  if (kind === "travel") {
+    if (status === "submitted" && r.assigner_id === me.id) return "Persetujuan penugas";
+    if (status === "assigner_approved" && me.dept_code === "CA") return "Surat tugas (HR)";
+    if (status === "st_issued" && fa) return "Review F&A";
+    if (status === "approved" && fa) return "Tindak lanjut F&A";
+    return null;
+  }
+
+  if (kind === "procurement") {
+    if (status === "submitted" && me.app_role === "head" && me.dept_code === r.dept_code) return "Persetujuan head";
+    if (status === "head_approved" && me.dept_code === "TO") return "Perbandingan vendor (TechOps)";
+    if (status === "vendor_compared" && fa) return "Review F&A";
+    if ((status === "fa_verified" || status === "received") && faHead) return "Persetujuan Head F&A";
+    if (["fa_approved", "ceo_approved", "payment_approved", "paid"].includes(status) && fa) return "Tindak lanjut F&A";
+    return null;
+  }
+
+  // reimburse, pembayaran, komisi, paket RAB: antrian F&A.
+  if (fa) {
+    if (status === "submitted" || status === "in_review") return "Review F&A";
+    if (status === "approved" && kind !== "aqua_plan") return "Tindak lanjut F&A";
+  }
+  return null;
+}
