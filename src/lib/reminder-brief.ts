@@ -2,7 +2,7 @@
 // Pemuat data ada di reminder-brief-data.ts; tampilan di komponen terpisah.
 import { DEPT_ORDER } from "@/lib/kpi";
 
-export type FlashKind = "task" | "milestone" | "program" | "request";
+export type FlashKind = "task" | "milestone" | "program" | "request" | "shipment";
 
 export type FlashItem = {
   kind: FlashKind;
@@ -161,7 +161,13 @@ export function itemLine(item: FlashItem, today: string): string {
     return `• ${item.code} ${item.title}${wait} (${slaText(item.due, today)})`;
   }
   const prefix =
-    item.kind === "milestone" ? "Milestone: " : item.kind === "program" ? "Program: " : "";
+    item.kind === "milestone"
+      ? "Milestone: "
+      : item.kind === "program"
+        ? "Program: "
+        : item.kind === "shipment"
+          ? "Pengiriman: "
+          : "";
   const who = item.people.length ? ` — ${item.people.join(", ")}` : "";
   const late = daysUntil(item.due, today) < 0 ? ` (${lateText(item.due, today)})` : "";
   return `• ${prefix}${item.title}${who}${late}`;

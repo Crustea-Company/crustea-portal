@@ -6,6 +6,7 @@ import {
   monthGrid,
   monthLabel,
   parseKinds,
+  periodEndsBetween,
   parseMonth,
   parseScope,
   shiftMonth,
@@ -196,5 +197,13 @@ describe("acara", () => {
     expect(parseEventId("11111111-2222-3333-4444-555555555555")).toBe("11111111-2222-3333-4444-555555555555");
     expect(parseEventId("1; drop")).toBeNull();
     expect(parseEventId(undefined)).toBeNull();
+  });
+});
+
+describe("periodEndsBetween (akhir periode ATS = tanggal 28)", () => {
+  it("memberi tanggal 28 yang jatuh dalam rentang, lintas bulan dan tahun", () => {
+    expect(periodEndsBetween("2026-11-30", "2027-01-31")).toEqual(["2026-12-28", "2027-01-28"]);
+    expect(periodEndsBetween("2026-12-01", "2026-12-27")).toEqual([]);
+    expect(periodEndsBetween("2026-12-28", "2026-12-28")).toEqual(["2026-12-28"]);
   });
 });

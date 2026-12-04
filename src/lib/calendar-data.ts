@@ -12,7 +12,7 @@ import {
   waitingOnMe,
   type FlashScope,
 } from "@/lib/reminder-brief-data";
-import { eventItem, isOverdue, type CalEvent, type CalItem, type CalKind, type EventVisibility } from "@/lib/calendar";
+import { eventItem, isOverdue, jakartaParts, periodEndsBetween, type CalEvent, type CalItem, type CalKind, type EventVisibility } from "@/lib/calendar";
 
 type Empty = { data: [] };
 const none: Empty = { data: [] };
@@ -52,6 +52,21 @@ type ShipmentRow = {
   received_on: string | null;
   requested_by: string | null;
 };
+
+type TravelRow = {
+  id: string;
+  number: string;
+  requester_id: string;
+  assigner_id: string | null;
+  dept_code: string | null;
+  status: string;
+  depart: string | null;
+  ret: string | null;
+};
+
+type ReminderRow = { id: string; remind_at: string; tasks: { title: string; dept_code: string } | null; task_id: string };
+
+type ProjectRow = { id: string; number: string | null; name: string; estimated_start: string; pic_id: string | null };
 
 type HolidayRow = { date: string; name: string };
 
@@ -136,9 +151,10 @@ export async function loadCalendar(
   const want = (k: CalKind) => kinds.includes(k);
 
   // Daftar karyawan hanya perlu bila memfilter menurut departemen orang lain (milestone, program, pengiriman, pengajuan).
-  const needEmps = deptOnly !== null && (want("milestone") || want("program") || want("shipment") || want("request"));
+  const needEmps =
+    deptOnly !== null && (want("milestone") || want("program") || want("shipment") || want("request") || want("project"));
 
-  const [tasksRes, msRes, progRes, reqRes, shipRes, holRes, empRes, evRes] = await Promise.all([
+  const [tasksRes, msRes, progRes, reqRes, shipRes, holRes, empRes, evRes, travelRes, remRes, projRes] = await Promise.all([
     want("task")
       ? supabase
           .from("tasks")
@@ -188,10 +204,37 @@ export async function loadCalendar(
           .or(`ends_at.gte."${jakartaStart(from)}",and(ends_at.is.null,starts_at.gte."${jakartaStart(from)}")`)
           .order("starts_at")
       : none,
+    // Perjalanan dinas: hanya nomor + tanggal berangkat/pulang (tanpa tujuan, rupiah, atau isi form).
+    want("travel")
+      ? supabase
+          .from("requests")
+          .select("id, number, requester_id, assigner_id, dept_code, status, depart:data->>depart_date, ret:data->>return_date")
+          .eq("kind", "travel")
+          .not("status", "in", "(draft,rejected)")
+          .lte("data->>depart_date", to)
+          .gte("data->>return_date", from)
+      : none,
+    // Pengingat pribadi: RLS hanya mengembalikan milik sendiri, jadi hanya dipakai di cakupan "Saya".
+    want("reminder") && mineId
+      ? supabase
+          .from("task_reminders")
+          .select("id, task_id, remind_at, tasks(title, dept_code)")
+          .gte("remind_at", jakartaStart(from))
+          .lt("remind_at", jakartaStart(addDays(to, 1)))
+      : none,
+    // Proyek yang belum selesai: perkiraan tanggal mulai.
+    want("project")
+      ? supabase
+          .from("aqua_projects")
+          .select("id, number, name, estimated_start, pic_id")
+          .not("stage", "in", "(completed,cancelled)")
+          .gte("estimated_start", from)
+          .lte("estimated_start", to)
+      : none,
   ]);
 
   // Kegagalan satu sumber tidak boleh menjatuhkan halaman, tapi harus terlihat di log server.
-  for (const [name, res] of Object.entries({ tasksRes, msRes, progRes, reqRes, shipRes, holRes, empRes, evRes })) {
+  for (const [name, res] of Object.entries({ tasksRes, msRes, progRes, reqRes, shipRes, holRes, empRes, evRes, travelRes, remRes, projRes })) {
     const err = (res as { error?: { message: string } | null }).error;
     if (err) console.error(`[kalender] gagal memuat ${name}: ${err.message}`);
   }
@@ -294,6 +337,74 @@ export async function loadCalendar(
         href: `/pengiriman/${s.id}`,
         overdue: false,
         dept,
+      });
+    }
+  }
+
+  // ----- Perjalanan dinas (berangkat sampai pulang) -----
+  for (const t of (travelRes.data ?? []) as unknown as TravelRow[]) {
+    if (!t.depart || !t.ret) continue;
+    const involved = t.requester_id === mineId || t.assigner_id === mineId;
+    if (mineId && !involved) continue;
+    const dept = t.dept_code ?? deptOf.get(t.requester_id) ?? null;
+    if (deptOnly && dept !== deptOnly) continue;
+    items.push({
+      id: `travel-${t.id}`,
+      kind: "travel",
+      date: t.depart,
+      end: t.ret > t.depart ? t.ret : undefined,
+      allDay: true,
+      title: `${t.number} · Perjalanan dinas`,
+      href: `/pengajuan/${t.id}`,
+      overdue: false,
+      dept,
+    });
+  }
+
+  // ----- Pengingat pribadi (hanya cakupan Saya) -----
+  for (const r of (remRes.data ?? []) as unknown as ReminderRow[]) {
+    const { date, time } = jakartaParts(r.remind_at);
+    items.push({
+      id: `rem-${r.id}`,
+      kind: "reminder",
+      date,
+      allDay: false,
+      time,
+      title: `Pengingat: ${r.tasks?.title ?? "tugas"}`,
+      href: r.tasks ? `/tugas?${new URLSearchParams({ dept: r.tasks.dept_code, sprint: "semua" })}#task-${r.task_id}` : "/tugas",
+      overdue: false,
+      dept: r.tasks?.dept_code ?? null,
+    });
+  }
+
+  // ----- Proyek: perkiraan mulai -----
+  for (const p of (projRes.data ?? []) as unknown as ProjectRow[]) {
+    if (mineId && p.pic_id !== mineId) continue;
+    const dept = p.pic_id ? (deptOf.get(p.pic_id) ?? null) : null;
+    if (deptOnly && dept !== deptOnly) continue;
+    items.push({
+      id: `proj-${p.id}`,
+      kind: "project",
+      date: p.estimated_start,
+      allDay: true,
+      title: `${p.number ?? "Proyek"} · Perkiraan mulai: ${p.name}`,
+      href: `/projects/${p.id}`,
+      overdue: false,
+      dept,
+    });
+  }
+
+  // ----- Tutup periode ATS (tanggal 28; untuk semua orang) -----
+  if (want("period")) {
+    for (const date of periodEndsBetween(from, to)) {
+      items.push({
+        id: `period-${date}`,
+        kind: "period",
+        date,
+        allDay: true,
+        title: "Akhir periode ATS: catat log kerja & tutup periode",
+        href: "/log-kerja",
+        overdue: false,
       });
     }
   }

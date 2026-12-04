@@ -11,6 +11,7 @@ import {
   type RequestRow,
 } from "@/lib/requests";
 import { addDays, SOON_WINDOW_DAYS, type FlashItem } from "@/lib/reminder-brief";
+import { SHIPMENT_STAGE_LABEL, type ShipmentStage } from "@/lib/shipments";
 
 export type FlashScope = { mine: string } | { dept: string } | "all";
 export type FlashScopeRequest = "saya" | "dept" | "semua";
@@ -63,6 +64,9 @@ type TaskRow = {
   task_people: { employee_id: string; role: "pic" | "support" }[];
 };
 
+// Pengiriman yang belum berangkat tetapi sudah bertanggal kirim (audit I-8).
+export type ShipRow = { id: string; number: string | null; stage: ShipmentStage; ship_date: string | null; requested_by: string | null };
+
 type MilestoneRow = {
   id: number;
   program_id: string;
@@ -87,12 +91,13 @@ export type FlashRows = {
   milestones: MilestoneRow[];
   programs: ProgramRow[];
   requests: RequestRow[];
+  shipments: ShipRow[];
   employees: EmpLite[];
 };
 
 export async function fetchFlashRows(supabase: SupabaseClient, today: string): Promise<FlashRows> {
   const end = addDays(today, SOON_WINDOW_DAYS);
-  const [tasksRes, msRes, progRes, reqRes, empRes] = await Promise.all([
+  const [tasksRes, msRes, progRes, reqRes, shipRes, empRes] = await Promise.all([
     supabase
       .from("tasks")
       .select("id, dept_code, title, deadline, task_people(employee_id, role)")
@@ -115,16 +120,23 @@ export async function fetchFlashRows(supabase: SupabaseClient, today: string): P
       .from("requests")
       .select(REQUEST_COLUMNS)
       .not("status", "in", "(draft,completed,rejected)"),
+    supabase
+      .from("shipments")
+      .select("id, number, stage, ship_date, requested_by")
+      .in("stage", ["requested", "approved", "booked"])
+      .not("ship_date", "is", null)
+      .lte("ship_date", end),
     supabase.from("employees").select("id, full_name, dept_code"),
   ]);
   // Gagal memuat = lempar error (audit S-29): jangan tampil "tidak ada tenggat" padahal datanya tidak terbaca.
-  const failed = [tasksRes, msRes, progRes, reqRes, empRes].find((r) => r.error);
+  const failed = [tasksRes, msRes, progRes, reqRes, shipRes, empRes].find((r) => r.error);
   if (failed?.error) throw new Error(`Gagal memuat data Reminder: ${failed.error.message}`);
   return {
     tasks: (tasksRes.data ?? []) as unknown as TaskRow[],
     milestones: (msRes.data ?? []) as unknown as MilestoneRow[],
     programs: (progRes.data ?? []) as unknown as ProgramRow[],
     requests: (reqRes.data ?? []) as unknown as RequestRow[],
+    shipments: (shipRes.data ?? []) as unknown as ShipRow[],
     employees: (empRes.data ?? []) as EmpLite[],
   };
 }
@@ -241,6 +253,24 @@ export function buildFlash(
       due,
       href: `/pengajuan/${r.id}`,
       waitingOn: requestWaitingOn(r),
+    });
+  }
+
+  // ----- Pengiriman yang belum berangkat (tenggat = tanggal kirim; pemintanya yang diingatkan) -----
+  for (const sh of rows.shipments) {
+    if (!sh.ship_date || sh.ship_date > end) continue;
+    const dept = (sh.requested_by ? emps.get(sh.requested_by)?.dept_code : null) ?? NO_DEPT;
+    if (mineId && sh.requested_by !== mineId) continue;
+    if (deptOnly && dept !== deptOnly) continue;
+    items.push({
+      kind: "shipment",
+      id: `ship-${sh.id}`,
+      code: "",
+      title: [sh.number, SHIPMENT_STAGE_LABEL[sh.stage]].filter(Boolean).join(" · "),
+      dept_code: dept,
+      people: sh.requested_by ? names([sh.requested_by]) : [],
+      due: sh.ship_date,
+      href: `/pengiriman/${sh.id}`,
     });
   }
 

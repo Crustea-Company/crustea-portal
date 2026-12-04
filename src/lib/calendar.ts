@@ -2,7 +2,18 @@
 // Minggu dihitung Senin-Minggu, sama dengan aturan ATS.
 import { addDays, daysUntil } from "@/lib/reminder-brief";
 
-export type CalKind = "task" | "milestone" | "program" | "request" | "shipment" | "holiday" | "event";
+export type CalKind =
+  | "task"
+  | "milestone"
+  | "program"
+  | "request"
+  | "shipment"
+  | "travel"
+  | "reminder"
+  | "project"
+  | "period"
+  | "holiday"
+  | "event";
 
 export type CalItem = {
   id: string;
@@ -18,7 +29,7 @@ export type CalItem = {
   dept?: string | null;
 };
 
-export const CAL_KINDS: CalKind[] = ["task", "milestone", "program", "request", "shipment", "event", "holiday"];
+export const CAL_KINDS: CalKind[] = ["task", "milestone", "program", "request", "shipment", "travel", "reminder", "project", "period", "event", "holiday"];
 
 // Urutan tampil dalam satu hari: libur dulu, lalu acara, lalu pekerjaan.
 const KIND_ORDER: Record<CalKind, number> = {
@@ -29,6 +40,10 @@ const KIND_ORDER: Record<CalKind, number> = {
   milestone: 4,
   program: 5,
   shipment: 6,
+  travel: 7,
+  reminder: 8,
+  project: 9,
+  period: 10,
 };
 
 export type KindStyle = { label: string; chip: string; dot: string };
@@ -39,6 +54,10 @@ const KIND_STYLE: Record<CalKind, KindStyle> = {
   program: { label: "Program", chip: "bg-violet-50 text-violet-800", dot: "bg-violet-500" },
   request: { label: "Pengajuan", chip: "bg-amber-50 text-amber-800", dot: "bg-amber-500" },
   shipment: { label: "Pengiriman", chip: "bg-slate-100 text-slate-700", dot: "bg-slate-500" },
+  travel: { label: "Dinas", chip: "bg-sky-50 text-sky-800", dot: "bg-sky-500" },
+  reminder: { label: "Pengingat", chip: "bg-yellow-50 text-yellow-800", dot: "bg-yellow-500" },
+  project: { label: "Proyek", chip: "bg-teal-50 text-teal-800", dot: "bg-teal-500" },
+  period: { label: "Periode ATS", chip: "bg-orange-50 text-orange-800", dot: "bg-orange-500" },
   event: { label: "Acara", chip: "bg-emerald-50 text-emerald-800", dot: "bg-emerald-500" },
   holiday: { label: "Libur", chip: "bg-rose-50 text-rose-700", dot: "bg-rose-400" },
 };
@@ -173,6 +192,26 @@ export function parseKinds(v: string | string[] | undefined): CalKind[] {
 /** Nilai ?jenis= untuk daftar jenis (kosong bila semua jenis). */
 export function kindsParam(kinds: CalKind[]): string {
   return kinds.length === CAL_KINDS.length ? "" : kinds.join(",");
+}
+
+/**
+ * Tanggal tutup periode ATS (tanggal 28 tiap bulan; sama dengan periodRange di ats.ts) yang jatuh dalam from..to.
+ * Dipakai Kalender supaya batas pencatatan log kerja terlihat (audit I-8).
+ */
+export function periodEndsBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  let [y, m] = from.split("-").map(Number);
+  for (;;) {
+    const d = `${y}-${String(m).padStart(2, "0")}-28`;
+    if (d > to) break;
+    if (d >= from) out.push(d);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  return out;
 }
 
 // ---------- Acara (migrasi 041) ----------
