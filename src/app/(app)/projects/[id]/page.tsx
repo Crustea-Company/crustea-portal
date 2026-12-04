@@ -60,6 +60,11 @@ function describe(e: ProjectEvent): string {
     case "report":
       return `Laporan bulanan ${e.month ? monthLabel(e.month) : ""}`;
     case "income":
+      // Ubah/hapus dari halaman Target (migrasi 074): catatan diawali "Dana masuk", nominal = selisih.
+      if (e.note?.startsWith("Dana masuk")) {
+        const d = e.amount ?? 0;
+        return `Mengubah dana masuk${d ? ` (selisih ${d > 0 ? "+" : "−"}${rp(Math.abs(d))})` : ""}`;
+      }
       return `Mencatat dana masuk ${rp(e.amount ?? 0)}`;
   }
 }
