@@ -339,6 +339,9 @@ export default async function TargetPage({ searchParams }: { searchParams: Searc
                     <span className="font-mono text-xs text-slate-500">{l.number}</span> {l.customer}
                     <span className="text-xs text-slate-500"> · lunas {formatDate(l.paid_on)}</span>
                     {l.linked && <span className="text-xs text-slate-500"> · dihitung dari pendapatan tertaut</span>}
+                    {l.linkedUnpaid && (
+                      <span className="text-xs text-slate-500"> · pendapatan tertaut belum lunas, sementara dihitung dari nilai lead</span>
+                    )}
                   </span>
                   <span className={`tabular-nums ${l.linked ? "text-slate-400 line-through" : ""}`}>{rp(l.value)}</span>
                 </li>

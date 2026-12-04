@@ -143,9 +143,17 @@ export const sourceProjection = (s: Pick<TargetSource, "strategies">) =>
 
 export const OTHER_KEY = "__other";
 
+// Lead lunas dihitung dari pendapatan tertautnya hanya bila ada pendapatan tertaut yang sudah Lunas. Bila semua
+// pendapatan tertautnya masih Belum lunas, lead dihitung dari nilainya sendiri (audit P-15): pendapatan belum lunas
+// tidak masuk realisasi, jadi tanpa ini penjualannya tidak terhitung di mana pun.
+export function countedFromRevenue(links: { status: string | null }[]): boolean {
+  return links.some((x) => x.status === "paid");
+}
+
 // Realisasi per sumber per bulan. Lunas saja: lead penjualan pada bulan paid_on (ke sumber from_sales),
 // pendapatan manual pada bulan tanggalnya (ke sumber dengan label alokasi yang sama; selain itu "lain").
-// Lead yang punya pendapatan tertaut (revenue_leads, migrasi 016) dihitung dari pendapatannya saja, supaya tidak dobel.
+// Lead yang punya pendapatan tertaut LUNAS (revenue_leads, migrasi 016; countedFromRevenue) dihitung dari pendapatannya
+// saja, supaya tidak dobel.
 export function realization(
   t: QuarterTarget,
   sources: TargetSource[],

@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
-import { REVENUE_COLUMNS, quarterMonths, realization, type QuarterTarget, type Revenue, type TargetSource } from "@/lib/kpi";
+import { REVENUE_COLUMNS, countedFromRevenue, quarterMonths, realization, type QuarterTarget, type Revenue, type TargetSource } from "@/lib/kpi";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -10,7 +10,8 @@ export type PaidLead = {
   value: number;
   closed_on: string | null;
   paid_on: string | null;
-  linked: boolean; // punya pendapatan tertaut: dihitung dari pendapatannya, bukan dari value
+  linked: boolean; // punya pendapatan tertaut yang Lunas: dihitung dari pendapatannya, bukan dari value
+  linkedUnpaid: boolean; // punya pendapatan tertaut, tetapi semuanya Belum lunas: tetap dihitung dari value
 };
 
 // Sumber, pendapatan, penjualan lunas, dan realisasi satu kuartal (dipakai halaman Target kuartal dan Beranda).
@@ -31,7 +32,7 @@ export async function loadQuarter(supabase: Supabase, t: QuarterTarget) {
     fetchAll(() =>
       supabase
         .from("sales_leads")
-        .select("number, customer, value, closed_on, paid_on, revenue_links:revenue_leads(revenue_id)")
+        .select("number, customer, value, closed_on, paid_on, revenue_links:revenue_leads(revenue:revenues(status))")
         .gte("paid_on", from).lt("paid_on", end).order("paid_on"),
     ),
   ]);
@@ -42,7 +43,11 @@ export async function loadQuarter(supabase: Supabase, t: QuarterTarget) {
   }));
   const revenues = revRows as unknown as Revenue[];
   const leads: PaidLead[] = (
-    leadRows as unknown as (Omit<PaidLead, "linked"> & { revenue_links: { revenue_id: string }[] })[]
-  ).map(({ revenue_links, ...l }) => ({ ...l, linked: revenue_links.length > 0 }));
+    leadRows as unknown as (Omit<PaidLead, "linked" | "linkedUnpaid"> & { revenue_links: { revenue: { status: string } | null }[] })[]
+  ).map(({ revenue_links, ...l }) => {
+    const links = revenue_links.map((x) => ({ status: x.revenue?.status ?? null }));
+    const linked = countedFromRevenue(links);
+    return { ...l, linked, linkedUnpaid: !linked && links.length > 0 };
+  });
   return { months, sources, revenues, leads, real: realization(t, sources, revenues, leads) };
 }
