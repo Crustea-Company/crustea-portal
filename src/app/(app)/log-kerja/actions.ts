@@ -54,7 +54,7 @@ export async function addWorkLog(_prev: FormState, formData: FormData): Promise<
   return {
     ok: true,
     message: data.is_correction
-      ? "Tersimpan sebagai koreksi, karena periodenya sudah ditutup. Nilai ketercapaian yang sudah dikunci tidak berubah."
+      ? "Tersimpan sebagai koreksi, karena ketercapaian periode ini sudah dikunci. Nilai yang sudah dikunci tidak berubah."
       : "Log kerja tersimpan.",
   };
 }
