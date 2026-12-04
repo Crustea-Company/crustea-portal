@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import type { Employee } from "@/lib/auth";
 import { emailConfigured, sendEmail } from "@/lib/email";
+import { sendQueued } from "@/lib/email-queue";
 import {
   buildDigest,
   eventRelevantTo,
@@ -32,7 +33,11 @@ export const maxDuration = 60;
 //     HANYA bila sama dengan EMAIL_TEST_TO di server (supaya rahasia yang bocor tidak bisa mengirim isi ke luar).
 //   - Tidak dobel: sebelum mengirim, ditandai di daily_email_log (migrasi 044, satu baris per orang per tanggal);
 //     yang sudah bertanda hari itu dilewati, yang gagal dikirim tandanya dihapus lagi.
-const CONCURRENCY = 6;
+//   - Kirim satu per satu dengan jeda + coba ulang (email-queue.ts; Resend membatasi ~2/detik, audit P-21).
+//     Yang tetap gagal atau belum sempat dikirim sebelum SEND_BUDGET_MS dihapus tandanya, lalu dikirim oleh
+//     jadwal kedua 07.30 WIB (scripts/sekali-jalan/2026-12-04-jadwal-ringkasan-pagi-ulang.sql).
+const CONCURRENCY = 6; // hanya untuk menyusun isi email (membaca database), bukan mengirim
+const SEND_BUDGET_MS = 45_000; // pg_net menunggu maks. 55 detik
 
 function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -85,6 +90,7 @@ async function run(req: NextRequest) {
   }
 
   const now = new Date();
+  const deadline = now.getTime() + SEND_BUDGET_MS;
   const today = jakartaDay(now);
   const base = siteBaseUrl();
 
@@ -167,17 +173,29 @@ async function run(req: NextRequest) {
     claimed = new Set((ins.data ?? []).map((r) => r.employee_id as string));
   }
 
-  // 3. Kirim; yang gagal dihapus tandanya supaya bisa dicoba ulang.
-  const results = await mapLimit(built, CONCURRENCY, async (b): Promise<string> => {
-    if (b.error) return test ? `error: ${b.error}` : "error";
-    if (!b.digest) return "empty";
-    if (!claimed.has(b.emp.id)) return "already";
-    const sent = await sendEmail({ to: sendTo || b.emp.email, ...b.digest });
-    if (sent.ok) return "sent";
-    console.error("ringkasan-pagi:", b.emp.id, sent.message);
-    return test ? `error: ${sent.message}` : "error";
+  // 3. Kirim satu per satu; yang gagal/belum sempat dihapus tandanya supaya dicoba jadwal berikutnya.
+  const results: string[] = built.map((b) =>
+    b.error ? (test ? `error: ${b.error}` : "error") : !b.digest ? "empty" : !claimed.has(b.emp.id) ? "already" : "",
+  );
+  const queue = built.flatMap((b, i) => (results[i] === "" ? [{ b, i }] : []));
+  const sent = await sendQueued(queue.length, {
+    send: (k) => sendEmail({ to: sendTo || queue[k].b.emp.email, ...queue[k].b.digest! }),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    now: () => Date.now(),
+    deadline,
   });
-  const failedIds = built.filter((b, i) => claimed.has(b.emp.id) && results[i].startsWith("error")).map((b) => b.emp.id);
+  sent.forEach((r, k) => {
+    const { b, i } = queue[k];
+    if (r.status === "sent") results[i] = "sent";
+    else if (r.status === "deferred") results[i] = "deferred";
+    else {
+      console.error("ringkasan-pagi:", b.emp.id, r.message);
+      results[i] = test ? `error: ${r.message}` : "error";
+    }
+  });
+  const failedIds = built
+    .filter((b, i) => claimed.has(b.emp.id) && (results[i].startsWith("error") || results[i] === "deferred"))
+    .map((b) => b.emp.id);
   if (!test && failedIds.length) {
     await sb.from("daily_email_log").delete().eq("day", today).in("employee_id", failedIds);
   }
@@ -191,6 +209,7 @@ async function run(req: NextRequest) {
     empty: count("empty"),
     alreadySent: count("already"),
     failed: results.filter((r) => r.startsWith("error")).length,
+    deferred: count("deferred"),
     ...(test ? { detail: results } : { skippedBecausePush: withPush, pushWindowDays: PUSH_ACTIVE_DAYS }),
   });
 }
