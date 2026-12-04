@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeLedger, profitReport } from "./project-ledger";
+import { normalizeLedger, profitReport, unitPriceOf } from "./project-ledger";
 
 const tx = (o: Record<string, unknown>) => ({ id: Math.random().toString(), status: "paid", description: "x", category: "Lain", budget_line_id: null, ...o });
 const ledger = (transactions: unknown[]) => normalizeLedger({ budget: [], transactions, stockItems: [], stockMoves: [] });
@@ -45,5 +45,18 @@ describe("profitReport: saldo kas (audit P-17)", () => {
     expect(all.cash).toBe(60);
     expect(all.cashIfSettled).toBe(60);
     expect(all.receivable + all.payable).toBe(0);
+  });
+});
+
+describe("unitPriceOf (audit S-20)", () => {
+  // Database: total dipertahankan bila harga satuan = round(total / jumlah, 2); jumlah x harga satuan dibulatkan = total.
+  it("7 toples Rp250.000: harga satuan 35.714,29 dan totalnya kembali 250.000", () => {
+    const price = unitPriceOf(250000, 7);
+    expect(price).toBe(35714.29);
+    expect(Math.round(7 * price)).toBe(250000);
+  });
+
+  it("pembagian pas tetap bulat", () => {
+    expect(unitPriceOf(300000, 3)).toBe(100000);
   });
 });

@@ -482,3 +482,9 @@ export function budgetFromRab(d: RabData): Omit<BudgetLine, "id" | "amount">[] {
   }
   return rows;
 }
+
+// Harga satuan dari total (2 desimal, sama dengan kolom unit_price numeric(16,2)). Database mempertahankan total
+// bila harga satuan = round(total / jumlah, 2) (migrasi 072, audit S-20): 7 toples Rp250.000 tetap Rp250.000.
+export function unitPriceOf(amount: number, qty: number): number {
+  return Math.round((amount / qty) * 100) / 100;
+}

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { budgetFromRab, type BudgetKind, type StockMoveKind, type TxKind } from "@/lib/project-ledger";
+import { budgetFromRab, unitPriceOf, type BudgetKind, type StockMoveKind, type TxKind } from "@/lib/project-ledger";
 import type { RabData } from "@/lib/aquaculture";
 
 type Result = { ok: true } | { ok: false; message: string };
@@ -247,7 +247,7 @@ export async function addStockMove(projectId: string, input: StockMoveInput): Pr
         description: `Penjualan ${label}`,
         qty: input.qty,
         uom: item?.unit ?? null,
-        unit_price: Math.round(input.income.amount / input.qty),
+        unit_price: unitPriceOf(input.income.amount, input.qty), // 2 desimal: total tidak bergeser (S-20)
         amount: Math.round(input.income.amount),
         status: "paid",
         note: clean([input.channel.trim() && `Channel/pembeli: ${input.channel.trim()}`, input.reference.trim()].filter(Boolean).join(" · ")),
