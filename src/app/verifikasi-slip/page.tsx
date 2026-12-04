@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import AuthCard from "@/components/AuthCard";
 import { createServiceClient } from "@/lib/supabase/service";
+import { clientIp } from "@/lib/client-ip";
 import { formatDateTime, formatNumber } from "@/lib/format";
 
 export const metadata: Metadata = {
@@ -29,8 +30,7 @@ const monthLabel = (periodMonth: string) =>
 async function verify(code: string): Promise<Result> {
   const sb = createServiceClient();
   if (!sb) return { ok: false, message: "Verifikasi belum diaktifkan di server. Hubungi Crustea." };
-  const h = await headers();
-  const client = (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "").trim() || "tanpa-ip";
+  const client = clientIp(await headers());
   const { data, error } = await sb.rpc("verify_payslip", { p_code: code.slice(0, 40), p_client: client });
   if (error) {
     if (error.message.includes("Terlalu banyak")) return { ok: false, message: error.message };

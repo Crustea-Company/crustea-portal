@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { clientIp } from "@/lib/client-ip";
 import { buildIcs, parseFeedCode } from "@/lib/ics";
 import { feedEvents, type FeedData } from "@/lib/calendar-feed";
 import { siteBaseUrl } from "@/lib/reminder-brief";
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kode
   const sb = createServiceClient();
   if (!sb) return text("Langganan kalender belum diaktifkan di server.", 503);
 
-  const client = (req.headers.get("x-forwarded-for")?.split(",")[0] ?? req.headers.get("x-real-ip") ?? "").trim() || "tanpa-ip";
+  const client = clientIp(req.headers);
   // Kode berbentuk salah tetap dikirim ke database supaya dihitung sebagai percobaan salah.
   const { data, error } = await sb.rpc("calendar_feed_items", { p_code: code ?? "x", p_client: client });
   if (error) {

@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { createServiceClient } from "@/lib/supabase/service";
+import { clientIp } from "@/lib/client-ip";
 import { normalizeLedger, type LedgerData } from "@/lib/project-ledger";
 import type { AquaStage, ProjectType } from "@/lib/aquaculture";
 import type { PlanCommodity } from "@/lib/investor-performance";
@@ -35,10 +36,9 @@ export type InvestorDashboard = {
 
 export type LoadResult = { ok: true; data: InvestorDashboard } | { ok: false; reason: "invalid" | "limited" | "unavailable"; message: string };
 
-// Alamat IP pengunjung (dari proxy/load balancer), untuk membatasi percobaan kode.
+// Alamat IP pengunjung (tidak bisa dipilih pengunjung, lihat client-ip.ts), untuk membatasi percobaan kode.
 async function clientAddress(): Promise<string> {
-  const h = await headers();
-  return (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "").trim() || "tanpa-ip";
+  return clientIp(await headers());
 }
 
 export async function loadInvestorDashboard(code: string): Promise<LoadResult> {
