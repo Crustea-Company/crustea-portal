@@ -144,10 +144,19 @@ export async function adminDeleteWorkLog(
   return { ok: true };
 }
 
+// Hapus log MILIK SENDIRI di periode yang belum ditutup. Log orang lain (juga oleh admin) hanya
+// lewat adminDeleteWorkLog yang wajib alasan (audit S-1; database ikut menolak sejak migrasi 062).
 export async function deleteWorkLog(id: string): Promise<{ ok: boolean; message?: string }> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+
   const supabase = await createClient();
-  // Database hanya mengizinkan menghapus log milik sendiri di periode yang belum ditutup.
-  const { data, error } = await supabase.from("work_logs").delete().eq("id", id).select("id");
+  const { data, error } = await supabase
+    .from("work_logs")
+    .delete()
+    .eq("id", id)
+    .eq("employee_id", me.id)
+    .select("id");
   if (error) return { ok: false, message: `Gagal menghapus: ${error.message}` };
   if (!data || data.length === 0) {
     return { ok: false, message: "Log ini tidak bisa dihapus (periodenya sudah ditutup)." };
