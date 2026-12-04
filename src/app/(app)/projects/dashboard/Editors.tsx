@@ -279,7 +279,9 @@ export function JournalEditor({
             </label>
           </div>
           <label className={labelClass}>
-            Uraian
+            <span>
+              Uraian <span className="text-xs font-normal text-slate-500">(terlihat investor; jangan tulis nama pembeli)</span>
+            </span>
             <input required value={form.description} onChange={(e) => set("description", e.target.value)} placeholder="mis. Pakan LP-2, Toples 50g" className={inputClass} />
           </label>
           {form.kind !== "capital_in" && (
@@ -844,7 +846,9 @@ export function StockEditor({
           )}
           {(move.kind === "sold" || move.kind === "sample" || move.kind === "return") && (
             <label className={labelClass}>
-              Channel / pelanggan
+              <span>
+                Channel / pelanggan <span className="text-xs font-normal text-slate-500">(tidak terlihat investor)</span>
+              </span>
               <input value={move.channel} onChange={(e) => setM("channel", e.target.value)} placeholder="mis. Shopee, reseller, nama pembeli" className={inputClass} />
             </label>
           )}

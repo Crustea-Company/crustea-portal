@@ -243,13 +243,14 @@ export async function addStockMove(projectId: string, input: StockMoveInput): Pr
         tx_date: input.move_date,
         kind: "income",
         category: input.income.category.trim() || "Penjualan",
-        description: `Penjualan ${label}${input.channel.trim() ? ` · ${input.channel.trim()}` : ""}`,
+        // Uraian tampil di halaman investor: tanpa nama pembeli/channel (audit P-14). Channel masuk catatan internal.
+        description: `Penjualan ${label}`,
         qty: input.qty,
         uom: item?.unit ?? null,
         unit_price: Math.round(input.income.amount / input.qty),
         amount: Math.round(input.income.amount),
         status: "paid",
-        note: clean(input.reference),
+        note: clean([input.channel.trim() && `Channel/pembeli: ${input.channel.trim()}`, input.reference.trim()].filter(Boolean).join(" · ")),
       })
       .select("id")
       .single();
