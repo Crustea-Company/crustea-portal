@@ -48,7 +48,14 @@ export function SummaryCards({ budget, profit }: { budget: BudgetReport; profit:
     {
       label: "Saldo kas proyek",
       value: rp(profit.cash),
-      sub: "Modal masuk + pemasukan − biaya − capex",
+      sub:
+        [
+          "Hanya yang sudah lunas",
+          profit.receivable ? `belum diterima ${rp(profit.receivable)}` : null,
+          profit.payable ? `belum dibayar ${rp(profit.payable)}` : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
       tone: profit.cash < 0 ? "text-red-700" : undefined,
     },
   ];
@@ -200,13 +207,21 @@ export function ProfitSection({ report, showShares }: { report: ProfitReport; sh
         </div>
         <div className="text-sm">
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Arus kas proyek</p>
-          {row("Modal masuk", report.capitalIn)}
-          {row("Pemasukan", report.income)}
-          {row("Biaya operasional", -report.expense)}
-          {row("Investasi awal (capex)", -report.capex)}
+          {row("Modal masuk diterima", report.cashFlow.capitalIn)}
+          {row("Pemasukan diterima", report.cashFlow.income)}
+          {row("Biaya operasional dibayar", -report.cashFlow.expense)}
+          {row("Investasi awal (capex) dibayar", -report.cashFlow.capex)}
           {row("Saldo kas", report.cash, { bold: true })}
+          {(report.receivable > 0 || report.payable > 0) && (
+            <>
+              {report.receivable > 0 && row("Belum diterima", report.receivable, { indent: true, muted: true })}
+              {report.payable > 0 && row("Belum dibayar", -report.payable, { indent: true, muted: true })}
+              {row("Saldo bila semua lunas", report.cashIfSettled)}
+            </>
+          )}
           <p className="mt-2 text-xs text-slate-500">
-            Laba rugi operasional tidak memasukkan capex dan modal masuk. Bonus, zakat, dan bagi hasil memakai persen dari RAB proyek.
+            Saldo kas hanya menghitung transaksi berstatus Lunas. Laba rugi menghitung semua transaksi (lunas maupun belum), tanpa capex dan modal masuk. Bonus,
+            zakat, dan bagi hasil memakai persen dari RAB proyek.
           </p>
         </div>
       </div>

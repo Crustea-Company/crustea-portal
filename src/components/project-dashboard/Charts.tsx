@@ -323,6 +323,7 @@ export default function ProfitCharts({ report }: { report: ProfitReport }) {
         {report.cashByDate.length > 0 && (
           <div className={box}>
             <h3 className="text-sm font-semibold text-slate-800">Saldo kas proyek</h3>
+            <p className="text-xs text-slate-500">Hanya transaksi berstatus Lunas, menurut tanggal transaksi.</p>
             <CashLine points={report.cashByDate} />
           </div>
         )}

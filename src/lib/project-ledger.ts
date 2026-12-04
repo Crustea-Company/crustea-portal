@@ -252,7 +252,12 @@ export type ProfitReport = {
   crusteaShare: number | null;
   capex: number;
   capitalIn: number;
-  cash: number; // modal masuk + pendapatan - biaya - capex
+  // Arus kas hanya dari transaksi berstatus Lunas (audit P-17): yang belum dibayar/diterima belum menggerakkan kas.
+  cashFlow: { capitalIn: number; income: number; expense: number; capex: number };
+  cash: number; // modal masuk + pemasukan - biaya - capex, semuanya yang sudah Lunas
+  receivable: number; // pemasukan + modal masuk berstatus Belum (belum diterima)
+  payable: number; // biaya + capex berstatus Belum (belum dibayar)
+  cashIfSettled: number; // saldo kas bila semua yang Belum sudah lunas
   margin: number | null;
   cycleCategories: string[];
   cycles: CycleRow[];
@@ -334,9 +339,21 @@ export function profitReport(d: LedgerData, params: ProfitParams | null): Profit
   }
   const months = [...monthMap.values()].map((r) => ({ ...r, profit: r.income - r.expense })).sort((a, b) => a.month.localeCompare(b.month));
 
-  // Saldo kas kumulatif per tanggal transaksi.
+  // Arus kas: hanya transaksi Lunas. Saldo kumulatif memakai tanggal transaksi (tanggal lunas tidak dicatat).
+  const cashFlow = { capitalIn: 0, income: 0, expense: 0, capex: 0 };
+  let receivable = 0;
+  let payable = 0;
   const byDate = new Map<string, number>();
   for (const t of tx) {
+    if (t.status === "unpaid") {
+      if (isOutflow(t.kind)) payable += t.amount;
+      else receivable += t.amount;
+      continue;
+    }
+    if (t.kind === "income") cashFlow.income += t.amount;
+    else if (t.kind === "expense") cashFlow.expense += t.amount;
+    else if (t.kind === "capex") cashFlow.capex += t.amount;
+    else cashFlow.capitalIn += t.amount;
     const sign = isOutflow(t.kind) ? -1 : 1;
     byDate.set(t.tx_date, (byDate.get(t.tx_date) ?? 0) + sign * t.amount);
   }
@@ -344,6 +361,8 @@ export function profitReport(d: LedgerData, params: ProfitParams | null): Profit
   const cashByDate = [...byDate.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([date, delta]) => ({ date, cash: (running += delta) }));
+
+  const cash = cashFlow.capitalIn + cashFlow.income - cashFlow.expense - cashFlow.capex;
 
   const toList = (m: Map<string, number>) => [...m.entries()].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount);
   return {
@@ -359,7 +378,11 @@ export function profitReport(d: LedgerData, params: ProfitParams | null): Profit
     crusteaShare: investorShare === null ? null : net - investorShare,
     capex,
     capitalIn,
-    cash: capitalIn + income - expense - capex,
+    cashFlow,
+    cash,
+    receivable,
+    payable,
+    cashIfSettled: cash + receivable - payable,
     margin: income > 0 ? gross / income : null,
     cycleCategories,
     cycles,
