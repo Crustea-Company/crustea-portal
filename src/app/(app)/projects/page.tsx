@@ -48,7 +48,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
   const supabase = await createClient();
   const [projectRes, incomeRes, capitalRes] = await Promise.all([
     fetchAll(() => supabase.from("aqua_projects").select(PROJECT_COLUMNS).order("created_at", { ascending: false })),
-    fetchAll(() => supabase.from("revenues").select("aqua_project_id, amount").not("aqua_project_id", "is", null)),
+    fetchAll(() => supabase.from("revenues").select("aqua_project_id, amount").not("aqua_project_id", "is", null).eq("status", "paid")),
     // Aquagrowth: dana masuk = modal investor Lunas di jurnal proyek (audit D-1, migrasi 077).
     fetchAll(() => supabase.from("project_transactions").select("project_id, amount").eq("kind", "capital_in").eq("status", "paid")),
   ]);

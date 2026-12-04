@@ -99,7 +99,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       .select("id, action, from_stage, to_stage, note, link, month, amount, created_at, actor:employees!aqua_project_events_actor_fkey(full_name)")
       .eq("project_id", id)
       .order("created_at"),
-    supabase.from("revenues").select("id, revenue_date, amount, allocation, description").eq("aqua_project_id", id).order("revenue_date"),
+    supabase.from("revenues").select("id, revenue_date, amount, allocation, description, status").eq("aqua_project_id", id).order("revenue_date"),
     supabase.from("target_sources").select("alloc_label, division"),
     // Aquagrowth: dana masuk = modal investor di jurnal proyek (audit D-1, migrasi 077).
     supabase
@@ -112,13 +112,23 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const p = projectRes.data as unknown as AquaProject | null;
   if (!p) notFound();
   const events = (eventRes.data ?? []) as unknown as ProjectEvent[];
-  const incomes = (incomeRes.data ?? []) as { id: string; revenue_date: string; amount: number; allocation: string | null; description: string }[];
+  const incomes = (incomeRes.data ?? []) as {
+    id: string;
+    revenue_date: string;
+    amount: number;
+    allocation: string | null;
+    description: string;
+    status: "paid" | "unpaid";
+  }[];
   const capitalMode = p.type === "aquagrowth";
   const capitals = capitalMode
     ? ((capitalRes.data ?? []) as { id: string; tx_date: string; amount: number; description: string; status: "paid" | "unpaid" }[])
     : [];
   const capitalPaid = capitals.filter((t) => t.status === "paid");
-  const incomeTotal = capitalMode ? capitalPaid.reduce((s, t) => s + t.amount, 0) : incomes.reduce((s, r) => s + r.amount, 0);
+  // Jenis lain: pendapatan (sejak migrasi 078 cermin Pemasukan jurnal); total = yang sudah Lunas di Pendapatan.
+  const incomeTotal = capitalMode
+    ? capitalPaid.reduce((s, t) => s + t.amount, 0)
+    : incomes.filter((r) => r.status === "paid").reduce((s, r) => s + r.amount, 0);
   const promisedCapital = p.investors.reduce((s, inv) => s + inv.capital, 0);
 
   const plan = p.plan_id
@@ -365,6 +375,9 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
                   <span>
                     {formatDate(r.revenue_date)} · <span className="text-slate-500">{r.allocation ?? "Tanpa alokasi"}</span>
                     <span className="block text-xs text-slate-500">{r.description}</span>
+                    {r.status === "unpaid" && (
+                      <span className="block text-xs text-amber-700">Belum lunas: menunggu F&A menandai Lunas di halaman Target</span>
+                    )}
                   </span>
                   <span className="font-semibold tabular-nums">{rp(r.amount)}</span>
                 </li>
@@ -391,11 +404,16 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             </>
           ) : (
             <p className="text-xs text-slate-500">
-              Masuk otomatis ke realisasi{" "}
-              <Link href="/kpi/target?divisi=Aquaculture" className="font-medium text-brand-700 hover:underline">
+              Dana masuk dicatat satu kali sebagai Pemasukan di{" "}
+              <Link href={`/projects/dashboard?proyek=${p.id}&bagian=jurnal`} className="font-medium text-brand-700 hover:underline">
+                jurnal proyek
+              </Link>{" "}
+              (juga pemasukan yang dicatat tim), lalu otomatis masuk{" "}
+              <Link href="/kpi/target" className="font-medium text-brand-700 hover:underline">
                 Target kuartal
               </Link>{" "}
-              pada bulan dana diterima. Salah catat: hapus/ubah di halaman Target kuartal (bagian pendapatan).
+              pada bulan dana diterima. Yang dicatat selain F&A/admin/CEO dihitung setelah F&A menandai Lunas. Salah catat:
+              ubah/hapus di jurnal proyek; alokasi dipilih di halaman Target.
             </p>
           )}
           {(canReviewRequests(me) || me.app_role === "ceo") && (

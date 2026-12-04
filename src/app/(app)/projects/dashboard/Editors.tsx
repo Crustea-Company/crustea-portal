@@ -186,6 +186,7 @@ export function JournalEditor({
   suggestions,
   canEdit,
   aquaculture,
+  incomeToTarget = false,
   today,
   fileName,
 }: {
@@ -196,6 +197,7 @@ export function JournalEditor({
   suggestions: Record<TxKind, string[]>;
   canEdit: boolean;
   aquaculture: boolean;
+  incomeToTarget?: boolean; // Pemasukan otomatis menjadi pendapatan target kuartal (audit I-2, migrasi 078)
   today: string;
   fileName: string;
 }) {
@@ -278,6 +280,12 @@ export function JournalEditor({
               </datalist>
             </label>
           </div>
+          {form.kind === "income" && incomeToTarget && (
+            <p className="rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">
+              Pemasukan otomatis masuk Pendapatan (Target kuartal). Dihitung setelah Lunas; bila dicatat selain F&A/admin/CEO (kecuali penjualan dari Stok),
+              F&A menandai Lunas di halaman Target.
+            </p>
+          )}
           <label className={labelClass}>
             <span>
               Uraian <span className="text-xs font-normal text-slate-500">(terlihat investor; jangan tulis nama pembeli)</span>

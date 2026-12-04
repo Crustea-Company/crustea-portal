@@ -10,6 +10,8 @@ type Result = { ok: true } | { ok: false; message: string };
 
 const done = (): Result => {
   revalidatePath("/projects/dashboard");
+  revalidatePath("/projects", "layout"); // dana masuk di halaman proyek
+  revalidatePath("/kpi/target"); // Pemasukan jurnal -> pendapatan (migrasi 078)
   return { ok: true };
 };
 const fail = (message: string): Result => ({ ok: false, message });
@@ -117,7 +119,7 @@ export async function importTransactions(projectId: string, rows: TxInput[]): Pr
   }
   const { error } = await sb.from("project_transactions").insert(list);
   if (error) return fail(denied(error.message));
-  revalidatePath("/projects/dashboard");
+  done();
   return { ok: true, count: list.length };
 }
 

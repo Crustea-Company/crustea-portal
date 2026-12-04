@@ -231,6 +231,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
           suggestions={suggestions}
           canEdit={canEdit}
           aquaculture={aquaculture}
+          incomeToTarget={project.type !== "aquagrowth"}
           today={todayJakarta()}
           fileName={`Jurnal-${fileBase}.xlsx`}
         />

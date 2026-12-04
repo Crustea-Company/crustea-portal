@@ -120,10 +120,11 @@ export type Revenue = {
   description: string;
   creator: { full_name: string } | null;
   project?: { type: string } | null; // proyek asal (record_aqua_income), bila ada
+  project_tx_id?: string | null; // cermin baris Pemasukan jurnal proyek (migrasi 078): ubah nilai/tanggal di jurnal
 };
 
 export const REVENUE_COLUMNS =
-  "id, revenue_date, amount, allocation, status, description, creator:employees!revenues_created_by_fkey(full_name), project:aqua_projects(type)";
+  "id, revenue_date, amount, allocation, status, description, project_tx_id, creator:employees!revenues_created_by_fkey(full_name), project:aqua_projects(type)";
 
 // Dana masuk proyek Aquagrowth = modal investor, bukan penjualan (keputusan Athar 4 Des 2026, audit D-1): tidak dihitung
 // ke target. Sejak migrasi 077 dicatat di jurnal proyek (Modal masuk); baris pendapatan lama tetap ada tetapi dilewati.

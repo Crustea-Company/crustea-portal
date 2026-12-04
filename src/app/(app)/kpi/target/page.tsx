@@ -406,6 +406,7 @@ export default async function TargetPage({ searchParams }: { searchParams: Searc
                     {formatDate(r.revenue_date)} · {r.allocation ?? "Alokasi belum dipilih"} ·{" "}
                     <span className={r.status === "paid" ? "font-medium text-logo-leaf" : "text-amber-700"}>{REVENUE_STATUS[r.status]}</span>
                     {r.creator ? ` · dicatat ${r.creator.full_name}` : ""}
+                    {r.project_tx_id && <span className="mt-0.5 block">Dari jurnal proyek: nilai & tanggal diubah di sana.</span>}
                     {isInvestorCapital(r) && (
                       <span className="mt-0.5 block text-amber-700">Modal investor Aquagrowth (catatan lama): tidak dihitung ke target.</span>
                     )}
