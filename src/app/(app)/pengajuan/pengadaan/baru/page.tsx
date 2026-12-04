@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
+import SopLink from "@/components/SopLink";
 import { getCurrentEmployee } from "@/lib/auth";
 import { todayJakarta } from "@/lib/format";
 import ProcurementForm from "../ProcurementForm";
@@ -17,6 +19,9 @@ export default async function PengadaanBaruPage() {
           Untuk membeli barang atau jasa. Alur: head departemen → TechOps membandingkan minimal 3 vendor → Finance →
           Head F&A (≥ Rp5 juta: CEO) → PO terbit → barang diterima → pembayaran vendor.
         </p>
+        <Suspense fallback={null}>
+          <SopLink form="procurement" />
+        </Suspense>
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <ProcurementForm employeeId={me.id} fullName={me.full_name} deptCode={me.dept_code} today={todayJakarta()} />

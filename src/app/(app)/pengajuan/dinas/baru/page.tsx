@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
+import SopLink from "@/components/SopLink";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
@@ -20,6 +22,9 @@ export default async function DinasBaruPage() {
           Ajukan minimal {props.params.min_notice_days} hari kerja sebelum berangkat. Alur: penugas → surat tugas
           (Corporate Affairs) → verifikasi Finance.
         </p>
+        <Suspense fallback={null}>
+          <SopLink form="travel" />
+        </Suspense>
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <TravelForm meId={me.id} fullName={me.full_name} {...props} />

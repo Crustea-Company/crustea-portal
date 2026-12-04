@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { STATUS_LABEL, type TaskStatus } from "@/lib/tasks";
 import Markdown from "@/components/Markdown";
 import { stripGuideImages } from "@/lib/procedure-images";
 import { availableGuideImages } from "@/lib/procedure-images-server";
@@ -29,6 +30,19 @@ export default async function ProsedurDetail({ params }: { params: Promise<{ id:
   const { data: editor } = p.updated_by
     ? await supabase.from("employees").select("full_name").eq("id", p.updated_by).maybeSingle()
     : { data: null };
+
+  // Tugas yang menautkan SOP ini (kolom tasks.sop_codes); yang belum selesai di atas. Gagal dimuat = pesan, bukan "kosong".
+  const sopCode = (p.sop_code as string | null)?.trim() || null;
+  const taskRes = sopCode
+    ? await supabase
+        .from("tasks")
+        .select("id, code, dept_code, title, status, deadline")
+        .contains("sop_codes", [sopCode])
+        .order("deadline", { ascending: true, nullsFirst: false })
+        .limit(100)
+    : null;
+  const sopTasks = ((taskRes?.data ?? []) as { id: string; code: string | null; dept_code: string; title: string; status: TaskStatus; deadline: string | null }[])
+    .sort((a, b) => Number(a.status === "done") - Number(b.status === "done"));
 
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-6">
@@ -69,6 +83,35 @@ export default async function ProsedurDetail({ params }: { params: Promise<{ id:
           <p className="text-sm text-slate-500">Isi prosedur ini belum ditulis.</p>
         )}
       </article>
+
+      {sopCode && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+          <h2 className="text-base font-bold text-slate-900">Tugas yang memakai SOP ini</h2>
+          {taskRes?.error ? (
+            <p className="mt-2 text-sm text-red-700">Daftar tugas gagal dimuat. Muat ulang halaman.</p>
+          ) : sopTasks.length === 0 ? (
+            <p className="mt-2 text-sm text-slate-500">Belum ada tugas yang menautkan kode {sopCode}.</p>
+          ) : (
+            <ul className="mt-2 flex flex-col divide-y divide-slate-100">
+              {sopTasks.map((t) => (
+                <li key={t.id}>
+                  <Link
+                    href={`/tugas?${new URLSearchParams({ dept: t.dept_code, sprint: "semua" })}#task-${t.id}`}
+                    className="-mx-2 flex flex-col gap-0.5 rounded-lg px-2 py-2 hover:bg-slate-50"
+                  >
+                    <span className="text-sm font-medium text-slate-800">{t.title}</span>
+                    <span className="text-xs text-slate-500">
+                      {[t.code, t.dept_code, STATUS_LABEL[t.status], t.deadline ? `tenggat ${formatDate(t.deadline)}` : null]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </main>
   );
 }
