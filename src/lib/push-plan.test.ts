@@ -53,6 +53,17 @@ describe("planPushes", () => {
     expect(plan.skip).toEqual([a.id]);
   });
 
+  it("penerima nonaktif tidak dikirimi, hanya ditandai, juga saat jam tenang (audit P-20)", () => {
+    const gone = n({ employee_id: "x", owner: { is_active: false } });
+    const soon = n({ employee_id: "x", owner: { is_active: false }, kind: "event", dedupe_key: "event-soon:x:1", request_id: null });
+    const active = n({ owner: { is_active: true } });
+    const unknown = n({ owner: null });
+    const plan = planPushes([gone, soon, active, unknown], DAY);
+    expect(plan.skip).toEqual([gone.id, soon.id]);
+    expect(plan.messages.flatMap((m) => m.ids)).toEqual([active.id, unknown.id]);
+    expect(planPushes([gone], NIGHT)).toEqual({ messages: [], skip: [gone.id], held: [] });
+  });
+
   it("lebih dari 3 untuk satu orang = digabung; orang lain tetap terpisah", () => {
     const mine = [n(), n(), n(), n()];
     const other = n({ employee_id: "b" });

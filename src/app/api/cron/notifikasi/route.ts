@@ -13,6 +13,8 @@ export const maxDuration = 60;
 // tetapi wajib header "Authorization: Bearer <CRON_SECRET>".
 //   1. sync_all_notifications(): buat notifikasi waktu (pengingat, deadline, SLA, acara) untuk semua karyawan.
 //   2. Notifikasi baru (< 24 jam, belum dikirim) -> kirim ke semua perangkat pemiliknya (push-plan.ts).
+//      Pemilik nonaktif (sudah keluar) tidak pernah dikirimi (audit P-20; migrasi 061 juga mencegah
+//      notifikasi baru untuk mereka).
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 const BATCH = 1000;
 
@@ -53,7 +55,7 @@ async function run(req: NextRequest) {
   const pending = await sb
     .from("notifications")
     .select(
-      "id, employee_id, kind, title, created_at, read_at, task_id, request_id, link, dedupe_key, task:tasks(code, dept_code, deadline), actor:employees!notifications_actor_id_fkey(full_name)",
+      "id, employee_id, kind, title, created_at, read_at, task_id, request_id, link, dedupe_key, task:tasks(code, dept_code, deadline), actor:employees!notifications_actor_id_fkey(full_name), owner:employees!notifications_employee_id_fkey(is_active)",
     )
     .is("pushed_at", null)
     .gte("created_at", new Date(now.getTime() - WINDOW_MS).toISOString())
@@ -86,11 +88,16 @@ async function run(req: NextRequest) {
   const people = [...new Set(plan.messages.map((m) => m.employeeId))];
   const devicesOf = new Map<string, PushDevice[]>();
   if (people.length) {
-    const subs = await sb.from("push_subscriptions").select("id, employee_id, endpoint, p256dh, auth").in("employee_id", people);
+    // Hanya perangkat milik karyawan aktif (dicek ulang di sini: bisa dinonaktifkan sesaat sebelumnya).
+    const subs = await sb
+      .from("push_subscriptions")
+      .select("id, employee_id, endpoint, p256dh, auth, employees!inner(is_active)")
+      .in("employee_id", people)
+      .eq("employees.is_active", true);
     if (subs.error) return json({ error: `Gagal membaca perangkat: ${subs.error.message}` }, 503);
     for (const s of subs.data ?? []) {
       const list = devicesOf.get(s.employee_id as string) ?? [];
-      list.push(s as PushDevice);
+      list.push({ id: s.id, endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth } as PushDevice);
       devicesOf.set(s.employee_id as string, list);
     }
   }

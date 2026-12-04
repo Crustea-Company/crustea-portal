@@ -3,10 +3,15 @@
 // - maks. 1 push per notifikasi (penanda notifications.pushed_at);
 // - jam tenang 21.00–06.00 WIB: ditunda sampai pagi, kecuali pengingat "acara mulai 30 menit lagi";
 // - lebih dari 3 notifikasi untuk satu orang sekaligus = digabung "Anda punya N pemberitahuan baru";
-// - notifikasi yang sudah dibaca di aplikasi tidak dikirim lagi (langsung ditandai terkirim).
+// - notifikasi yang sudah dibaca di aplikasi tidak dikirim lagi (langsung ditandai terkirim);
+// - penerima yang sudah nonaktif (keluar) tidak pernah dikirimi (langsung ditandai terkirim; audit P-20).
 import { describeNotification, notificationPath, type NotificationItem } from "@/lib/notification-view";
 
-export type PendingNotification = NotificationItem & { employee_id: string; dedupe_key: string | null };
+export type PendingNotification = NotificationItem & {
+  employee_id: string;
+  dedupe_key: string | null;
+  owner?: { is_active: boolean } | null; // penerima (employees); kosong = dianggap aktif
+};
 
 export type PushMessage = {
   employeeId: string;
@@ -20,7 +25,7 @@ export type PushMessage = {
 
 export type PushPlan = {
   messages: PushMessage[];
-  skip: number[]; // tandai terkirim tanpa dikirim (sudah dibaca)
+  skip: number[]; // tandai terkirim tanpa dikirim (sudah dibaca / penerima nonaktif)
   held: number[]; // ditunda (jam tenang): tidak ditandai, dicoba lagi nanti
 };
 
@@ -50,7 +55,7 @@ export function planPushes(items: PendingNotification[], now: Date): PushPlan {
   const perPerson = new Map<string, PendingNotification[]>();
 
   for (const n of items) {
-    if (n.read_at) skip.push(n.id);
+    if (n.read_at || n.owner?.is_active === false) skip.push(n.id);
     else if (quiet && !isUrgent(n)) held.push(n.id);
     else {
       const list = perPerson.get(n.employee_id) ?? [];
