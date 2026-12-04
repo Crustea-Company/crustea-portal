@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { SHIPMENT_COLUMNS, toShipment, type Shipment, type ShipmentItem, type ShipmentOption, type ShipmentStage } from "@/lib/shipments";
+import { SHIPMENT_COLUMNS, canManageShipments, toShipment, type Shipment, type ShipmentItem, type ShipmentOption, type ShipmentStage } from "@/lib/shipments";
 import { rowValues, sameValue, type ApplyResult, type RowValues } from "@/lib/bulk-sheet";
 import { shipmentInputFromValues, shipmentSheetDef, type ShipmentSheetOp } from "@/lib/bulk-shipments";
 
@@ -180,6 +180,8 @@ export async function applyShipmentSheet(
 ): Promise<{ ok: true; results: ApplyResult[] } | { ok: false; message: string }> {
   const me = await getCurrentEmployee();
   if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  // Sama dengan tombol Excel di halaman: hanya TechOps, F&A, admin, CEO (ongkir & nota juga dijaga database, migrasi 054).
+  if (!canManageShipments(me)) return { ok: false, message: "Impor Excel pengiriman hanya untuk TechOps, F&A, admin, dan CEO." };
   if (ops.length > 25) return { ok: false, message: "Terlalu banyak sekaligus (maks. 25 per kiriman)." };
   const def = shipmentSheetDef();
   const supabase = await createClient();
