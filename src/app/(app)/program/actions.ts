@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { HEALTH, PROGRAM_STATUS, sortPrograms, type Health, type ProgramStatus } from "@/lib/programs";
+import { HEALTH, PROGRAM_STATUS, programPeoplePayload, sortPrograms, type Health, type ProgramStatus } from "@/lib/programs";
 import { isIsoDate } from "@/lib/travel";
 import { getCurrentEmployee } from "@/lib/auth";
 import { rowValues, sameValue, type ApplyResult, type RowValues } from "@/lib/bulk-sheet";
@@ -35,42 +35,23 @@ export async function saveProgram(input: ProgramInput, id: string | null): Promi
   for (const d of [input.start_date, input.end_date]) if (d && !isIsoDate(d)) return { ok: false, message: "Tanggal tidak valid." };
   if (input.start_date && input.end_date && input.end_date < input.start_date) return { ok: false, message: "Tanggal selesai sebelum tanggal mulai." };
   if (!input.people.some((p) => p.is_lead)) return { ok: false, message: "Pilih minimal satu ketua/PIC utama program." };
-  const row = {
-    name: input.name.trim(),
-    description: input.description.trim() || null,
-    priority: input.priority,
-    status: input.status,
-    start_date: input.start_date || null,
-    end_date: input.end_date || null,
-  };
   const supabase = await createClient();
-  let programId = id;
-  if (id) {
-    const { data, error } = await supabase.from("programs").update(row).eq("id", id).select("id");
-    if (error) return { ok: false, message: denied(error.message) };
-    if (!data?.length) return { ok: false, message: "Anda tidak berhak mengubah program ini." };
-  } else {
-    const { data, error } = await supabase.from("programs").insert({ ...row, sort: 999 }).select("id").single();
-    if (error) return { ok: false, message: denied(error.message) };
-    programId = data.id as string;
-  }
-  // Simpan anggota dulu, baru keluarkan yang dihapus (ketua tidak kehilangan haknya di tengah jalan).
-  const people = [...new Map(input.people.map((p) => [p.employee_id, p])).values()].map((p) => ({
-    program_id: programId,
-    employee_id: p.employee_id,
-    role: p.role.trim() || null,
-    is_lead: p.is_lead,
-  }));
-  const { error: upErr } = await supabase.from("program_people").upsert(people, { onConflict: "program_id,employee_id" });
-  if (upErr) return { ok: false, message: denied(upErr.message) };
-  const keep = people.map((p) => p.employee_id);
-  const { error: delErr } = await supabase
-    .from("program_people")
-    .delete()
-    .eq("program_id", programId!)
-    .not("employee_id", "in", `(${keep.join(",")})`);
-  if (delErr) return { ok: false, message: denied(delErr.message) };
-  return done(programId!);
+  // Satu transaksi lewat RPC save_program (migrasi 066, audit S-5): anggota yang dihapus dikeluarkan dulu
+  // selagi pemanggil masih ketua; bila ada yang ditolak, semuanya batal (tidak dilaporkan berhasil).
+  const { data, error } = await supabase.rpc("save_program", {
+    p_id: id,
+    p_row: {
+      name: input.name.trim(),
+      description: input.description.trim(),
+      priority: input.priority,
+      status: input.status,
+      start_date: input.start_date,
+      end_date: input.end_date,
+    },
+    p_people: programPeoplePayload(input.people),
+  });
+  if (error) return { ok: false, message: denied(error.message) };
+  return done(data as string);
 }
 
 export async function deleteProgram(id: string): Promise<Result> {

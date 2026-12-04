@@ -52,3 +52,15 @@ export const isMember = (me: Me, p: Pick<Program, "program_people">) => p.progra
 
 export const sortPrograms = <T extends Pick<Program, "priority" | "sort" | "name">>(list: T[]) =>
   [...list].sort((a, b) => a.priority - b.priority || a.sort - b.sort || a.name.localeCompare(b.name));
+
+// Isian anggota form -> p_people untuk RPC save_program (migrasi 066, audit S-5): satu baris per karyawan
+// (yang terakhir dipakai bila dobel), peran kosong = null.
+export function programPeoplePayload(
+  people: { employee_id: string; role: string; is_lead: boolean }[],
+): { employee_id: string; role: string | null; is_lead: boolean }[] {
+  return [...new Map(people.map((p) => [p.employee_id, p])).values()].map((p) => ({
+    employee_id: p.employee_id,
+    role: p.role.trim() || null,
+    is_lead: p.is_lead,
+  }));
+}
