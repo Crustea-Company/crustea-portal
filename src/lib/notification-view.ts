@@ -40,7 +40,7 @@ const SIMPLE_LABEL: Partial<Record<NotificationKind, string>> = {
   request: "Pengajuan",
   sla: "Lewat SLA",
   sales: "Penjualan",
-  asset: "Aset",
+  asset: "Aset & stok",
   delivery: "Pengiriman",
   event: "Acara",
   aqua: "Project",
