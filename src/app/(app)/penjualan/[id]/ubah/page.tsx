@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
-import { LEAD_COLUMNS, WON_RANK, canEditLead, stageRank, toLead } from "@/lib/sales";
+import { LEAD_COLUMNS, canEditLead, isLeadLocked, toLead } from "@/lib/sales";
 import { loadLeadFormProps } from "@/lib/sales-data";
 import LeadForm from "../../LeadForm";
 
@@ -35,7 +35,7 @@ export default async function LeadUbahPage({ params }: { params: Promise<{ id: s
           {...props}
           initial={{
             id: lead.id,
-            locked: lead.stage !== "lost" && stageRank(lead.stage) >= WON_RANK,
+            locked: isLeadLocked(lead),
             input: {
               lead_date: lead.lead_date,
               source: lead.source,

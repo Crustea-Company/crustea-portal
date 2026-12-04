@@ -80,6 +80,12 @@ export function stageRank(s: LeadStage): number {
 
 export const WON_RANK = stageRank("won");
 
+// Produk/unit/nilai/kode referral terkunci setelah closing (dasar komisi & realisasi), juga bila lead yang pernah
+// closing ditandai Gagal lalu dibuka lagi (closed_on tetap terisi; audit S-15, migrasi 071 menjaga hal yang sama).
+export function isLeadLocked(l: { stage: LeadStage; closed_on: string | null }): boolean {
+  return (l.stage !== "lost" && stageRank(l.stage) >= WON_RANK) || l.closed_on !== null;
+}
+
 // Tahap yang dihitung sebagai kebutuhan stok (quotation sampai lunas, belum work order).
 export const DEMAND_STAGES: LeadStage[] = ["quotation", "quotation_approved", "negotiation", "contract", "won", "paid"];
 

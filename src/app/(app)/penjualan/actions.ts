@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
-import { LEAD_COLUMNS, LEAD_SOURCES, MAX_LEAD_ITEMS, toLead, type Lead, type LeadInput, type LeadStage } from "@/lib/sales";
+import { LEAD_COLUMNS, LEAD_SOURCES, MAX_LEAD_ITEMS, isLeadLocked, toLead, type Lead, type LeadInput, type LeadStage } from "@/lib/sales";
 import { rowValues, sameValue, type ApplyResult, type RowValues } from "@/lib/bulk-sheet";
 import { LH, leadInputFromValues, leadSheetDef, type LeadSheetCtx, type LeadSheetOp } from "@/lib/bulk-leads";
 
@@ -141,7 +141,7 @@ export async function applyLeadSheet(ops: LeadSheetOp[]): Promise<{ ok: true; re
             if (!sameValue(kindOf(ch.col), v[ch.col] ?? "", ch.from)) return res("skipped", `Bentrok: kolom ${ch.col} sudah berubah di aplikasi sejak pratinjau.`);
           }
           // Lead banyak produk / sudah closing: baris produk dibiarkan seperti di database.
-          if (def.lockedColumns?.(v).includes(LH.product)) keepItems = lead.items;
+          if (def.lockedColumns?.(v).includes(LH.product) || isLeadLocked(lead)) keepItems = lead.items;
         }
         for (const ch of op.changes) v[ch.col] = ch.to;
         if (op.op === "update" && !(v[LH.sales] ?? "").trim()) return res("failed", "PIC sales tidak boleh dikosongkan.");
