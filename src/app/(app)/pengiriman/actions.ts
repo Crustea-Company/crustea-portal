@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { SHIPMENT_COLUMNS, canManageShipments, toShipment, type Shipment, type ShipmentItem, type ShipmentOption, type ShipmentStage } from "@/lib/shipments";
+import { SHIPMENT_COLUMNS, canManageShipments, toShipment, validItemQty, validRupiah, type Shipment, type ShipmentItem, type ShipmentOption, type ShipmentStage } from "@/lib/shipments";
 import { rowValues, sameValue, type ApplyResult, type RowValues } from "@/lib/bulk-sheet";
 import { shipmentInputFromValues, shipmentSheetDef, type ShipmentSheetOp } from "@/lib/bulk-shipments";
 
@@ -63,6 +63,8 @@ export async function saveShipment(input: ShipmentInput, id: string | null): Pro
   if (items.length > 30) return { ok: false, message: "Maksimal 30 baris alat." };
   for (const [i, it] of items.entries()) {
     if (it.qty !== null && !(it.qty > 0)) return { ok: false, message: `Alat ${i + 1}: jumlah harus lebih dari 0.` };
+    if (!validItemQty(it.qty))
+      return { ok: false, message: `Alat ${i + 1}: jumlah maksimal 2 angka di belakang koma (mis. 1,5).` };
     if (it.asset_id && it.stock_item_id) return { ok: false, message: `Alat ${i + 1}: pilih aset atau barang stok, bukan keduanya.` };
     if (it.deduct_stock && !input.lead_id && !(it.stock_item_id && it.qty && Number.isInteger(it.qty)))
       return { ok: false, message: `Alat ${i + 1}: untuk mengurangi stok, pilih barang stok dan isi jumlah bulat.` };
@@ -70,6 +72,8 @@ export async function saveShipment(input: ShipmentInput, id: string | null): Pro
   if (!t(input.receiver_name) || !t(input.receiver_location)) return { ok: false, message: "Isi nama dan lokasi penerima." };
   if (input.ship_date && !/^\d{4}-\d{2}-\d{2}$/.test(input.ship_date)) return { ok: false, message: "Tanggal kirim tidak valid." };
   if (input.weight !== null && !(input.weight >= 0)) return { ok: false, message: "Berat tidak valid." };
+  if (input.logistics && !(validRupiah(input.logistics.shipping_cost) && validRupiah(input.logistics.extra_cost)))
+    return { ok: false, message: "Ongkir dan biaya tambahan harus rupiah bulat (tanpa angka di belakang koma)." };
   const options = input.options
     .filter((o) => o.courier.trim())
     .map((o) => ({ courier: o.courier.trim(), service: o.service.trim(), price: Math.max(0, Math.round(o.price || 0)), eta: o.eta.trim(), note: o.note.trim() }));

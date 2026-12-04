@@ -45,37 +45,44 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const today = todayJakarta();
-  const [assetRes, eventRes] = await Promise.all([
-    supabase.from("assets").select("*").eq("id", id).maybeSingle(),
+  // Semua query bersamaan (audit S-19; dulu pilihan lead & lead penempatan dimuat berurutan setelah aset).
+  // Pilihan lead hanya dipakai TechOps saat aset Terdaftar/Rusak; disaring setelah status aset diketahui.
+  const [assetRes, eventRes, leadOptionsRes] = await Promise.all([
+    // lead = lokasi klien tempat aset ditempatkan (ikut dalam query aset, tanpa query terpisah).
+    supabase.from("assets").select("*, lead:sales_leads(number, customer)").eq("id", id).maybeSingle(),
     supabase
       .from("asset_events")
       .select("id, action, from_status, to_status, note, done_on, created_at, actor:employees!asset_events_actor_fkey(full_name)")
       .eq("asset_id", id)
       .order("created_at"),
+    // Penjualan yang sudah closing, untuk pilihan penempatan di lokasi klien.
+    isTechOps(me)
+      ? supabase
+          .from("sales_leads")
+          .select("id, number, customer")
+          .in("stage", LEAD_STAGES.slice(WON_RANK))
+          .order("created_at", { ascending: false })
+          .limit(100)
+      : null,
   ]);
   if (!assetRes.data) notFound();
-  const asset = toAsset(assetRes.data as Record<string, unknown>);
+  const { lead: placed, ...assetRow } = assetRes.data as Record<string, unknown> & {
+    lead: { number: string; customer: string } | null;
+  };
+  const asset = toAsset(assetRow);
   const events = (eventRes.data ?? []) as unknown as AssetEvent[];
   const approvals = assetRes.data as unknown as { disposal_ceo_by?: string | null; disposal_fa_by?: string | null };
   const manage = canManageAssets(me);
   const book = bookValue(asset, today);
 
-  // Penjualan yang sudah closing, untuk pilihan penempatan di lokasi klien.
-  let leads: { id: string; label: string }[] = [];
-  let placedLead: string | null = null;
-  if (isTechOps(me) && (asset.status === "registered" || asset.status === "damaged")) {
-    const { data } = await supabase
-      .from("sales_leads")
-      .select("id, number, customer")
-      .in("stage", LEAD_STAGES.slice(WON_RANK))
-      .order("created_at", { ascending: false })
-      .limit(100);
-    leads = ((data ?? []) as { id: string; number: string; customer: string }[]).map((l) => ({ id: l.id, label: `${l.number} · ${l.customer}` }));
-  }
-  if (asset.lead_id) {
-    const { data } = await supabase.from("sales_leads").select("number, customer").eq("id", asset.lead_id).maybeSingle();
-    if (data) placedLead = `${data.number} · ${data.customer}`;
-  }
+  const leads: { id: string; label: string }[] =
+    leadOptionsRes && (asset.status === "registered" || asset.status === "damaged")
+      ? ((leadOptionsRes.data ?? []) as { id: string; number: string; customer: string }[]).map((l) => ({
+          id: l.id,
+          label: `${l.number} · ${l.customer}`,
+        }))
+      : [];
+  const placedLead: string | null = asset.lead_id && placed ? `${placed.number} · ${placed.customer}` : null;
   // Admin boleh mengisi kedua persetujuan; CEO/Head F&A hanya bagiannya sendiri.
   const approver = canApproveAsCeo(me) || isFaHead(me);
   const myApprovalDone =

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { loadQuarter } from "@/lib/kpi-data";
+import { loadQuarterRows, quarterResult, type QuarterRows } from "@/lib/kpi-data";
 import { formatDate, formatNumber, todayJakarta } from "@/lib/format";
 import {
   OTHER_KEY,
@@ -29,6 +29,16 @@ const rp = (n: number) => `${n < 0 ? "-" : ""}Rp${formatNumber(Math.abs(n))}`;
 const monthName = (ym: string) =>
   new Intl.DateTimeFormat("id-ID", { month: "short", timeZone: "UTC" }).format(new Date(`${ym}-01T00:00:00Z`));
 
+function loadFailed(message: string) {
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-6">
+      <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+        {message}. Muat ulang halaman; realisasi tidak ditampilkan supaya tidak terbaca 0.
+      </p>
+    </main>
+  );
+}
+
 export default async function TargetPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const me = (await getCurrentEmployee())!;
@@ -36,14 +46,26 @@ export default async function TargetPage({ searchParams }: { searchParams: Searc
   const canRecord = canManage || me.dept_code === "FA";
   const supabase = await createClient();
 
-  const { data: targetRows } = await supabase
-    .from("quarter_targets")
-    .select("id, year, quarter, total, notes")
-    .order("year", { ascending: false })
-    .order("quarter", { ascending: false });
-  const targets = (targetRows ?? []) as QuarterTarget[];
   const today = todayJakarta();
   const nowQ = { year: Number(today.slice(0, 4)), quarter: Math.floor((Number(today.slice(5, 7)) - 1) / 3) + 1 };
+  // Tanpa ?q= hampir selalu kuartal berjalan: datanya dimuat bersamaan dengan daftar target (audit S-23).
+  const guess = sp.q ? null : nowQ;
+  let targetRes;
+  let guessRows: QuarterRows | null = null;
+  try {
+    [targetRes, guessRows] = await Promise.all([
+      supabase
+        .from("quarter_targets")
+        .select("id, year, quarter, total, notes")
+        .order("year", { ascending: false })
+        .order("quarter", { ascending: false }),
+      guess ? loadQuarterRows(supabase, guess) : null,
+    ]);
+  } catch (e) {
+    return loadFailed((e as Error).message);
+  }
+  if (targetRes.error) return loadFailed(targetRes.error.message);
+  const targets = (targetRes.data ?? []) as QuarterTarget[];
   const picked =
     targets.find((t) => String(t.id) === sp.q) ??
     targets.find((t) => t.year === nowQ.year && t.quarter === nowQ.quarter) ??
@@ -72,7 +94,15 @@ export default async function TargetPage({ searchParams }: { searchParams: Searc
     );
   }
 
-  const { months, sources, revenues, leads, real } = await loadQuarter(supabase, picked);
+  let rows = guessRows;
+  if (!rows || rows.period.year !== picked.year || rows.period.quarter !== picked.quarter) {
+    try {
+      rows = await loadQuarterRows(supabase, picked);
+    } catch (e) {
+      return loadFailed((e as Error).message);
+    }
+  }
+  const { months, sources, revenues, leads, real } = quarterResult(picked, rows);
   const sum = (a: number[]) => a.reduce((s, n) => s + n, 0);
   const sourceReal = (s: TargetSource) => sum(real.get(String(s.id)) ?? []);
 

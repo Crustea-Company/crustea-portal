@@ -3,7 +3,7 @@
 // Satu baris = satu pengiriman; kolom Alat berisi semua alat, dipisah titik koma: "EBII x1 Unit; Mini Aerator x4 Unit".
 import { normalizeText } from "./search";
 import type { RowValues, SheetDef } from "./bulk-sheet";
-import { CONDITION_LABEL, SHIPMENT_STAGE_LABEL, type Shipment, type ShipmentItem } from "./shipments";
+import { CONDITION_LABEL, SHIPMENT_STAGE_LABEL, validItemQty, validRupiah, type Shipment, type ShipmentItem } from "./shipments";
 import type { ShipmentInput } from "@/app/(app)/pengiriman/actions";
 
 export const SH = {
@@ -59,6 +59,7 @@ export function parseItems(textValue: string): { items: { name: string; qty: num
       if (!m) return { name: part, qty: null, unit: null };
       const qty = Number(m[2].replace(",", "."));
       if (!m[1].trim()) problems.push(`Alat "${part}": nama kosong.`);
+      if (qty > 0 && !validItemQty(qty)) problems.push(`Alat "${part}": jumlah maksimal 2 angka di belakang koma.`);
       return { name: m[1].trim(), qty: qty > 0 ? qty : null, unit: m[3].trim() || null };
     });
   if (!items.length) problems.push("Kolom Alat kosong.");
@@ -157,6 +158,7 @@ export function shipmentInputFromValues(v: RowValues, ctx: ShipmentSheetCtx): { 
   for (const h of [SH.cost, SH.extra]) {
     const n = num(h);
     if (n !== null && !(n >= 0)) problems.push(`${h} tidak valid.`);
+    else if (!validRupiah(n)) problems.push(`${h} harus rupiah bulat (tanpa angka di belakang koma).`);
   }
   if (problems.length) return { problems };
   return {

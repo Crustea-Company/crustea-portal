@@ -28,12 +28,29 @@ export default async function ProgramPage() {
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const prioritizer = canPrioritize(me);
-  const [{ data: rows }, { data: taskRows }, { data: people }, { data: employees }] = await Promise.all([
+  const [programsRes, tasksRes, peopleRes, employeesRes] = await Promise.all([
     fetchAll(() => supabase.from("programs").select(PROGRAM_COLUMNS)),
     fetchAll(() => supabase.from("tasks").select("program_id, status").not("program_id", "is", null)),
-    prioritizer ? supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name") : Promise.resolve({ data: [] }),
+    prioritizer
+      ? supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name")
+      : Promise.resolve({ data: [], error: null }),
     supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name"),
   ]);
+  // Gagal memuat = tampilkan pesan, bukan daftar kosong (audit S-7).
+  const loadError = programsRes.error ?? tasksRes.error ?? peopleRes.error ?? employeesRes.error;
+  if (loadError) {
+    return (
+      <main className="mx-auto max-w-3xl px-4 py-6">
+        <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Gagal memuat program: {loadError.message}. Muat ulang halaman.
+        </p>
+      </main>
+    );
+  }
+  const rows = programsRes.data;
+  const taskRows = tasksRes.data;
+  const people = peopleRes.data;
+  const employees = employeesRes.data;
   const all = sortPrograms((rows ?? []) as unknown as Program[]);
   const today = todayJakarta();
   const taskStat = new Map<string, { done: number; total: number }>();

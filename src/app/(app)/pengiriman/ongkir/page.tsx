@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { todayJakarta } from "@/lib/format";
 import { canManageShipments } from "@/lib/shipments";
 import RateManager, { type RateRow } from "./RateManager";
@@ -32,7 +33,19 @@ const NOTES = [
 export default async function CekOngkirPage() {
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const { data } = await supabase.from("shipping_rates").select("*").order("origin").order("destination");
+  // Semua halaman (database maks. 1.000 baris per permintaan; audit S-19). Gagal = pesan, bukan daftar kosong.
+  const { data, error } = await fetchAll(() =>
+    supabase.from("shipping_rates").select("*").order("origin").order("destination").order("id"),
+  );
+  if (error) {
+    return (
+      <main className="mx-auto max-w-3xl px-4 py-6">
+        <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Gagal memuat tarif ongkir: {error.message}. Muat ulang halaman.
+        </p>
+      </main>
+    );
+  }
   const rates = ((data ?? []) as RateRow[]).map((r) => ({
     ...r,
     price: Number(r.price),

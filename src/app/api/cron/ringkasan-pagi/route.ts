@@ -125,7 +125,15 @@ async function run(req: NextRequest) {
   // 1. Susun email tiap orang (belum dikirim). Data Reminder dimuat SEKALI untuk semua (audit S-33),
   //    lalu disaring per orang dengan aturan yang sama dengan kartu Reminder (buildFlash, cakupan "saya").
   type Built = { emp: EmpRow; digest: Digest | null; error?: string };
-  const flashRows = eligible.length ? await fetchFlashRows(sb, today) : null;
+  let flashRows: Awaited<ReturnType<typeof fetchFlashRows>> | null = null;
+  if (eligible.length) {
+    try {
+      flashRows = await fetchFlashRows(sb, today);
+    } catch (e) {
+      // Jangan kirim email "tidak ada tenggat" bila datanya gagal dibaca; jadwal 07.30 mencoba lagi.
+      return json({ error: (e as Error).message }, 503);
+    }
+  }
   const built = eligible.map((emp): Built => {
     try {
       const items = buildFlash(flashRows!, { me: emp, today, scope: { mine: emp.id } });

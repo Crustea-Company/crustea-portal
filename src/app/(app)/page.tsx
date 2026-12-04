@@ -5,7 +5,7 @@ import { formatNumber, todayJakarta } from "@/lib/format";
 import { formatHours } from "@/lib/ats";
 import { formatDayLong } from "@/lib/reminder-brief";
 import { pct, quarterLabel, type QuarterTarget } from "@/lib/kpi";
-import { loadQuarter } from "@/lib/kpi-data";
+import { loadQuarterRows, quarterResult, type QuarterRows } from "@/lib/kpi-data";
 import { isAquaEditor } from "@/lib/aquaculture";
 import { canManageStock } from "@/lib/sales";
 import LogForm from "./log-kerja/LogForm";
@@ -130,13 +130,21 @@ async function TargetCard({ today }: { today: string }) {
   const supabase = await createClient();
   const year = Number(today.slice(0, 4));
   const quarter = Math.floor((Number(today.slice(5, 7)) - 1) / 3) + 1;
-  const { data: targetRow } = await supabase
-    .from("quarter_targets")
-    .select("id, year, quarter, total, notes")
-    .eq("year", year)
-    .eq("quarter", quarter)
-    .maybeSingle();
-  const target = targetRow as QuarterTarget | null;
+  // Baris target dan data kuartal dimuat bersamaan (audit S-23); gagal = pesan, bukan realisasi 0.
+  let target: QuarterTarget | null;
+  let rows: QuarterRows;
+  try {
+    const [targetRes, quarterRows] = await Promise.all([
+      supabase.from("quarter_targets").select("id, year, quarter, total, notes").eq("year", year).eq("quarter", quarter).maybeSingle(),
+      loadQuarterRows(supabase, { year, quarter }),
+    ]);
+    if (targetRes.error) throw new Error(targetRes.error.message);
+    target = targetRes.data as QuarterTarget | null;
+    rows = quarterRows;
+  } catch (e) {
+    console.error("TargetCard:", (e as Error).message);
+    return <p className="text-sm text-red-700">Target kuartal gagal dimuat. Muat ulang halaman.</p>;
+  }
   if (!target) {
     return (
       <p className="text-sm text-slate-500">
@@ -147,7 +155,7 @@ async function TargetCard({ today }: { today: string }) {
       </p>
     );
   }
-  const { real } = await loadQuarter(supabase, target);
+  const { real } = quarterResult(target, rows);
   const sum = (a: number[]) => a.reduce((s, n) => s + n, 0);
   const totalReal = sum([...real.values()].map(sum));
   const share = pct(totalReal, target.total);

@@ -337,7 +337,7 @@ export default function ShipmentForm({
             <input
               type="number"
               min={0}
-              step="any"
+              step="0.01"
               inputMode="decimal"
               value={it.qty ?? ""}
               onChange={(e) =>

@@ -87,7 +87,7 @@ type ProgramRow = {
 
 export const OPEN_PROGRAM = ["planned", "active", "on_hold"];
 
-/** Data mentah Reminder (5 query bersamaan). Dipisah dari penyaringan supaya email pagi cukup memuat sekali. */
+/** Data mentah Reminder (5 query bersamaan; melempar error bila salah satu gagal). Dipisah dari penyaringan supaya email pagi cukup memuat sekali. */
 export type FlashRows = {
   tasks: TaskRow[];
   milestones: MilestoneRow[];
@@ -123,6 +123,9 @@ export async function fetchFlashRows(supabase: SupabaseClient, today: string): P
       .not("status", "in", "(draft,completed,rejected)"),
     supabase.from("employees").select("id, full_name, dept_code"),
   ]);
+  // Gagal memuat = lempar error (audit S-29): jangan tampil "tidak ada tenggat" padahal datanya tidak terbaca.
+  const failed = [tasksRes, msRes, progRes, reqRes, empRes].find((r) => r.error);
+  if (failed?.error) throw new Error(`Gagal memuat data Reminder: ${failed.error.message}`);
   return {
     tasks: (tasksRes.data ?? []) as unknown as TaskRow[],
     milestones: (msRes.data ?? []) as unknown as MilestoneRow[],

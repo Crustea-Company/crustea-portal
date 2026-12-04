@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { formatDate, formatDateTime, todayJakarta } from "@/lib/format";
 import { periodLabel, periodOf, periodRange } from "@/lib/ats";
 import PeriodRow, { type PeriodInfo } from "./PeriodRow";
@@ -104,7 +105,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
 
   const [periodsRes, snapshotsRes, employeesRes, departmentsRes, travel, auditRes, salariesRes] = await Promise.all([
     supabase.from("periods").select("period_month, locked_at"),
-    supabase.from("period_snapshots").select("period_month"),
+    // Satu baris per karyawan per periode: lewat 1.000 baris setelah ~3 tahun, jadi ambil semua halaman (audit S-6).
+    fetchAll(() => supabase.from("period_snapshots").select("period_month").order("period_month").order("employee_id")),
     supabase
       .from("employees")
       .select("id, email, full_name, dept_code, job_title, emp_status, app_role, ats_required, grade, is_active, left_at")

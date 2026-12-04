@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getCurrentEmployee, type Employee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { formatDate, todayJakarta } from "@/lib/format";
 import {
   formatHours,
@@ -72,7 +73,10 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
       .eq("period_month", selectedPeriod)
       .order("log_date", { ascending: false })
       .order("created_at", { ascending: false }),
-    supabase.from("work_logs").select("period_month").eq("employee_id", viewed.id),
+    // Satu baris per log: mudah lewat 1.000 baris, jadi ambil semua halaman (audit S-6).
+    fetchAll(() =>
+      supabase.from("work_logs").select("period_month").eq("employee_id", viewed.id).order("period_month").order("id"),
+    ),
     supabase.from("periods").select("period_month").not("locked_at", "is", null),
     supabase
       .from("period_snapshots")

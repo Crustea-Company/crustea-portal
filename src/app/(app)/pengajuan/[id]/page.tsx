@@ -355,14 +355,29 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
   const req = reqRes.data as unknown as RequestRow | null;
   if (!req) notFound();
 
-  // Link sementara (1 jam) untuk membuka file di Storage privat.
+  // Query lanjutan yang bergantung pada isi pengajuan dijalankan BERSAMAAN (audit S-12; dulu berurutan,
+  // tiap query ~0,2 detik): link file Storage, pilihan barang stok/aset untuk penerimaan pengadaan, status lunas lead.
   const files = (fileRes.data ?? []) as RequestFile[];
   const paths = files.filter((f) => f.kind === "file" && f.path).map((f) => f.path as string);
+  const procurement = req.kind === "procurement" ? (req.data as unknown as ProcurementData) : null;
+  const isTo = isTechOps(me);
+  // Barang pengadaan dicatat ke Stok / Aset setelah diterima (migrasi 034).
+  const received = (req as unknown as { received_items?: ReceivedItems | null }).received_items ?? null;
+  const receiptOpen =
+    procurement !== null && (RECEIPT_STATUSES as readonly string[]).includes(req.status) && (isTo || canReviewRequests(me));
+  const commission = req.kind === "commission" ? (req.data as unknown as CommissionData) : null;
+  const leadIds = (commission?.lines ?? []).flatMap((l) => (l.lead_id ? [l.lead_id] : []));
+  const [signedRes, receiptStockRes, receiptAssetRes, leadRes] = await Promise.all([
+    // Link sementara (1 jam) untuk membuka file di Storage privat.
+    paths.length ? supabase.storage.from(BUCKET).createSignedUrls(paths, 3600) : null,
+    receiptOpen && !received
+      ? supabase.from("stock_items").select("id, code, name, unit").eq("is_active", true).order("code")
+      : null,
+    received ? supabase.from("assets").select("id, code, name").eq("request_id", req.id).order("created_at") : null,
+    leadIds.length ? supabase.from("sales_leads").select("id, paid_on").in("id", leadIds) : null,
+  ]);
   const signed = new Map<string, string>();
-  if (paths.length) {
-    const { data } = await supabase.storage.from(BUCKET).createSignedUrls(paths, 3600);
-    for (const s of data ?? []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl);
-  }
+  for (const s of signedRes?.data ?? []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl);
   const viewFiles: ViewFile[] = files.map((f) => ({
     ...f,
     href: f.kind === "link" ? f.url : (signed.get(f.path ?? "") ?? null),
@@ -381,8 +396,6 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
   const isAssigner = req.assigner_id === me.id || me.app_role === "admin";
   const isHr = me.dept_code === "CA" || me.app_role === "admin";
   const notSelf = !isOwner || me.app_role === "admin";
-  const procurement = req.kind === "procurement" ? (req.data as unknown as ProcurementData) : null;
-  const isTo = isTechOps(me);
   const isProcHead = isProcurementHead(me, req.dept_code);
   let mode: ReviewMode | null = null;
   if (procurement) {
@@ -402,16 +415,6 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
     else if (!isOwner && (isAssigner || isHr)) mode = "viewer";
   } else if (isCeo) mode = "ceo";
   else if (isReviewer) mode = "fa";
-  // Barang pengadaan dicatat ke Stok / Aset setelah diterima (migrasi 034).
-  const received = (req as unknown as { received_items?: ReceivedItems | null }).received_items ?? null;
-  const receiptOpen =
-    procurement !== null && (RECEIPT_STATUSES as readonly string[]).includes(req.status) && (isTo || canReviewRequests(me));
-  const [receiptStockRes, receiptAssetRes] = await Promise.all([
-    receiptOpen && !received
-      ? supabase.from("stock_items").select("id, code, name, unit").eq("is_active", true).order("code")
-      : null,
-    received ? supabase.from("assets").select("id, code, name").eq("request_id", req.id).order("created_at") : null,
-  ]);
   const chosen = procurement?.selected !== undefined ? procurement?.vendors?.[procurement.selected] : undefined;
   const unitPrice =
     chosen && procurement && procurement.quantity > 0 ? Math.round(chosen.price / procurement.quantity) : null;
@@ -426,18 +429,13 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
   const reimburseDetails =
     data.details?.trim() || (req.title.length > REIMBURSE_TITLE_MAX || req.title.includes("\n") ? req.title : "");
   const payment = req.data as unknown as PaymentData;
-  const commission = req.kind === "commission" ? (req.data as unknown as CommissionData) : null;
   // Paket RAB Aquaculture: diubah di editor RAB oleh tim AQ; tim AQ, TechOps, DM boleh memberi catatan (review lintas tim).
   const aquaPlan = req.kind === "aqua_plan" ? (req.data as unknown as RabData) : null;
   const aquaEditable = aquaPlan !== null && isAquaEditor(me) && (req.status === "draft" || req.status === "needs_revision");
   const aquaNoter = aquaPlan !== null && (isAquaEditor(me) || me.dept_code === "TO" || me.dept_code === "DM");
   // Status lunas penjualan dari modul Penjualan (syarat diterima untuk baris dari lead).
-  const leadIds = (commission?.lines ?? []).flatMap((l) => (l.lead_id ? [l.lead_id] : []));
   const leadPaid = new Map<string, string | null>();
-  if (leadIds.length) {
-    const { data: leadRows } = await supabase.from("sales_leads").select("id, paid_on").in("id", leadIds);
-    for (const r of (leadRows ?? []) as { id: string; paid_on: string | null }[]) leadPaid.set(r.id, r.paid_on);
-  }
+  for (const r of (leadRes?.data ?? []) as { id: string; paid_on: string | null }[]) leadPaid.set(r.id, r.paid_on);
   const manualSalesLines = (commission?.lines ?? []).some((l) => !l.lead_id);
   const lastRevisionNote =
     req.status === "needs_revision"

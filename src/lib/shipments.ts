@@ -270,3 +270,16 @@ export const VOLUME_DIVISORS = [
   { label: "JNE Trucking (5000)", value: 5000 },
   { label: "Sentral Cargo, J&T Cargo (4000)", value: 4000 },
 ];
+
+// Batas angka sesuai kolom database (audit S-17, S-18): dicek di aplikasi supaya tidak muncul error database
+// mentah dan tidak dibulatkan diam-diam.
+// - jumlah alat: numeric(10, 2) = lebih dari 0, maks. 2 angka di belakang koma, di bawah 100 juta;
+// - ongkir & biaya tambahan: bigint = rupiah bulat >= 0.
+export function validItemQty(qty: number | null): boolean {
+  if (qty === null) return true;
+  return Number.isFinite(qty) && qty > 0 && qty < 1e8 && Math.abs(Math.round(qty * 100) - qty * 100) < 1e-6;
+}
+
+export function validRupiah(n: number | null): boolean {
+  return n === null || (Number.isSafeInteger(n) && n >= 0);
+}

@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { findRates, inShipmentTab, itemsFromLead, itemsLabel, sortShipments, toShipment, volumetricKg, type ShippingRate } from "./shipments";
+import {
+  findRates,
+  inShipmentTab,
+  itemsFromLead,
+  itemsLabel,
+  sortShipments,
+  toShipment,
+  validItemQty,
+  validRupiah,
+  volumetricKg,
+  type ShippingRate,
+} from "./shipments";
 
 const rate = (p: Partial<ShippingRate>): ShippingRate => ({
   id: 1,
@@ -123,5 +134,24 @@ describe("sortShipments", () => {
   it("tidak mengubah daftar aslinya", () => {
     sortShipments(rows, "terlama");
     expect(rows[0].number).toBe("K-009");
+  });
+});
+
+// Audit S-17, S-18: batas angka sesuai kolom database.
+describe("validItemQty / validRupiah", () => {
+  it("jumlah alat: > 0, maks. 2 angka di belakang koma", () => {
+    expect(validItemQty(null)).toBe(true);
+    expect(validItemQty(1)).toBe(true);
+    expect(validItemQty(1.1)).toBe(true);
+    expect(validItemQty(2.55)).toBe(true);
+    expect(validItemQty(1.555)).toBe(false);
+    expect(validItemQty(0)).toBe(false);
+    expect(validItemQty(1e9)).toBe(false);
+  });
+  it("ongkir: rupiah bulat >= 0", () => {
+    expect(validRupiah(null)).toBe(true);
+    expect(validRupiah(25000)).toBe(true);
+    expect(validRupiah(25000.5)).toBe(false);
+    expect(validRupiah(-1)).toBe(false);
   });
 });

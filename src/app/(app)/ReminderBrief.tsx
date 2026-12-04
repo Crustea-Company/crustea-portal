@@ -76,7 +76,14 @@ export default async function ReminderBrief({
   const active: FlashScopeRequest = scope === "all" ? "semua" : "dept" in scope ? "dept" : "saya";
   const isMine = active === "saya";
 
-  const raw = await loadFlash(supabase, { me, today, scope });
+  let raw: FlashItem[] = [];
+  let loadError = false;
+  try {
+    raw = await loadFlash(supabase, { me, today, scope });
+  } catch (e) {
+    console.error("ReminderBrief:", (e as Error).message);
+    loadError = true;
+  }
   const items: FlashItem[] = isMine ? raw.map((i) => ({ ...i, dept_code: ME_GROUP })) : raw;
   const groups = groupFlash(items, today);
 
@@ -129,7 +136,11 @@ export default async function ReminderBrief({
         </nav>
       )}
 
-      {empty ? (
+      {loadError ? (
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-[15px] text-red-700 md:text-sm">
+          Reminder gagal dimuat. Muat ulang halaman; bila masih gagal, hubungi admin.
+        </p>
+      ) : empty ? (
         <p className="py-2 text-[15px] text-slate-500 md:text-sm">Tidak ada tenggat dalam 3 hari ke depan.</p>
       ) : (
         <div className="flex flex-col gap-3">
@@ -155,9 +166,9 @@ export default async function ReminderBrief({
         <Link href="/tugas" className="font-medium text-brand-700 hover:underline">Semua tugas</Link>
       </p>
 
-      {!isMine && <CopyButton texts={texts} />}
+      {!isMine && !loadError && <CopyButton texts={texts} />}
 
-      {full && !isMine && (
+      {full && !isMine && !loadError && (
         <details open className="rounded-lg border border-slate-200 bg-slate-50 p-3">
           <summary className="cursor-pointer text-sm font-medium text-slate-700">Pratinjau teks WhatsApp</summary>
           <div className="mt-2 flex flex-col gap-3">

@@ -15,31 +15,54 @@ export default async function StokPage() {
   const supabase = await createClient();
   const canEdit = canManageStock(me);
   const today = todayJakarta();
-  const [itemRes, overviewRes, moveRes, { products }] = await Promise.all([
-    supabase.from("stock_items").select("id, code, name, product_code, unit, min_qty, notes, is_active").order("code"),
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const MOVE_COLUMNS = "*, actor:employees!stock_moves_actor_fkey(full_name)";
+  const [itemRes, overviewRes, moveRes, monthRes, { products }] = await Promise.all([
+    // Tiap barang membawa 5 mutasi terakhirnya sendiri (audit S-19: dulu diambil dari 500 mutasi terbaru semua
+    // barang, sehingga barang yang jarang bergerak tampil "Belum ada mutasi").
+    supabase
+      .from("stock_items")
+      .select(`id, code, name, product_code, unit, min_qty, notes, is_active, stock_moves(${MOVE_COLUMNS})`)
+      .order("code")
+      .order("created_at", { referencedTable: "stock_moves", ascending: false })
+      .limit(5, { referencedTable: "stock_moves" }),
     supabase.rpc("stock_overview"),
     // "*" agar kolom request_id (migrasi 034) ikut terbaca bila sudah ada, tanpa error bila belum.
-    supabase
-      .from("stock_moves")
-      .select("*, actor:employees!stock_moves_actor_fkey(full_name)")
-      .order("created_at", { ascending: false })
-      .limit(500),
+    supabase.from("stock_moves").select(MOVE_COLUMNS).order("created_at", { ascending: false }).limit(50),
+    supabase.from("stock_moves").select("id", { count: "exact", head: true }).gte("moved_on", monthStart),
     loadLeadFormProps(supabase),
   ]);
-  const items = (itemRes.data ?? []) as StockItem[];
+  // Gagal memuat = pesan, bukan stok 0 (audit S-19).
+  const loadError = itemRes.error ?? overviewRes.error ?? moveRes.error ?? monthRes.error;
+  if (loadError) {
+    return (
+      <main className="mx-auto max-w-3xl px-4 py-6">
+        <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Gagal memuat stok: {loadError.message}. Muat ulang halaman.
+        </p>
+      </main>
+    );
+  }
+  const toMove = (m: StockMoveRow) => ({ ...m, request_id: m.request_id ?? null });
+  const itemRows = (itemRes.data ?? []) as unknown as (StockItem & { stock_moves: StockMoveRow[] })[];
+  const items: StockItem[] = itemRows.map((r) => {
+    const item: StockItem & { stock_moves?: unknown } = { ...r };
+    delete item.stock_moves;
+    return item;
+  });
+  const itemMoves = itemRows.flatMap((i) => i.stock_moves.map(toMove));
   const overview = new Map(
     ((overviewRes.data ?? []) as { item_id: string; on_hand: number; demand: number }[]).map((o) => [
       o.item_id,
       { onHand: Number(o.on_hand), demand: Number(o.demand) },
     ]),
   );
-  const moves = ((moveRes.data ?? []) as unknown as StockMoveRow[]).map((m) => ({ ...m, request_id: m.request_id ?? null }));
+  const moves = ((moveRes.data ?? []) as unknown as StockMoveRow[]).map(toMove);
   const rows: StockRow[] = items.map((item) => ({ item, ...(overview.get(item.id) ?? { onHand: 0, demand: 0 }) }));
   const active = rows.filter((r) => r.item.is_active);
   const attention = active.filter((r) => stockCondition(r).attention);
   const short = attention.filter((r) => r.onHand < 0 || r.onHand < r.demand).length;
-  const monthStart = `${today.slice(0, 7)}-01`;
-  const movesThisMonth = moves.filter((m) => m.moved_on >= monthStart).length;
+  const movesThisMonth = monthRes.count ?? 0;
   const itemById = new Map(items.map((i) => [i.id, i]));
 
   return (
@@ -63,7 +86,7 @@ export default async function StokPage() {
         <Stat label="Mutasi bulan ini" value={movesThisMonth} />
       </div>
 
-      <StockList rows={rows} moves={moves} products={products} canEdit={canEdit} today={today} />
+      <StockList rows={rows} moves={itemMoves} products={products} canEdit={canEdit} today={today} />
 
       {canEdit && active.length > 0 && (
         <details className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
@@ -99,7 +122,7 @@ export default async function StokPage() {
           <p className="mt-2 text-sm text-slate-500">Belum ada mutasi.</p>
         ) : (
           <ul className="mt-2 flex flex-col divide-y divide-slate-100">
-            {moves.slice(0, 50).map((m) => {
+            {moves.map((m) => {
               const item = itemById.get(m.item_id);
               return <MoveLine key={m.id} m={m} itemLabel={item ? `${item.code} · ${item.name}` : "-"} />;
             })}

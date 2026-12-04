@@ -93,6 +93,17 @@ describe("shipmentInputFromValues", () => {
     expect("problems" in r && r.problems).toEqual(['No. lead "LD-2026-999" tidak ditemukan.', "Ongkir tidak valid."]);
   });
 
+  it("ongkir desimal dan jumlah > 2 desimal ditolak di pratinjau (audit S-17, S-18)", () => {
+    const v = rowValues(def, shipment);
+    v[SH.cost] = "308800.5";
+    v[SH.items] = "Mini Aerator x1,555 Unit";
+    const r = shipmentInputFromValues(v, ctx);
+    expect("problems" in r && r.problems).toEqual([
+      'Alat "Mini Aerator x1,555 Unit": jumlah maksimal 2 angka di belakang koma.',
+      "Ongkir harus rupiah bulat (tanpa angka di belakang koma).",
+    ]);
+  });
+
   it("baris baru: dibayar oleh dipetakan ke kode", () => {
     const v = rowValues(def, shipment);
     v[SH.paidBy] = "Ditalangi karyawan";
