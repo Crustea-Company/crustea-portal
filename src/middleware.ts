@@ -122,8 +122,10 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Lewati file statis (gambar, ikon, file build Next.js) dan file PWA
-    // (manifest, service worker, halaman offline) yang harus bisa dibuka tanpa login.
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // Lewati hanya file yang memang harus bisa dibuka tanpa login: file build Next.js, file PWA
+    // (manifest, service worker, halaman offline), dan gambar di public/brand + public/icons.
+    // Jangan melewati alamat menurut akhiran (.png dsb.): /pengajuan/x.png = halaman aplikasi
+    // dan bisa menjalankan server action tanpa pengecekan sesi (audit P-18; tes middleware.test.ts).
+    "/((?!_next/static/|_next/image$|favicon\\.ico$|manifest\\.webmanifest$|sw\\.js$|offline\\.html$|brand/[^/]+\\.png$|icons/[^/]+\\.png$).*)",
   ],
 };
