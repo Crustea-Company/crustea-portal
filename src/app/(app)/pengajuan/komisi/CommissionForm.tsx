@@ -116,6 +116,10 @@ export default function CommissionForm({
       if (l.sales_total <= 0) return setError(`Baris ${i + 1}: total penjualan belum diisi.`);
       const code = l.referral_code.trim().toUpperCase();
       if (code && !refName.has(code)) return setError(`Baris ${i + 1}: kode referral "${code}" tidak dikenal.`);
+      // Sama dengan aturan database (migrasi 052): baris manual hanya dengan kode referral sendiri atau kosong.
+      if (code && code !== myCode.toUpperCase()) {
+        return setError(`Baris ${i + 1}: kode referral ${code} milik ${refName.get(code)}. Klaim komisi hanya dengan kode referral sendiri (atau kosongkan).`);
+      }
     }
     setPending(true);
     const res = await submitCommission(
@@ -284,7 +288,7 @@ export default function CommissionForm({
               />
             </label>
             <label className={labelClass}>
-              Kode referral <span className={hintClass}>(asal lead; boleh kosong)</span>
+              Kode referral <span className={hintClass}>(kode Anda bila penjualan dari referral Anda; boleh kosong)</span>
               <input
                 type="text"
                 value={l.referral_code}
@@ -293,8 +297,8 @@ export default function CommissionForm({
                 className={`${inputClass} font-mono uppercase`}
               />
               {code && (
-                <span className={refName.has(code) ? "font-normal text-brand-700" : "font-normal text-red-700"}>
-                  {refName.get(code) ?? "Kode tidak dikenal"}
+                <span className={code === myCode.toUpperCase() ? "font-normal text-brand-700" : "font-normal text-red-700"}>
+                  {!refName.has(code) ? "Kode tidak dikenal" : code === myCode.toUpperCase() ? refName.get(code) : `Milik ${refName.get(code)}: hanya kode sendiri`}
                 </span>
               )}
             </label>
