@@ -135,12 +135,24 @@ export function leadItems(me: Me, rows: LeadLite[]): AttentionItem[] {
 }
 
 // ---------- Proyek di Eksekusi tanpa dana masuk (F&A) ----------
-export type ProjectLite = { id: string; number: string; name: string; stage_since: string; revenues: { id: string }[] | null };
+export type ProjectLite = {
+  id: string;
+  number: string;
+  name: string;
+  type?: string;
+  stage_since: string;
+  revenues: { id: string }[] | null;
+  capital?: { id: string }[] | null; // transaksi jurnal "Modal masuk" (Aquagrowth, audit D-1)
+};
+
+// Sudah ada dana masuk: Aquagrowth = modal di jurnal proyek atau pendapatan lama; jenis lain = pendapatan.
+export const projectHasIncome = (p: ProjectLite) =>
+  (p.revenues ?? []).length > 0 || (p.type === "aquagrowth" && (p.capital ?? []).length > 0);
 
 export function projectIncomeItems(me: Me, rows: ProjectLite[]): AttentionItem[] {
   if (!queuesFor(me).projects) return [];
   return rows
-    .filter((p) => (p.revenues ?? []).length === 0)
+    .filter((p) => !projectHasIncome(p))
     .map((p) => ({
       key: `proj-${p.id}`,
       href: `/projects/${p.id}#dana-masuk`,

@@ -46,14 +46,21 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
 
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [projectRes, incomeRes] = await Promise.all([
+  const [projectRes, incomeRes, capitalRes] = await Promise.all([
     fetchAll(() => supabase.from("aqua_projects").select(PROJECT_COLUMNS).order("created_at", { ascending: false })),
     fetchAll(() => supabase.from("revenues").select("aqua_project_id, amount").not("aqua_project_id", "is", null)),
+    // Aquagrowth: dana masuk = modal investor Lunas di jurnal proyek (audit D-1, migrasi 077).
+    fetchAll(() => supabase.from("project_transactions").select("project_id, amount").eq("kind", "capital_in").eq("status", "paid")),
   ]);
   const all = projectRes.data as unknown as AquaProject[];
+  const aquagrowth = new Set(all.filter((p) => p.type === "aquagrowth").map((p) => p.id));
   const income = new Map<string, number>();
+  const addIncome = (id: string, amount: number) => income.set(id, (income.get(id) ?? 0) + amount);
   for (const r of incomeRes.data as { aqua_project_id: string; amount: number }[]) {
-    income.set(r.aqua_project_id, (income.get(r.aqua_project_id) ?? 0) + r.amount);
+    if (!aquagrowth.has(r.aqua_project_id)) addIncome(r.aqua_project_id, r.amount);
+  }
+  for (const t of capitalRes.data as { project_id: string; amount: number }[]) {
+    if (aquagrowth.has(t.project_id)) addIncome(t.project_id, t.amount);
   }
 
   const ofType = type ? all.filter((p) => p.type === type) : all;

@@ -92,7 +92,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [projectRes, eventRes, incomeRes, labelRes] = await Promise.all([
+  const [projectRes, eventRes, incomeRes, labelRes, capitalRes] = await Promise.all([
     supabase.from("aqua_projects").select(PROJECT_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("aqua_project_events")
@@ -101,12 +101,25 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       .order("created_at"),
     supabase.from("revenues").select("id, revenue_date, amount, allocation, description").eq("aqua_project_id", id).order("revenue_date"),
     supabase.from("target_sources").select("alloc_label, division"),
+    // Aquagrowth: dana masuk = modal investor di jurnal proyek (audit D-1, migrasi 077).
+    supabase
+      .from("project_transactions")
+      .select("id, tx_date, amount, description, status")
+      .eq("project_id", id)
+      .eq("kind", "capital_in")
+      .order("tx_date"),
   ]);
   const p = projectRes.data as unknown as AquaProject | null;
   if (!p) notFound();
   const events = (eventRes.data ?? []) as unknown as ProjectEvent[];
   const incomes = (incomeRes.data ?? []) as { id: string; revenue_date: string; amount: number; allocation: string | null; description: string }[];
-  const incomeTotal = incomes.reduce((s, r) => s + r.amount, 0);
+  const capitalMode = p.type === "aquagrowth";
+  const capitals = capitalMode
+    ? ((capitalRes.data ?? []) as { id: string; tx_date: string; amount: number; description: string; status: "paid" | "unpaid" }[])
+    : [];
+  const capitalPaid = capitals.filter((t) => t.status === "paid");
+  const incomeTotal = capitalMode ? capitalPaid.reduce((s, t) => s + t.amount, 0) : incomes.reduce((s, r) => s + r.amount, 0);
+  const promisedCapital = p.investors.reduce((s, inv) => s + inv.capital, 0);
 
   const plan = p.plan_id
     ? ((await supabase.from("requests").select("id, number, title, status, amount, data").eq("id", p.plan_id).maybeSingle()).data as {
@@ -141,7 +154,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   // Dana masuk: setelah kontrak ditandatangani; Grant/CSR mulai Eksekusi (migrasi 025).
   const hasIncome = p.stage !== "cancelled" && rank >= stageRank(simple ? "execution" : "signed");
   // Baru masuk Eksekusi & belum ada dana masuk: F&A sudah dikabari otomatis, bagian ini disorot.
-  const incomeDue = p.stage === "execution" && incomes.length === 0;
+  const incomeDue = p.stage === "execution" && incomes.length === 0 && capitals.length === 0;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6">
@@ -318,9 +331,10 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           className={`flex scroll-mt-24 flex-col gap-3 rounded-2xl border bg-white p-4 shadow-sm ${incomeDue ? "border-2 border-brand-600/60" : "border-slate-200"}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold text-slate-900">Dana masuk</h2>
+            <h2 className="font-semibold text-slate-900">{capitalMode ? "Dana masuk (modal investor)" : "Dana masuk"}</h2>
             <p className="text-sm">
               Total <span className="font-bold tabular-nums text-brand-800">{rp(incomeTotal)}</span>
+              {capitalMode && promisedCapital > 0 && <span className="text-slate-500"> dari modal kontrak {rp(promisedCapital)}</span>}
             </p>
           </div>
           {incomeDue && (
@@ -328,7 +342,23 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
               Proyek sudah masuk Eksekusi & monitoring. F&A sudah dikabari untuk mencatat dana masuk di sini.
             </p>
           )}
-          {incomes.length > 0 ? (
+          {capitalMode ? (
+            capitals.length > 0 ? (
+              <ul className="flex flex-col divide-y divide-slate-100 text-sm">
+                {capitals.map((t) => (
+                  <li key={t.id} className="flex flex-wrap justify-between gap-2 py-1.5">
+                    <span>
+                      {formatDate(t.tx_date)} · <span className="text-slate-500">{t.description}</span>
+                      {t.status === "unpaid" && <span className="block text-xs text-amber-700">Belum diterima (tidak dihitung di total)</span>}
+                    </span>
+                    <span className="font-semibold tabular-nums">{rp(t.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-500">Belum ada modal masuk tercatat.</p>
+            )
+          ) : incomes.length > 0 ? (
             <ul className="flex flex-col divide-y divide-slate-100 text-sm">
               {incomes.map((r) => (
                 <li key={r.id} className="flex flex-wrap justify-between gap-2 py-1.5">
@@ -343,15 +373,33 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           ) : (
             <p className="text-sm text-slate-500">Belum ada dana masuk tercatat.</p>
           )}
-          <p className="text-xs text-slate-500">
-            Masuk otomatis ke realisasi{" "}
-            <Link href="/kpi/target?divisi=Aquaculture" className="font-medium text-brand-700 hover:underline">
-              Target kuartal
-            </Link>{" "}
-            pada bulan dana diterima. Salah catat: hapus/ubah di halaman Target kuartal (bagian pendapatan).
-          </p>
+          {capitalMode ? (
+            <>
+              <p className="text-xs text-slate-500">
+                Modal investor bukan penjualan, jadi tidak dihitung ke Target kuartal. Tercatat satu kali di{" "}
+                <Link href={`/projects/dashboard?proyek=${p.id}&bagian=jurnal`} className="font-medium text-brand-700 hover:underline">
+                  jurnal proyek
+                </Link>{" "}
+                (jenis Modal masuk) dan tampil di dashboard investor. Salah catat: ubah/hapus di jurnal proyek.
+              </p>
+              {incomes.length > 0 && (
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  {incomes.length} catatan lama di Pendapatan ({rp(incomes.reduce((s, r) => s + r.amount, 0))}) tidak lagi dihitung ke
+                  target. Pastikan modalnya sudah ada di jurnal proyek.
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-slate-500">
+              Masuk otomatis ke realisasi{" "}
+              <Link href="/kpi/target?divisi=Aquaculture" className="font-medium text-brand-700 hover:underline">
+                Target kuartal
+              </Link>{" "}
+              pada bulan dana diterima. Salah catat: hapus/ubah di halaman Target kuartal (bagian pendapatan).
+            </p>
+          )}
           {(canReviewRequests(me) || me.app_role === "ceo") && (
-            <IncomeForm id={p.id} today={today} labels={labels} defaultLabel={DEFAULT_ALLOCATION} />
+            <IncomeForm id={p.id} today={today} labels={labels} defaultLabel={DEFAULT_ALLOCATION} capital={capitalMode} />
           )}
         </section>
       )}

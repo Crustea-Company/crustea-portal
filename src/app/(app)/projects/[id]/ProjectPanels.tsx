@@ -433,11 +433,13 @@ export function IncomeForm({
   today,
   labels,
   defaultLabel,
+  capital = false,
 }: {
   id: string;
   today: string;
   labels: string[];
   defaultLabel: string;
+  capital?: boolean; // Aquagrowth: modal investor -> jurnal proyek, tanpa label alokasi target (audit D-1)
 }) {
   const router = useRouter();
   const [date, setDate] = useState(today);
@@ -460,8 +462,10 @@ export function IncomeForm({
 
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-slate-50 p-3">
-      <p className="text-sm font-semibold text-slate-900">Catat dana masuk (sudah diterima di rekening)</p>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <p className="text-sm font-semibold text-slate-900">
+        {capital ? "Catat modal investor masuk (sudah diterima di rekening)" : "Catat dana masuk (sudah diterima di rekening)"}
+      </p>
+      <div className={`grid grid-cols-1 gap-2 ${capital ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
         <label className={labelClass}>
           Tanggal diterima
           <input type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
@@ -470,6 +474,7 @@ export function IncomeForm({
           <span>Nominal</span>
           <RupiahInput value={amount} onChange={setAmount} />
         </div>
+        {!capital && (
         <label className={labelClass}>
           Label alokasi target
           <select value={label} onChange={(e) => setLabel(e.target.value)} className={inputClass}>
@@ -480,18 +485,19 @@ export function IncomeForm({
             ))}
           </select>
         </label>
+        )}
       </div>
       <input
         type="text"
         value={note}
         onChange={(e) => setNote(e.target.value)}
-        placeholder="Keterangan (mis. modal investor A, pembayaran peserta, penjualan panen)"
+        placeholder={capital ? "Keterangan (mis. setoran modal investor A)" : "Keterangan (mis. pembayaran peserta, penjualan panen)"}
         aria-label="Keterangan dana masuk"
         className={inputClass}
       />
       {error && <p className="text-sm text-red-700">{error}</p>}
       <button type="button" disabled={pending || !date || amount <= 0} onClick={send} className={btn(PRIMARY)}>
-        {pending ? "Menyimpan..." : "Simpan dana masuk"}
+        {pending ? "Menyimpan..." : capital ? "Simpan modal masuk" : "Simpan dana masuk"}
       </button>
     </div>
   );

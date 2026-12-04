@@ -9,6 +9,7 @@ import {
   OTHER_KEY,
   TARGET_DIVISIONS,
   hasTarget,
+  isInvestorCapital,
   REVENUE_STATUS,
   pct,
   quarterLabel,
@@ -405,6 +406,9 @@ export default async function TargetPage({ searchParams }: { searchParams: Searc
                     {formatDate(r.revenue_date)} · {r.allocation ?? "Alokasi belum dipilih"} ·{" "}
                     <span className={r.status === "paid" ? "font-medium text-logo-leaf" : "text-amber-700"}>{REVENUE_STATUS[r.status]}</span>
                     {r.creator ? ` · dicatat ${r.creator.full_name}` : ""}
+                    {isInvestorCapital(r) && (
+                      <span className="mt-0.5 block text-amber-700">Modal investor Aquagrowth (catatan lama): tidak dihitung ke target.</span>
+                    )}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">

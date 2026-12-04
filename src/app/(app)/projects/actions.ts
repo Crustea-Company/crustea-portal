@@ -133,6 +133,7 @@ export async function recordAquaIncome(
   });
   if (error) return { ok: false, message: error.message };
   revalidateProject(id);
+  revalidatePath("/projects/dashboard"); // Aquagrowth: modal masuk ke jurnal proyek (migrasi 077)
   revalidatePath("/kpi/target");
   return { ok: true };
 }

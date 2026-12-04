@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countedFromRevenue, realization, type TargetSource } from "./kpi";
+import { countedFromRevenue, isInvestorCapital, realization, type TargetSource } from "./kpi";
 
 const t = { id: 1, year: 2026, quarter: 4, total: 1000, notes: null };
 const src = (o: Partial<TargetSource>): TargetSource => ({
@@ -30,5 +30,20 @@ describe("lead lunas dengan pendapatan tertaut (audit P-15)", () => {
     const r = realization(t, sources, revenues, [lead]);
     expect(r.get("1")).toBeUndefined();
     expect(r.get("2")).toEqual([0, 300, 0]);
+  });
+});
+
+describe("dana masuk Aquagrowth = modal investor (audit D-1)", () => {
+  it("tidak dihitung ke target; dana masuk proyek lain tetap dihitung", () => {
+    const aqua = [src({ id: 3, name: "Aquagrowth", division: "Aquaculture", alloc_label: "Aquagrowth" })];
+    const revenues = [
+      { revenue_date: "2026-10-03", amount: 500, allocation: "Aquagrowth", status: "paid" as const, project: { type: "aquagrowth" } },
+      { revenue_date: "2026-10-04", amount: 200, allocation: "Aquagrowth", status: "paid" as const, project: { type: "mini_ras" } },
+      { revenue_date: "2026-10-05", amount: 100, allocation: "Aquagrowth", status: "paid" as const, project: null },
+    ];
+    expect(isInvestorCapital(revenues[0])).toBe(true);
+    expect(isInvestorCapital(revenues[1])).toBe(false);
+    expect(isInvestorCapital({})).toBe(false);
+    expect(realization(t, aqua, revenues, []).get("3")).toEqual([300, 0, 0]);
   });
 });

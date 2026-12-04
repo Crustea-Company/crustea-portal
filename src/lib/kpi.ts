@@ -119,10 +119,15 @@ export type Revenue = {
   status: "paid" | "unpaid";
   description: string;
   creator: { full_name: string } | null;
+  project?: { type: string } | null; // proyek asal (record_aqua_income), bila ada
 };
 
 export const REVENUE_COLUMNS =
-  "id, revenue_date, amount, allocation, status, description, creator:employees!revenues_created_by_fkey(full_name)";
+  "id, revenue_date, amount, allocation, status, description, creator:employees!revenues_created_by_fkey(full_name), project:aqua_projects(type)";
+
+// Dana masuk proyek Aquagrowth = modal investor, bukan penjualan (keputusan Athar 4 Des 2026, audit D-1): tidak dihitung
+// ke target. Sejak migrasi 077 dicatat di jurnal proyek (Modal masuk); baris pendapatan lama tetap ada tetapi dilewati.
+export const isInvestorCapital = (r: { project?: { type: string } | null }) => r.project?.type === "aquagrowth";
 
 export const REVENUE_STATUS = { paid: "Lunas (PAID)", unpaid: "Belum lunas" } as const;
 
@@ -157,7 +162,7 @@ export function countedFromRevenue(links: { status: string | null }[]): boolean 
 export function realization(
   t: QuarterTarget,
   sources: TargetSource[],
-  revenues: Pick<Revenue, "revenue_date" | "amount" | "allocation" | "status">[],
+  revenues: Pick<Revenue, "revenue_date" | "amount" | "allocation" | "status" | "project">[],
   sales: { paid_on: string | null; value: number; linked?: boolean }[],
 ): Map<string, number[]> {
   const months = quarterMonths(t);
@@ -173,7 +178,7 @@ export function realization(
   const salesSource = sources.find((s) => s.from_sales);
   for (const l of sales) if (l.paid_on && !l.linked) add(salesSource ? String(salesSource.id) : OTHER_KEY, l.paid_on, l.value);
   for (const r of revenues) {
-    if (r.status !== "paid") continue;
+    if (r.status !== "paid" || isInvestorCapital(r)) continue;
     add(byLabel.get((r.allocation ?? "").trim().toLowerCase()) ?? OTHER_KEY, r.revenue_date, r.amount);
   }
   return out;

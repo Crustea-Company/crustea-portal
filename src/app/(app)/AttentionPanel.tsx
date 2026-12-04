@@ -59,7 +59,13 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
       ? supabase.from("sales_leads").select("id, number, customer, stage, stage_since").in("stage", q.leadStages).order("stage_since").limit(50)
       : none,
     q.projects
-      ? supabase.from("aqua_projects").select("id, number, name, stage_since, revenues(id)").eq("stage", "execution").order("stage_since").limit(50)
+      ? supabase
+          .from("aqua_projects")
+          .select("id, number, name, type, stage_since, revenues(id), capital:project_transactions(id)")
+          .eq("stage", "execution")
+          .eq("capital.kind", "capital_in")
+          .order("stage_since")
+          .limit(50)
       : none,
   ]);
   // Galat tidak boleh tampil sebagai "tidak ada yang menunggu" (audit Kelompok S).

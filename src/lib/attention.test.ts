@@ -76,6 +76,15 @@ describe("antrian menunggu saya", () => {
     expect(projectIncomeItems(to, rows)).toEqual([]);
   });
 
+  it("Aquagrowth: modal di jurnal proyek sudah dihitung sebagai dana masuk (audit D-1)", () => {
+    const rows = [
+      { id: "1", number: "AQ-1", name: "A", type: "aquagrowth", stage_since: "2026-12-01", revenues: [], capital: [{ id: "t" }] },
+      { id: "2", number: "AQ-2", name: "B", type: "aquagrowth", stage_since: "2026-12-01", revenues: [], capital: [] },
+      { id: "3", number: "AQ-3", name: "C", type: "mini_ras", stage_since: "2026-12-01", revenues: [], capital: [{ id: "t" }] },
+    ];
+    expect(projectIncomeItems(fa, rows).map((i) => i.key)).toEqual(["proj-2", "proj-3"]);
+  });
+
   it("yang paling lama menunggu di atas", () => {
     const sorted = byWaitingLongest([{ since: "2026-12-03" }, { since: "2026-12-01" }, { since: null }]);
     expect(sorted.map((x) => x.since)).toEqual([null, "2026-12-01", "2026-12-03"]);
