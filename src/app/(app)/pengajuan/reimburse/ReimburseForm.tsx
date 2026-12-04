@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import ProjectChargeInput from "@/components/requests/ProjectChargeInput";
+import { NO_CHARGE, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
 import {
@@ -27,18 +29,20 @@ const MISSION_FIELDS: { key: keyof MissionReport; label: string }[] = [
   { key: "evaluation", label: "Evaluasi dan rekomendasi" },
 ];
 
-export type ReimburseInitial = { id: string; input: ReimburseInput; attachments: AttachmentItem[] };
+export type ReimburseInitial = { id: string; input: ReimburseInput; attachments: AttachmentItem[]; charge?: ChargeInput };
 
 export default function ReimburseForm({
   employeeId,
   fullName,
   today,
   initial,
+  projects,
 }: {
   employeeId: string;
   fullName: string;
   today: string;
   initial?: ReimburseInitial; // terisi saat mengubah pengajuan "Perlu perbaikan" / draf
+  projects: ChargeProject[]; // pilihan "Dibebankan ke proyek" (audit I-1)
 }) {
   const router = useRouter();
   const start = initial?.input;
@@ -53,6 +57,7 @@ export default function ReimburseForm({
   const [other, setOther] = useState(start?.category_other ?? "");
   const [amount, setAmount] = useState(start?.amount ?? 0);
   const [attachments, setAttachments] = useState<AttachmentItem[]>(initial?.attachments ?? []);
+  const [charge, setCharge] = useState<ChargeInput>(initial?.charge ?? NO_CHARGE);
   const [noMission, setNoMission] = useState(start ? start.mission === null : false);
   const [mission, setMission] = useState<MissionReport>(start?.mission ?? EMPTY_MISSION);
   const [reason, setReason] = useState(start?.no_mission_reason ?? "");
@@ -98,6 +103,7 @@ export default function ReimburseForm({
       },
       files.list,
       initial?.id ?? null,
+      charge,
     );
     if (!res.ok) {
       setError(res.message);
@@ -244,6 +250,8 @@ export default function ReimburseForm({
           ))
         )}
       </section>
+
+      <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} />
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 

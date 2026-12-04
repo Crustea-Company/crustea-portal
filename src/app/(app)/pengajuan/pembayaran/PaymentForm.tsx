@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import ProjectChargeInput from "@/components/requests/ProjectChargeInput";
+import { NO_CHARGE, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
 import {
@@ -23,16 +25,18 @@ const optionClass = "flex items-center gap-2 rounded-lg border border-slate-200 
 
 const OTHER = "Lainnya";
 
-export type PaymentInitial = { id: string; input: PaymentInput; attachments: AttachmentItem[] };
+export type PaymentInitial = { id: string; input: PaymentInput; attachments: AttachmentItem[]; charge?: ChargeInput };
 
 export default function PaymentForm({
   employeeId,
   fullName,
   initial,
+  projects,
 }: {
   employeeId: string;
   fullName: string;
   initial?: PaymentInitial; // terisi saat mengubah pengajuan "Perlu perbaikan" / draf
+  projects: ChargeProject[]; // pilihan "Dibebankan ke proyek" (audit I-1)
 }) {
   const router = useRouter();
   const start = initial?.input;
@@ -47,6 +51,7 @@ export default function PaymentForm({
   const [purpose, setPurpose] = useState(start?.purpose ?? "");
   const [contract, setContract] = useState<PaymentContract[]>(start?.contract ?? []);
   const [attachments, setAttachments] = useState<AttachmentItem[]>(initial?.attachments ?? []);
+  const [charge, setCharge] = useState<ChargeInput>(initial?.charge ?? NO_CHARGE);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -82,6 +87,7 @@ export default function PaymentForm({
       },
       files.list,
       initial?.id ?? null,
+      charge,
     );
     if (!res.ok) {
       setError(res.message);
@@ -208,6 +214,8 @@ export default function PaymentForm({
           </label>
         ))}
       </fieldset>
+
+      <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} />
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 

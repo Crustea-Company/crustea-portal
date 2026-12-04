@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import ProjectChargeInput from "@/components/requests/ProjectChargeInput";
+import { NO_CHARGE, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { CEO_APPROVAL_MIN, type ProcurementInput } from "@/lib/requests";
@@ -13,7 +15,7 @@ const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
 const hintClass = "font-normal text-slate-500";
 const optionClass = "flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm";
 
-export type ProcurementInitial = { id: string; input: ProcurementInput; attachments: AttachmentItem[] };
+export type ProcurementInitial = { id: string; input: ProcurementInput; attachments: AttachmentItem[]; charge?: ChargeInput };
 
 export default function ProcurementForm({
   employeeId,
@@ -21,12 +23,14 @@ export default function ProcurementForm({
   deptCode,
   today,
   initial,
+  projects,
 }: {
   employeeId: string;
   fullName: string;
   deptCode: string | null;
   today: string;
   initial?: ProcurementInitial; // terisi saat mengubah pengajuan "Perlu perbaikan" / draf
+  projects: ChargeProject[]; // pilihan "Dibebankan ke proyek" (audit I-1)
 }) {
   const router = useRouter();
   const start = initial?.input;
@@ -38,6 +42,7 @@ export default function ProcurementForm({
   const [budgeted, setBudgeted] = useState<boolean | null>(start ? start.budgeted : null);
   const [neededDate, setNeededDate] = useState(start?.needed_date ?? "");
   const [attachments, setAttachments] = useState<AttachmentItem[]>(initial?.attachments ?? []);
+  const [charge, setCharge] = useState<ChargeInput>(initial?.charge ?? NO_CHARGE);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -60,6 +65,7 @@ export default function ProcurementForm({
       { title, specification, quantity: qty, unit, estimate, budgeted, needed_date: neededDate },
       files.list,
       initial?.id ?? null,
+      charge,
     );
     if (!res.ok) {
       setError(res.message);
@@ -181,6 +187,8 @@ export default function ProcurementForm({
         </span>
         <FileOrLinkInput items={attachments} onChange={setAttachments} />
       </div>
+
+      <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} />
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 

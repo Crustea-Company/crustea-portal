@@ -16,6 +16,9 @@ import CommissionForm from "../../komisi/CommissionForm";
 import { loadCommissionFormProps } from "@/lib/commission-data";
 import { loadClaimableLeads } from "@/lib/sales-data";
 import type { CommissionData } from "@/lib/commission";
+import { loadChargeProjects } from "@/lib/project-charge-data";
+import { CHARGE_KINDS, chargeInputOf, chargeOptions } from "@/lib/project-charge";
+import type { RequestKind } from "@/lib/requests";
 
 export const metadata: Metadata = { title: "Ubah Pengajuan - Crustea Portal" };
 
@@ -28,14 +31,16 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const supabase = await createClient();
-  const [reqRes, fileRes] = await Promise.all([
-    supabase.from("requests").select("id, kind, requester_id, assigner_id, title, amount, status, data").eq("id", id).maybeSingle(),
+  const [reqRes, fileRes, chargeRes] = await Promise.all([
+    // "*" agar project_id/budget_line_id (migrasi 079) ikut terbaca bila sudah ada, tanpa error bila belum.
+    supabase.from("requests").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("request_files")
       .select("id, kind, purpose, path, url, name, size_bytes")
       .eq("request_id", id)
       .eq("purpose", "proof")
       .order("created_at"),
+    loadChargeProjects(supabase),
   ]);
   const req = reqRes.data;
   if (!req) notFound();
@@ -48,6 +53,10 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
       ? { key: f.id, kind: "file", id: f.id, path: f.path ?? "", name: f.name, size_bytes: f.size_bytes ?? 0 }
       : { key: f.id, kind: "link", id: f.id, url: f.url ?? "", name: f.name },
   );
+
+  // Dibebankan ke proyek (audit I-1): reimburse, pembayaran, pengadaan.
+  const charge = chargeInputOf(req as { project_id?: string | null; budget_line_id?: string | null });
+  const projects = CHARGE_KINDS.includes(req.kind as RequestKind) ? chargeOptions(chargeRes.projects, charge.project_id) : [];
 
   const travelProps = req.kind === "travel" ? await loadTravelFormProps(supabase, me.id, todayJakarta()) : null;
   const travel = req.data as TravelData;
@@ -123,8 +132,10 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
             fullName={me.full_name}
             deptCode={me.dept_code}
             today={todayJakarta()}
+            projects={projects}
             initial={{
               id: req.id as string,
+              charge,
               input: {
                 title: req.title as string,
                 specification: procurement.specification,
@@ -141,8 +152,10 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
           <PaymentForm
             employeeId={me.id}
             fullName={me.full_name}
+            projects={projects}
             initial={{
               id: req.id as string,
+              charge,
               input: { ...(req.data as PaymentData), amount: Number(req.amount) },
               attachments,
             }}
@@ -152,8 +165,10 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
             employeeId={me.id}
             fullName={me.full_name}
             today={todayJakarta()}
+            projects={projects}
             initial={{
               id: req.id as string,
+              charge,
               input: { ...(req.data as ReimburseData), description: req.title as string, amount: Number(req.amount) },
               attachments,
             }}

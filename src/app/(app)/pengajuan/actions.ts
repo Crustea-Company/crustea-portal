@@ -29,6 +29,7 @@ import {
   type RequestStatus,
   type VendorQuote,
 } from "@/lib/requests";
+import { chargeRow, type ChargeInput, type ChargeRow } from "@/lib/project-charge";
 
 type Result = { ok: true; id: string } | { ok: false; message: string };
 type SimpleResult = { ok: true } | { ok: false; message: string };
@@ -137,7 +138,7 @@ function parseReimburse(input: ReimburseInput): { error: string } | { title: str
 // id terisi untuk mengubah draf / pengajuan "Perlu perbaikan" lalu mengirimnya ulang.
 async function saveAndSubmit(
   kind: RequestKind,
-  row: { title: string; amount: number; data: object; assigner_id?: string },
+  row: { title: string; amount: number; data: object; assigner_id?: string } & Partial<ChargeRow>,
   attachments: AttachmentInput[],
   id: string | null,
   missingFiles: string | null, // null = lampiran boleh kosong
@@ -189,10 +190,13 @@ export async function submitReimburse(
   input: ReimburseInput,
   attachments: AttachmentInput[],
   id: string | null,
+  charge: ChargeInput | null = null,
 ): Promise<Result> {
   const parsed = parseReimburse(input);
   if ("error" in parsed) return { ok: false, message: parsed.error };
-  return saveAndSubmit("reimburse", parsed, attachments, id, "Lampirkan bukti nota (file atau link).");
+  const ch = chargeRow(charge);
+  if ("error" in ch) return { ok: false, message: ch.error };
+  return saveAndSubmit("reimburse", { ...parsed, ...ch }, attachments, id, "Lampirkan bukti nota (file atau link).");
 }
 
 function parsePayment(input: PaymentInput): { error: string } | { title: string; amount: number; data: PaymentData } {
@@ -223,10 +227,13 @@ export async function submitPayment(
   input: PaymentInput,
   attachments: AttachmentInput[],
   id: string | null,
+  charge: ChargeInput | null = null,
 ): Promise<Result> {
   const parsed = parsePayment(input);
   if ("error" in parsed) return { ok: false, message: parsed.error };
-  return saveAndSubmit("payment", parsed, attachments, id, "Lampirkan link invoice atau dokumen pendukung.");
+  const ch = chargeRow(charge);
+  if ("error" in ch) return { ok: false, message: ch.error };
+  return saveAndSubmit("payment", { ...parsed, ...ch }, attachments, id, "Lampirkan link invoice atau dokumen pendukung.");
 }
 
 // Penugasan perjalanan dinas: biaya dihitung ulang di server dengan tarif golongan pemohon.
@@ -310,7 +317,10 @@ export async function submitProcurement(
   input: ProcurementInput,
   attachments: AttachmentInput[],
   id: string | null,
+  charge: ChargeInput | null = null,
 ): Promise<Result> {
+  const ch = chargeRow(charge);
+  if ("error" in ch) return { ok: false, message: ch.error };
   const title = input.title.trim();
   const specification = input.specification.trim();
   const unit = input.unit.trim();
@@ -331,7 +341,13 @@ export async function submitProcurement(
     budgeted: Boolean(input.budgeted),
     needed_date: input.needed_date,
   };
-  return saveAndSubmit("procurement", { title: title.slice(0, 200), amount: input.estimate, data }, attachments, id, null);
+  return saveAndSubmit(
+    "procurement",
+    { title: title.slice(0, 200), amount: input.estimate, data, ...ch },
+    attachments,
+    id,
+    null,
+  );
 }
 
 // Klaim komisi: HPP, % komisi, profit, dan komisi dihitung database dari master produk (migrasi 011);

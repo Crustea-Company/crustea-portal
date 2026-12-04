@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { loadChargeProjects } from "@/lib/project-charge-data";
+import { chargeOptions } from "@/lib/project-charge";
 import { todayJakarta } from "@/lib/format";
 import ReimburseForm from "../ReimburseForm";
 
 export const metadata: Metadata = { title: "Ajukan Reimburse - Crustea Portal" };
 
 export default async function ReimburseBaruPage() {
-  const me = (await getCurrentEmployee())!;
+  const [me, charge] = await Promise.all([
+    getCurrentEmployee().then((e) => e!),
+    createClient().then((supabase) => loadChargeProjects(supabase)),
+  ]);
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6">
       <div>
@@ -18,7 +24,7 @@ export default async function ReimburseBaruPage() {
         </p>
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <ReimburseForm employeeId={me.id} fullName={me.full_name} today={todayJakarta()} />
+        <ReimburseForm employeeId={me.id} fullName={me.full_name} today={todayJakarta()} projects={chargeOptions(charge.projects, null)} />
       </div>
       <Link href="/pengajuan" className="text-sm font-medium text-brand-700 hover:underline">
         ← Pengajuan saya

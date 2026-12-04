@@ -37,6 +37,7 @@ import { ASSET_CATEGORIES } from "@/lib/sales";
 import { formatPct, type CommissionData } from "@/lib/commission";
 import { isAquaEditor, type RabData } from "@/lib/aquaculture";
 import AquaPlanDetails from "./AquaPlanDetails";
+import { chargeLineLabel } from "@/lib/project-charge";
 
 export const metadata: Metadata = { title: "Detail Pengajuan - Crustea Portal" };
 
@@ -367,7 +368,9 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
     procurement !== null && (RECEIPT_STATUSES as readonly string[]).includes(req.status) && (isTo || canReviewRequests(me));
   const commission = req.kind === "commission" ? (req.data as unknown as CommissionData) : null;
   const leadIds = (commission?.lines ?? []).flatMap((l) => (l.lead_id ? [l.lead_id] : []));
-  const [signedRes, receiptStockRes, receiptAssetRes, leadRes] = await Promise.all([
+  // Dibebankan ke proyek (audit I-1, migrasi 079): proyek, pos anggaran, dan baris jurnal yang dibuat saat Dibayar.
+  const charge = req as unknown as { project_id?: string | null; budget_line_id?: string | null };
+  const [signedRes, receiptStockRes, receiptAssetRes, leadRes, chargeProjectRes, chargeLineRes, chargeTxRes] = await Promise.all([
     // Link sementara (1 jam) untuk membuka file di Storage privat.
     paths.length ? supabase.storage.from(BUCKET).createSignedUrls(paths, 3600) : null,
     receiptOpen && !received
@@ -375,7 +378,15 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
       : null,
     received ? supabase.from("assets").select("id, code, name").eq("request_id", req.id).order("created_at") : null,
     leadIds.length ? supabase.from("sales_leads").select("id, paid_on").in("id", leadIds) : null,
+    charge.project_id ? supabase.from("aqua_projects").select("id, number, name").eq("id", charge.project_id).maybeSingle() : null,
+    charge.budget_line_id
+      ? supabase.from("project_budget_lines").select("grp, item").eq("id", charge.budget_line_id).maybeSingle()
+      : null,
+    charge.project_id ? supabase.from("project_transactions").select("tx_date, amount").eq("request_id", req.id).maybeSingle() : null,
   ]);
+  const chargeProject = (chargeProjectRes?.data ?? null) as { id: string; number: string | null; name: string } | null;
+  const chargeLine = (chargeLineRes?.data ?? null) as { grp: string; item: string } | null;
+  const chargeTx = (chargeTxRes?.data ?? null) as { tx_date: string; amount: number } | null;
   const signed = new Map<string, string>();
   for (const s of signedRes?.data ?? []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl);
   const viewFiles: ViewFile[] = files.map((f) => ({
@@ -502,6 +513,28 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
           {req.kind === "payment" && <PaymentDetails data={payment} />}
           {travel && <TravelDetails data={travel} stNumber={req.st_number} />}
           {procurement && <ProcurementDetails data={procurement} />}
+          {chargeProject && (
+            <Field label="Dibebankan ke proyek">
+              <Link href={`/projects/${chargeProject.id}`} className="text-brand-700 hover:underline">
+                {chargeProject.number ? `${chargeProject.number} · ` : ""}
+                {chargeProject.name}
+              </Link>
+              {` · pos ${chargeLine ? chargeLineLabel(chargeLine) : "di luar anggaran"}`}
+              {chargeTx ? (
+                <>
+                  {" · "}
+                  <Link
+                    href={`/projects/dashboard?proyek=${chargeProject.id}&bagian=jurnal`}
+                    className="font-semibold text-brand-800 hover:underline"
+                  >
+                    tercatat di jurnal proyek {formatDate(chargeTx.tx_date)}
+                  </Link>
+                </>
+              ) : (
+                <span className="text-slate-500"> · masuk jurnal proyek otomatis saat Dibayar</span>
+              )}
+            </Field>
+          )}
           {req.paid_on && (
             <Field label={travel ? "Tanggal uang muka dicairkan" : procurement ? "Tanggal bayar vendor" : "Tanggal transfer"}>
               {formatDate(req.paid_on)}
