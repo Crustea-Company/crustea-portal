@@ -65,7 +65,7 @@ begin
   if tg_op = 'UPDATE' and new.pic_id is not distinct from old.pic_id then return null; end if;
   if new.done_at is not null then return null; end if;
   if coalesce(current_setting('crustea.no_pic_notify', true), '') = 'on' then return null; end if;
-  select title into v_prog from programs where id = new.program_id;
+  select name into v_prog from programs where id = new.program_id;
   insert into notifications (employee_id, kind, title, link, actor_id)
   values (new.pic_id, 'program',
           'Anda ditunjuk sebagai PIC milestone "' || new.title || '"' || coalesce(' (' || v_prog || ')', ''),

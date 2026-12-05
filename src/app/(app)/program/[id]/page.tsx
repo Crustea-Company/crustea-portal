@@ -31,7 +31,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [programRes, updateRes, taskRes, peopleRes] = await Promise.all([
+  const [programRes, updateRes, taskRes, peopleRes, kpiRes] = await Promise.all([
     supabase.from("programs").select(PROGRAM_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("program_updates")
@@ -40,7 +40,10 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
       .order("created_at", { ascending: false }),
     supabase.from("tasks").select("id, code, title, status, deadline, dept_code").eq("program_id", id).order("deadline"),
     supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name"),
+    // KPI yang ditautkan ke program ini (migrasi 087); gagal/belum ada kolom = bagian tidak tampil.
+    supabase.from("kpi_items").select("id, dept_code, item, is_done").eq("program_id", id).order("dept_code").order("id"),
   ]);
+  const kpis = (kpiRes.data ?? []) as { id: number; dept_code: string; item: string; is_done: boolean }[];
   const p = programRes.data as unknown as Program | null;
   if (!p) notFound();
   const updates = (updateRes.data ?? []) as unknown as Update[];
@@ -125,6 +128,22 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
           </ul>
         )}
       </section>
+
+      {kpis.length > 0 && (
+        <section className={card}>
+          <h2 className="font-semibold text-slate-900">KPI terkait</h2>
+          <ul className="flex flex-col gap-1.5 text-sm">
+            {kpis.map((k) => (
+              <li key={k.id} className="flex items-start gap-2">
+                <span className="mt-0.5 rounded bg-slate-100 px-1.5 text-xs font-semibold text-slate-600">{k.dept_code}</span>
+                <Link href={`/kpi?dept=${k.dept_code}`} className={`min-w-0 hover:underline ${k.is_done ? "text-slate-500 line-through" : "text-slate-800"}`}>
+                  {k.item}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className={card}>
         <h2 className="font-semibold text-slate-900">Laporan status</h2>

@@ -8,6 +8,7 @@ import {
   DEPT_ORDER,
   KPI_COLUMNS,
   achievement,
+  autoRealization,
   canEditKpi,
   canManageKpi,
   isMyKpi,
@@ -18,7 +19,9 @@ import {
   shiftQuarter,
   type KpiItem,
   type KpiRealization,
+  type QuarterTarget,
 } from "@/lib/kpi";
+import { loadQuarter } from "@/lib/kpi-data";
 import KpiItemRow from "./KpiItemRow";
 import BulkKpiSheet from "./BulkKpiSheet";
 import { NewKpiItem, type KpiFormOptions } from "./KpiItemForm";
@@ -41,21 +44,39 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const manageDepts = DEPT_ORDER.filter((d) => canManageKpi(me, d));
-  const [{ data: rows }, { data: depts }, { data: people }, { data: reals }] = await Promise.all([
+  const [{ data: rows }, { data: depts }, { data: people }, { data: reals }, { data: programs }, { data: labelRows }, { data: targetRow }] = await Promise.all([
     fetchAll(() => supabase.from("kpi_items").select(KPI_COLUMNS).order("objective_code").order("id")),
     supabase.from("departments").select("code, name"),
     manageDepts.length
       ? supabase.from("employees").select("id, full_name, dept_code").eq("is_active", true).order("full_name")
       : Promise.resolve({ data: [] }),
     fetchAll<KpiRealization>(() => supabase.from("kpi_realizations").select("kpi_id, year, quarter, value, note")),
+    // Pilihan program & label alokasi untuk form item (hanya yang boleh mengatur KPI).
+    manageDepts.length
+      ? supabase.from("programs").select("id, name").not("status", "in", "(done,cancelled)").order("name")
+      : Promise.resolve({ data: [] }),
+    manageDepts.length ? supabase.from("target_sources").select("alloc_label") : Promise.resolve({ data: [] }),
+    supabase.from("quarter_targets").select("id, year, quarter, total, notes").eq("year", quarter.year).eq("quarter", quarter.quarter).maybeSingle(),
   ]);
   // Realisasi per item: kuartal yang dilihat + riwayat kuartal lain (terbaru dulu).
   const realOf = new Map<number, KpiRealization[]>();
   for (const r of [...(reals ?? [])].sort((a, b) => b.year * 4 + b.quarter - (a.year * 4 + a.quarter))) {
     realOf.set(r.kpi_id, [...(realOf.get(r.kpi_id) ?? []), r]);
   }
+  const all = rows as unknown as KpiItem[];
+  // Realisasi otomatis dari target kuartal untuk item yang punya label alokasi (migrasi 087); hanya dimuat bila perlu.
+  let autoSources: Awaited<ReturnType<typeof loadQuarter>> | null = null;
+  if (targetRow && all.some((k) => k.alloc_label)) {
+    try {
+      autoSources = await loadQuarter(supabase, targetRow as QuarterTarget);
+    } catch {
+      autoSources = null; // gagal memuat = tanpa angka otomatis (angka manual tetap tampil)
+    }
+  }
   const isQ = (r: KpiRealization) => r.year === quarter.year && r.quarter === quarter.quarter;
-  const realNow = (k: KpiItem) => realOf.get(k.id)?.find(isQ) ?? null;
+  const manualNow = (k: KpiItem) => realOf.get(k.id)?.find(isQ) ?? null;
+  const realNow = (k: KpiItem) =>
+    manualNow(k) ?? (autoSources ? autoRealization(k, quarter, autoSources.sources, autoSources.real) : null);
   // Capaian angka rata-rata: item bertarget angka yang sudah diisi realisasinya di kuartal ini (maks. 100% per item).
   const avgAchievement = (items: KpiItem[]) => {
     const xs = items.flatMap((k) => {
@@ -65,7 +86,6 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
     });
     return xs.length ? { pct: Math.round(xs.reduce((s, x) => s + x, 0) / xs.length), n: xs.length } : null;
   };
-  const all = rows as unknown as KpiItem[];
   const deptName = new Map((depts ?? []).map((d) => [d.code as string, d.name as string]));
 
   // Pilihan untuk form tambah/ubah item (admin, CEO, head departemen).
@@ -74,6 +94,8 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
         depts: manageDepts,
         people: (people ?? []) as KpiFormOptions["people"],
         objectives: [...new Map(all.map((k) => [`${k.dept_code}|${k.objective_code}`, { code: k.objective_code, objective: k.objective, dept_code: k.dept_code }])).values()],
+        programs: (programs ?? []) as { id: string; name: string }[],
+        allocLabels: [...new Set((labelRows ?? []).map((r) => String(r.alloc_label)))].sort((a, b) => a.localeCompare(b, "id")),
       }
     : null;
 
@@ -149,7 +171,7 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
           <p className="text-xs text-slate-500">
             Ekspor {formatNumber(list.length)} item yang sedang tampil untuk Q{quarter.quarter} {quarter.year}, isi di Excel, lalu impor kembali. Ada pratinjau dulu; belum ada yang tersimpan sebelum Anda menekan Terapkan.
           </p>
-          <BulkKpiSheet rows={list.map((k) => ({ item: k, real: realNow(k) }))} quarter={quarter} exportedBy={me.full_name} />
+          <BulkKpiSheet rows={list.map((k) => ({ item: k, real: manualNow(k) }))} quarter={quarter} exportedBy={me.full_name} />
         </div>
       </details>
 

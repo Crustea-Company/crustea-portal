@@ -44,6 +44,8 @@ export type KpiInput = {
   target_unit: string;
   target_period: "" | "quarter";
   target_weeks: string;
+  program_id: string; // "" = tanpa program
+  alloc_label: string; // "" = realisasi diketik manual
 };
 
 export async function saveKpiItem(input: KpiInput, id: number | null): Promise<Result> {
@@ -70,6 +72,8 @@ export async function saveKpiItem(input: KpiInput, id: number | null): Promise<R
     target_unit: input.target_unit.trim() || null,
     target_period: input.target_period || null,
     target_weeks: weeks.toUpperCase() || null,
+    program_id: input.program_id || null,
+    alloc_label: input.alloc_label.trim() || null,
     updated_at: new Date().toISOString(),
     updated_by: me.id,
   };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocationIssues, countedFromRevenue, isInvestorCapital, realization, type TargetSource } from "./kpi";
+import { allocationIssues, autoRealization, countedFromRevenue, isInvestorCapital, realization, type TargetSource } from "./kpi";
 
 const t = { id: 1, year: 2026, quarter: 4, total: 1000, notes: null };
 const src = (o: Partial<TargetSource>): TargetSource => ({
@@ -63,5 +63,24 @@ describe("label alokasi yang tidak cocok (audit D-5)", () => {
       { label: null, count: 1, amount: 30 },
     ]);
     expect(allocationIssues(sources, [])).toEqual([]);
+  });
+});
+
+describe("autoRealization (audit I-5)", () => {
+  const q = { year: 2026, quarter: 4 };
+  const sources = [{ id: 7, alloc_label: "Aquagrowth" }, { id: 8, alloc_label: "Brush" }];
+  const real = new Map([["7", [1000, 2000, 500]], ["8", [10, 0, 0]]]);
+
+  it("menjumlah tiga bulan sumber yang labelnya sama (huruf besar/spasi diabaikan)", () => {
+    expect(autoRealization({ id: 1, alloc_label: "  aquagrowth " }, q, sources, real)).toMatchObject({ value: 3500, auto: true, kpi_id: 1 });
+  });
+
+  it("tanpa label atau tanpa sumber cocok = tidak ada angka otomatis", () => {
+    expect(autoRealization({ id: 1, alloc_label: null }, q, sources, real)).toBeNull();
+    expect(autoRealization({ id: 1, alloc_label: "Tidak ada" }, q, sources, real)).toBeNull();
+  });
+
+  it("sumber cocok tanpa realisasi = 0", () => {
+    expect(autoRealization({ id: 1, alloc_label: "Brush" }, q, sources, new Map())).toMatchObject({ value: 0 });
   });
 });

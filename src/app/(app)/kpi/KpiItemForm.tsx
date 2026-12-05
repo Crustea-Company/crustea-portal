@@ -14,6 +14,8 @@ export type KpiFormOptions = {
   depts: string[]; // departemen yang boleh dipilih pengguna ini
   people: { id: string; full_name: string; dept_code: string | null }[];
   objectives: { code: string; objective: string; dept_code: string }[];
+  programs: { id: string; name: string }[];
+  allocLabels: string[]; // label alokasi sumber target kuartal
 };
 
 // Tambah / ubah item KPI (admin, CEO, head departemen item; dicek juga oleh aturan database write_kpi).
@@ -40,6 +42,8 @@ export default function KpiItemForm({
     target_unit: item?.target_unit ?? "",
     target_period: item?.target_period === "quarter" ? "quarter" : "",
     target_weeks: item?.target_weeks ?? "",
+    program_id: item?.program_id ?? "",
+    alloc_label: item?.alloc_label ?? "",
   });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -164,6 +168,36 @@ export default function KpiItemForm({
             Minggu target <span className={hint}>(bulan-minggu, mis. 9-W1;9-W2)</span>
           </span>
           <input value={f.target_weeks} onChange={(e) => set({ target_weeks: e.target.value })} className={inputClass} />
+        </label>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className={labelClass}>
+          <span>
+            Program terkait <span className={hint}>(boleh kosong)</span>
+          </span>
+          <select value={f.program_id} onChange={(e) => set({ program_id: e.target.value })} className={inputClass}>
+            <option value="">Tanpa program</option>
+            {options.programs.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+            {f.program_id && !options.programs.some((p) => p.id === f.program_id) && <option value={f.program_id}>Program saat ini</option>}
+          </select>
+        </label>
+        <label className={labelClass}>
+          <span>
+            Realisasi otomatis dari target <span className={hint}>(untuk KPI pendapatan; boleh kosong)</span>
+          </span>
+          <select value={f.alloc_label} onChange={(e) => set({ alloc_label: e.target.value })} className={inputClass}>
+            <option value="">Diketik manual</option>
+            {options.allocLabels.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+            {f.alloc_label && !options.allocLabels.includes(f.alloc_label) && <option value={f.alloc_label}>{f.alloc_label}</option>}
+          </select>
         </label>
       </div>
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

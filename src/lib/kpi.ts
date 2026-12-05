@@ -16,13 +16,16 @@ export type KpiItem = {
   target_weeks: string | null;
   is_done: boolean;
   realization_note: string | null;
+  program_id?: string | null; // program terkait (migrasi 087)
+  alloc_label?: string | null; // label alokasi target kuartal: sumber realisasi otomatis (migrasi 087)
+  program?: { id: string; name: string } | null;
   updated_at: string | null;
   pic: { full_name: string } | null;
   editor: { full_name: string } | null;
 };
 
 export const KPI_COLUMNS =
-  "id, objective_code, objective, dept_code, item, pic_type, pic_id, target_value, target_unit, target_period, target_weeks, is_done, realization_note, updated_at, pic:employees!kpi_items_pic_id_fkey(full_name), editor:employees!kpi_items_updated_by_fkey(full_name)";
+  "id, objective_code, objective, dept_code, item, pic_type, pic_id, target_value, target_unit, target_period, target_weeks, is_done, realization_note, program_id, alloc_label, program:programs(id, name), updated_at, pic:employees!kpi_items_pic_id_fkey(full_name), editor:employees!kpi_items_updated_by_fkey(full_name)";
 
 type Me = { id: string; dept_code: string | null; app_role: string };
 
@@ -61,7 +64,7 @@ export const pct = (part: number, whole: number) => (whole > 0 ? Math.round((par
 
 // ---------- Realisasi angka per kuartal kalender (migrasi 027) ----------
 
-export type KpiRealization = { kpi_id: number; year: number; quarter: number; value: number; note: string | null };
+export type KpiRealization = { kpi_id: number; year: number; quarter: number; value: number; note: string | null; auto?: boolean };
 export type Quarter = { year: number; quarter: number };
 
 export const quarterOf = (isoDate: string): Quarter => ({
@@ -207,4 +210,22 @@ export function allocationIssues(
     out.set(key, row);
   }
   return [...out.values()].sort((a, b) => b.amount - a.amount);
+}
+
+/**
+ * Realisasi otomatis item KPI dari target kuartal (audit I-5): jumlah realisasi sumber target yang label alokasinya
+ * sama dengan `alloc_label` item. Angka yang diketik manual selalu menang; tanpa sumber yang cocok = tanpa angka.
+ */
+export function autoRealization(
+  k: Pick<KpiItem, "id" | "alloc_label">,
+  q: Quarter,
+  sources: Pick<TargetSource, "id" | "alloc_label">[],
+  real: Map<string, number[]>,
+): KpiRealization | null {
+  const key = allocationKey(k.alloc_label);
+  if (!key) return null;
+  const src = sources.find((s) => allocationKey(s.alloc_label) === key);
+  if (!src) return null;
+  const value = (real.get(String(src.id)) ?? []).reduce((t, x) => t + x, 0);
+  return { kpi_id: k.id, year: q.year, quarter: q.quarter, value, note: "Otomatis dari realisasi target kuartal", auto: true };
 }

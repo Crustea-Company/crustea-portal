@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatDateTime, formatNumber } from "@/lib/format";
@@ -72,6 +73,14 @@ export default function KpiItemRow({
           <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-slate-500">
             <span>PIC: {item.pic_type === "department" ? `Departemen ${deptName}` : (item.pic?.full_name ?? "-")}</span>
             {target.length > 0 && <span>Target: {target.join(" · ")}</span>}
+            {item.program && (
+              <span>
+                Program:{" "}
+                <Link href={`/program/${item.program.id}`} className="text-brand-700 hover:underline">
+                  {item.program.name}
+                </Link>
+              </span>
+            )}
           </p>
           {item.realization_note && !editing && (
             <p className="mt-1 whitespace-pre-wrap rounded-lg bg-slate-50 px-2 py-1 text-xs text-slate-700">{item.realization_note}</p>
@@ -157,7 +166,7 @@ function Realization({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(real ? String(real.value) : "");
-  const [note, setNote] = useState(real?.note ?? "");
+  const [note, setNote] = useState(real && !real.auto ? (real.note ?? "") : "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   if (!real && !canEdit && history.length === 0) return null;
@@ -180,7 +189,8 @@ function Realization({
     <div className="flex flex-col gap-1.5 pl-8 text-xs">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-slate-600">
-          Realisasi {qLabel(quarter)}:{" "}
+          Realisasi {qLabel(quarter)}
+          {real?.auto && <span className="text-slate-400"> (otomatis dari target)</span>}:{" "}
           {real ? (
             <b className="text-slate-900">
               {formatNumber(real.value)}
@@ -194,7 +204,7 @@ function Realization({
         </span>
         {canEdit && !open && (
           <button type="button" onClick={() => setOpen(true)} className="rounded px-1.5 py-0.5 font-medium text-brand-700 hover:bg-brand-50">
-            {real ? "Ubah angka" : "Isi angka"}
+            {real?.auto ? "Ganti dengan angka manual" : real ? "Ubah angka" : "Isi angka"}
           </button>
         )}
         {history.length > 0 && (
@@ -214,7 +224,7 @@ function Realization({
           <div className={`h-full rounded-full ${p >= 100 ? "bg-logo-leaf" : "bg-brand-600"}`} style={{ width: `${Math.min(100, p)}%` }} />
         </div>
       )}
-      {real?.note && !open && <p className="text-slate-500">{real.note}</p>}
+      {real?.note && !real.auto && !open && <p className="text-slate-500">{real.note}</p>}
       {open && (
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex flex-col gap-1 font-medium text-slate-700">
@@ -247,7 +257,7 @@ function Realization({
           >
             {pending ? "Menyimpan..." : "Simpan"}
           </button>
-          {real && (
+          {real && !real.auto && (
             <button type="button" disabled={pending} onClick={() => save(null)} className="rounded-lg px-2 py-1.5 text-sm text-red-700 hover:bg-red-50">
               Hapus angka
             </button>
