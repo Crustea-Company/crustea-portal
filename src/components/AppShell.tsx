@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import NavLinks, { Icon } from "./NavLinks";
 import NotificationBell from "./NotificationBell";
+import PushPrompt from "./PushPrompt";
 import StickyHeader from "./StickyHeader";
 import { forgetThisDevice } from "@/lib/push-client";
 import { removePushSubscription } from "@/app/(app)/push-actions";
@@ -167,6 +168,7 @@ export default function AppShell({
           </div>
         </StickyHeader>
         {children}
+        <PushPrompt publicKey={pushKey} />
       </div>
     </div>
   );
