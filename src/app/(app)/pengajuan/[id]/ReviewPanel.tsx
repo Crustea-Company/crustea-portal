@@ -180,7 +180,7 @@ export function ReviewPanel({
     mode === "fa" &&
     (procurement
       ? status === "payment_approved"
-      : status === "approved" && kind !== "aqua_plan" && (kind !== "travel" || advance));
+      : status === "approved" && kind !== "aqua_plan" && kind !== "commission" && (kind !== "travel" || advance));
   const showDocs = procurement && DOC_STATUSES.includes(status) && actions.length > 0;
   const travel = kind === "travel";
   const commission = kind === "commission";
@@ -190,6 +190,12 @@ export function ReviewPanel({
   return (
     <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
       <h2 className="font-semibold text-slate-900">{HEADING[mode]}</h2>
+      {commission && status === "approved" && (
+        <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
+          Komisi dibayar lewat slip gaji: klaim ini otomatis masuk Admin &gt; Rekap gaji pemohon dan berstatus Ditransfer saat
+          admin menerbitkan slip. Tidak perlu ditransfer terpisah.
+        </p>
+      )}
       {status === "ceo_review" && mode !== "ceo" && (
         <p className="text-sm text-slate-600">Menunggu persetujuan CEO. Anda masih bisa mengirim catatan.</p>
       )}

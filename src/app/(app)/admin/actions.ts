@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { TRAVEL_PARAM_KEYS, defaultGrade, type TravelParams, type TravelRate } from "@/lib/travel";
-import { ADJUSTMENT_LABEL, slipOf, type AdjustmentKind } from "@/lib/payroll";
+import { ADJUSTMENT_LABEL, commissionIdsOf, slipOf, type AdjustmentKind } from "@/lib/payroll";
 import { loadPayroll } from "@/lib/payroll-data";
 
 type Result = { ok: boolean; message: string };
@@ -272,6 +272,20 @@ export async function publishPayslips(periodMonth: string): Promise<Result> {
 
   const { error } = await supabase.from("payroll_slips").upsert(slips);
   if (error) return { ok: false, message: `Gagal menerbitkan: ${error.message}` };
+  // Komisi yang ikut slip: klaimnya menjadi Ditransfer lewat slip gaji periode ini (audit I-12, migrasi 083).
+  const commissionIds = commissionIdsOf(slips.map((x) => x.data));
+  let commissionNote = "";
+  if (commissionIds.length) {
+    const { data: settled, error: commError } = await supabase.rpc("settle_payroll_commissions", {
+      p_period: periodMonth,
+      p_ids: commissionIds,
+    });
+    commissionNote = commError
+      ? ` Slip terbit, tetapi status klaim komisi gagal diperbarui: ${commError.message}. Terbitkan ulang untuk mencoba lagi.`
+      : settled
+        ? ` ${settled} klaim komisi dibayar lewat slip ini.`
+        : "";
+  }
   // Slip yang sudah terbit untuk orang yang kini tidak ikut dihitung (mis. sudah nonaktif, gaji dihapus)
   // TIDAK dihapus: slip itu dokumen resmi yang mungkin sudah dicetak dan diverifikasi lewat QR (audit K-3).
   // Bila memang harus dibatalkan, admin memakai "Tarik semua slip" lalu terbitkan ulang.
@@ -284,13 +298,15 @@ export async function publishPayslips(periodMonth: string): Promise<Result> {
 
   revalidatePath("/admin");
   revalidatePath("/log-kerja");
+  revalidatePath("/pengajuan", "layout");
   const skipped = rows.length - slips.length;
   return {
     ok: true,
     message:
       `${slips.length} slip diterbitkan.` +
       (skipped ? ` ${skipped} karyawan dilewati (gaji belum diisi / belum dihitung).` : "") +
-      (kept ? ` ${kept} slip lama milik karyawan yang kini tidak dihitung dibiarkan apa adanya.` : ""),
+      (kept ? ` ${kept} slip lama milik karyawan yang kini tidak dihitung dibiarkan apa adanya.` : "") +
+      commissionNote,
   };
 }
 
@@ -305,8 +321,17 @@ export async function unpublishPayslips(periodMonth: string): Promise<Result> {
   if (blocked) return { ok: false, message: blocked };
   const { error } = await supabase.from("payroll_slips").delete().eq("period_month", periodMonth);
   if (error) return { ok: false, message: `Gagal menarik slip: ${error.message}` };
+  // Komisi yang dibayar lewat slip periode ini kembali menunggu slip (audit I-12). Sebelum migrasi 083 = dilewati.
+  const { data: released, error: relError } = await supabase.rpc("release_payroll_commissions", { p_period: periodMonth });
+  const relNote = relError
+    ? relError.code === "PGRST202"
+      ? ""
+      : ` Status klaim komisi gagal dikembalikan: ${relError.message}.`
+    : released
+      ? ` ${released} klaim komisi kembali menunggu slip.`
+      : "";
 
   revalidatePath("/admin");
   revalidatePath("/log-kerja");
-  return { ok: true, message: "Slip ditarik. Karyawan tidak lagi bisa melihatnya." };
+  return { ok: true, message: "Slip ditarik. Karyawan tidak lagi bisa melihatnya." + relNote };
 }

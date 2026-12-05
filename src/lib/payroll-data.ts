@@ -5,6 +5,7 @@ import type { Employee } from "@/lib/auth";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { monthlyExpectedHours, paidSalary } from "@/lib/ats";
 import {
+  commissionsFor,
   netPay,
   onPayroll,
   slipFingerprint,
@@ -12,6 +13,7 @@ import {
   sumAdjustments,
   type Adjustment,
   type AdjustmentKind,
+  type CommissionClaim,
   rowFromSlip,
   type PayrollRow,
   type SlipData,
@@ -35,9 +37,10 @@ export async function loadPayroll(
   published: PublishedSlip[];
   adjustmentsReady: boolean; // false = migrasi 039 belum dijalankan
   importedPeriod: boolean; // periode hasil impor Excel: baris dari slip impor, tidak bisa diubah/diterbitkan ulang
+  commissionsReady: boolean; // false = migrasi 083 belum dijalankan (komisi tidak dimuat)
   error: string | null;
 }> {
-  const [empRes, snapRes, salaryRes, corrections, adjRes, slipRes, deptRes] =
+  const [empRes, snapRes, salaryRes, corrections, adjRes, slipRes, deptRes, commRes] =
     await Promise.all([
       supabase
         .from("employees")
@@ -66,6 +69,23 @@ export async function loadPayroll(
       // select("*") agar tetap jalan sebelum migrasi 040 (kolom verify_code) dijalankan.
       supabase.from("payroll_slips").select("*").eq("period_month", period),
       supabase.from("departments").select("code, name"),
+      // Klaim komisi Diterima (menunggu slip) + yang sudah dibayar lewat slip periode ini (audit I-12, migrasi 083).
+      fetchAll<{
+        id: string;
+        number: string | null;
+        requester_id: string;
+        amount: number;
+        status: string;
+        payroll_period: string | null;
+        events: { to_status: string; at: string }[];
+      }>(() =>
+        supabase
+          .from("requests")
+          .select("id, number, requester_id, amount, status, payroll_period, events:request_events(to_status, at)")
+          .eq("kind", "commission")
+          .or(`status.eq.approved,payroll_period.eq.${period}`)
+          .order("id"),
+      ),
     ]);
 
   const error =
@@ -76,6 +96,7 @@ export async function loadPayroll(
       published: [],
       adjustmentsReady: false,
       importedPeriod: false,
+      commissionsReady: false,
       error: error.message,
     };
   const adjustmentsReady = !adjRes.error && !slipRes.error;
@@ -109,10 +130,27 @@ export async function loadPayroll(
     adjOf.set(a.employee_id, list);
   }
 
+  const commissionsReady = !commRes.error;
+  const claims: CommissionClaim[] = (commissionsReady ? commRes.data : []).map((c) => ({
+    id: c.id,
+    number: c.number,
+    requester_id: c.requester_id,
+    amount: Number(c.amount),
+    status: c.status,
+    payroll_period: c.payroll_period,
+    approved_at:
+      (c.events ?? [])
+        .filter((e) => e.to_status === "approved")
+        .map((e) => e.at)
+        .sort()
+        .at(-1) ?? null,
+  }));
+  const commOf = commissionsFor(claims, period);
+
   const finish = (
     r: Omit<PayrollRow, "adjustments" | "additions" | "deductions" | "net">,
   ): PayrollRow => {
-    const adjustments = adjOf.get(r.employeeId) ?? [];
+    const adjustments = [...(adjOf.get(r.employeeId) ?? []), ...(commOf.get(r.employeeId) ?? [])];
     return {
       ...r,
       adjustments,
@@ -206,5 +244,5 @@ export async function loadPayroll(
       })
     : [];
 
-  return { rows, published, adjustmentsReady, importedPeriod, error: null };
+  return { rows, published, adjustmentsReady, importedPeriod, commissionsReady, error: null };
 }

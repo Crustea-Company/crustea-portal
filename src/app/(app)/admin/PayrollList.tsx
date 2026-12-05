@@ -74,7 +74,7 @@ function AdjustmentEditor({ row, period }: { row: PayrollRow; period: string }) 
       ) : (
         <ul className="flex flex-col gap-1">
           {row.adjustments.map((a) => (
-            <li key={a.id} className="flex items-center justify-between gap-2 text-xs">
+            <li key={a.id ?? a.request_id} className="flex items-center justify-between gap-2 text-xs">
               <span className="min-w-0">
                 <span className={a.kind === "deduction" ? "text-red-700" : "text-brand-700"}>
                   {ADJUSTMENT_LABEL[a.kind]}
@@ -87,15 +87,22 @@ function AdjustmentEditor({ row, period }: { row: PayrollRow; period: string }) 
                   {a.kind === "deduction" ? "-" : "+"}
                   {rupiah(a.amount)}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => a.id && remove(a.id)}
-                  disabled={pending}
-                  className="text-slate-400 hover:text-red-700"
-                  aria-label={`Hapus ${a.label}`}
-                >
-                  Hapus
-                </button>
+                {a.request_id ? (
+                  // Komisi otomatis dari klaim yang Diterima (audit I-12): diubah lewat klaimnya, bukan di sini.
+                  <Link href={`/pengajuan/${a.request_id}`} className="text-brand-700 hover:underline">
+                    Lihat klaim
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => a.id && remove(a.id)}
+                    disabled={pending}
+                    className="text-slate-400 hover:text-red-700"
+                    aria-label={`Hapus ${a.label}`}
+                  >
+                    Hapus
+                  </button>
+                )}
               </span>
             </li>
           ))}

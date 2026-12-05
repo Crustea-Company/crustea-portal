@@ -440,7 +440,8 @@ export function requestActionFor(
   // reimburse, pembayaran, komisi, paket RAB: antrian F&A.
   if (fa) {
     if (status === "submitted" || status === "in_review") return "Review F&A";
-    if (status === "approved" && kind !== "aqua_plan") return "Tindak lanjut F&A";
+    // Komisi Diterima dibayar lewat slip gaji (audit I-12, migrasi 083), bukan ditransfer F&A.
+    if (status === "approved" && kind !== "aqua_plan" && kind !== "commission") return "Tindak lanjut F&A";
   }
   return null;
 }

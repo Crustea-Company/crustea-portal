@@ -16,6 +16,7 @@ export type Adjustment = {
   label: string;
   amount: number;
   note?: string | null;
+  request_id?: string; // baris komisi otomatis dari klaim komisi (audit I-12), bukan dari payroll_adjustments
 };
 
 // Jenis baris rekap: dari snapshot / tidak wajib ATS (gaji penuh) / wajib ATS tanpa snapshot (belum dihitung).
@@ -68,6 +69,43 @@ export function netPay(paid: number | null, list: Adjustment[]): number | null {
   if (paid === null) return null;
   const { additions, deductions } = sumAdjustments(list);
   return paid + additions - deductions;
+}
+
+// ---------- Komisi lewat slip gaji (audit I-12, migrasi 083) ----------
+export type CommissionClaim = {
+  id: string;
+  number: string | null;
+  requester_id: string;
+  amount: number;
+  status: string;
+  payroll_period: string | null;
+  approved_at: string | null; // waktu terakhir diterima F&A (request_events)
+};
+
+// Tanggal WIB dari timestamptz.
+const jakartaDate = (iso: string) =>
+  new Date(new Date(iso).getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+
+// Komisi yang masuk slip periode ini: yang sudah tercatat di periode ini, plus klaim Diterima yang belum masuk slip
+// dan diterima di periode ini atau sebelumnya (masuk slip pertama yang diterbitkan setelah diterima).
+export function commissionsFor(claims: CommissionClaim[], periodMonth: string): Map<string, Adjustment[]> {
+  const out = new Map<string, Adjustment[]>();
+  for (const c of claims) {
+    const settledHere = c.payroll_period === periodMonth;
+    const waiting =
+      c.status === "approved" && c.payroll_period === null && c.approved_at !== null && periodOf(jakartaDate(c.approved_at)) <= periodMonth;
+    if (!settledHere && !waiting) continue;
+    if (!(c.amount > 0)) continue;
+    const list = out.get(c.requester_id) ?? [];
+    list.push({ kind: "addition", label: `Komisi ${c.number ?? ""}`.trim(), amount: c.amount, note: null, request_id: c.id });
+    out.set(c.requester_id, list);
+  }
+  return out;
+}
+
+// Klaim komisi di slip yang diterbitkan (untuk settle_payroll_commissions).
+export function commissionIdsOf(slips: Pick<SlipData, "adjustments">[]): string[] {
+  return [...new Set(slips.flatMap((s) => s.adjustments.flatMap((a) => (a.request_id ? [a.request_id] : []))))];
 }
 
 // ---------- Urutkan ----------
@@ -169,11 +207,12 @@ export function slipOf(row: PayrollRow, periodMonth: string): SlipData | null {
     achievement: Math.min(Math.max(row.achievement, 0), 1),
     salary: row.salary,
     paid: row.paid,
-    adjustments: row.adjustments.map(({ kind, label, amount, note }) => ({
+    adjustments: row.adjustments.map(({ kind, label, amount, note, request_id }) => ({
       kind,
       label,
       amount,
       note: note ?? null,
+      ...(request_id ? { request_id } : {}),
     })),
     additions: row.additions,
     deductions: row.deductions,

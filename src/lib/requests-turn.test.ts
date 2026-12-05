@@ -32,6 +32,8 @@ describe("requestActionFor", () => {
     }
     expect(requestActionFor(P.faStaff, row("payment", "approved"))).toBe("Tindak lanjut F&A");
     expect(requestActionFor(P.faStaff, row("aqua_plan", "approved"))).toBeNull();
+    // Komisi Diterima dibayar lewat slip gaji (audit I-12), bukan ditransfer F&A.
+    expect(requestActionFor(P.faStaff, row("commission", "approved"))).toBeNull();
   });
 
   it("F&A: dinas dan pengadaan hanya di tahap yang dipegang F&A", () => {

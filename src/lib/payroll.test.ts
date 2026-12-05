@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  commissionIdsOf,
+  commissionsFor,
   netPay,
   onPayroll,
   rowFromSlip,
@@ -7,6 +9,7 @@ import {
   slipOf,
   sortPayroll,
   sumAdjustments,
+  type CommissionClaim,
   type PayrollRow,
 } from "./payroll";
 
@@ -149,5 +152,50 @@ describe("onPayroll (karyawan tanpa snapshot di rekap)", () => {
   });
   it("nonaktif tanpa tanggal keluar tidak masuk", () => {
     expect(onPayroll({ is_active: false, left_at: null }, "2026-11-01")).toBe(false);
+  });
+});
+
+// Audit I-12 (migrasi 083): komisi dibayar lewat slip gaji.
+describe("commissionsFor", () => {
+  const c = (o: Partial<CommissionClaim>): CommissionClaim => ({
+    id: "k1",
+    number: "KM-2026-0001",
+    requester_id: "e1",
+    amount: 750_000,
+    status: "approved",
+    payroll_period: null,
+    approved_at: "2026-11-20T03:00:00Z",
+    ...o,
+  });
+
+  it("klaim Diterima yang belum masuk slip = baris Komisi di periode diterima dan sesudahnya", () => {
+    const m = commissionsFor([c({})], "2026-11-01");
+    expect(m.get("e1")).toEqual([
+      { kind: "addition", label: "Komisi KM-2026-0001", amount: 750_000, note: null, request_id: "k1" },
+    ]);
+    expect(commissionsFor([c({})], "2026-12-01").get("e1")).toHaveLength(1);
+    expect(commissionsFor([c({})], "2026-10-01").size).toBe(0);
+  });
+
+  it("tanggal diterima memakai WIB: 28 Nov 20.00 WIB masih periode Nov, 28 Nov 18.00 UTC (29 Nov WIB) = Des", () => {
+    expect(commissionsFor([c({ approved_at: "2026-11-28T13:00:00Z" })], "2026-11-01").size).toBe(1);
+    expect(commissionsFor([c({ approved_at: "2026-11-28T18:00:00Z" })], "2026-11-01").size).toBe(0);
+  });
+
+  it("yang sudah dibayar lewat slip hanya muncul di periodenya; belum Diterima/ditolak tidak muncul", () => {
+    const paid = c({ status: "paid", payroll_period: "2026-11-01" });
+    expect(commissionsFor([paid], "2026-11-01").size).toBe(1);
+    expect(commissionsFor([paid], "2026-12-01").size).toBe(0);
+    expect(commissionsFor([c({ status: "in_review" }), c({ status: "rejected" })], "2026-11-01").size).toBe(0);
+    expect(commissionsFor([c({ approved_at: null })], "2026-11-01").size).toBe(0);
+  });
+
+  it("masuk gaji bersih dan slip; id klaim ikut slip untuk settle", () => {
+    const adj = commissionsFor([c({}), c({ id: "k2", number: "KM-2026-0002", amount: 250_000 })], "2026-11-01").get("e1")!;
+    expect(netPay(5_000_000, adj)).toBe(6_000_000);
+    expect(commissionIdsOf([{ adjustments: adj }, { adjustments: [{ kind: "deduction", label: "Kasbon", amount: 1 }] }])).toEqual([
+      "k1",
+      "k2",
+    ]);
   });
 });
