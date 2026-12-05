@@ -70,6 +70,7 @@ export type StockItem = {
   plan_qty: number;
   sale_price: number;
   sort: number;
+  product_code?: string | null; // kode di Master produk (migrasi 090, hanya Produk jadi)
 };
 
 export type StockMoveKind = "in" | "pack" | "sold" | "sample" | "damaged" | "return" | "adjust";
@@ -110,7 +111,7 @@ export type LedgerData = {
 export const BUDGET_COLUMNS = "id, kind, grp, item, note, qty, uom, price, amount, sort";
 export const TX_COLUMNS =
   "id, tx_date, kind, category, budget_line_id, description, qty, uom, unit_price, amount, cycle, pond, kg_per_sack, fish_per_kg, status, proof, note, creator:employees!project_transactions_created_by_fkey(full_name)";
-export const STOCK_ITEM_COLUMNS = "id, kind, name, size, unit, plan_qty, sale_price, sort";
+export const STOCK_ITEM_COLUMNS = "id, kind, name, size, unit, plan_qty, sale_price, sort, product_code";
 export const STOCK_MOVE_COLUMNS =
   "id, item_id, move_date, kind, qty, material_item_id, material_qty, channel, reference, note, transaction_id, creator:employees!project_stock_moves_created_by_fkey(full_name)";
 
@@ -442,6 +443,24 @@ export function stockBalances(d: LedgerData): StockBalance[] {
 }
 
 export const stockItemLabel = (s: Pick<StockItem, "name" | "size">) => (s.size ? `${s.name} ${s.size}` : s.name);
+
+// Stok produk jadi proyek per kode produk (audit D-2), untuk halaman Produk. Hanya barang yang punya product_code.
+export type ProjectProductStock = { project: string; projectId: string; label: string; unit: string; balance: number };
+export function projectStockByProduct(
+  items: (StockItem & { project_id: string; project: string })[],
+  moves: StockMove[],
+): Map<string, ProjectProductStock[]> {
+  const out = new Map<string, ProjectProductStock[]>();
+  const linked = items.filter((i) => i.kind === "product" && i.product_code);
+  const balances = stockBalances({ budget: [], transactions: [], stockItems: linked, stockMoves: moves });
+  for (const b of balances) {
+    const it = b.item as StockItem & { project_id: string; project: string };
+    const list = out.get(it.product_code!) ?? [];
+    list.push({ project: it.project, projectId: it.project_id, label: stockItemLabel(it), unit: it.unit, balance: b.balance });
+    out.set(it.product_code!, list);
+  }
+  return out;
+}
 
 // ---------- Baris anggaran dari paket RAB ----------
 export function budgetFromRab(d: RabData): Omit<BudgetLine, "id" | "amount">[] {

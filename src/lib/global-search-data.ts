@@ -33,6 +33,11 @@ const MODULES: ModuleDef[] = [
     hit: (r) => ({ key: r.id!, title: `${r.number ?? ""} ${r.customer ?? ""}`.trim(), sub: "Lead penjualan", href: `/penjualan/${r.id}` }),
   },
   {
+    id: "pelanggan", label: "Pelanggan", table: "customers", select: "id, name",
+    columns: ["name"],
+    hit: (r) => ({ key: r.id!, title: r.name ?? "", sub: "Pelanggan", href: `/pelanggan/${r.id}` }),
+  },
+  {
     id: "pengiriman", label: "Pengiriman", table: "shipments", select: "id, number, purpose, receiver_name",
     columns: ["number", "purpose", "receiver_name"], order: "created_at",
     hit: (r) => ({ key: r.id!, title: `${r.number ?? ""} ${r.purpose ?? ""}`.trim(), sub: sub("Pengiriman", r.receiver_name), href: `/pengiriman/${r.id}` }),

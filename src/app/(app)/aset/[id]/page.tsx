@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CustomerLink, { loadCustomerOf } from "@/components/CustomerLink";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -47,7 +48,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
   const today = todayJakarta();
   // Semua query bersamaan (audit S-19; dulu pilihan lead & lead penempatan dimuat berurutan setelah aset).
   // Pilihan lead hanya dipakai TechOps saat aset Terdaftar/Rusak; disaring setelah status aset diketahui.
-  const [assetRes, eventRes, leadOptionsRes, peopleRes] = await Promise.all([
+  const [assetRes, eventRes, leadOptionsRes, peopleRes, customer] = await Promise.all([
     // lead = lokasi klien tempat aset ditempatkan (ikut dalam query aset, tanpa query terpisah).
     supabase.from("assets").select("*, lead:sales_leads(number, customer)").eq("id", id).maybeSingle(),
     supabase
@@ -68,6 +69,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
     canManageAssets(me) || isTechOps(me)
       ? supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name")
       : null,
+    loadCustomerOf(supabase, "assets", id),
   ]);
   const people = (peopleRes?.data ?? []) as { id: string; full_name: string }[];
   if (!assetRes.data) notFound();
@@ -107,6 +109,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
           <span>· {daysSince(asset.status_since)} hari di status ini</span>
         </div>
         <h1 className="text-xl font-bold text-slate-900">{asset.name}</h1>
+        <CustomerLink customer={customer} label="Di pelanggan" />
         {asset.status === "received" && (
           <p className="text-sm text-orange-800">Menunggu registrasi Finance (maks. 5 hari kerja setelah BAST).</p>
         )}

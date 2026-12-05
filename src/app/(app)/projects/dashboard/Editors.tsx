@@ -799,13 +799,16 @@ export function StockEditor({
   moves,
   canEdit,
   today,
+  products: masterProducts = [],
 }: {
   projectId: string;
   items: StockItem[];
   moves: StockMove[];
   canEdit: boolean;
   today: string;
+  products?: { code: string; name: string }[]; // Master produk (migrasi 090)
 }) {
+  const productName = new Map(masterProducts.map((p) => [p.code, p.name]));
   const materials = items.filter((i) => i.kind === "material");
   const products = items.filter((i) => i.kind === "product");
   const [move, setMove] = useState<MoveForm | null>(null);
@@ -979,7 +982,7 @@ export function StockEditor({
           {canEdit && !itemForm && (
             <button
               type="button"
-              onClick={() => setItemForm({ id: null, kind: "product", name: "", size: "", unit: "toples", plan_qty: 0, planText: "", sale_price: 0, sort: (items.length + 1) * 10 })}
+              onClick={() => setItemForm({ id: null, kind: "product", name: "", size: "", unit: "toples", plan_qty: 0, planText: "", sale_price: 0, sort: (items.length + 1) * 10, product_code: "" })}
               className={NEUTRAL}
             >
               + Tambah barang
@@ -1033,6 +1036,26 @@ export function StockEditor({
                   <RupiahInput value={itemForm.sale_price} onChange={(n) => setItemForm((f) => (f ? { ...f, sale_price: n } : f))} />
                 </label>
               )}
+              {itemForm.kind === "product" && (
+                <label className={labelClass}>
+                  Kode di Master produk (opsional)
+                  <select
+                    value={itemForm.product_code}
+                    onChange={(e) => setItemForm((f) => (f ? { ...f, product_code: e.target.value } : f))}
+                    className={inputClass}
+                  >
+                    <option value="">Belum ditautkan</option>
+                    {itemForm.product_code && !productName.has(itemForm.product_code) && (
+                      <option value={itemForm.product_code}>{itemForm.product_code}</option>
+                    )}
+                    {masterProducts.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name} ({p.code})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
             <ErrorText text={error} />
             <div className="flex gap-2">
@@ -1058,6 +1081,7 @@ export function StockEditor({
                     {" "}
                     · rencana {formatNumber(i.plan_qty)} {i.unit}
                     {i.kind === "product" && i.sale_price > 0 && <> · {rp(i.sale_price)}</>}
+                    {i.product_code && <> · produk {productName.get(i.product_code) ?? i.product_code}</>}
                   </span>
                 </span>
                 {canEdit && (
@@ -1065,7 +1089,7 @@ export function StockEditor({
                     <button
                       type="button"
                       onClick={() =>
-                        setItemForm({ id: i.id, kind: i.kind, name: i.name, size: i.size ?? "", unit: i.unit, plan_qty: i.plan_qty, planText: numText(i.plan_qty), sale_price: i.sale_price, sort: i.sort })
+                        setItemForm({ id: i.id, kind: i.kind, name: i.name, size: i.size ?? "", unit: i.unit, plan_qty: i.plan_qty, planText: numText(i.plan_qty), sale_price: i.sale_price, sort: i.sort, product_code: i.product_code ?? "" })
                       }
                       className="rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
                     >

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CustomerLink, { loadCustomerOf } from "@/components/CustomerLink";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -92,7 +93,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [projectRes, eventRes, incomeRes, labelRes, capitalRes] = await Promise.all([
+  const [projectRes, eventRes, incomeRes, labelRes, capitalRes, customer] = await Promise.all([
     supabase.from("aqua_projects").select(PROJECT_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("aqua_project_events")
@@ -108,6 +109,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       .eq("project_id", id)
       .eq("kind", "capital_in")
       .order("tx_date"),
+    loadCustomerOf(supabase, "aqua_projects", id),
   ]);
   const p = projectRes.data as unknown as AquaProject | null;
   if (!p) notFound();
@@ -179,6 +181,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           <span>· sejak {formatDate(p.stage_since.slice(0, 10))}</span>
         </div>
         <h1 className="text-xl font-bold text-slate-900">{p.name}</h1>
+        <CustomerLink customer={customer} label="Mitra / klien" />
         <p className="text-2xl font-bold text-brand-800">{rp(p.contract_value ?? p.estimated_value)}</p>
         <p className="-mt-1 text-xs text-slate-500">{p.contract_value !== null ? "Nilai kontrak" : "Perkiraan nilai"}</p>
         {STAGE_HINT[p.stage] && (

@@ -12,9 +12,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/aquaculture/:path*", destination: "/projects/:path*", permanent: true },
-      // Mitra (migrasi 028) lalu Pelanggan (035) diganti Pengiriman alat (036).
+      // Mitra (migrasi 028) diganti Pengiriman alat (036). /pelanggan kembali dipakai (daftar pelanggan, migrasi 089).
       { source: "/mitra", destination: "/pengiriman", permanent: false },
-      { source: "/pelanggan/:path*", destination: "/pengiriman", permanent: false },
     ];
   },
 };

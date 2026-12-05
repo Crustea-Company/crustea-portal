@@ -125,7 +125,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
     );
   }
 
-  const [projectRes, listRes, budgetRes, txRes, itemsRes, movesRes, codesRes] = await Promise.all([
+  const [projectRes, listRes, budgetRes, txRes, itemsRes, movesRes, codesRes, productRes] = await Promise.all([
     supabase
       .from("aqua_projects")
       .select("id, number, name, type, category, stage, pic_id, plan_id, investors, plan:requests!aqua_projects_plan_id_fkey(params:data->params, commodity:data->commodity, capex:data->capex, workcap:data->workcap, opex:data->opex, revenue:data->revenue)")
@@ -141,6 +141,8 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
       .select("id, label, code_hint, expires_on, revoked_at, created_at, last_used_at, use_count")
       .eq("project_id", projectId)
       .order("created_at", { ascending: false }),
+    // Pilihan kode Master produk untuk barang stok Produk jadi (migrasi 090); versi terbaru per kode.
+    supabase.from("products").select("code, name, valid_from").order("valid_from"),
   ]);
   const project = projectRes.data as
     | (ProjectRow & {
@@ -156,6 +158,9 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
     stockItems: itemsRes.data,
     stockMoves: movesRes.data,
   });
+  const products = [
+    ...new Map(((productRes.data ?? []) as { code: string; name: string }[]).map((r) => [r.code, { code: r.code, name: r.name }])).values(),
+  ].sort((a, b) => a.name.localeCompare(b.name));
   const params = paramsFromPlan(project.plan?.params);
   const budget = budgetReport(data);
   const profit = profitReport(data, params);
@@ -255,7 +260,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
       {tab === "stok" && (
         <>
           <StockSection balances={balances} />
-          <StockEditor projectId={project.id} items={data.stockItems} moves={data.stockMoves} canEdit={canEdit} today={todayJakarta()} />
+          <StockEditor projectId={project.id} items={data.stockItems} moves={data.stockMoves} canEdit={canEdit} today={todayJakarta()} products={products} />
         </>
       )}
       {tab === "akses" && canAccess && (

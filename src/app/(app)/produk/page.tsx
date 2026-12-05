@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
 import { canReviewRequests } from "@/lib/requests";
 import { PRODUCT_COLUMNS, isValidOn, toProduct } from "@/lib/commission";
+import { formatNumber } from "@/lib/format";
+import { STOCK_ITEM_COLUMNS, STOCK_MOVE_COLUMNS, normalizeLedger, projectStockByProduct } from "@/lib/project-ledger";
 import ProductEditor from "./ProductEditor";
 import ProductBrowser from "./ProductBrowser";
 import BulkProductSheet from "./BulkProductSheet";
@@ -16,8 +18,27 @@ export default async function ProdukPage() {
   const canEdit = canReviewRequests(me);
   const today = todayJakarta();
   const supabase = await createClient();
-  const { data } = await supabase.from("products").select(PRODUCT_COLUMNS).order("name").order("valid_from", { ascending: false });
+  const [{ data }, projectStockRes] = await Promise.all([
+    supabase.from("products").select(PRODUCT_COLUMNS).order("name").order("valid_from", { ascending: false }),
+    // Stok proyek yang ditautkan ke kode produk (audit D-2, migrasi 090), beserta mutasinya.
+    supabase
+      .from("project_stock_items")
+      .select(`${STOCK_ITEM_COLUMNS}, project_id, project:aqua_projects(number, name), moves:project_stock_moves!project_stock_moves_item_id_fkey(${STOCK_MOVE_COLUMNS})`)
+      .not("product_code", "is", null),
+  ]);
   const products = (data ?? []).map((r) => toProduct(r as Record<string, unknown>));
+  type StockRow = Record<string, unknown> & { project_id: string; project: { number: string | null; name: string } | null; moves: unknown[] };
+  const stockRows = (projectStockRes.data ?? []) as unknown as StockRow[];
+  const ledger = normalizeLedger({ budget: [], transactions: [], stockItems: stockRows, stockMoves: stockRows.flatMap((r) => r.moves ?? []) });
+  const projectStock = projectStockByProduct(
+    ledger.stockItems.map((it, i) => ({
+      ...it,
+      project_id: stockRows[i].project_id,
+      project: `${stockRows[i].project?.number ?? ""} ${stockRows[i].project?.name ?? ""}`.trim(),
+    })),
+    ledger.stockMoves,
+  );
+  const productNames = new Map(products.map((p) => [p.code, p.name]));
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6">
@@ -50,6 +71,33 @@ export default async function ProdukPage() {
           <BulkProductSheet products={products} exportedBy={me.full_name} today={today} />
         </div>
       </details>
+      )}
+
+      {projectStock.size > 0 && (
+        <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4">
+          <h2 className="font-semibold text-slate-900">Stok produk di proyek</h2>
+          <p className="text-xs text-slate-500">
+            Produk jadi di stok proyek (Dashboard realisasi &gt; Stok) yang ditautkan ke kode produk. Stok perusahaan ada di halaman Stok.
+          </p>
+          <ul className="flex flex-col divide-y divide-slate-100 text-sm">
+            {[...projectStock.entries()].map(([code, rows]) =>
+              rows.map((r, i) => (
+                <li key={`${code}-${i}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span>
+                    <span className="font-medium text-slate-900">{productNames.get(code) ?? code}</span>
+                    <span className="text-slate-500"> · {r.label} · </span>
+                    <Link href={`/projects/dashboard?proyek=${r.projectId}&bagian=stok`} className="text-brand-700 hover:underline">
+                      {r.project}
+                    </Link>
+                  </span>
+                  <span className="font-semibold text-slate-900">
+                    {formatNumber(r.balance)} {r.unit}
+                  </span>
+                </li>
+              )),
+            )}
+          </ul>
+        </section>
       )}
 
       <ProductBrowser

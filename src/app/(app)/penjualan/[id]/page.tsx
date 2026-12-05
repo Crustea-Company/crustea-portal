@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CustomerLink, { loadCustomerOf } from "@/components/CustomerLink";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -58,7 +59,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [leadRes, eventRes, productRes, paymentRes, shipmentRes] = await Promise.all([
+  const [leadRes, eventRes, productRes, paymentRes, shipmentRes, customer] = await Promise.all([
     supabase.from("sales_leads").select(LEAD_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("sales_lead_events")
@@ -69,6 +70,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     supabase.from("revenue_leads").select("revenue:revenues(id, revenue_date, amount, description, status)").eq("lead_id", id),
     // Pengiriman alat untuk lead ini (migrasi 036; kosong bila belum dijalankan).
     supabase.from("shipments").select("id, number, stage, ship_date, received_on").eq("lead_id", id).order("number"),
+    loadCustomerOf(supabase, "sales_leads", id),
   ]);
   const shipments = (shipmentRes.data ?? []) as {
     id: string;
@@ -103,6 +105,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
           <span>· {daysSince(lead.stage_since)} hari di tahap ini</span>
         </div>
         <h1 className="text-xl font-bold text-slate-900">{lead.customer}</h1>
+        <CustomerLink customer={customer} />
         <p className="text-2xl font-bold text-brand-800">{rp(lead.value)}</p>
         {STAGE_HINT[lead.stage] && <p className="text-sm text-slate-600">{STAGE_HINT[lead.stage]}</p>}
       </div>

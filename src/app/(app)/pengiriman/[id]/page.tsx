@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CustomerLink, { loadCustomerOf } from "@/components/CustomerLink";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -47,7 +48,7 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const today = todayJakarta();
-  const [res, eventRes, assetRes, stockRes, claimRes, txRes] = await Promise.all([
+  const [res, eventRes, assetRes, stockRes, claimRes, txRes, customer] = await Promise.all([
     supabase.from("shipments").select(SHIPMENT_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("shipment_events")
@@ -61,6 +62,7 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
     // pengajuan (pemohon, F&A, CEO); kosong bila migrasi belum dijalankan.
     supabase.from("requests").select("id, number, status").eq("shipment_id", id).order("created_at"),
     supabase.from("project_transactions").select("tx_date, status").eq("shipment_id", id).maybeSingle(),
+    loadCustomerOf(supabase, "shipments", id),
   ]);
   const claims = (claimRes.data ?? []) as { id: string; number: string | null; status: RequestStatus }[];
   const journal = (txRes.data ?? null) as { tx_date: string; status: "paid" | "unpaid" } | null;
@@ -97,6 +99,7 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
           <div className="min-w-0">
             <p className="font-mono text-sm font-semibold text-slate-500">{s.number}</p>
             <h1 className="text-xl font-bold text-slate-900">{s.purpose}</h1>
+            <CustomerLink customer={customer} />
             <p className="text-sm text-slate-600">
               {s.items.map((it, i) => (
                 <span key={i}>

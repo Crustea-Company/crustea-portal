@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetFromRab, normalizeLedger, profitReport, rabBudgetDiff, unitPriceOf, type BudgetLine } from "./project-ledger";
+import { budgetFromRab, normalizeLedger, projectStockByProduct, profitReport, rabBudgetDiff, unitPriceOf, type BudgetLine } from "./project-ledger";
 import type { RabData } from "./aquaculture";
 
 const tx = (o: Record<string, unknown>) => ({ id: Math.random().toString(), status: "paid", description: "x", category: "Lain", budget_line_id: null, ...o });
@@ -108,5 +108,22 @@ describe("rabBudgetDiff", () => {
     expect(rabBudgetDiff(budget, rows).key).toBe("");
     const d = rabBudgetDiff(budget, rows.map((r, i) => (i === 1 ? { ...r, uom: "bln" } : r)));
     expect(d.changed.map((c) => c.line.id)).toEqual(["b1"]);
+  });
+});
+
+describe("projectStockByProduct (audit D-2)", () => {
+  const base = { size: "50g", unit: "toples", plan_qty: 0, sale_price: 25000, sort: 0, project_id: "p1", project: "PL-001 Krasty Food" };
+  const items = [
+    { ...base, id: "a", kind: "product" as const, name: "Original", product_code: "krasty-ori" },
+    { ...base, id: "b", kind: "product" as const, name: "Pedas", product_code: null },
+    { ...base, id: "c", kind: "material" as const, name: "Udang", size: null, unit: "kg", product_code: null },
+  ];
+  const mv = (id: number, item_id: string, kind: "pack" | "sold", qty: number) =>
+    ({ id, item_id, move_date: "2026-12-01", kind, qty, material_item_id: null, material_qty: null }) as never;
+
+  it("hanya produk jadi yang punya kode; saldo = packing - terjual", () => {
+    const map = projectStockByProduct(items, [mv(1, "a", "pack", 10), mv(2, "a", "sold", 3), mv(3, "b", "pack", 5)]);
+    expect([...map.keys()]).toEqual(["krasty-ori"]);
+    expect(map.get("krasty-ori")).toEqual([{ project: "PL-001 Krasty Food", projectId: "p1", label: "Original 50g", unit: "toples", balance: 7 }]);
   });
 });

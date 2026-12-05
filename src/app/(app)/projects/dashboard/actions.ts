@@ -210,7 +210,16 @@ export async function updateBudgetFromRab(projectId: string, key: string): Promi
 }
 
 // ---------- Stok ----------
-export type StockItemInput = { kind: "material" | "product"; name: string; size: string; unit: string; plan_qty: number; sale_price: number; sort: number };
+export type StockItemInput = {
+  kind: "material" | "product";
+  name: string;
+  size: string;
+  unit: string;
+  plan_qty: number;
+  sale_price: number;
+  sort: number;
+  product_code: string; // kode Master produk ("" = tidak ditautkan; hanya Produk jadi, migrasi 090)
+};
 
 export async function saveStockItem(projectId: string, input: StockItemInput, id: string | null): Promise<Result> {
   const sb = await session();
@@ -225,6 +234,7 @@ export async function saveStockItem(projectId: string, input: StockItemInput, id
     plan_qty: Math.max(0, input.plan_qty || 0),
     sale_price: Math.max(0, Math.round(input.sale_price || 0)),
     sort: Math.round(input.sort) || 0,
+    product_code: input.kind === "product" ? input.product_code.trim().toLowerCase() || null : null,
   };
   const { data, error } = id
     ? await sb.from("project_stock_items").update(row).eq("id", id).select("id")
