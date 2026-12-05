@@ -213,11 +213,28 @@ revoke execute on function merge_customers(uuid, uuid) from public, anon;
 grant execute on function merge_customers(uuid, uuid) to authenticated;
 
 -- ---------- D. Data lama ----------
--- Update kosong ini menjalankan trigger penaut di atas untuk setiap baris yang belum tertaut.
-update sales_leads   set customer_id = customer_id where customer_id is null;
-update aqua_projects set customer_id = customer_id where customer_id is null and customer_key(partner) is not null;
-update shipments     set customer_id = customer_id where customer_id is null;
-update assets        set customer_id = customer_id where customer_id is null;
+-- customer_id diisi langsung dengan aturan yang sama dengan trigger di atas. Trigger lain (pemeriksaan isian lama,
+-- updated_at, riwayat) dimatikan HANYA selama pengisian ini, supaya data lama yang tidak lolos aturan baru (mis. produk
+-- yang sudah dihapus) tidak menggagalkan migrasi. Bila ada error, seluruh file batal (termasuk bagian ini).
+alter table sales_leads   disable trigger user;
+alter table aqua_projects disable trigger user;
+alter table shipments     disable trigger user;
+alter table assets        disable trigger user;
+
+update sales_leads set customer_id = customer_for(customer) where customer_id is null;
+update aqua_projects set customer_id = customer_for(partner, true)
+ where customer_id is null and customer_key(partner) is not null;
+update shipments s set customer_id = coalesce((select l.customer_id from sales_leads l where l.id = s.lead_id),
+                                               customer_for(s.receiver_name, true))
+ where s.customer_id is null;
+update assets a set customer_id = coalesce((select l.customer_id from sales_leads l where l.id = a.lead_id),
+                                            case when a.holder_id is null then customer_for(a.holder, true) end)
+ where a.customer_id is null;
+
+alter table sales_leads   enable trigger user;
+alter table aqua_projects enable trigger user;
+alter table shipments     enable trigger user;
+alter table assets        enable trigger user;
 
 -- ---------- Pemeriksaan (hanya membaca) ----------
 -- Nama pelanggan yang mirip (sama setelah tanda baca dibuang): calon untuk Gabungkan di halaman Pelanggan.
