@@ -370,8 +370,8 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
   const commission = req.kind === "commission" ? (req.data as unknown as CommissionData) : null;
   const leadIds = (commission?.lines ?? []).flatMap((l) => (l.lead_id ? [l.lead_id] : []));
   // Dibebankan ke proyek (audit I-1, migrasi 079): proyek, pos anggaran, dan baris jurnal yang dibuat saat Dibayar.
-  const charge = req as unknown as { project_id?: string | null; budget_line_id?: string | null };
-  const [signedRes, receiptStockRes, receiptAssetRes, leadRes, chargeProjectRes, chargeLineRes, chargeTxRes, projectStockRes] =
+  const charge = req as unknown as { project_id?: string | null; budget_line_id?: string | null; shipment_id?: string | null };
+  const [signedRes, receiptStockRes, receiptAssetRes, leadRes, chargeProjectRes, chargeLineRes, chargeTxRes, projectStockRes, shipmentRes] =
     await Promise.all([
       // Link sementara (1 jam) untuk membuka file di Storage privat.
       paths.length ? supabase.storage.from(BUCKET).createSignedUrls(paths, 3600) : null,
@@ -392,7 +392,14 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
             .select("id, project_id, kind, name, size, unit, sort, project:aqua_projects(number, name, stage)")
             .eq("kind", "material")
         : null,
+      // Reimburse ongkir kiriman (audit I-3, migrasi 082).
+      charge.shipment_id
+        ? supabase.from("shipments").select("id, number, purpose, total_cost").eq("id", charge.shipment_id).maybeSingle()
+        : null,
     ]);
+  const claimShipment = (shipmentRes?.data ?? null) as
+    | { id: string; number: string | null; purpose: string; total_cost: number | null }
+    | null;
   const projectStock = projectStockChoices(
     (projectStockRes?.data ?? []) as unknown as Parameters<typeof projectStockChoices>[0],
     charge.project_id ?? null,
@@ -526,6 +533,14 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
           {req.kind === "payment" && <PaymentDetails data={payment} />}
           {travel && <TravelDetails data={travel} stNumber={req.st_number} />}
           {procurement && <ProcurementDetails data={procurement} />}
+          {claimShipment && (
+            <Field label="Ongkir kiriman">
+              <Link href={`/pengiriman/${claimShipment.id}`} className="text-brand-700 hover:underline">
+                {claimShipment.number ?? "Kiriman"} · {claimShipment.purpose}
+              </Link>
+              {` · ongkir Rp${formatNumber(claimShipment.total_cost ?? 0)}`}
+            </Field>
+          )}
           {chargeProject && (
             <Field label="Dibebankan ke proyek">
               <Link href={`/projects/${chargeProject.id}`} className="text-brand-700 hover:underline">

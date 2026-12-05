@@ -138,7 +138,7 @@ function parseReimburse(input: ReimburseInput): { error: string } | { title: str
 // id terisi untuk mengubah draf / pengajuan "Perlu perbaikan" lalu mengirimnya ulang.
 async function saveAndSubmit(
   kind: RequestKind,
-  row: { title: string; amount: number; data: object; assigner_id?: string } & Partial<ChargeRow>,
+  row: { title: string; amount: number; data: object; assigner_id?: string; shipment_id?: string } & Partial<ChargeRow>,
   attachments: AttachmentInput[],
   id: string | null,
   missingFiles: string | null, // null = lampiran boleh kosong
@@ -191,12 +191,21 @@ export async function submitReimburse(
   attachments: AttachmentInput[],
   id: string | null,
   charge: ChargeInput | null = null,
+  shipmentId: string | null = null, // reimburse ongkir dari kiriman (audit I-3, migrasi 082); hanya saat dibuat
 ): Promise<Result> {
   const parsed = parseReimburse(input);
   if ("error" in parsed) return { ok: false, message: parsed.error };
   const ch = chargeRow(charge);
   if ("error" in ch) return { ok: false, message: ch.error };
-  return saveAndSubmit("reimburse", { ...parsed, ...ch }, attachments, id, "Lampirkan bukti nota (file atau link).");
+  if (shipmentId && (id || !/^[0-9a-f-]{36}$/i.test(shipmentId))) return { ok: false, message: "Kiriman tidak valid." };
+  // Ongkir kiriman masuk jurnal proyek lewat kiriman; pengajuannya tidak dibebankan ke proyek lagi.
+  const row = shipmentId ? { ...parsed, project_id: null, budget_line_id: null, shipment_id: shipmentId } : { ...parsed, ...ch };
+  const res = await saveAndSubmit("reimburse", row, attachments, id, "Lampirkan bukti nota (file atau link).");
+  if (!res.ok && /requests_shipment_open_key/.test(res.message)) {
+    return { ok: false, message: "Ongkir kiriman ini sudah diajukan reimburse (yang belum ditolak)." };
+  }
+  if (res.ok && shipmentId) revalidatePath(`/pengiriman/${shipmentId}`);
+  return res;
 }
 
 function parsePayment(input: PaymentInput): { error: string } | { title: string; amount: number; data: PaymentData } {

@@ -14,6 +14,18 @@ import {
   type ReimburseInput,
 } from "@/lib/requests";
 import { submitReimburse } from "../actions";
+import { formatNumber } from "@/lib/format";
+
+// Reimburse ongkir dari halaman kiriman (audit I-3, migrasi 082).
+export type ReimburseShipment = {
+  id: string | null; // null = mengubah pengajuan yang sudah tertaut (tautan tidak diubah)
+  number: string | null;
+  purpose: string;
+  total_cost: number;
+  payer_name: string | null;
+  draft?: ReimburseInput; // isian awal (hanya pengajuan baru)
+  nota_url?: string | null;
+};
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -37,15 +49,17 @@ export default function ReimburseForm({
   today,
   initial,
   projects,
+  shipment,
 }: {
   employeeId: string;
   fullName: string;
   today: string;
   initial?: ReimburseInitial; // terisi saat mengubah pengajuan "Perlu perbaikan" / draf
   projects: ChargeProject[]; // pilihan "Dibebankan ke proyek" (audit I-1)
+  shipment?: ReimburseShipment; // reimburse ongkir kiriman: tanpa pilihan proyek (ongkir masuk jurnal lewat kiriman)
 }) {
   const router = useRouter();
-  const start = initial?.input;
+  const start = initial?.input ?? shipment?.draft;
   const [date, setDate] = useState(start?.transaction_date ?? "");
   // Pengajuan lama menaruh seluruh rincian di uraian: pindahkan ke Detail transaksi.
   const startText = start?.description ?? "";
@@ -56,7 +70,10 @@ export default function ReimburseForm({
   const [otherOn, setOtherOn] = useState(Boolean(start?.category_other));
   const [other, setOther] = useState(start?.category_other ?? "");
   const [amount, setAmount] = useState(start?.amount ?? 0);
-  const [attachments, setAttachments] = useState<AttachmentItem[]>(initial?.attachments ?? []);
+  const [attachments, setAttachments] = useState<AttachmentItem[]>(
+    initial?.attachments ??
+      (shipment?.nota_url ? [{ key: "nota", kind: "link", url: shipment.nota_url, name: "Nota ongkir" }] : []),
+  );
   const [charge, setCharge] = useState<ChargeInput>(initial?.charge ?? NO_CHARGE);
   const [noMission, setNoMission] = useState(start ? start.mission === null : false);
   const [mission, setMission] = useState<MissionReport>(start?.mission ?? EMPTY_MISSION);
@@ -76,6 +93,10 @@ export default function ReimburseForm({
     }
     if (amount <= 0) {
       setError("Jumlah (Rp) belum diisi.");
+      return;
+    }
+    if (shipment && amount > shipment.total_cost) {
+      setError(`Jumlah tidak boleh melebihi ongkir kiriman (Rp${formatNumber(shipment.total_cost)}).`);
       return;
     }
     if (attachments.length === 0) {
@@ -104,6 +125,7 @@ export default function ReimburseForm({
       files.list,
       initial?.id ?? null,
       charge,
+      initial ? null : (shipment?.id ?? null),
     );
     if (!res.ok) {
       setError(res.message);
@@ -121,6 +143,13 @@ export default function ReimburseForm({
       <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
         Nama: <span className="font-semibold text-slate-900">{fullName}</span>
       </div>
+      {shipment && (
+        <div className="rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-900">
+          Reimburse ongkir kiriman <span className="font-semibold">{shipment.number ?? "-"}</span>: {shipment.purpose} · ongkir
+          Rp{formatNumber(shipment.total_cost)}
+          {shipment.payer_name ? ` · ditalangi ${shipment.payer_name}` : ""}
+        </div>
+      )}
 
       <label className={labelClass}>
         Tanggal transaksi
@@ -251,7 +280,13 @@ export default function ReimburseForm({
         )}
       </section>
 
-      <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} kind="reimburse" />
+      {shipment ? (
+        <p className="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-600">
+          Ongkir ini masuk jurnal proyek lewat kirimannya (bila kiriman punya proyek), jadi tidak dipilih proyek di sini.
+        </p>
+      ) : (
+        <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} kind="reimburse" />
+      )}
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 

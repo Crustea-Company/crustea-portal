@@ -16,6 +16,8 @@ import {
   type ShipmentStage,
 } from "@/lib/shipments";
 import StagePanel from "./StagePanel";
+import { canClaimShipment } from "@/lib/shipment-claim";
+import { STATUS_LABEL, type RequestStatus } from "@/lib/requests";
 
 export const metadata: Metadata = { title: "Pengiriman - Crustea Portal" };
 
@@ -45,7 +47,7 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const today = todayJakarta();
-  const [res, eventRes, assetRes, stockRes] = await Promise.all([
+  const [res, eventRes, assetRes, stockRes, claimRes, txRes] = await Promise.all([
     supabase.from("shipments").select(SHIPMENT_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("shipment_events")
@@ -55,7 +57,13 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
     supabase.from("shipment_items").select("asset:assets(id, code, name)").eq("shipment_id", id).not("asset_id", "is", null),
     // Barang stok (migrasi 037; kosong bila belum dijalankan).
     supabase.from("shipment_items").select("stock:stock_items(id, code, name)").eq("shipment_id", id).not("stock_item_id", "is", null),
+    // Reimburse ongkir & baris jurnal proyek kiriman ini (audit I-3, migrasi 082). Reimburse terlihat sesuai hak
+    // pengajuan (pemohon, F&A, CEO); kosong bila migrasi belum dijalankan.
+    supabase.from("requests").select("id, number, status").eq("shipment_id", id).order("created_at"),
+    supabase.from("project_transactions").select("tx_date, status").eq("shipment_id", id).maybeSingle(),
   ]);
+  const claims = (claimRes.data ?? []) as { id: string; number: string | null; status: RequestStatus }[];
+  const journal = (txRes.data ?? null) as { tx_date: string; status: "paid" | "unpaid" } | null;
   const stockById = new Map(
     ((stockRes.data ?? []) as unknown as { stock: { id: string; code: string; name: string } | null }[])
       .flatMap((r) => (r.stock ? [[r.stock.id, r.stock] as const] : [])),
@@ -153,6 +161,37 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
           <Field label="Dibayar">
             {s.paid_by === "finance" ? "F&A langsung" : s.paid_by === "employee" ? `Ditalangi ${s.payer_name ?? ""}` : "-"}
           </Field>
+          {(s.paid_by === "employee" || claims.length > 0) && (
+            <Field label="Reimburse ongkir">
+              {claims.map((c) => (
+                <Link key={c.id} href={`/pengajuan/${c.id}`} className="mr-2 text-brand-700 hover:underline">
+                  {c.number ?? "Draf"} ({STATUS_LABEL[c.status] ?? c.status})
+                </Link>
+              ))}
+              {canClaimShipment(s) && !claims.some((c) => c.status !== "rejected") && (
+                <Link
+                  href={`/pengajuan/reimburse/baru?kiriman=${s.id}`}
+                  className="inline-block rounded-lg bg-brand-700 px-3 py-1 text-xs font-semibold text-white hover:bg-brand-800"
+                >
+                  Ajukan reimburse ongkir
+                </Link>
+              )}
+              {!canClaimShipment(s) && claims.length === 0 && "-"}
+            </Field>
+          )}
+          {s.project && (s.total_cost ?? 0) > 0 && (
+            <Field label="Jurnal proyek">
+              {journal ? (
+                <Link href={`/projects/dashboard?proyek=${s.project_id}&bagian=jurnal`} className="text-brand-700 hover:underline">
+                  Tercatat {formatDate(journal.tx_date)} ({journal.status === "paid" ? "Lunas" : "Belum lunas"})
+                </Link>
+              ) : s.stage === "done" ? (
+                "-"
+              ) : (
+                <span className="text-slate-500">Ongkir masuk jurnal saat Selesai</span>
+              )}
+            </Field>
+          )}
           <Field label="Nota">{s.nota_url ? <ExtLink href={s.nota_url}>Buka nota</ExtLink> : "-"}</Field>
           <Field label="Serah terima">{s.handover_url ? <ExtLink href={s.handover_url}>Buka bukti</ExtLink> : "-"}</Field>
           {s.lead && (

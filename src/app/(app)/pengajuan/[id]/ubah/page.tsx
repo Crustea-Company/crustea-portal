@@ -57,6 +57,17 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
   // Dibebankan ke proyek (audit I-1): reimburse, pembayaran, pengadaan.
   const charge = chargeInputOf(req as { project_id?: string | null; budget_line_id?: string | null });
   const projects = CHARGE_KINDS.includes(req.kind as RequestKind) ? chargeOptions(chargeRes.projects, charge.project_id) : [];
+  // Reimburse ongkir kiriman (audit I-3, migrasi 082): tautannya tetap, tanpa pilihan proyek.
+  const shipmentId = (req as { shipment_id?: string | null }).shipment_id ?? null;
+  const shipmentRes = shipmentId
+    ? await supabase.from("shipments").select("number, purpose, total_cost, payer_name").eq("id", shipmentId).maybeSingle()
+    : null;
+  const sh = (shipmentRes?.data ?? null) as
+    | { number: string | null; purpose: string; total_cost: number | null; payer_name: string | null }
+    | null;
+  const reimburseShipment = sh
+    ? { id: null, number: sh.number, purpose: sh.purpose, total_cost: sh.total_cost ?? 0, payer_name: sh.payer_name }
+    : undefined;
 
   const travelProps = req.kind === "travel" ? await loadTravelFormProps(supabase, me.id, todayJakarta()) : null;
   const travel = req.data as TravelData;
@@ -168,6 +179,7 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
             fullName={me.full_name}
             today={todayJakarta()}
             projects={projects}
+            shipment={reimburseShipment}
             initial={{
               id: req.id as string,
               charge,
