@@ -58,6 +58,7 @@ export type EmployeeInput = {
   app_role: "admin" | "ceo" | "head" | "staff";
   ats_required: boolean;
   grade: string; // golongan jabatan (tarif dinas)
+  joined_at: string; // tanggal masuk kerja (YYYY-MM-DD) atau "" bila tidak diketahui (migrasi 091, audit P-1)
 };
 
 const EMP_STATUSES = ["PKWTT", "PKWT", "INTERN"];
@@ -74,6 +75,9 @@ export async function saveEmployee(input: EmployeeInput, id: string | null): Pro
   if (!input.dept_code) return { ok: false, message: "Departemen wajib dipilih." };
   if (!EMP_STATUSES.includes(input.emp_status)) return { ok: false, message: "Status kerja tidak dikenal." };
   if (!APP_ROLES.includes(input.app_role)) return { ok: false, message: "Peran tidak dikenal." };
+  const joinedAt = input.joined_at.trim();
+  if (joinedAt && !/^\d{4}-\d{2}-\d{2}$/.test(joinedAt)) return { ok: false, message: "Tanggal masuk tidak valid." };
+  if (!id && !joinedAt) return { ok: false, message: "Tanggal masuk wajib diisi untuk karyawan baru." };
   // Mencegah admin mengunci dirinya sendiri dari halaman Admin.
   if (id === me.id && input.app_role !== "admin") {
     return { ok: false, message: "Anda tidak bisa mencabut peran admin dari akun Anda sendiri." };
@@ -88,6 +92,7 @@ export async function saveEmployee(input: EmployeeInput, id: string | null): Pro
     app_role: input.app_role,
     ats_required: input.ats_required,
     grade: input.grade || defaultGrade(input.app_role, input.emp_status),
+    joined_at: joinedAt || null,
   };
 
   const supabase = await createClient();

@@ -111,7 +111,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     fetchAll(() => supabase.from("period_snapshots").select("period_month").order("period_month").order("employee_id")),
     supabase
       .from("employees")
-      .select("id, email, full_name, dept_code, job_title, emp_status, app_role, ats_required, grade, is_active, left_at")
+      // select("*") agar tetap jalan sebelum migrasi 091 (kolom joined_at) dijalankan.
+      .select("*")
       .order("full_name"),
     supabase.from("departments").select("code, name").order("code"),
     // tarif dinas: dipakai di tab Karyawan (pilihan golongan) dan tab Tarif dinas

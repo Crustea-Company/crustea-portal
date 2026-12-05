@@ -45,12 +45,15 @@ export type PayrollRow = {
 };
 
 // Apakah karyawan tanpa snapshot tetap masuk rekap gaji periode ini?
+// Belum masuk kerja di periode itu (tanggal masuk jatuh di periode sesudahnya) = tidak (audit P-1).
 // Masih aktif = ya. Sudah nonaktif = ya bila tanggal keluarnya jatuh di periode ini atau sesudahnya
 // (gaji terakhir orang yang keluar di tengah periode tidak boleh hilang; audit K-2).
+// Tanggal masuk kosong (karyawan lama) = dianggap sudah bekerja sejak awal.
 export function onPayroll(
-  e: { is_active: boolean; left_at: string | null },
+  e: { is_active: boolean; left_at: string | null; joined_at?: string | null },
   periodMonth: string,
 ): boolean {
+  if (e.joined_at && periodOf(e.joined_at) > periodMonth) return false;
   if (e.is_active) return true;
   return e.left_at !== null && periodOf(e.left_at) >= periodMonth;
 }

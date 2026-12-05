@@ -44,9 +44,8 @@ export async function loadPayroll(
     await Promise.all([
       supabase
         .from("employees")
-        .select(
-          "id, full_name, dept_code, job_title, emp_status, ats_required, is_active, left_at",
-        ),
+        // select("*") agar tetap jalan sebelum migrasi 091 (kolom joined_at, audit P-1) dijalankan.
+        .select("*"),
       supabase
         .from("period_snapshots")
         .select(

@@ -6,10 +6,11 @@ import { useMemo, useState, useTransition } from "react";
 import { formatDate } from "@/lib/format";
 import { saveEmployee, setEmployeeActive, type EmployeeInput } from "./actions";
 
-export type AdminEmployee = EmployeeInput & {
+export type AdminEmployee = Omit<EmployeeInput, "joined_at"> & {
   id: string;
   is_active: boolean;
   left_at: string | null;
+  joined_at?: string | null; // kosong sebelum migrasi 091 dijalankan
 };
 
 const ROLE_LABEL: Record<EmployeeInput["app_role"], string> = {
@@ -290,6 +291,8 @@ function EmployeeForm({
     app_role: employee?.app_role ?? "staff",
     ats_required: employee?.ats_required ?? true,
     grade: employee?.grade ?? "",
+    // Karyawan baru: hari ini (bisa diubah). Karyawan lama tanpa tanggal: kosong.
+    joined_at: employee ? (employee.joined_at ?? "") : new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" }),
   }));
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -353,6 +356,20 @@ function EmployeeForm({
             <label className="flex flex-col gap-1 font-medium text-slate-700">
               Jabatan
               <input value={input.job_title} onChange={(e) => set("job_title", e.target.value)} className={inputClass} />
+            </label>
+            <label className="flex flex-col gap-1 font-medium text-slate-700">
+              Tanggal masuk
+              <input
+                type="date"
+                value={input.joined_at}
+                required={!employee}
+                onChange={(e) => set("joined_at", e.target.value)}
+                className={inputClass}
+              />
+              <span className="text-xs font-normal text-slate-500">
+                Rekap gaji dan tutup periode tidak memuatnya di periode sebelum tanggal ini.
+                {employee && !employee.joined_at ? " Kosong = dianggap karyawan lama." : ""}
+              </span>
             </label>
             <label className="flex flex-col gap-1 font-medium text-slate-700">
               Status kerja

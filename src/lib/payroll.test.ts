@@ -199,3 +199,19 @@ describe("commissionsFor", () => {
     ]);
   });
 });
+
+describe("onPayroll + tanggal masuk (audit P-1)", () => {
+  it("belum masuk kerja di periode itu = tidak masuk rekap", () => {
+    // Masuk 1 Des = periode Des; rekap Nov tidak memuatnya.
+    expect(onPayroll({ is_active: true, left_at: null, joined_at: "2026-12-01" }, "2026-11-01")).toBe(false);
+    // Masuk 29 Nov = sudah periode Des.
+    expect(onPayroll({ is_active: true, left_at: null, joined_at: "2026-11-29" }, "2026-11-01")).toBe(false);
+  });
+  it("masuk di tengah periode = masuk rekap periode itu", () => {
+    expect(onPayroll({ is_active: true, left_at: null, joined_at: "2026-11-15" }, "2026-11-01")).toBe(true);
+    expect(onPayroll({ is_active: true, left_at: null, joined_at: "2026-10-29" }, "2026-11-01")).toBe(true);
+  });
+  it("tanggal masuk kosong = karyawan lama, tetap masuk", () => {
+    expect(onPayroll({ is_active: true, left_at: null, joined_at: null }, "2026-07-01")).toBe(true);
+  });
+});
