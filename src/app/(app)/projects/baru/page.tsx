@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -27,6 +28,7 @@ export default async function ProjectBaruPage({ searchParams }: { searchParams: 
           Langkah 1: identifikasi peluang. Setelah tersimpan, susun paket kelayakan finansial & RAB dari halaman proyek (Grant & CSR tidak perlu RAB).
         </p>
       </div>
+      <GuideBox code="APP-11" />
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <ProjectForm
           meId={me.id}

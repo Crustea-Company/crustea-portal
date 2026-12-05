@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import type { ApplyResult, DiffItem, RowValues } from "@/lib/bulk-sheet";
 import BulkPreview from "./BulkPreview";
 
@@ -58,6 +59,12 @@ export default function BulkSheetButtons({ module, onApplied }: { module: BulkMo
           }}
         />
       </div>
+      <p className="text-xs text-slate-500">
+        Belum pernah? Ekspor dulu, ubah di Excel, lalu impor: ada pratinjau sebelum tersimpan.{" "}
+        <Link href="/prosedur?sop=APP-13" className="font-medium text-brand-700 hover:underline">
+          Baca panduan Excel →
+        </Link>
+      </p>
       {busy && <p className="text-xs text-slate-500">Memproses…</p>}
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {prepared && (

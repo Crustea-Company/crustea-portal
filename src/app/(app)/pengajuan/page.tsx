@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -100,6 +101,8 @@ export default async function PengajuanPage() {
           </Link>
         </div>
       </div>
+
+      <GuideBox code="APP-03" title="Cara mengajukan" />
 
       {error && (
         <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">

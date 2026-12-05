@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -98,6 +99,7 @@ export default async function PenjualanPage({ searchParams }: { searchParams: Se
         </Link>
       </div>
 
+      <GuideBox code="APP-09" title="Cara mencatat lead" />
       <section className="rounded-2xl border border-slate-200 bg-white px-4 pt-3 shadow-sm [&>details:not([open])]:pb-0 [&>details[open]]:pb-4">
         <CollapsibleSection
           title={`Laporan ${monthLabel(month)}`}

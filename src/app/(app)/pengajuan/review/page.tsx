@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -146,6 +147,8 @@ export default async function ReviewPage({ searchParams }: { searchParams: Searc
           <p className="mt-1 text-sm text-slate-600">Anda hanya bisa melihat. Peninjauan dilakukan oleh F&A.</p>
         )}
       </div>
+
+      <GuideBox code="APP-08" title="Cara meninjau" />
 
       {overdue > 0 && (
         <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-800">

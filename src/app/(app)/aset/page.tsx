@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -95,6 +96,7 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
         )}
       </div>
 
+      <GuideBox code="APP-10" section="Aset" title="Cara memakai Aset" />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <Stat label="Aset aktif" value={formatNumber(active.length)} />
         <Stat

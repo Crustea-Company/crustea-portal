@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -208,6 +209,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
 
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">Gagal memuat data: {error.message}</p>}
 
+      <GuideBox code="APP-20" title="Cara memakai dashboard realisasi" />
       <SummaryCards budget={budget} profit={profit} />
 
       <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">

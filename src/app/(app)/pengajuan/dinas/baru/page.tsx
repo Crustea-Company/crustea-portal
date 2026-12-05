@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { Suspense } from "react";
 import SopLink from "@/components/SopLink";
@@ -32,6 +33,7 @@ export default async function DinasBaruPage() {
           <SopLink form="travel" />
         </Suspense>
       </div>
+      <GuideBox code="APP-06" />
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <TravelForm meId={me.id} fullName={me.full_name} {...props} projects={chargeOptions(charge.projects, null)} />
       </div>

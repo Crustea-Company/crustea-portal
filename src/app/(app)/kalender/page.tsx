@@ -1,4 +1,5 @@
 import Link from "next/link";
+import GuideBox from "@/components/GuideBox";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
@@ -105,6 +106,7 @@ export default async function KalenderPage({ searchParams }: { searchParams: Pro
         </div>
       </header>
 
+      <GuideBox code="APP-16" title="Cara memakai kalender" />
       {tabs.length > 1 && (
         <nav className="flex gap-1 rounded-lg bg-slate-100 p-1 text-[15px] md:w-fit md:text-sm" aria-label="Cakupan kalender">
           {tabs.map((t) => (

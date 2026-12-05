@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -37,6 +38,7 @@ export default async function PelangganPage({ searchParams }: { searchParams: Pr
         </p>
       </div>
 
+      <GuideBox code="APP-22" section="Mencari dan membaca" title="Cara memakai daftar pelanggan" />
       <form className="flex gap-2" action="/pelanggan">
         <input
           name="q"

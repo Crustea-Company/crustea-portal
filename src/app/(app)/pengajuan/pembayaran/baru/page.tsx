@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -22,6 +23,7 @@ export default async function PembayaranBaruPage() {
           Untuk pembayaran ke vendor/pihak lain. Ditinjau Finance & Accounting maksimal 2 hari kerja per status.
         </p>
       </div>
+      <GuideBox code="APP-05" />
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <PaymentForm employeeId={me.id} fullName={me.full_name} projects={chargeOptions(charge.projects, null)} />
       </div>

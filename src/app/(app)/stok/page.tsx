@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatNumber, todayJakarta } from "@/lib/format";
@@ -79,6 +80,7 @@ export default async function StokPage() {
         {canEdit && <StockItemForm products={products} />}
       </div>
 
+      <GuideBox code="APP-10" section="Stok" title="Cara memakai Stok" />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Barang aktif" value={active.length} />
         <Stat label="Kurang untuk pipeline" value={short} tone={short ? "red" : undefined} />

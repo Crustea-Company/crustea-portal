@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -165,6 +166,7 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
         </Link>
       </div>
 
+      <GuideBox code="APP-18" title="Cara mengisi KPI" />
       <details className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
         <summary className="cursor-pointer font-medium text-slate-700">Isi realisasi banyak item lewat Excel</summary>
         <div className="mt-2 flex flex-col gap-2">

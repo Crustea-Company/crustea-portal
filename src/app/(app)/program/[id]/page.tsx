@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -72,6 +73,7 @@ export default async function ProgramDetailPage({ params }: { params: Promise<{ 
         {canEdit && <EditProgram program={p} people={people} canPrioritize={prioritizer} />}
       </div>
 
+      <GuideBox code="APP-19" section="Mengelola satu program" title="Cara mengelola program ini" />
       <section className={card}>
         <h2 className="font-semibold text-slate-900">PIC & anggota</h2>
         {p.program_people.length === 0 && <p className="text-sm text-slate-500">Belum ada anggota.</p>}

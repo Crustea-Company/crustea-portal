@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
@@ -93,6 +94,7 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
   return (
     <TaskBoard
       key={scope}
+      guide={<GuideBox code="APP-02" />}
       tasks={tasksRes.data}
       employees={(employeesRes.data ?? []) as EmployeeLite[]}
       departments={departmentsRes.data ?? []}

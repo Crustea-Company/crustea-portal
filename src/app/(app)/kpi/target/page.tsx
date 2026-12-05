@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -193,6 +194,7 @@ export default async function TargetPage({ searchParams }: { searchParams: Searc
         ))}
       </nav>
 
+      <GuideBox code="APP-18" section="Target kuartal" title="Cara membaca & mengisi target kuartal" />
       {/* ---------- Target per divisi ---------- */}
       <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">

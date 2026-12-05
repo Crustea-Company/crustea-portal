@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -68,6 +69,7 @@ export default async function HandoverPage({ searchParams }: { searchParams: Sea
         <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">Sebagian data gagal dimuat: {error}</p>
       )}
 
+      <GuideBox code="APP-26" section="Serah terima" title="Cara serah terima pekerjaan" />
       {total === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
           Tidak ada pekerjaan terbuka atas nama {emp.full_name}.

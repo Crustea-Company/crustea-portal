@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -118,6 +119,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
         )}
       </div>
 
+      <GuideBox code="APP-11" title="Cara memakai Project Management" />
       <section className="grid grid-cols-2 gap-2 lg:grid-cols-3">
         {summary.map((s) => (
           <Link

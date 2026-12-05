@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { Suspense } from "react";
 import SopLink from "@/components/SopLink";
@@ -29,6 +30,7 @@ export default async function PengadaanBaruPage() {
           <SopLink form="procurement" />
         </Suspense>
       </div>
+      <GuideBox code="APP-07" />
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <ProcurementForm employeeId={me.id} fullName={me.full_name} deptCode={me.dept_code} today={todayJakarta()} projects={chargeOptions(charge.projects, null)} />
       </div>

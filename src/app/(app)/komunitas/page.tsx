@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -52,6 +53,7 @@ export default async function KomunitasPage({ searchParams }: { searchParams: Se
         </p>
       </div>
 
+      <GuideBox code="APP-23" section="Papan komunitas" title="Cara memakai papan komunitas" />
       <div className="flex gap-2 text-sm">
         {(Object.keys(TABS) as Tab[]).map((t) => (
           <Link

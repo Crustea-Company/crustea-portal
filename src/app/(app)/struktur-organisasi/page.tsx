@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import type { CSSProperties } from "react";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -75,6 +76,7 @@ export default async function StrukturOrganisasiPage() {
         </div>
       )}
 
+      <GuideBox code="APP-24" title="Cara memakai bagan & mengubah struktur" />
       <div className="flex flex-wrap items-center gap-2">
         {canEdit && <OrgEditor pillars={pillars} units={units} people={people} employees={employees} departments={departments} />}
         <OrgExport targetId="struktur-organisasi" fileName={`Struktur-Organisasi-${today}`} />

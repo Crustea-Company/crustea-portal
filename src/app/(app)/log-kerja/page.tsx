@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import { getCurrentEmployee, type Employee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
@@ -153,6 +154,8 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
           </p>
         )}
       </div>
+
+      {!viewingOther && <GuideBox code="APP-01" />}
 
       <LogSummaryCards
         empStatus={viewed.emp_status}

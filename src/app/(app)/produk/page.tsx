@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -61,6 +62,7 @@ export default async function ProdukPage() {
         </div>
       </div>
 
+      <GuideBox code="APP-21" title="Cara membaca & mengubah produk" />
       {canEdit && <ProductEditor product={null} today={today} />}
 
       {canEdit && (

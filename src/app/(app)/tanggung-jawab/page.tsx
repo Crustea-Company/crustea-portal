@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -125,6 +126,7 @@ export default async function TanggungJawabPage({ searchParams }: { searchParams
         {person?.job_title && <p className="-mt-1 text-sm text-slate-600">{person.job_title}</p>}
       </div>
 
+      <GuideBox code="APP-25" title="Cara membaca halaman ini" />
       {boss &&
         terms.length > 0 &&
         section(

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -22,6 +23,7 @@ export default async function LeadBaruPage() {
           kode itu yang nanti mengklaim komisinya.
         </p>
       </div>
+      <GuideBox code="APP-09" />
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <LeadForm meId={me.id} today={todayJakarta()} {...props} />
       </div>

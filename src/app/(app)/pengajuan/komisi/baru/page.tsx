@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -27,6 +28,7 @@ export default async function KomisiBaruPage({ searchParams }: { searchParams: P
           </Link>
         </p>
       </div>
+      <GuideBox code="APP-12" section="Langkah klaim" />
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <CommissionForm
           fullName={me.full_name}

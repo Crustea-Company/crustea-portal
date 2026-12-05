@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -196,6 +197,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
 
       {tab === "karyawan" && (
         <section>
+          <GuideBox code="APP-26" section="Menambah dan mengubah" title="Cara mengelola karyawan" className="mb-3" />
           <EmployeeManager
             employees={(employeesRes.data ?? []) as AdminEmployee[]}
             departments={departmentsRes.data ?? []}
@@ -213,6 +215,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
           Menutup periode menyimpan ketercapaian setiap karyawan. Nilai yang sudah tersimpan tidak pernah
           dihitung ulang, termasuk saat periode dibuka lalu dikunci lagi.
         </p>
+        <GuideBox code="APP-26" section="Menutup periode" title="Cara menutup periode ATS" className="mb-3" />
         <ul className="flex flex-col gap-2">
           {periods.map((p) => (
             <PeriodRow key={p.month} period={p} />
@@ -227,6 +230,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
           <p className="mb-3 text-sm text-slate-600">
             Dipakai kalkulator form dinas. Pengajuan yang sudah dikirim tetap memakai tarif saat diajukan.
           </p>
+          <GuideBox code="APP-26" section="Tarif dinas" title="Cara mengisi tarif dinas" className="mb-3" />
           <TravelRatesEditor rates={travel.rates} params={travel.params} />
         </section>
       )}
@@ -239,6 +243,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
             maksimal sebesar gaji (tanpa lembur). Setiap karyawan hanya bisa melihat gajinya sendiri. Kosongkan lalu
             Simpan untuk menghapus.
           </p>
+          <GuideBox code="APP-27" section="1. Isi gaji" title="Cara mengisi gaji" className="mb-3" />
           {salariesRes.error ? (
             <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
               Data gaji belum bisa dimuat. Jalankan dulu migrasi 038_gaji_karyawan.sql di Supabase. ({salariesRes.error.message})
@@ -268,6 +273,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
             Gaji dibayar dari ketercapaian ATS periode yang sudah ditutup. Tutup periode dulu di tab Periode ATS agar
             angkanya terkunci.
           </p>
+          <GuideBox code="APP-27" section="2. Rekap gaji" title="Cara memakai rekap gaji & slip" className="mb-3" />
           <PayrollRecap
             supabase={supabase}
             periods={recapPeriods}

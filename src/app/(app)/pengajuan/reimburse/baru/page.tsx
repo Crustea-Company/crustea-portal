@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -51,6 +52,7 @@ export default async function ReimburseBaruPage({ searchParams }: { searchParams
           adalah reimburse biasa.
         </p>
       )}
+      <GuideBox code="APP-04" />
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <ReimburseForm
           employeeId={me.id}

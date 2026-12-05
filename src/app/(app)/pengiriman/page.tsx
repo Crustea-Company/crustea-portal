@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -102,6 +103,7 @@ export default async function PengirimanPage({ searchParams }: { searchParams: S
         </div>
       </div>
 
+      <GuideBox code="APP-15" title="Cara meminta pengiriman" />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Link href={href("requested")}>
           <Stat label="Menunggu ongkir F&A" value={formatNumber(count("requested"))} warn={count("requested") > 0} />

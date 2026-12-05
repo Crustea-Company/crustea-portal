@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -72,6 +73,7 @@ export default async function ProfilPage() {
         </Link>
       </section>
 
+      <GuideBox code="APP-17" section="Mengaktifkan" title="Cara mengaktifkan notifikasi" />
       <PushToggle publicKey={pushPublicKey()} />
 
       <DailyEmailToggle initial={(data?.daily_email as boolean | null) ?? true} email={me.email} />

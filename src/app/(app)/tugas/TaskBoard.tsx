@@ -46,7 +46,7 @@ const VIEWS: { key: Filters["view"]; label: string }[] = [
 ];
 
 // scope = tugas apa yang dimuat server: "berjalan" (sprint berjalan + mendatang), "semua", "tanpa", atau id sprint.
-type Props = TaskStateInit & { initial: Partial<Filters>; scope: string };
+type Props = TaskStateInit & { initial: Partial<Filters>; scope: string; guide?: React.ReactNode };
 
 // Apakah data yang dimuat server (scope) sudah mencakup pilihan sprint di filter?
 function scopeCovers(scope: string, sprint: string, sprints: { id: number; end_date: string | null }[], today: string): boolean {
@@ -220,6 +220,8 @@ export default function TaskBoard(props: Props) {
           </Link>
         </div>
       </div>
+
+      {props.guide && <div className="mb-2">{props.guide}</div>}
 
       <details className="mb-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
         <summary className="cursor-pointer font-medium text-slate-700">Ubah banyak tugas lewat Excel</summary>

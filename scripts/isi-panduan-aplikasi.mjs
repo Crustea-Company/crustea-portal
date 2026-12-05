@@ -22,8 +22,9 @@ const PROCEDURES = [
 
 1. Buka menu **Log Kerja**. Di bagian **Catat pekerjaan**, isi:
    - **Tanggal**: hari pekerjaan dilakukan (bawaan: hari ini; tidak boleh tanggal yang akan datang).
-   - **Durasi**: jam dan menit (menit 0–59; total harus lebih dari 0).
+   - **Durasi**: jam dan menit (menit 0–59; total harus lebih dari 0). Satu catatan maksimal 24 jam, dan **total semua log Anda pada satu tanggal juga maksimal 24 jam**.
    - **Aktivitas**: apa yang dikerjakan, singkat dan jelas. Contoh: *Rapat dengan BUMDES Amanah*.
+   - **Tugas** dan **Proyek** (boleh kosong): hubungkan log dengan tugas Anda yang belum selesai dan/atau proyek yang masih berjalan, supaya terlihat berapa jam yang dipakai untuk apa.
    - **Bukti** (boleh kosong): link dokumen/foto (mis. Google Drive) atau keterangan singkat.
 2. Tekan **Simpan log**. Log langsung muncul di daftar **Log saya**. Kolom aktivitas, durasi, dan bukti dikosongkan lagi; tanggal tetap, jadi Anda bisa langsung mencatat pekerjaan berikutnya di hari yang sama.
 3. Satu hari boleh berisi beberapa log. Catat sebaiknya setiap hari, jangan ditumpuk di akhir periode.
@@ -34,6 +35,7 @@ const PROCEDURES = [
 
 - **Sisa jam minggu ini** = jam mingguan Anda dikurangi jam yang sudah dicatat minggu ini (Senin–Minggu). Bila sudah terpenuhi, kartu menampilkan **Target tercapai**.
 - **Ketercapaian periode berjalan** = total jam periode ini ÷ ekspektasi bulanan, lengkap dengan garis progres.
+- **Estimasi gaji periode ini** (hanya untuk Anda sendiri, muncul bila Anda wajib ATS dan sudah punya log di periode berjalan) = gaji Anda ÷ ekspektasi menit bulanan × menit yang sudah tercatat, paling banyak sebesar gaji penuh (tidak ada lembur). Ini perkiraan, **bukan slip gaji resmi**.
 
 ![Kartu Sisa jam minggu ini dan Ketercapaian periode berjalan](/prosedur/gambar/app01-kartu)
 
@@ -50,21 +52,27 @@ const PROCEDURES = [
 3. Tombol **Ubah**/**Hapus** hanya ada selama periodenya **belum ditutup**.
 4. **Unduh Excel** (bagian bawah halaman) untuk mengunduh log per periode.
 5. Bagian **Riwayat ketercapaian (periode ditutup)** menampilkan nilai yang sudah dikunci per periode.
+6. Bagian **Jam per tugas/proyek di periode ini** merangkum jam yang Anda hubungkan ke tugas dan proyek.
+7. Bagian **Slip gaji** muncul setelah admin menerbitkan slip Anda. Tekan **Unduh PDF**; slip resmi memuat kode verifikasi dan QR yang bisa dicek siapa saja di halaman Verifikasi slip.
 
 ### Aturan penting
 
 - **Periode bulanan** berjalan dari **tanggal 29 bulan lalu sampai tanggal 28 bulan ini**. Log tanggal 29–31 masuk periode bulan berikutnya (otomatis).
 - Setelah admin **menutup periode**, ketercapaian dikunci dan **tidak dihitung ulang**. Log yang ditambahkan untuk periode yang sudah ditutup diberi tanda **Koreksi** dan tidak mengubah nilai yang dikunci.
-- Hanya admin yang boleh mengubah/menghapus log di periode yang sudah ditutup (atau log milik orang lain). Setiap perubahan admin wajib disertai alasan dan tercatat di riwayat perubahan.
+- Hanya admin yang boleh mengubah/menghapus log di periode yang sudah ditutup (atau log milik orang lain). Setiap perubahan admin wajib disertai alasan dan tercatat di riwayat perubahan. Karyawan hanya bisa menghapus log miliknya sendiri.
+- Hari libur nasional **tidak mengurangi** jam mingguan Anda.
+- Periode **hanya dihitung sejak tanggal masuk** Anda: periode sebelum tanggal masuk tidak muncul di rekap gaji.
 
 ### Kalau ada masalah
 
 - **"Tanggal tidak boleh di masa depan"**: pilih tanggal hari ini atau sebelumnya.
 - **"Durasi harus lebih dari 0"**: isi jam atau menit.
+- **"Durasi tidak boleh lebih dari 24 jam"** atau log ditolak karena total tanggal itu melewati 24 jam: catat pekerjaan pada tanggal yang sebenarnya, jangan ditumpuk di satu hari.
+- **Tugas atau proyek tidak ada di pilihan**: pilihan hanya memuat tugas Anda yang belum selesai dan proyek yang belum Selesai/Batal. Kosongkan bila log tidak terkait.
 - **Salah isi di periode yang sudah ditutup**: hubungi admin (Corporate Affairs) dan sebutkan log mana serta alasannya.
 - **"Sesi login berakhir"**: masuk lagi lewat link email, lalu ulangi.
 
-Kata kunci: ATS, log harian, jam kerja, timesheet, catat pekerjaan, ketercapaian, periode, tutup periode, koreksi, unduh excel`,
+Kata kunci: ATS, log harian, jam kerja, timesheet, catat pekerjaan, ketercapaian, periode, tutup periode, koreksi, unduh excel, estimasi gaji, slip gaji, tugas, proyek, 24 jam`,
   },
   {
     code: "APP-02",
@@ -89,8 +97,8 @@ Kata kunci: ATS, log harian, jam kerja, timesheet, catat pekerjaan, ketercapaian
 1. Di halaman **Tugas**, tekan tombol bulat **+** (*Tambah tugas*).
 2. Isi **Judul tugas**, **Departemen**, **Status**, **Tanggal mulai**, **Deadline**, dan **Sprint** (atau *Tanpa sprint*). Centang **Prioritas** bila mendesak.
 3. Pilih **PIC (minimal satu)**: klik nama untuk memilih/melepas, lalu **Selesai memilih**. Tambahkan **Support** bila ada yang membantu.
-4. Bila perlu, isi **Workstream**, **Output** (hasil yang diharapkan), dan **Keterangan**.
-5. Tekan **Tambah tugas**. Kode tugas (mis. *CA-102*) dibuat otomatis.
+4. Bila perlu, isi **Program** (bila tugas bagian dari sebuah program; lihat *Panduan: Program & Prioritas*), **Workstream**, **Output** (hasil yang diharapkan), dan **Keterangan**.
+5. Tekan **Tambah tugas**. Kode tugas (mis. *CA-102*) dibuat otomatis. Tugas beserta PIC/support tersimpan **sekaligus**: bila ada yang gagal, seluruhnya dibatalkan, jadi tidak ada tugas setengah jadi.
 
 ![Form Tambah tugas](/prosedur/gambar/app02-tambah)
 
@@ -99,9 +107,10 @@ Kata kunci: ATS, log harian, jam kerja, timesheet, catat pekerjaan, ketercapaian
 1. **Ubah status** lewat pilihan status di kartu: **Belum Mulai → Berjalan → Pending → Selesai**.
 2. **Pending**: saat status diubah ke Pending, panel **Pengingat** terbuka. Isi **Ingatkan saya pada** (tanggal & jam) lalu **Simpan pengingat**. Pengingat bersifat **pribadi**: hanya Anda yang menerimanya (di lonceng notifikasi).
 3. **Catatan**: tekan **Catatan**, tulis, lalu **Tambahkan catatan**. Catatan terlihat oleh semua karyawan, dan semua **PIC** tugas itu (selain penulisnya) mendapat notifikasi **Komentar** di lonceng.
-4. **Delegasikan**: tekan **Delegasikan**, pilih orang di **Delegasikan kepada**. Orang itu ditambahkan sebagai PIC (PIC lama tetap) dan mendapat notifikasi.
+4. **Delegasikan**: tekan **Delegasikan**, pilih orang di **Delegasikan kepada**. Orang itu ditambahkan sebagai PIC (PIC lama tetap) dan mendapat notifikasi. Siapa pun yang ditambahkan sebagai PIC, lewat cara apa pun (form, Excel, ubah massal), otomatis mendapat notifikasi.
 5. **Ubah**: mengganti judul, deadline, PIC/support, dll., lalu **Simpan perubahan**. **Hapus** hanya untuk head (departemennya) dan admin.
-6. **Pilih banyak**: centang beberapa tugas sekaligus untuk mengubah status, sprint, prioritas, deadline, atau menambah PIC, lalu **Terapkan ke … tugas**.
+6. **Pilih banyak**: centang beberapa tugas sekaligus untuk mengubah status, sprint, prioritas, deadline, atau menambah PIC, lalu **Terapkan ke … tugas** (maksimal 500 tugas sekali jalan; tugas yang bukan wewenang Anda dilewati dan dilaporkan).
+7. **Banyak tugas sekaligus lewat Excel**: bagian **Ubah banyak tugas lewat Excel** (lihat *Panduan: Ubah banyak data lewat Excel*).
 
 ![Kartu tugas dengan tombol Catatan, Delegasikan, dan Ubah](/prosedur/gambar/app02-kartu)
 
@@ -120,6 +129,9 @@ Kata kunci: ATS, log harian, jam kerja, timesheet, catat pekerjaan, ketercapaian
 - Tugas yang **lewat deadline dan belum Selesai** otomatis bertanda **Terlambat**.
 - PIC menerima notifikasi deadline **H-3, H-2, dan H-1**.
 - Setiap tambah/ubah/hapus tugas serta PIC/support tercatat di **[Riwayat](/tugas/riwayat)**.
+- **Menambah atau melepas PIC/support** hanya bisa oleh yang boleh mengubah tugas itu (PIC-nya, head departemen tugas, CEO, admin). Pengecualian: orang yang baru membuat tugas boleh mengisi PIC saat membuatnya.
+- Memindahkan tugas ke departemen lain hanya boleh admin/CEO.
+- Anda bisa menautkan tugas ke log kerja harian (lihat *Panduan: Log Kerja*) dan ke **[Tanggung jawab](/tanggung-jawab)** Anda.
 - Kode **SOP** di kartu tugas bisa diklik untuk membuka prosedurnya.
 
 ### Kalau ada masalah
@@ -128,7 +140,7 @@ Kata kunci: ATS, log harian, jam kerja, timesheet, catat pekerjaan, ketercapaian
 - **Tugas tidak terlihat**: periksa filter (terutama **Sprint** dan **Status**), atau pilih *Semua sprint*.
 - **Tidak bisa menambah tugas di departemen lain**: hanya admin/CEO yang bisa; minta head departemen tersebut.
 
-Kata kunci: to-do, todo list, tugas, sprint, kanban, PIC, support, delegasi, pengingat, pending, terlambat, deadline, catatan tugas, komentar, notifikasi, riwayat tugas`,
+Kata kunci: to-do, todo list, tugas, sprint, kanban, PIC, support, delegasi, pengingat, pending, terlambat, deadline, catatan tugas, komentar, notifikasi, riwayat tugas, program, excel`,
   },
 
   // ---------- Bagian B: pengajuan & persetujuan ----------
@@ -150,6 +162,10 @@ Kata kunci: to-do, todo list, tugas, sprint, kanban, PIC, support, delegasi, pen
 
 ![Halaman Pengajuan](/prosedur/gambar/app03-daftar)
 
+### Biaya proyek (opsional)
+
+Form reimburse, permintaan pembayaran, pengadaan, dan perjalanan dinas punya bagian **Biaya proyek? > Dibebankan ke proyek**. Bila pengajuan ini biaya sebuah proyek, pilih proyeknya (dan **Pos anggaran**-nya bila tahu). Saat F&A menandai pengajuan dibayar (dinas: saat uang muka dicairkan, atau saat selesai bila tanpa uang muka), nilainya **otomatis masuk jurnal proyek** di Dashboard realisasi: tidak perlu diketik ulang. Proyek yang sudah Selesai/Batal tidak bisa dipilih.
+
 ### Lampiran = link
 
 Bukti nota, invoice, dan dokumen lain **hanya berupa link** (mis. Google Drive). Pastikan link bisa dibuka oleh Finance (atur berbagi: *siapa saja yang memiliki link*).
@@ -158,7 +174,7 @@ Bukti nota, invoice, dan dokumen lain **hanya berupa link** (mis. Google Drive).
 
 - Halaman **Pengajuan** dibagi menjadi **Perlu tindakan Anda**, **Sedang berjalan**, dan **Selesai**.
 - Klik sebuah pengajuan untuk melihat rincian, status, dan **riwayat** (siapa mengubah apa, kapan, dengan catatan apa).
-- Status umum: **Belum di-review → Sedang di-review → Diterima → Ditransfer**. Jenis tertentu punya langkah tambahan (mis. *Menunggu CEO*, *Surat tugas terbit*, *PO terbit*).
+- Status umum: **Belum di-review → Sedang di-review → Diterima → Ditransfer**. Jenis tertentu punya langkah tambahan (mis. *Menunggu CEO*, *Surat tugas terbit*, *PO terbit*). **Klaim komisi** tidak ditransfer F&A: setelah *Diterima*, komisinya dibayar lewat **slip gaji** (lihat *Panduan: Klaim komisi*).
 - Setiap perubahan status dan catatan baru muncul di **lonceng notifikasi**.
 
 ### Batas waktu (SLA)
@@ -171,22 +187,24 @@ Bukti nota, invoice, dan dokumen lain **hanya berupa link** (mis. Google Drive).
 1. Di halaman rincian, tulis di kolom catatan (*Tulis catatan untuk F&A*) lalu **Kirim catatan** untuk bertanya atau menambah informasi.
 2. Bila status **Perlu perbaikan**: baca catatan peninjau, tekan **Perbaiki & kirim ulang**, ubah isinya, lalu **Simpan & kirim ulang**.
 3. Bila status **Ditolak**: alasan penolakan ada di riwayat. Ajukan baru bila memang perlu.
-4. Selama berstatus *Belum di-review* atau sesudahnya, isi pengajuan tidak bisa diubah sendiri. Kirim catatan bila ada yang salah.
+4. **Tarik pengajuan**: bila statusnya *Perlu perbaikan* dan Anda tidak jadi mengajukannya, tekan **Tarik pengajuan** dan tulis alasannya. Status menjadi **Ditolak** dan tidak bisa dikirim ulang.
+5. Selama berstatus *Belum di-review* atau sesudahnya, isi pengajuan tidak bisa diubah sendiri. Kirim catatan bila ada yang salah.
 
 ![Rincian pengajuan: status, Batas SLA, riwayat, dan kolom catatan](/prosedur/gambar/app03-rincian)
 
 ### Aturan penting
 
 - Satu pengajuan = satu transaksi/kebutuhan.
-- Anda tidak bisa menyetujui pengajuan milik Anda sendiri.
+- Anda tidak bisa memutuskan pengajuan milik Anda sendiri. Satu pengecualian yang disengaja: **admin** boleh menyetujui pengajuannya sendiri sampai tahap CEO.
+- Bila sebuah tahap menunggu tindakan tetapi tidak ada orang lain yang berhak memutuskannya, **admin mendapat notifikasi "Perlu tindakan admin"**.
 - Nilai **≥ Rp5.000.000**: CEO menerima notifikasi; untuk permintaan pembayaran dan pengadaan, CEO juga harus menyetujui.
 
 ### Kalau ada masalah
 
 - **Lewat SLA tanpa kabar**: kirim catatan di pengajuan tersebut, atau hubungi Finance & Accounting.
-- **Salah jenis form**: kirim catatan ke F&A agar ditolak, lalu ajukan lagi dengan form yang benar.
+- **Salah jenis form**: bila statusnya *Perlu perbaikan*, tekan **Tarik pengajuan**; selain itu kirim catatan ke F&A agar ditolak, lalu ajukan lagi dengan form yang benar.
 
-Kata kunci: pengajuan, status, SLA, 2 hari kerja, perlu perbaikan, ditolak, catatan, notifikasi, nomor pengajuan, lampiran, link`,
+Kata kunci: pengajuan, status, SLA, 2 hari kerja, perlu perbaikan, ditolak, catatan, notifikasi, nomor pengajuan, lampiran, link, tarik pengajuan, biaya proyek, dibebankan ke proyek`,
   },
   {
     code: "APP-04",
@@ -208,6 +226,7 @@ Kata kunci: pengajuan, status, SLA, 2 hari kerja, perlu perbaikan, ditolak, cata
    - **Kategori transaksi** (boleh lebih dari satu), mis. Biaya Transportasi, Biaya Konsumsi. Pilih **Lainnya** lalu tulis sendiri bila tidak ada yang cocok.
    - **Jumlah (Rp)**: total yang diminta, angka saja.
    - **Bukti nota**: tempel link foto/PDF nota (mis. Google Drive). Boleh beberapa link.
+   - **Dibebankan ke proyek** (opsional): isi bila ini biaya sebuah proyek (lihat *Panduan: Pengajuan*, bagian Biaya proyek).
    - **Mission report**: isi **Kegiatan**, **Deskripsi kegiatan**, **Hasil kegiatan**, **Evaluasi dan rekomendasi**. Bila tidak ada, centang **Tidak ada mission report** dan isi **Alasan** (mis. *one-time purchase, pembelian meterai*).
 3. Tekan **Kirim pengajuan**.
 4. Pantau statusnya: **Belum di-review → Sedang di-review → Diterima → Ditransfer**. Saat ditransfer, F&A mencatat tanggal transfer (dan bisa melampirkan bukti transfer).
@@ -222,13 +241,18 @@ Kata kunci: pengajuan, status, SLA, 2 hari kerja, perlu perbaikan, ditolak, cata
 - Nilai ≥ Rp5.000.000: CEO mendapat notifikasi (tidak perlu persetujuan CEO).
 - Setiap status maksimal 2 hari kerja.
 
+### Reimburse ongkir kiriman
+
+Bila Anda **menalangi ongkir** sebuah pengiriman alat (di kiriman, pembayarnya diisi *ditalangi karyawan*), buka halaman kiriman itu dan tekan **Ajukan reimburse ongkir**. Form terisi dari data kiriman. Satu kiriman hanya boleh punya satu reimburse ongkir yang masih berjalan, nilainya tidak boleh melebihi ongkir kiriman, dan bagian *Dibebankan ke proyek* dikosongkan (ongkir proyek sudah masuk jurnal lewat kirimannya).
+
 ### Kalau ada masalah
 
 - **"Pilih minimal satu kategori transaksi"**: centang setidaknya satu kategori.
 - **"Tempel link bukti nota"**: bukti wajib diisi berupa link.
-- **Perlu perbaikan**: buka pengajuan, tekan **Perbaiki & kirim ulang**, lalu **Simpan & kirim ulang**.
+- **Perlu perbaikan**: buka pengajuan, tekan **Perbaiki & kirim ulang**, lalu **Simpan & kirim ulang**. Tidak jadi mengajukan: **Tarik pengajuan**.
+- **Tombol Ajukan reimburse ongkir tidak ada**: kiriman batal, ongkirnya belum diisi, ongkirnya dibayar F&A langsung, atau reimburse ongkir kiriman itu sudah ada.
 
-Kata kunci: reimburse, reimbursement, ganti uang, nota, kuitansi, bukti pembayaran, mission report, transfer`,
+Kata kunci: reimburse ongkir, reimburse, reimbursement, ganti uang, nota, kuitansi, bukti pembayaran, mission report, transfer`,
   },
   {
     code: "APP-05",
@@ -253,6 +277,7 @@ Kata kunci: reimburse, reimbursement, ganti uang, nota, kuitansi, bukti pembayar
    - **Tujuan pembayaran**. Contoh: *Pelunasan invoice pakan udang batch Oktober*.
    - **Invoice atau dokumen pendukung**: link.
    - **Terkait kontrak**: *Sesuai kontrak yang sudah ada dengan vendor* dan/atau *Pembayaran sekali*.
+   - **Dibebankan ke proyek** (opsional): isi bila ini biaya sebuah proyek (lihat *Panduan: Pengajuan*, bagian Biaya proyek).
 3. Tekan **Kirim permintaan**.
 
 ![Form permintaan pembayaran](/prosedur/gambar/app05-form)
@@ -269,6 +294,8 @@ Kata kunci: reimburse, reimbursement, ganti uang, nota, kuitansi, bukti pembayar
 
 - Prioritas **Segera** tampil paling atas di antrian F&A dan berlabel merah. Pakai hanya bila benar-benar jatuh tempo.
 - Setiap status maksimal 2 hari kerja.
+- Bila dibebankan ke proyek, saat F&A menandai **Tandai ditransfer**, nilainya masuk jurnal proyek sebagai biaya (atau Capex bila pos anggarannya Capex) dan PIC proyek diberi tahu.
+- Admin boleh menyetujui permintaannya sendiri sampai tahap CEO; selain admin, pemohon tidak bisa memutuskan pengajuannya sendiri.
 
 ### Kalau ada masalah
 
@@ -299,6 +326,7 @@ Kata kunci: permintaan pembayaran, bayar vendor, invoice, transfer, rekening, vi
    - **Jarak (km)**: isi **jarak dari rumah Anda ke lokasi acara** (bukan dari kantor), sesuai Google Maps. Jarak ini menentukan zona (Lokal ≤ 30 km, Dalam provinsi ≤ 150 km, Luar provinsi). Di form tulisannya masih "Jarak dari kantor"; tetap isi dengan jarak dari rumah.
    - **Tiket pesawat/kereta/bus (estimasi)**, **Kendaraan pribadi (km pulang-pergi)**, **Estimasi representasi** (plafon per kegiatan: Direktur Rp700.000, Head dan Leader Rp500.000, lainnya Rp300.000).
    - **Uang muka diminta?** Ya/Tidak. Uang muka boleh diminta, termasuk untuk uang harian.
+   - **Dibebankan ke proyek** (opsional): isi bila dinas ini biaya sebuah proyek. Estimasi biaya masuk jurnal proyek saat uang muka dicairkan (atau saat dinas selesai bila tanpa uang muka); sesuaikan dengan FPTD.
 3. Periksa kotak **Perhitungan estimasi** (zona, jumlah hari, uang harian, hotel, transport, total). Angkanya dihitung otomatis dari golongan jabatan Anda. Perhitungan memakai semua hari kalender; **Sabtu, Minggu, dan libur hanya dibayar bila ada agenda tugas; Finance menyesuaikan saat verifikasi.**
 4. Bila kurang dari 3 hari kerja sebelum berangkat, tulis **alasan darurat**.
 5. Tekan **Kirim penugasan**.
@@ -324,6 +352,8 @@ Kata kunci: permintaan pembayaran, bayar vendor, invoice, transfer, rekening, vi
 ### Aturan penting
 
 - Golongan jabatan diatur admin (Admin > Karyawan); tarif per golongan di Admin > Tarif dinas.
+- Angka estimasi di form hanya perkiraan: saat disimpan, **sistem menghitung ulang** dengan rumus dan tarif resmi, jadi angka di pengajuan bisa berbeda dari yang tampil di layar. **Penugas** harus head, CEO, atau admin yang aktif.
+- Di atas form ada tautan **Baca SOP: …** ke prosedur dinas lengkap.
 - Uang dinas hanya untuk tugas **komersil** bagi perusahaan, dengan surat tugas atau perintah dari atasan.
 - Zona **Lokal** tidak mendapat uang harian: transport (Rp30.000–100.000) dan makan (Rp50.000–100.000) diganti sesuai nota.
 - Sabtu, Minggu, dan libur hanya dibayar bila ada agenda tugas; Finance menyesuaikan saat verifikasi.
@@ -352,7 +382,7 @@ Kata kunci: dinas, perjalanan dinas, surat tugas, ST, uang muka, uang harian, ho
 ### Langkah pemohon
 
 1. Buka **Pengajuan**, tekan **+ Pengadaan barang/jasa**.
-2. Isi **Judul kebutuhan** (mis. *Laptop untuk staf Digital Marketing*), **Spesifikasi** (merek/tipe, ukuran, kapasitas, atau lingkup jasa), **Jumlah** + **Satuan**, **Estimasi harga total (Rp)**, **Sudah dianggarkan?**, **Tanggal dibutuhkan**, dan lampiran (link, boleh kosong).
+2. Isi **Judul kebutuhan** (mis. *Laptop untuk staf Digital Marketing*), **Spesifikasi** (merek/tipe, ukuran, kapasitas, atau lingkup jasa), **Jumlah** + **Satuan**, **Estimasi harga total (Rp)**, **Sudah dianggarkan?**, **Tanggal dibutuhkan**, lampiran (link, boleh kosong), dan **Dibebankan ke proyek** (opsional; lihat *Panduan: Pengajuan*, bagian Biaya proyek).
 3. Tekan **Kirim permohonan**. Head departemen Anda meninjau maksimal 1×24 jam.
 4. Saat barang/jasa datang (status **PO terbit**), cek jumlah, spesifikasi, dan kondisi, lalu tekan **Diterima sesuai (GRN/BAST)**, atau **Retur ke vendor** (wajib catatan) bila tidak sesuai.
 
@@ -371,7 +401,7 @@ Kata kunci: dinas, perjalanan dinas, surat tugas, ST, uang muka, uang harian, ho
 | 7 | TechOps / pemohon | **Diterima sesuai (GRN/BAST)** atau **Retur ke vendor** → **Pengganti diterima sesuai** | Barang/jasa diterima |
 | 8 | Head F&A | **Setujui pembayaran (PO, GRN, invoice cocok)** | Pembayaran disetujui |
 | 9 | Finance | **Tandai dibayar ke vendor** | Dibayar ke vendor |
-| 10 | TechOps / Finance | Setelah barang diterima: bagian **Catat barang ke Stok / Aset**, pilih **Masuk stok**, **Jadi aset**, atau **Jasa / habis pakai** (jumlah boleh dibagi, total harus sama dengan jumlah PR), lalu **Simpan ke Stok / Aset** | Barang tercatat |
+| 10 | TechOps / Finance | Setelah barang diterima: bagian **Catat barang ke Stok / Aset / Stok proyek**, pilih **Masuk stok**, **Stok proyek** (bahan baku proyek yang dibebankan), **Jadi aset**, atau **Jasa / habis pakai** (jumlah boleh dibagi, total harus sama dengan jumlah PR), lalu **Simpan** | Barang tercatat |
 | 11 | Finance / TechOps | **Selesai: aset/stok dicatat** (catatan wajib; tombol baru muncul setelah langkah 10) | Selesai |
 
 ![Perbandingan vendor oleh TechOps](/prosedur/gambar/app07-vendor)
@@ -379,7 +409,11 @@ Kata kunci: dinas, perjalanan dinas, surat tugas, ST, uang muka, uang harian, ho
 ### Aturan penting
 
 - Minimal **3 vendor** dibandingkan, utamakan vendor di Approved Vendor List.
-- PR sampai PO maksimal 5 hari kerja; retur maksimal 1×24 jam.
+- PR sampai PO maksimal 5 hari kerja (dihitung dari pengiriman **terakhir** bila PR dikirim ulang); retur maksimal 1×24 jam.
+- Harga setiap vendor wajib **lebih dari 0** saat dibandingkan dan saat Head F&A memilih vendor.
+- **Batalkan PR**: setelah **PO terbit** atau saat **Retur**, Head F&A, admin, atau CEO bisa menekan **Batalkan PR** dan menulis alasan. Status menjadi **Ditolak**; pemohon dan TechOps diberi tahu.
+- Bahan baku yang dicatat ke **Stok proyek** tampil di tab Stok Dashboard realisasi proyek (mutasi *Bahan masuk*), lengkap dengan nomor PR.
+- Tahap **Selesai** tidak bisa dipilih sebelum barang dicatat (tombolnya disembunyikan dan database menolaknya).
 - Barang dicatat ke **[Stok](/stok)** atau **[Aset](/aset)** langsung dari halaman pengadaan: stok bertambah dengan referensi nomor PR/PO, dan aset baru dibuat berstatus *Diterima* dengan nilai dari harga vendor terpilih (F&A mendapat notifikasi registrasi). Pencatatan hanya sekali; koreksi lewat stock opname atau halaman aset.
 - Di setiap tahap, peninjau bisa **Perlu perbaikan** atau **Tolak** (wajib catatan).
 
@@ -412,7 +446,8 @@ Kata kunci: pengadaan, PR, purchase request, PO, purchase order, vendor, perband
    - **Perlu perbaikan**: kembali ke pemohon (tulis apa yang harus diperbaiki).
    - **Tolak**: wajib alasan.
    - **Kirim catatan saja**: bertanya tanpa mengubah status.
-5. Setelah uang dikirim, tekan **Tandai ditransfer** dan isi **Tanggal transfer** (bukti transfer boleh dilampirkan).
+5. Setelah uang dikirim, tekan **Tandai ditransfer** dan isi **Tanggal transfer** (bukti transfer boleh dilampirkan). **Kecuali klaim komisi**: komisi tidak ditransfer dari sini, tetapi dibayar lewat slip gaji (lihat di bawah).
+6. Antrian memuat **semua** pengajuan yang belum arsip. Tab arsip (Selesai, Ditolak, Ditransfer) hanya menampilkan 100 yang terbaru, tetapi jumlahnya tetap dihitung semua.
 
 ![Halaman Review F&A](/prosedur/gambar/app08-antrian)
 
@@ -422,7 +457,10 @@ Kata kunci: pengadaan, PR, purchase request, PO, purchase order, vendor, perband
 
 - **Perjalanan dinas**: **Verifikasi Finance** setelah surat tugas terbit → **Tandai uang muka dicairkan** (bila diminta) → **Tandai selesai** setelah FPTD & laporan misi masuk.
 - **Pengadaan**: **Verifikasi Finance** → **Terbitkan PO** → **Tandai dibayar ke vendor**. Head F&A memilih vendor (**Setujui vendor & metode**) dan **Setujui pembayaran (PO, GRN, invoice cocok)**.
-- **Klaim komisi**: centang **Penjualan sudah lunas** (cek pembayaran customer) sebelum **Terima**.
+- **Klaim komisi**: centang **Penjualan sudah lunas** (cek pembayaran customer) sebelum **Terima**. Setelah *Diterima*, tidak ada tombol Tandai ditransfer: komisinya otomatis muncul di **Admin > Rekap gaji** sebagai tambahan "Komisi <nomor>" dan dibayar saat admin menerbitkan slip gaji.
+- **Paket kelayakan & RAB proyek** (nomor *RA-…*): tinjau di sini; setelah **Terima** selalu berlanjut ke CEO.
+- **Pembatalan PR**: Head F&A, admin, dan CEO bisa menekan **Batalkan PR** pada PR berstatus PO terbit atau Retur (alasan wajib; status akhir Ditolak).
+- **Dibebankan ke proyek**: saat Anda menandai dibayar/ditransfer, baris biaya otomatis masuk jurnal proyek (dinas: saat uang muka dicairkan atau dinas selesai).
 
 ### Langkah CEO
 
@@ -431,7 +469,8 @@ Kata kunci: pengadaan, PR, purchase request, PO, purchase order, vendor, perband
 
 ### Aturan penting
 
-- Anda tidak bisa memutuskan pengajuan milik Anda sendiri.
+- Anda tidak bisa memutuskan pengajuan milik Anda sendiri. Satu pengecualian yang disengaja: admin boleh menyetujui pengajuannya sendiri sampai tahap CEO.
+- Bila tidak ada orang lain yang berhak memutuskan sebuah tahap, **admin mendapat notifikasi "Perlu tindakan admin"** dan pengingat SLA.
 - Setiap status maksimal **2 hari kerja**; semua tindakan dan catatan tercatat di riwayat dan terlihat pemohon.
 - Tulis catatan yang jelas: pemohon membacanya untuk memperbaiki pengajuan.
 
@@ -457,7 +496,7 @@ Kata kunci: review, review F&A, peninjau, finance, approval, persetujuan, CEO, m
 ### Mencatat lead
 
 1. Tekan **+ Catat lead** (atau menu **Catat lead**). Catat paling lambat **1×24 jam** setelah lead masuk.
-2. Isi **Tanggal lead masuk**, **Sumber lead** (Digital marketing, Referral, Event, Kunjungan, Lainnya), **Kode referral** (format *CRU-NAMA*, boleh kosong), **Nama customer**, kontak (no. HP/WA), lokasi (tambak/kota), **Produk yang diminati**, **Jumlah unit**, perkiraan nilai (Rp, excl. VAT), **PIC sales**, dan catatan kebutuhan.
+2. Isi **Tanggal lead masuk**, **Sumber lead** (Digital marketing, Referral, Event, Kunjungan, Lainnya), **Kode referral** (format *CRU-NAMA*, boleh kosong; wajib untuk sumber Referral), **Nama customer**, kontak (no. HP/WA), lokasi (tambak/kota), **PIC sales**, dan catatan kebutuhan. Untuk barangnya, isi **Produk**, **Unit**, dan nilai (Rp, excl. VAT) per baris; tekan **+ Tambah produk** bila lead meminta lebih dari satu produk (maksimal 20). Total unit dan total nilai tampil di bawahnya.
 3. Tekan **Simpan lead**. Nomor lead dibuat otomatis.
 
 ![Form Catat lead](/prosedur/gambar/app09-lead)
@@ -486,7 +525,9 @@ Buka lead, lalu gunakan panel **Ubah tahap**: pilih **Pindah ke tahap** lalu **S
 
 ### Aturan penting
 
-- Pastikan produk, unit, dan nilai sudah final sebelum closing: setelah closing data terkunci.
+- Pastikan produk, unit, nilai, dan kode referral sudah final sebelum closing: lead yang **pernah** closing terkunci untuk keempat isian itu, juga bila kemudian ditandai Gagal lalu dibuka lagi.
+- **Nama customer** otomatis dikelompokkan di **[Pelanggan](/pelanggan)** (lihat *Panduan: Pelanggan*): cukup ketik namanya; nama yang sama (huruf besar/kecil dan spasi tidak dibedakan) otomatis menjadi satu pelanggan.
+- Lead yang sudah closing punya bagian **Pengiriman alat** > **+ Buat pengiriman** (lihat *Panduan: Pengiriman alat*). Bila leadnya kemudian ditandai Gagal, TechOps, F&A, dan peminta mendapat notifikasi untuk setiap kiriman aktifnya.
 - **Tandai gagal** wajib alasan dan hanya bisa sebelum lunas. Head BDS/CEO/admin bisa **Buka lagi lead ini** atau memundurkan tahap (wajib alasan).
 - Penjualan lunas masuk realisasi **Target kuartal** dan bisa diklaim komisinya (lihat *Panduan: Klaim komisi*).
 
@@ -494,6 +535,8 @@ Buka lead, lalu gunakan panel **Ubah tahap**: pilih **Pindah ke tahap** lalu **S
 
 - **"Kode tidak dikenal"**: periksa kode referral di halaman **Profil** pemiliknya, atau kosongkan.
 - **"Tahap tidak bisa diubah …"**: tahap itu bukan wewenang Anda (mis. Lunas hanya Finance) atau urutannya belum sampai.
+- **Produk/unit/nilai tidak bisa diubah**: lead sudah pernah closing (terkunci). Minta head BDS/admin bila ada kesalahan.
+- **Tugas Anda menunggu di Beranda**: langkah lead yang menunggu Anda (Quotation = CMO/CEO, Closing = F&A, Lunas/Work order = TechOps) muncul di **Beranda > Menunggu saya**.
 
 Kata kunci: penjualan, sales, lead, pipeline, quotation, CMO, closing, sales order, SO, lunas, work order, instalasi, BAST, feedback, keluhan, referral`,
   },
@@ -514,18 +557,19 @@ Kata kunci: penjualan, sales, lead, pipeline, quotation, CMO, closing, sales ord
 3. Barang baru: tekan **+ Barang stok**, isi nama barang/komponen, kode, produk terkait, **Satuan**, **Stok minimal**, lalu **Simpan**.
 4. Mencatat barang masuk/keluar: **klik baris barangnya**, lalu tekan **+ Masuk**, **− Keluar**, atau **Stock opname**; isi jumlah, **Tanggal**, **Referensi**, dan **Catatan**, lalu **Simpan mutasi stok**. Lima mutasi terakhir barang itu tampil di baris yang sama.
 5. Barang dari pengadaan dicatat dari halaman pengadaannya (lihat *Panduan: Pengadaan barang & jasa*), bukan di sini, agar tertaut ke PR-nya.
-6. Work order instalasi di Penjualan mengurangi stok **otomatis**; jangan dicatat dua kali.
+6. Work order instalasi di Penjualan mengurangi stok **otomatis**; jangan dicatat dua kali. Alat di kiriman yang diberi tanda **Kurangi stok** dipotong otomatis saat kiriman masuk **Dalam perjalanan** (hanya untuk kiriman tanpa lead; kiriman dari lead sudah dipotong saat work order).
+   - Catatan **Keluar** atau penyesuaian yang membuat stok tercatat **menjadi minus ditolak** oleh sistem. Bila fisik memang berbeda, catat **Stock opname**. Bila stok sebuah barang berubah dari nol/positif menjadi minus (mis. lewat potongan otomatis), TechOps dan F&A mendapat notifikasi *Aset & stok*.
 7. Koreksi dilakukan lewat **Stock opname** (penyesuaian), bukan menghapus mutasi. Riwayat semua barang ada di bagian **Riwayat mutasi semua barang**.
 
 ![Halaman Stok](/prosedur/gambar/app10-stok)
 
 ### Aset
 
-Daftar aset dibagi per tab: **Semua aktif**, **Perlu tindakan** (belum diregistrasi, rusak, hilang, usul hapus), **Ditempatkan**, **Terdaftar, belum ditempatkan**, dan **Dihapus**. Saring dengan **kategori**, **lokasi**, atau pencarian (kode, nama, penerima, nomor PR), lalu tekan **Terapkan**.
+Daftar aset dibagi per tab: **Semua aktif**, **Perlu tindakan** (belum diregistrasi, rusak, hilang, usul hapus), **Ditempatkan**, **Terdaftar, belum ditempatkan**, dan **Dihapus**. Saring dengan **kategori**, **lokasi**, **pemegang** (aset apa saja yang dipegang seseorang), atau pencarian (kode, nama, penerima, nomor PR), lalu tekan **Terapkan**. Aset yang Anda pegang juga tampil di **[Tanggung jawab](/tanggung-jawab)** > *Aset yang dipegang*. Nama penerima/customer di detail aset adalah tautan ke halaman **Pelanggan**.
 
 1. **Serah terima (TechOps):** aset dari pengadaan dibuat otomatis saat barang pengadaan dicatat. Untuk aset lain, tekan **+ Serah terima aset**, isi **Nama aset**, **Kategori**, **Tanggal serah terima (BAST)**, **Lokasi**, nilai perolehan, umur manfaat (bulan), referensi (No. PO/GRN/link BAST), lalu **Simpan serah terima**. Status: *Diterima (belum terdaftar)*.
 2. **Registrasi (Finance, ≤ 5 hari kerja setelah BAST):** buka aset, isi bagian **Registrasi aset**, tekan **Registrasi & beri kode**. Kode unik dibuat otomatis. Status: *Terdaftar*.
-3. **Penempatan (TechOps):** isi **Penerima** dan **Lokasi penempatan**, tekan **Tandai ditempatkan**. Untuk menarik kembali: **Tarik kembali ke gudang**.
+3. **Penempatan (TechOps):** isi **Pemegang karyawan** (pilih dari daftar bila dipegang karyawan; boleh kosong), **Penerima** (nama pemegang di luar perusahaan atau keterangan) dan **Lokasi penempatan**, tekan **Tandai ditempatkan**. Bila Pemegang karyawan dipilih, nama penerima otomatis mengikuti namanya. Untuk menarik kembali: **Tarik kembali ke gudang**.
 4. **Pemeliharaan & stock opname:** catat di riwayat aset dengan **Jenis catatan** *Pemeliharaan* atau *Stock opname*, lalu **Simpan**.
 5. **Rusak/hilang (siapa saja, ≤ 1 hari kerja):** tulis keterangan, tekan **Lapor rusak** atau **Lapor hilang**. Setelah diperbaiki, TechOps menekan **Sudah beres, kembali terdaftar**.
 6. **Penghapusan:** tulis alasan, tekan **Usulkan penghapusan**. Aset baru *Dihapus* setelah **CEO dan Head F&A** sama-sama menekan **Setujui penghapusan**; salah satu boleh **Tolak penghapusan**.
@@ -535,12 +579,14 @@ Daftar aset dibagi per tab: **Semua aktif**, **Perlu tindakan** (belum diregistr
 ### Aturan penting
 
 - Lapor rusak/hilang, usul hapus, tolak, dan kembali terdaftar **wajib** keterangan di kolom catatan.
-- Barang dari pengadaan yang sudah diterima dicatat ke Aset atau Stok lewat tombol **Simpan ke Stok / Aset** di halaman pengadaan; aset dan mutasi stoknya menampilkan nomor PR yang bisa diklik.
+- Barang dari pengadaan yang sudah diterima dicatat ke Aset atau Stok lewat bagian **Catat barang ke Stok / Aset / Stok proyek** di halaman pengadaan; aset dan mutasi stoknya menampilkan nomor PR yang bisa diklik. Bahan baku proyek dicatat ke **Stok proyek** (bukan halaman Stok ini; lihat *Panduan: Dashboard realisasi proyek*).
+- Aset yang ikut sebuah kiriman otomatis pindah lokasi dan penerima saat kiriman ditandai diterima.
 
 ### Kalau ada masalah
 
 - **"Tulis keterangan/alasan dulu di kolom catatan"**: isi keterangan sebelum menekan tombol.
 - **Tidak bisa mencatat mutasi stok**: hanya TechOps, Finance, dan admin; minta mereka mencatatnya.
+- **Catatan Keluar ditolak karena stok akan minus**: periksa jumlah dan stok tercatat; koreksi dengan Stock opname.
 
 Kata kunci: stok, inventaris, gudang, mutasi stok, opname, supply demand, aset, BAST, registrasi aset, kode aset, penempatan, pemeliharaan, rusak, hilang, penghapusan aset`,
   },
@@ -551,7 +597,7 @@ Kata kunci: stok, inventaris, gudang, mutasi stok, opname, supply demand, aset, 
     dept: "AQ",
     body: `> Buka menu **Project Management > [Project berjalan](/projects)**.
 
-**Tujuan:** mengelola proyek Aquagrowth, Mini RAS, Workshop, dan Pelatihan dari identifikasi peluang, kelayakan finansial & RAB, kontrak, sampai eksekusi dan panen; dana masuknya otomatis menjadi realisasi target kuartal. Proyek **Grant** dan **CSR** memakai alur yang lebih sederhana (bagian 5).
+**Tujuan:** mengelola proyek Aquagrowth, Mini RAS, Workshop, dan Pelatihan dari identifikasi peluang, kelayakan finansial & RAB, kontrak, sampai eksekusi dan panen; dana masuknya dicatat F&A (Aquagrowth: sebagai modal investor, lainnya sebagai pendapatan target kuartal). Proyek **Grant** dan **CSR** memakai alur yang lebih sederhana (bagian 5).
 
 **Siapa:** semua karyawan bisa melihat dan memberi catatan. Tim Aquaculture (AQ), admin, dan CEO mengubah data & tahap (Grant/CSR: PIC proyek juga boleh update status). F&A meninjau paket RAB; CEO menyetujui. Corporate Affairs membantu kontrak. F&A/admin/CEO mencatat dana masuk.
 
@@ -590,7 +636,12 @@ Gunakan panel **Ubah tahap** di halaman proyek:
 
 ### 4. Dana masuk (F&A / admin / CEO)
 
-Begitu proyek masuk **Eksekusi & monitoring**, F&A otomatis mendapat notifikasi yang langsung membuka bagian **Dana masuk**. Setelah kontrak ditandatangani, catat setiap uang yang sudah masuk rekening di **Catat dana masuk**: **Nominal**, **Tanggal diterima**, keterangan, dan **Label alokasi target** (bawaan *Aquagrowth*; panen yang dijual lewat Busdev bisa *Trading Ikan*), lalu **Simpan dana masuk**. Dana ini langsung terhitung di **[Target kuartal](/kpi/target)**.
+Begitu proyek masuk **Eksekusi & monitoring**, F&A otomatis mendapat notifikasi yang langsung membuka bagian **Dana masuk**. Setelah kontrak ditandatangani, catat setiap uang yang sudah masuk rekening di **Catat dana masuk**: **Nominal**, **Tanggal diterima**, keterangan, lalu **Simpan dana masuk**.
+
+- **Aquagrowth**: dana masuk = **modal investor**, bukan penjualan. Ia tercatat di jurnal proyek sebagai *Modal investor* (Lunas) dan **tidak** masuk realisasi **[Target kuartal](/kpi/target)**; form tidak punya label alokasi. Bagian yang masuk target adalah **bagi hasil Crustea** (investor 70 : Crustea 30): F&A mencatatnya sebagai pendapatan biasa dengan alokasi *Aquagrowth* di Target kuartal.
+- **Jenis lain**: dana tercatat sebagai pemasukan *Dana masuk* di jurnal proyek dan otomatis menjadi pendapatan di Target kuartal dengan **Label alokasi target** yang Anda pilih (mis. *Trading Ikan* untuk panen yang dijual lewat Busdev).
+- Mengubah atau menghapus dana masuk tercatat di riwayat proyek dan PIC mendapat notifikasi.
+- Pemasukan lain proyek (jurnal) diatur di **Dashboard realisasi proyek** (lihat *Panduan: Dashboard realisasi proyek*).
 
 ### 5. Grant, CSR & Proyek lain
 
@@ -604,7 +655,9 @@ Begitu proyek masuk **Eksekusi & monitoring**, F&A otomatis mendapat notifikasi 
 
 - Batal, mundur tahap, buka lagi, dan selesai **wajib** catatan/alasan. Proyek tidak bisa dibatalkan saat paket sedang di F&A/CEO.
 - Jenis proyek hanya bisa diganti di tahap *Identifikasi peluang* (dan sebelum ada paket RAB).
-- Lampiran hanya berupa link. Pengadaan barang untuk proyek tetap lewat *Panduan: Pengadaan barang & jasa*.
+- Lampiran hanya berupa link. Pengadaan barang untuk proyek tetap lewat *Panduan: Pengadaan barang & jasa*; pilih proyeknya di **Dibebankan ke proyek** agar biayanya otomatis masuk jurnal.
+- Proyek yang sudah **Batal** atau **Selesai** tidak bisa dipilih sebagai proyek biaya pengajuan baru.
+- Realisasi dan anggaran harian proyek ada di **Project Management > Dashboard realisasi** (hanya dilihat/dicatat sesuai hak).
 - Centang KPI departemen tetap dilakukan manual di **Monitoring KPI**.
 
 ### Kalau ada masalah
@@ -636,7 +689,7 @@ Kata kunci: project management, proyek, aquaculture, akuakultur, grant, hibah, C
 2. **Penjualan dari Pipeline penjualan** (disarankan): di bagian **Ambil dari modul Penjualan** muncul penjualan yang sudah closing dengan kode referral Anda (atau Anda PIC sales-nya). Tekan **+ Tambahkan**. Isinya terisi otomatis.
 3. **Penjualan di luar modul Penjualan**: tekan **+ Tambah baris penjualan**, isi **Nama customer**, **No. Invoice / PO / Kontrak**, **Tanggal closing**, **Produk**, **Jumlah unit**, total penjualan (Rp, excl. VAT), justifikasi (link bukti leads), dan kode referral.
 4. Satu klaim boleh berisi beberapa baris penjualan. Periksa **Total komisi (perkiraan)**, lalu tekan **Kirim klaim komisi**.
-5. Pantau statusnya: **Belum di-review → Sedang di-review → Diterima → Ditransfer**.
+5. Pantau statusnya: **Belum di-review → Sedang di-review → Diterima → Ditransfer**. Setelah **Diterima**, komisi **tidak ditransfer terpisah**: otomatis masuk **Admin > Rekap gaji** sebagai tambahan bernama "Komisi <nomor>" dan dibayar bersama gaji saat admin menerbitkan slip gaji. Statusnya menjadi **Ditransfer** (dengan tanggal terbit slip) saat slip diterbitkan; Anda juga diberi notifikasi.
 
 ![Form klaim komisi](/prosedur/gambar/app12-form)
 
@@ -656,16 +709,19 @@ Angka di form adalah perkiraan; angka final dihitung sistem saat klaim disimpan.
 ### Aturan penting
 
 - Komisi **diterima hanya bila penjualan sudah lunas**: untuk baris dari Pipeline penjualan, Finance sudah menandai *Lunas*; untuk baris manual, F&A mencentang **Penjualan sudah lunas** setelah mengecek pembayaran customer.
-- Satu penjualan hanya bisa diklaim **sekali**.
+- Satu penjualan hanya bisa diklaim **sekali**: kombinasi **No. invoice + produk** tidak boleh muncul dua kali di klaim mana pun (selain yang Ditolak).
+- Baris **manual** hanya boleh memakai **kode referral Anda sendiri** (atau dikosongkan). Penjualan yang nomor invoice-nya sudah ada sebagai No. SO di Pipeline penjualan **wajib** diklaim lewat lead, bukan baris manual.
+- Komisi dibayar lewat slip gaji, bukan transfer terpisah (keputusan Athar 4 Des 2026).
 - Harga jual di bawah harga minimal (melewati diskon maksimal) menurunkan profit, sehingga komisinya ikut turun.
 
 ### Kalau ada masalah
 
 - **Penjualan tidak muncul di "Ambil dari modul Penjualan"**: lead belum closing, kode referral di lead bukan milik Anda, atau sudah pernah diklaim.
+- **Klaim ditolak karena invoice sudah ada di Penjualan atau sudah diklaim**: ambil lewat lead, atau hubungi F&A.
 - **"Produk ini belum/tidak berlaku pada tanggal closing tersebut"**: periksa tanggal closing, atau hubungi F&A untuk master produk.
 - **"Profit ≤ 0: komisi baris ini 0"**: harga jual tidak di atas HPP.
 
-Kata kunci: komisi, klaim komisi, referral, kode referral, CRU, HPP, profit, persen komisi, master produk, lunas, insentif penjualan`,
+Kata kunci: komisi, klaim komisi, referral, kode referral, CRU, HPP, profit, persen komisi, master produk, lunas, insentif penjualan, slip gaji, rekap gaji`,
   },
   {
     code: "APP-13",
@@ -699,10 +755,11 @@ Kata kunci: komisi, klaim komisi, referral, kode referral, CRU, HPP, profit, per
 | Tugas | ya | judul, status, deadline, PIC, sprint, dll. | ya (admin/head) | Aturan sama dengan form tugas; riwayat tercatat otomatis |
 | Monitoring KPI | tidak | realisasi, keterangan, selesai, catatan (satu kuartal) | tidak | Mengosongkan Realisasi = menghapus realisasi kuartal itu |
 | Program / detail program | ya | judul, tenggat, PIC, selesai | ya | Program milestone baru wajib dipilih; milestone lama tidak bisa dipindah program |
-| Penjualan | ya | data lead | tidak | **Tahap tidak bisa diubah lewat file**; produk/nilai terkunci setelah closing atau bila lebih dari satu produk |
+| Penjualan | ya | data lead | tidak | **Tahap tidak bisa diubah lewat file**; produk/unit/nilai/kode referral terkunci setelah lead pernah closing atau bila lebih dari satu produk |
 | Produk (admin/F&A) | ya | harga, HPP, % komisi, dll. | tidak | Satu baris = satu versi harga. Baris baru dengan **Kode produk yang sama** = versi harga baru (versi lama ditutup otomatis); Kode kosong = produk baru |
 | Aset (TechOps/Finance/admin) | ya | data aset | tidak | **Status aset tidak bisa diubah lewat file** (ada alur persetujuan sendiri) |
 | Stok (TechOps/Finance/admin) | ya | data barang | tidak | Kolom **Hitung fisik** = stok opname: selisih dengan Stok tercatat dicatat otomatis sebagai penyesuaian. Dilewati bila stok sudah bergerak sejak ekspor |
+| Tarif ongkir (TechOps/F&A/admin/CEO, di halaman Cek ongkir) | ya | harga, diskon (%), estimasi, kesimpulan | ya (tulis HAPUS) | Bagian **Ubah banyak tarif lewat Excel** |
 | Pengiriman (TechOps/F&A/admin/CEO) | ya (jadi permintaan, Menunggu ongkir) | data kiriman, ekspedisi, resi, ongkir, nota | tidak | Satu baris = satu kiriman; kolom **Alat** dipisah titik koma, jumlah pakai x: *EBII x1 Unit; Mini Aerator x4 Unit*. **Tahap tidak bisa diubah lewat file**; kiriman Selesai/Batal dilewati |
 
 ### Aturan penting
@@ -734,7 +791,7 @@ Kata kunci: excel, ekspor, impor, unggah, unduh, ubah massal, bulk, xlsx, tugas,
   },
   {
     code: "APP-14",
-    title: "Panduan: Reminder & morning brief (Beranda)",
+    title: "Panduan: Beranda, Reminder & pencarian",
     sort: 114,
     body: `> Ada di bagian atas **[Beranda](/)**, dan versi penuhnya di **[Reminder](/reminder)**. Berlaku untuk semua karyawan; versi departemen dan seluruh perusahaan hanya untuk head, CEO, dan admin.
 
@@ -748,7 +805,7 @@ Kata kunci: excel, ekspor, impor, unggah, unduh, ubah massal, bulk, xlsx, tugas,
 ### Membaca Reminder
 
 1. Pekerjaan dikelompokkan per departemen, lalu per tenggat: **Terlambat** (1-7 hari lewat), **Hari ini**, **Besok**, dan **2-3 hari lagi**.
-2. Yang masuk: **tugas** (belum selesai), **milestone program**, **program** (tenggat = tanggal selesai), dan **pengajuan** (tenggat = batas SLA).
+2. Yang masuk: **tugas** (belum selesai), **milestone program**, **program** (tenggat = tanggal selesai), **pengajuan** (tenggat = batas SLA), dan **pengiriman** yang sudah punya tanggal kirim tetapi belum berangkat (diingatkan ke peminta).
 3. Ketuk sebuah baris untuk membuka datanya. Beranda menampilkan 8 baris pertama; sisanya ada di **Lihat semua**.
 4. Pekerjaan yang terlambat **lebih dari 7 hari** tidak ditulis satu per satu, hanya jumlahnya (*+4 pekerjaan terlambat lebih dari 7 hari*).
 5. Lead penjualan dan proyek tidak punya tenggat, jadi hanya ada **tautan** di bawahnya sebagai pengingat untuk mengecek.
@@ -768,6 +825,23 @@ Kata kunci: excel, ekspor, impor, unggah, unduh, ubah massal, bulk, xlsx, tugas,
 - Karyawan biasa tidak bisa membuka versi departemen atau seluruh perusahaan, walau mengubah alamat halaman.
 - Reminder bukan **pengingat pribadi** di tugas; itu fitur lain.
 
+### Menunggu saya (di Beranda)
+
+Di bagian **Perlu perhatian saya** ada tiga tab: **Tugas saya**, **Menunggu saya**, dan **Pengajuan saya** (di HP berupa tab). **Menunggu saya** menggabungkan semua antrian yang menunggu tindakan Anda:
+
+- pengajuan yang menunggu Anda (sesuai peran: peninjau, penugas, head, CEO, TechOps, dan sebagainya);
+- persetujuan ongkir pengiriman (F&A/CEO);
+- usul penghapusan aset yang belum Anda setujui (CEO atau Head F&A);
+- masukan baru (Corporate Affairs; tanpa isi dan pengirim);
+- langkah lead penjualan (Quotation = CMO/CEO, Closing = F&A, Lunas/Work order = TechOps);
+- proyek yang sudah Eksekusi tetapi belum ada dana masuk (F&A).
+
+Admin tidak dihitung di antrian ini. Bila salah satu antrian gagal dimuat, Beranda memberi pesan, bukan menampilkannya sebagai kosong.
+
+### Pencarian di semua modul
+
+Kotak **Cari nomor / nama...** di bilah atas (di HP: ikon kaca pembesar) mencari sekaligus di **pengajuan, tugas, lead penjualan, pelanggan, pengiriman, aset, stok, proyek, program, dan prosedur** (ketik lalu tekan Enter; hasilnya di halaman **Cari**, maksimal 8 per modul, tekan satu untuk membukanya). Yang tidak boleh Anda lihat tidak muncul. Bila satu modul gagal dicari, pesannya tampil di bagian modul itu saja. Karyawan tidak bisa dicari di sini.
+
 ### Susunan Beranda dan Dashboard
 
 - **Beranda** = pekerjaan saya hari ini: Reminder, Perlu perhatian saya, Catat pekerjaan, pintasan, dan target kuartal satu baris.
@@ -778,8 +852,9 @@ Kata kunci: excel, ekspor, impor, unggah, unduh, ubah massal, bulk, xlsx, tugas,
 - **Tab Departemen/Semua tidak ada**: tab itu hanya untuk head, CEO, dan admin.
 - **Pekerjaan tidak muncul**: pastikan tugas punya tenggat dan Anda tercatat sebagai PIC (untuk tab Saya). Tenggat lebih dari 3 hari lagi tidak ditampilkan.
 - **Tombol salin tidak bereaksi**: pakai kotak teks yang muncul, lalu salin manual.
+- **Kartu Reminder menulis "gagal dimuat"**: data Reminder tidak terbaca saat itu (bukan berarti kosong); muat ulang halaman. Email ringkasan pagi tidak dikirim bila datanya gagal dibaca.
 
-Kata kunci: reminder, morning brief, whatsapp, salin, tenggat, terlambat, hari ini, besok, beranda, dashboard tim, pengingat`,
+Kata kunci: reminder, morning brief, whatsapp, salin, tenggat, terlambat, hari ini, besok, beranda, dashboard tim, pengingat, menunggu saya, cari, pencarian, cari nomor`,
   },
   {
     code: "APP-15",
@@ -816,7 +891,12 @@ Kata kunci: reminder, morning brief, whatsapp, salin, tenggat, terlambat, hari i
 - Kiriman untuk penjualan **tidak** mengurangi stok lagi: stok sudah berkurang saat work order di lead.
 - Kiriman **bukan penjualan** (sampel, hibah, ganti unit): centang **Kurangi stok saat dikirim** pada barang stok. Stok berkurang sekali saat **Sudah dikirim**, dan mutasinya di halaman Stok bertuliskan nomor K-… yang bisa diklik. Jangan dicentang untuk pindah gudang atau pameran yang barangnya kembali.
 - Kondisi selain *Baik* (rusak ringan, rusak berat, kurang jumlah) wajib dijelaskan di catatan.
-- Ongkir yang ditalangi karyawan diajukan lewat **Reimburse** seperti biasa.
+- Ongkir yang ditalangi karyawan: di halaman kiriman tekan **Ajukan reimburse ongkir** (lihat *Panduan: Klaim reimburse*, bagian Reimburse ongkir kiriman). Satu kiriman satu reimburse aktif.
+- **Kiriman untuk proyek** (dipilih saat meminta): saat kiriman **Selesai** dan ongkirnya lebih dari 0, ongkir otomatis masuk jurnal proyek sebagai biaya *Ongkir pengiriman* (Lunas bila dibayar F&A langsung, atau bila reimburse ongkirnya sudah Ditransfer).
+- **Ongkir, biaya tambahan, pembayar, dan link nota** hanya bisa diisi TechOps, F&A, admin, dan CEO; isian peminta lain untuk kolom itu dikosongkan sistem. Ekspedisi, resi, dan serah terima boleh diisi peminta.
+- Setelah stok sebuah alat **sudah dipotong** (kiriman berangkat), alat itu tidak bisa dihapus dari kiriman dan barang/jumlahnya terkunci; selisih dikoreksi TechOps/F&A lewat halaman Stok. Tanda **Kurangi stok** dan tautan ke aset hanya bisa diatur TechOps, F&A, dan admin.
+- Kiriman yang tertaut lead hanya boleh berangkat bila leadnya sudah **closing** dan tidak Gagal.
+- Kiriman yang punya tanggal kirim tetapi belum berangkat muncul di **Reminder** dan **Kalender** peminta.
 - Opsi ongkir terkunci setelah disetujui F&A. Kiriman yang sudah selesai atau batal tidak bisa diubah.
 
 ### Kalau ada masalah
@@ -841,7 +921,7 @@ Kata kunci: pengiriman, kirim alat, delivery, ekspedisi, kargo, travel, ongkir, 
 
 1. Pilih cakupan: **Saya** (pekerjaan saya + acara untuk semua karyawan + acara yang saya buat/ikuti), **departemen saya**, atau **Semua**.
 2. Ganti bulan dengan tombol **‹** dan **›**; **Hari ini** kembali ke bulan berjalan.
-3. Saring jenis dengan tombol **Tugas, Milestone, Program, Pengajuan, Pengiriman, Acara, Libur** (ketuk untuk mematikan/menyalakan).
+3. Saring jenis dengan tombol **Tugas, Milestone, Program, Pengajuan, Pengiriman, Dinas, Pengingat, Proyek, Periode ATS, Acara, Libur** (ketuk untuk mematikan/menyalakan). **Dinas** = tanggal berangkat-pulang perjalanan dinas (pemohon dan penugas); **Pengingat** = pengingat pribadi dari tugas (hanya cakupan *Saya*); **Proyek** = perkiraan mulai proyek (PIC); **Periode ATS** = akhir periode log kerja tanggal 28 (semua karyawan).
 4. Di HP kalender tampil sebagai daftar per hari (hari ini di atas); di komputer sebagai kotak bulan (maks. 3 item per tanggal + **n lagi**).
 5. Ketuk item untuk membuka halaman asalnya. Tanggal diubah di halaman asal itu, bukan di kalender.
 6. Pengajuan hanya ditulis **nomor dan tahapnya**, tanpa nilai rupiah. Tenggat pengajuan = batas SLA.
@@ -865,7 +945,7 @@ Kata kunci: pengiriman, kirim alat, delivery, ekspedisi, kargo, travel, ongkir, 
 3. Tekan **Buka Google Calendar** (sebaiknya di komputer), atau buka calendar.google.com > **+** di samping *Kalender lain* > **Dari URL**.
 4. Tempel alamat, lalu **Tambahkan kalender**. Kalender *Crustea · nama Anda* muncul di Google Calendar komputer dan HP (akun Google yang sama).
 
-Isinya: tenggat tugas Anda (PIC/support), milestone Anda, acara (untuk semua karyawan, departemen Anda, atau yang Anda buat/ikuti), dan hari libur, dari 60 hari lalu sampai setahun ke depan. Tanpa nilai rupiah dan tanpa catatan.
+Isinya: tenggat tugas Anda (PIC/support), milestone Anda, acara (untuk semua karyawan, departemen Anda, atau yang Anda buat/ikuti), dan hari libur (jenis Dinas, Pengingat, Proyek, dan Periode ATS belum ikut di langganan Google), dari 60 hari lalu sampai setahun ke depan. Tanpa nilai rupiah dan tanpa catatan.
 
 ### Aturan penting
 
@@ -893,6 +973,10 @@ Kata kunci: kalender, calendar, jadwal, agenda, acara, event, rapat, meeting, un
 
 **Siapa:** semua karyawan, di setiap perangkat yang dipakai. Tidak perlu install aplikasi.
 
+### Pop-up perkenalan
+
+Saat Anda membuka aplikasi di browser yang mendukung notifikasi (dan belum pernah menolak izinnya), sekitar 1,5 detik kemudian muncul pop-up **"Baru: notifikasi langsung di HP / komputer"**. Tekan **Nyalakan notifikasi** (lalu pilih **Izinkan / Allow** saat browser bertanya) atau **Nanti saja**. Jawaban Anda diingat di browser itu, jadi pop-up **hanya muncul satu kali** per browser; tombol di lonceng dan Profil tetap bisa dipakai kapan saja. Pop-up tidak muncul di perangkat yang notifikasinya sudah aktif.
+
 ### Mengaktifkan
 
 1. Buka aplikasi di browser perangkat itu (Chrome di Android, Chrome/Edge di komputer).
@@ -909,7 +993,9 @@ Notifikasi hanya bisa bila aplikasi ditambahkan ke Layar Utama: buka alamat apli
 
 - Pemberitahuan **sama dengan isi lonceng**; mengetuknya membuka halaman terkait (tugas, pengajuan, acara, ...).
 - Pengingat dibuat otomatis **tiap 5 menit**, jadi bisa terlambat beberapa menit.
-- **Jam tenang 21.00–06.00 WIB**: pemberitahuan ditahan sampai pukul 06.00, kecuali pengingat acara yang mulai 30 menit lagi.
+- **Jam tenang 21.00–06.00 WIB**: pemberitahuan ditahan sampai pukul 06.00, kecuali pengingat acara yang mulai 30 menit lagi. Pengingat H-1 yang tertahan dikirim pagi harinya dengan awalan **"Hari ini:"**, dan tidak dikirim bila acaranya sudah mulai.
+- Notifikasi hanya dikirim lewat layanan push resmi browser (Google, Mozilla, Microsoft, Apple); perangkat dengan layanan lain ditolak saat diaktifkan.
+- Karyawan yang dinonaktifkan tidak lagi menerima notifikasi dan email.
 - Bila lebih dari 3 pemberitahuan datang sekaligus, digabung menjadi satu: *Anda punya N pemberitahuan baru*.
 - **Pengingat acara**: untuk pembuat dan peserta acara, sehari sebelumnya (H-1) dan 30 menit sebelum mulai (acara berjam).
 - Pemberitahuan yang sudah Anda baca di lonceng tidak dikirim lagi ke perangkat.
@@ -935,6 +1021,503 @@ Selain notifikasi di perangkat, ada **satu email tiap hari kerja pukul 07.00 WIB
 - **Email tidak masuk**: cek folder Spam, lalu tandai *Bukan spam*. Bila tetap tidak ada, hubungi admin.
 
 Kata kunci: notifikasi, notification, push, pemberitahuan, pengingat, reminder, HP, android, iphone, browser, izin, allow, lonceng, jam tenang, email, ringkasan pagi, surel`,
+  },
+  // ---------- Bagian D: KPI, program, proyek, data master, organisasi, admin ----------
+  {
+    code: "APP-18",
+    title: "Panduan: Monitoring KPI & Target kuartal",
+    sort: 118,
+    body: `> Buka menu **[Monitoring KPI](/kpi)** dan **[Target kuartal](/kpi/target)**. Semua karyawan bisa melihat; yang boleh mengisi mengikuti peran (lihat *Siapa*).
+
+**Tujuan:** memantau KPI tiap departemen (centang selesai, angka realisasi per kuartal) dan membandingkan target pendapatan kuartal dengan realisasinya per divisi.
+
+**Siapa:**
+- **Mencentang, mengisi angka, dan menulis catatan KPI:** PIC item (bila PIC-nya orang), seluruh anggota departemen (bila PIC-nya "Departemen"), head departemen itu, admin, dan CEO.
+- **Tambah, ubah, hapus item KPI:** admin, CEO, dan head departemen item tersebut.
+- **Ubah target kuartal dan membuat kuartal baru:** admin dan CEO.
+- **Mencatat pendapatan lain:** F&A, admin, dan CEO.
+
+### Mengisi KPI departemen
+
+1. Buka **Monitoring KPI**. Pilih kuartal dengan panah **←** **→** (mis. *Realisasi Q4 2026*), lalu saring dengan tombol departemen, **Status**, atau pilihan **PIC** (*KPI saya* = item yang jadi tanggung jawab Anda).
+2. Pada item milik Anda, tekan kotak centang untuk **Tandai selesai** / **Tandai belum selesai**.
+3. Untuk KPI bertarget angka, tekan **Isi angka** pada baris *Realisasi Qn tahun*, ketik nilainya (dan keterangan bila perlu), lalu simpan. Capaian tampil sebagai persen: **realisasi ÷ target**. Mengosongkan angka berarti menghapus realisasi kuartal itu.
+4. Tekan **+ Catatan** (atau **Ubah catatan**) untuk menulis catatan realisasi, mis. link bukti atau alasan belum tercapai, lalu **Simpan**.
+5. Item yang punya **Realisasi otomatis dari target** menampilkan angka otomatis (*otomatis dari target*) bila Anda belum mengisi angka sendiri. Tekan **Ganti dengan angka manual** untuk menimpanya; angka manual selalu menang.
+6. **Isi banyak sekaligus:** bagian **Isi realisasi banyak item lewat Excel** (lihat *Panduan: Ubah banyak data lewat Excel*; file hanya untuk satu kuartal dan tidak bisa menambah/menghapus item).
+
+### Menambah dan mengubah item (admin, CEO, head)
+
+1. Tekan **+ Tambah item KPI** (atau **Ubah item** pada barisnya).
+2. Isi **Departemen**, **Kode objective** (mis. BDS-A.1) dan **Objective**, **Item KPI**, **PIC** (satu orang, atau *Departemen … (semua anggota)*), **Target** dan **Satuan**, **Periode target** (*Per kuartal*), **Minggu target** (bentuk bulan-minggu, mis. 9-W1;9-W2), **Program terkait** (boleh kosong; item tampil di halaman program itu), dan **Realisasi otomatis dari target** (untuk KPI pendapatan; boleh kosong).
+3. Tekan **Tambah item** / **Simpan perubahan**. Tombol **Hapus item** (dengan konfirmasi) ada di formulir ubah.
+
+### Target kuartal
+
+1. Buka **Target kuartal** (tombol di kanan atas halaman KPI). Pilih kuartal; saring per divisi (**Bisdev**, **Aquaculture**, **TechOps**; Open Project termasuk TechOps).
+2. Bagian **Target per divisi** menunjukkan setiap **sumber target** (mis. penjualan teknologi, proyek, trading): bobot atau target alokasi, proyeksi, dan strategi. Klik ringkasan divisi untuk melihat rincian dan progres strategi.
+3. **Realisasi per divisi** = pendapatan yang **sudah Lunas**, dihitung pada **bulan lunasnya**. Penjualan teknologi masuk **otomatis** dari lead yang ditandai Lunas di Pipeline penjualan.
+4. Pendapatan lain (proyek, trading, grant, dan sebagainya) dicatat di bagian **Pendapatan lain**: **F&A, admin, atau CEO** menekan tombol tambah, lalu mengisi **Keterangan**, **Tanggal**, **Status** (*Lunas (PAID)* atau *Belum lunas*), **Nilai**, dan **Alokasi (sumber target)**. Hanya yang Lunas dihitung. Alokasi harus sama persis dengan label salah satu sumber; bila tidak, uangnya masuk **Alokasi lain / belum dipilih**.
+5. Kotak kuning **"Masuk Alokasi lain, bukan ke sumber target"** memberi tahu pendapatan Lunas yang labelnya kosong atau tidak cocok. Perbaiki dengan **Ubah** pada baris pendapatannya, atau samakan label sumber di **Ubah target**.
+6. **Ubah target (admin/CEO):** tekan **Ubah target**, ubah total, **+ Sumber** (nama, **Divisi PIC**, **Bobot (%)** atau **Target alokasi tetap**, label alokasi, centang *Realisasi otomatis dari Pipeline penjualan* untuk penjualan teknologi), serta **+ Strategi** (nama, catatan, proyeksi, realisasi manual), lalu **Simpan**. Bila label sumber yang masih dipakai pendapatan diganti, ada peringatan bahwa pendapatan itu akan pindah ke Alokasi lain.
+7. **Kuartal baru (admin/CEO):** isi **Tahun**, **Kuartal**, dan total target di kotak *Target kuartal baru*, tekan **Buat**. Sumber, bobot, dan strategi disalin dari kuartal terakhir; proyeksi diisi ulang lewat Ubah target.
+
+### Aturan penting
+
+- Kuartal mengikuti **kalender** (Q1 = Jan–Mar, dan seterusnya), bukan periode ATS.
+- Dana masuk **Aquagrowth** adalah **modal investor**, bukan penjualan: **tidak** masuk realisasi target. Yang masuk target adalah **bagi hasil Crustea** (investor 70 : Crustea 30), dicatat F&A sebagai pendapatan biasa dengan alokasi *Aquagrowth*.
+- Pendapatan yang dibuat otomatis dari pemasukan jurnal proyek (Dashboard realisasi) hanya boleh diubah alokasi dan statusnya di sini; keterangan, tanggal, dan nilainya mengikuti jurnal, dan barisnya tidak bisa dihapus dari sini. Pemasukan itu **Lunas** bila dicatat F&A/admin/CEO atau berasal dari penjualan stok; selain itu *Belum lunas* sampai F&A menandainya Lunas.
+- Lead yang punya pendapatan tertaut dihitung dari pendapatan Lunas-nya; bila semua pendapatannya belum lunas, lead dihitung dari nilainya sendiri.
+- Capaian KPI per departemen = rata-rata capaian item bertarget angka yang sudah terisi, **maksimal 100% per item**.
+
+### Kalau ada masalah
+
+- **Kotak centang atau Isi angka tidak ada**: Anda bukan PIC item, anggota departemennya, head, admin, atau CEO.
+- **"Alokasi lain" membesar**: periksa kotak kuning di bagian Pendapatan lain; biasanya label alokasi salah ketik.
+- **Realisasi kuartal sudah lewat tidak muncul**: ganti kuartal dengan panah di atas, atau lewat alamat \`/kpi?kuartal=2026-Q4\`.
+
+Kata kunci: kpi, monitoring kpi, realisasi, capaian, objective, target kuartal, pendapatan, divisi, bisdev, aquaculture, techops, alokasi, sumber target, strategi, proyeksi, lunas, paid, kuartal baru, alokasi lain`,
+  },
+  {
+    code: "APP-19",
+    title: "Panduan: Program & Prioritas",
+    sort: 119,
+    body: `> Buka menu **[Program](/program)**. Semua karyawan bisa melihat; yang boleh mengubah mengikuti peran (lihat *Siapa*).
+
+**Tujuan:** satu daftar program lintas departemen dengan urutan prioritas, anggota dan peran, milestone, serta laporan status, supaya pimpinan tahu mana yang berisiko dan permintaan pekerjaan tambahan masuk ke program yang tepat.
+
+**Siapa:**
+- **Membuat program dan mengubah prioritas/urutan:** admin, CEO, CTO (head TechOps), dan CMO (head BDS).
+- **Mengubah isi program dan anggota:** ketua program (anggota yang ditandai *ketua*), dan yang berhak mengatur prioritas.
+- **Menambah milestone dan menulis laporan status:** semua anggota program.
+- **Melihat:** semua karyawan.
+
+### Membaca daftar program
+
+1. Program berjalan dikelompokkan menurut **Prioritas** (*Tinggi*, *Sedang*, *Rendah*), urut menurut posisinya di dalam kelompok.
+2. Tiap kartu menampilkan nama, PIC (ketua) dan jumlah anggota, label **Sesuai jadwal** / **Berisiko** / **Terlambat**, garis waktu mulai-selesai, jumlah milestone selesai, tugas selesai dari tugas yang tertaut, dan milestone berikutnya.
+3. Di bagian bawah ada **Kalender milestone (90 hari ke depan)**, yang terlambat ditulis lebih dulu. Tekan nama program di barisnya untuk membuka programnya.
+
+### Membuat program (admin, CEO, CTO, CMO)
+
+1. Tekan tombol tambah program di kanan atas.
+2. Isi **Nama program**, **Deskripsi, tujuan, dan risiko**, **Prioritas**, **Status** (*Direncanakan*, *Berjalan*, *Ditunda*, *Selesai*, *Batal*), **Mulai**, dan **Selesai**.
+3. Di **PIC & anggota**, pilih orang lewat **+ Tambah anggota**, isi **Peran** (bebas, mis. WE, CB) dan centang bila ia **ketua/PIC utama**.
+4. Tekan **Buat program**. Anggota otomatis mendapat notifikasi.
+
+### Mengatur prioritas dan urutan (admin, CEO, CTO, CMO)
+
+Di kartu program pakai panah **Naikkan urutan** / **Turunkan urutan** atau pilihan **Prioritas**. Daftar ini memuat program berstatus Direncanakan, Berjalan, dan Ditunda; pengaturan urutan hanya untuk program-program itu.
+
+### Mengelola satu program
+
+1. Buka program dari daftar. Ketua dan pengatur prioritas melihat tombol ubah untuk isi, status, tanggal, dan anggota (**Simpan perubahan**; memindahkan atau mengeluarkan anggota hanya bisa oleh ketua atau pengatur prioritas).
+2. **Timeline & milestone**: anggota mengisi judul, **Tenggat**, dan **PIC** (boleh kosong) lalu **Tambah**; centang untuk **Tandai selesai**; milestone bisa dihapus. PIC milestone yang baru atau berganti otomatis mendapat notifikasi. Banyak milestone sekaligus: **Ubah milestone lewat Excel** (lihat *Panduan: Ubah banyak data lewat Excel*).
+3. **Tugas terkait**: tugas yang memilih program ini di form Tugas. **KPI terkait**: item KPI yang memilih program ini.
+4. **Laporan status**: pilih **Sesuai jadwal**, **Berisiko**, atau **Terlambat**, tulis progres minggu ini, kendala, dan keputusan yang dibutuhkan, lalu **Kirim laporan status**. Label di kartu program ikut berubah dan anggota lain diberi notifikasi.
+
+### Aturan penting
+
+- Permintaan pekerjaan tambahan dicatat sebagai **tugas di program terkait** (pilih **Program** di form Tugas), bukan di luar program.
+- Label kesehatan program berasal dari laporan status terakhir, bukan dihitung otomatis dari tanggal.
+- Karyawan yang keluar: keanggotaan program dan milestone-nya dipindahkan lewat **Serah terima** (lihat *Panduan: Admin, karyawan & periode ATS*).
+
+### Kalau ada masalah
+
+- **Tombol buat program tidak ada**: hanya admin, CEO, CTO, dan CMO.
+- **Tidak bisa mengeluarkan atau memindahkan anggota**: hanya ketua atau pengatur prioritas; bila gagal, seluruh perubahan dibatalkan.
+- **Tidak bisa menambah milestone**: Anda bukan anggota program itu; minta ketua menambahkan Anda.
+
+Kata kunci: program, prioritas, program & prioritas, milestone, laporan status, ketua program, anggota, peran, sesuai jadwal, berisiko, terlambat, cto, cmo, tenggat`,
+  },
+  {
+    code: "APP-20",
+    title: "Panduan: Dashboard realisasi proyek & kode investor",
+    sort: 120,
+    body: `> Buka menu **Project Management > [Dashboard realisasi](/projects/dashboard)**, atau tekan **Buka halaman proyek** lalu dashboard dari proyeknya. Berlaku untuk semua proyek (Aquagrowth, Mini RAS, Workshop, Pelatihan, Grant, CSR, Proyek lain).
+
+**Tujuan:** satu tempat untuk anggaran, jurnal transaksi, stok, laba rugi, dan saldo kas setiap proyek, plus alamat khusus untuk investor memantau proyeknya tanpa login.
+
+**Siapa:**
+- **Melihat:** semua karyawan.
+- **Mencatat jurnal, anggaran, dan stok:** tim Aquaculture, F&A, admin, CEO, dan PIC proyek.
+- **Membuat atau mencabut kode investor:** tim Aquaculture, admin, CEO, dan PIC proyek.
+
+### Membaca dashboard
+
+1. Pilih proyek di daftar atau di pilihan proyek paling atas. Halaman **memperbarui diri tiap 30 detik**.
+2. Tab **Ringkasan**: kartu ringkasan, kinerja investor, grafik laba/rugi, pemasukan vs biaya per siklus dan per bulan, saldo kas, komposisi biaya, anggaran vs realisasi, laba rugi, dan saldo stok.
+3. **Laba rugi** menghitung semua transaksi. **Saldo kas** hanya menghitung transaksi berstatus **Lunas**; yang belum tampil sebagai piutang (pemasukan belum diterima) atau utang (biaya belum dibayar).
+
+### Jurnal transaksi
+
+1. Buka tab **Jurnal transaksi**, tekan **+ Tambah transaksi**.
+2. Isi **Tanggal**, **Jenis** (*Pemasukan (penjualan)*, *Biaya operasional*, *Investasi awal / peralatan*, *Modal masuk*), **Kategori**, **Uraian**, **Pos anggaran** (kosong = di luar anggaran), **Volume**, **Satuan**, **Harga satuan**, atau langsung **Jumlah (Rp)**, dan **Status** (*Lunas* / *Belum dibayar*). Proyek budidaya punya isian tambahan (siklus, ID kolam, kg per sak, ekor per kg).
+3. Tempel **link bukti** dan **catatan internal** bila perlu, lalu **Simpan**. Setiap perubahan tercatat di riwayat proyek.
+4. **Uraian terlihat oleh investor.** Jangan menulis nama pembeli atau hal pribadi; catatan internal dan bukti **tidak** terlihat investor.
+5. **Impor dari file** (proyek budidaya): simpan template budidaya sebagai .xlsx lalu pilih filenya (sheet *DATA_BIAYA_OPERASIONAL*) atau file hasil **Export**; ada pratinjau sebelum disimpan. File dibaca di browser dan tidak disimpan di server.
+6. Biaya dari **pengajuan** yang dibebankan ke proyek (reimburse, pembayaran, pengadaan, dinas) dan **ongkir pengiriman** masuk ke jurnal secara **otomatis**; jangan diketik ulang.
+7. Pemasukan di proyek selain Aquagrowth otomatis menjadi pendapatan di **Target kuartal** (Lunas bila dicatat F&A/admin/CEO atau berasal dari penjualan stok; selain itu menunggu F&A menandai Lunas). **Aquagrowth**: dana masuk adalah modal investor, tidak ke target.
+
+### Anggaran
+
+1. Tab **Anggaran** berisi pos per kelompok: jumlah × harga = anggaran, dibandingkan dengan realisasi jurnal.
+2. Bila anggaran masih kosong dan proyek punya paket RAB, tekan **Ambil dari RAB proyek** (menyalin Capex, Modal kerja, Opex, dan Pendapatan).
+3. Setelah itu, bagian **Selisih dengan RAB proyek** menunjukkan beda antara anggaran dan RAB terbaru. **Perbarui dari RAB** menambah pos baru dan menyamakan jumlah/satuan/harga; pos yang tidak ada di RAB hanya ditampilkan, tidak dihapus. Bila selisihnya berubah sejak halaman dibuka, pembaruan ditolak: muat ulang dulu.
+
+### Stok proyek
+
+1. Tab **Stok**: tambahkan barang (**Bahan baku** atau **Produk jadi**; produk jadi bisa ditautkan ke **kode produk** master).
+2. Catat gerakan di **Catat transaksi stok**: *Bahan masuk*, *Packing* (menghasilkan produk jadi dan memakai kg bahan), *Terjual* (boleh sekaligus membuat pemasukan di jurnal), *Sampel / tester*, *Rusak / hilang*, *Retur masuk*, dan *Penyesuaian (opname)*. Seluruh log tampil di **Log transaksi stok**.
+3. Bahan baku dari pengadaan dicatat lewat halaman pengadaannya (pilihan **Stok proyek**), bukan di sini.
+
+### Kode investor
+
+1. Buka tab **Akses investor** (hanya untuk yang berhak). Isi **Label** (mis. *Bapak Budi (investor Tuban)*) dan **Berlaku sampai** (opsional), tekan **Buat kode**.
+2. **Kode hanya tampil sekali.** Salin dan kirim ke investor. Yang tersimpan hanya sidik kode, jadi tidak bisa dilihat lagi.
+3. Investor membuka alamat **/investor** (tanpa login) dan memasukkan kode. Ia hanya melihat data proyek itu, tanpa catatan internal, link bukti, dan nama pencatat. Setelah 10 kode salah dalam 15 menit dari satu jaringan, akses dikunci sementara.
+4. Kode yang bocor atau tidak dipakai lagi dicabut dari daftar **Kode yang sudah dibuat**; ia langsung tidak berlaku.
+
+### Aturan penting
+
+- Bonus, zakat, dan bagi hasil dihitung dari persen di RAB proyek; laba kotor negatif dihitung sebagai nol untuk bonus dan zakat.
+- Proyek yang sudah Batal/Selesai tidak bisa menerima biaya pengajuan baru.
+- Krasty Food adalah proyek *Proyek lain* kategori *Krasty Food*.
+
+### Kalau ada masalah
+
+- **Tombol tambah tidak ada**: Anda hanya punya hak lihat.
+- **Impor jurnal gagal**: pastikan formatnya .xlsx dan sheet-nya bernama *DATA_BIAYA_OPERASIONAL*.
+- **Perbarui dari RAB ditolak**: ada perubahan sejak halaman dibuka; muat ulang halaman.
+- **Investor "kode tidak dikenal"**: kode dicabut, kedaluwarsa, atau salah ketik.
+
+Kata kunci: dashboard realisasi, jurnal, laba rugi, saldo kas, anggaran, rab, stok proyek, packing, siklus, fcr, sr, investor, kode investor, krasty food, budidaya, capex, opex, modal investor`,
+  },
+  {
+    code: "APP-21",
+    title: "Panduan: Produk & komisi (master produk)",
+    sort: 121,
+    body: `> Buka menu **Penjualan & Aset > [Produk](/produk)**. Semua karyawan bisa melihat; **admin dan Finance & Accounting** yang mengubah.
+
+**Tujuan:** satu daftar produk dengan harga jual acuan, HPP, persen komisi, dan diskon maksimal, yang dipakai Pipeline penjualan, klaim komisi, dan stok proyek. Versi harga disimpan berurutan, sehingga klaim lama tetap memakai harga yang berlaku saat closing.
+
+**Siapa:** semua karyawan (lihat); admin dan F&A (tambah/ubah).
+
+### Membaca daftar produk
+
+1. Daftar utama memuat produk yang **berlaku hari ini**; versi yang sudah berakhir atau belum berlaku ada di bagian terpisah.
+2. Setiap produk menampilkan **harga jual acuan** (excl. VAT), **HPP per unit**, **% komisi**, **diskon maksimal**, dan **harga minimal** (= harga acuan × (1 − diskon maksimal)). Menjual di bawah harga minimal memperkecil profit, sehingga komisinya ikut turun.
+3. Komisi = (total penjualan − HPP) × % komisi; profit ≤ 0 berarti komisi 0 (lihat *Panduan: Klaim komisi*).
+4. Bagian **Stok produk di proyek** muncul bila ada produk jadi di stok proyek yang ditautkan ke kode produk; tekan nama proyeknya untuk membuka tab Stok dashboard proyek itu.
+
+### Menambah dan mengubah (admin, F&A)
+
+1. **Produk baru:** tekan **+ Tambah produk**. Isi **Nama produk**, **Tipe** (*Satuan* atau *Bundle*), **Harga jual acuan (excl. VAT)**, **HPP per unit**, **% komisi**, **Diskon maksimal (%)**, **Harga promo brosur** (boleh 0), **Komposisi bundle** (untuk bundle), **Berlaku mulai**, dan **Catatan**. Tekan simpan.
+2. **Harga berubah:** pakai **Versi harga baru** pada produknya, bukan mengubah angka lama. Isi **Berlaku mulai**; versi lama otomatis berakhir sehari sebelumnya. Klaim dengan tanggal closing sebelumnya tetap memakai harga lama.
+3. **Ubah** hanya untuk membetulkan salah ketik pada versi yang sama.
+4. **Banyak produk sekaligus:** bagian **Ubah banyak produk lewat Excel** (lihat *Panduan: Ubah banyak data lewat Excel*). Satu baris = satu versi harga; baris baru dengan Kode produk yang sudah ada menjadi versi baru, kode kosong menjadi produk baru. Tanpa hapus.
+
+### Aturan penting
+
+- Jangan menimpa harga lama: pakai versi baru, karena riwayat komisi bergantung pada harga yang berlaku pada tanggal closing.
+- Produk jadi di stok proyek bisa ditautkan ke kode produk di **Dashboard realisasi > Stok**; kodenya harus ada di master produk.
+- Penjualan proyek tetap dicatat lewat jurnal proyek, bukan lewat halaman ini.
+
+### Kalau ada masalah
+
+- **Tombol tambah/ubah tidak ada**: hanya admin dan F&A.
+- **Klaim komisi menolak produk ("belum/tidak berlaku pada tanggal closing")**: tanggal closing di luar masa berlaku; minta F&A memeriksa **Berlaku mulai**.
+
+Kata kunci: produk, master produk, harga, hpp, komisi, persen komisi, diskon maksimal, harga minimal, harga promo, bundle, versi harga, aerator, ebii, smart energy`,
+  },
+  {
+    code: "APP-22",
+    title: "Panduan: Pelanggan (daftar & penggabungan nama ganda)",
+    sort: 122,
+    body: `> Buka menu **Penjualan & Aset > [Pelanggan](/pelanggan)**. Semua karyawan bisa melihat.
+
+**Tujuan:** satu daftar pelanggan dari seluruh modul, supaya nama yang diketik beda-beda tetap terhitung satu pelanggan dan riwayatnya (lead, proyek, kiriman, aset) mudah dilihat.
+
+**Siapa:** semua karyawan (lihat). Mengganti nama, mengubah catatan, dan menggabungkan nama ganda: **CMO (head BDS), CEO, admin, TechOps, dan F&A**.
+
+### Cara daftar terisi
+
+Anda **tidak menambah pelanggan di sini**. Daftar terisi otomatis dari nama yang diketik di:
+
+- **Nama customer** pada lead penjualan,
+- **Mitra/klien** pada proyek,
+- **Penerima** pada kiriman alat (atau pelanggan dari lead yang tertaut),
+- **Pemegang aset** di luar perusahaan (pemegang yang karyawan dilewati).
+
+Nama yang sama (huruf besar/kecil dan spasi tidak dibedakan) otomatis menjadi satu pelanggan; nama yang benar-benar baru menjadi pelanggan baru. Nama lead diubah = kiriman dan aset lead itu ikut mengikuti.
+
+### Mencari dan membaca
+
+1. Ketik di kotak **Cari nama pelanggan…** untuk menyaring.
+2. Tanda **mirip** muncul bila dua pelanggan namanya sama setelah tanda baca dibuang (mis. *PT. Maju Jaya* dan *PT Maju Jaya*): kandidat untuk digabung.
+3. Tekan nama untuk membuka halaman pelanggan: riwayat lead, proyek, kiriman, dan aset. Di detail lead, proyek, kiriman, dan aset, nama pelanggan juga menjadi tautan ke halaman ini.
+
+### Mengganti nama atau menggabungkan (yang berhak)
+
+1. Buka halaman pelanggannya, bagian **Kelola pelanggan**. Ubah nama atau **Catatan** (mis. *tambak di Lamongan, kontak utama Pak …*), lalu **Simpan**. Nama lama tetap dikenali: bila seseorang masih mengetik nama lama, ia tetap masuk ke pelanggan ini.
+2. **Gabungkan nama ganda:** di **Gabungkan ke pelanggan lain**, ketik lalu pilih pelanggan tujuan, tekan **Gabungkan**, dan setujui konfirmasi. Semua lead, proyek, kiriman, dan aset pindah ke pelanggan tujuan. Penggabungan **tidak bisa dibatalkan otomatis**.
+3. Setiap penggantian nama dan penggabungan tercatat di **Admin > Riwayat perubahan**.
+
+### Aturan penting
+
+- Ini hanya **daftar ringan**: tidak ada data kontak lengkap. Buku alamat pengiriman (nama, lokasi, alamat) tetap ada di form Pengiriman.
+- Periksa dua kali sebelum menggabungkan: pastikan memang pelanggan yang sama.
+
+### Kalau ada masalah
+
+- **Tombol Kelola pelanggan tidak ada**: hanya untuk CMO, CEO, admin, TechOps, dan F&A.
+- **Pelanggan baru muncul padahal sudah ada**: ejaannya berbeda; gabungkan ke yang lama.
+- **Nama tidak ditemukan**: bisa dicari juga lewat pencarian global (bilah atas).
+
+Kata kunci: pelanggan, customer, klien, nama ganda, gabung, gabungkan, mirip, duplikat, riwayat pelanggan, mitra`,
+  },
+  {
+    code: "APP-23",
+    title: "Panduan: Masukan & Komunitas",
+    sort: 123,
+    body: `> Buka menu **[Komunitas](/komunitas)**: **Papan komunitas**, **Kirim masukan**, **Masukan saya**, dan (khusus Corporate Affairs dan admin) **Tinjauan CA**.
+
+**Tujuan:** tempat aman menyampaikan saran, keluhan, dan apresiasi kepada perusahaan, termasuk secara **anonim**, dan melihat bagaimana ditindaklanjuti.
+
+**Siapa:** semua karyawan mengirim dan membaca papan. **Isi asli masukan hanya terlihat oleh pengirimnya dan Corporate Affairs/admin.** Meninjau: Corporate Affairs (CA) dan admin.
+
+### Mengirim masukan
+
+1. Buka **Kirim masukan**. Pilih **Masukan ini tentang**: *Seorang karyawan* (lalu pilih orangnya), *Tim / departemen* (lalu pilih departemennya), atau *Perusahaan secara umum*.
+2. Pilih **Kategori** (*Saran*, *Keluhan*, *Apresiasi*, *Lainnya*), tulis **Judul singkat** (maksimal 150 huruf) dan **Isi masukan** (situasi, dampak, saran).
+3. Centang **Kirim sebagai anonim** bila tidak ingin namanya terlihat. Nama Anda tidak ditampilkan kepada Corporate Affairs; Anda tetap bisa melihat masukannya dan menerima kabar statusnya. Hindari menulis hal yang menunjukkan identitas Anda di isi masukan.
+4. Tekan **Kirim masukan**. Nomor masukan (*MS-…*) dibuat otomatis.
+
+### Memantau masukan Anda
+
+Buka **Masukan saya**: setiap masukan menampilkan status, catatan CA yang ditujukan kepada Anda, dan riwayatnya. Setiap perubahan status memberi Anda notifikasi.
+
+### Papan komunitas
+
+1. Hanya masukan yang **ditindaklanjuti** CA yang tampil di papan, dengan **judul dan ringkasan yang ditulis CA** serta progresnya (*Ditindaklanjuti → Sedang diproses → Selesai*). Isi asli, sasaran, dan pengirim **tidak pernah** tampil.
+2. Pilih tab **Sedang berjalan**, **Selesai**, atau **Semua**; tekan sebuah postingan untuk melihat progres dan **Komentar**.
+3. Tulis komentar lalu **Kirim komentar** (tampil dengan nama Anda dan terlihat semua karyawan). Komentar Anda sendiri bisa dihapus.
+
+### Meninjau (Corporate Affairs, admin)
+
+1. Buka **Tinjauan CA**, pilih masukan, baca isinya.
+2. Di **Tindak lanjut (Corporate Affairs)**, pilih status berikutnya: Baru → **Ditinjau** → **Ditindaklanjuti** (atau **Ditolak** / **Tidak ditindaklanjuti**); Ditindaklanjuti → **Sedang diproses** → **Selesai**; yang ditolak, tidak ditindaklanjuti, atau selesai bisa dibuka lagi.
+3. Saat **Ditindaklanjuti**, tulis **Judul publik** dan **Ringkasan publik** (wajib): inilah yang tampil di papan. Isi **Catatan progres publik** (opsional) untuk kabar bagi semua karyawan.
+4. **Ditolak**, **Tidak ditindaklanjuti**, dan **membuka lagi** wajib disertai catatan untuk pengirim. Catatan juga bisa ditandai **internal** (hanya CA).
+5. Jangan menulis hal yang bisa membongkar identitas pengirim anonim di judul, ringkasan, atau progres publik.
+
+### Aturan penting
+
+- Aplikasi tidak menampilkan pengirim masukan anonim kepada siapa pun, termasuk CA dan admin.
+- Masukan tentang seorang karyawan tidak menampilkan nama orang itu di papan.
+
+### Kalau ada masalah
+
+- **Tab Tinjauan CA tidak ada**: hanya untuk Corporate Affairs dan admin.
+- **Masukan saya tidak muncul di papan**: papan hanya memuat yang sudah ditindaklanjuti CA.
+
+Kata kunci: masukan, komunitas, saran, keluhan, apresiasi, anonim, papan komunitas, corporate affairs, tinjauan, tindak lanjut, komentar, feedback`,
+  },
+  {
+    code: "APP-24",
+    title: "Panduan: Struktur Organisasi",
+    sort: 124,
+    body: `> Buka menu **[Struktur Organisasi](/struktur-organisasi)**. Semua karyawan bisa melihat; **admin dan CEO** yang mengubah tampilan.
+
+**Tujuan:** bagan organisasi Crustea yang selalu mengikuti data karyawan, bisa diunduh sebagai gambar atau PDF satu halaman.
+
+**Siapa:** semua karyawan (lihat dan unduh); admin dan CEO (ubah tampilan).
+
+### Membaca dan mengunduh
+
+1. Kartu **CEO** di atas, lalu kolom (pilar) di bawahnya berisi kartu departemen. Anggota kartu diambil otomatis dari karyawan **aktif** menurut departemennya, diurutkan: Chief/Founder, Head, staf, intern.
+2. Tekan **Unduh PNG** atau **Unduh PDF** untuk menyimpan bagan satu halaman.
+
+### Mengubah tampilan (admin, CEO)
+
+1. Tekan **Ubah struktur**. Perubahan baru tersimpan setelah **Simpan**.
+2. **1. Kolom di bawah CEO**: ubah judul kolom (boleh kosong), urutan dengan panah, **+ Tambah kolom**, atau **Hapus** kolom (kartunya menjadi "Tidak ditampilkan").
+3. **2. Kartu departemen**: pilih **kolom** tiap departemen, urutan di dalam kolom, **nama tampilan**, **Warna utama**, **Fokus kerja (satu baris)**, dan **Warna lainnya di dalam kartu**.
+4. **3. Pemimpin kartu & jabatan tampilan**: pilih siapa pemimpin kartu dan jabatan yang ditampilkan.
+5. Tekan **Simpan**. Perubahan tercatat di Riwayat perubahan Admin.
+
+### Aturan penting
+
+- Struktur hanya mengatur **tampilan**; departemen, peran, dan data karyawan tetap diatur di Admin > Karyawan.
+- Bila ada orang lain yang menyimpan struktur lebih dulu, penyimpanan Anda ditolak dengan pesan agar memuat ulang: muat ulang halaman lalu ulangi perubahan.
+- Admin/CEO melihat peringatan untuk karyawan aktif yang **belum masuk kartu mana pun**; masukkan departemennya ke sebuah kolom atau jadikan orangnya pemimpin kartu.
+
+### Kalau ada masalah
+
+- **Tombol Ubah struktur tidak ada**: hanya admin dan CEO.
+- **Karyawan baru tidak tampil**: departemennya belum masuk kolom; atur di langkah 2.
+- **Unduhan kosong atau terpotong**: tunggu halaman selesai dimuat sebelum menekan Unduh.
+
+Kata kunci: struktur organisasi, bagan, org chart, kolom, pilar, kartu departemen, pemimpin, jabatan, unduh png, pdf, ceo`,
+  },
+  {
+    code: "APP-25",
+    title: "Panduan: Tanggung jawab & jobdesc",
+    sort: 125,
+    body: `> Buka menu **Tugas > [Tanggung jawab](/tanggung-jawab)**, atau tautan **Lihat tanggung jawab & jobdesc** di **[Profil](/profil)**.
+
+**Tujuan:** satu halaman per karyawan yang menggabungkan uraian jobdesc dengan semua yang sedang dipegangnya: program, proyek, KPI, aset, dan tugas.
+
+**Siapa:** semua karyawan melihat. **Admin dan CEO** menyunting jobdesc dan melihat bagian "Di luar jobdesc".
+
+### Membaca
+
+1. Pilih karyawan di **Pilih karyawan**, tekan **Lihat**. Bawaan adalah diri Anda sendiri.
+2. Setiap bagian bisa dibuka-tutup:
+   - **Jobdesc**: uraian lingkup tanggung jawab.
+   - **Program & peran**: program yang diikuti, perannya, dan apakah ketua.
+   - **Proyek & KPI**: proyek berjalan yang ia PIC dan item KPI yang ia PIC.
+   - **Aset yang dipegang**: aset yang tercatat atas nama karyawan itu.
+   - **Tugas berjalan** dan **Riwayat tugas selesai**: tugas sebagai PIC atau support (tekan untuk membuka di halaman Tugas).
+3. **Di luar jobdesc (hanya admin & CEO)**: penugasan aktif (tugas sebagai PIC, program, proyek PIC, KPI) yang **tidak memuat kata kunci** jobdesc. Gunanya mendeteksi beban kerja yang menyimpang dari uraian jabatannya.
+
+### Menyunting jobdesc (admin, CEO)
+
+1. Di bagian **Jobdesc**, tekan tombol ubah. Setiap baris berisi **Lingkup tanggung jawab** dan **Kata kunci** (dipisah koma, mis. *paten, HKI, DJKI, merek*).
+2. **+ Tambah baris** untuk baris baru, tombol hapus untuk membuang baris, lalu **Simpan jobdesc** (maksimal 100 baris; disimpan sekaligus, tidak setengah-setengah).
+
+### Aturan penting
+
+- Bila **Kata kunci kosong**, sistem memakai kata (minimal 5 huruf) dari uraian untuk mencocokkan. Isi kata kunci yang jelas agar "Di luar jobdesc" akurat.
+- Daftar ini mengikuti data asli: tugas harus punya Anda sebagai PIC/support, bukan sekadar disebut di judul.
+- Halaman ini bukan alat penilaian otomatis; gunakan untuk percakapan dengan atasan.
+
+### Kalau ada masalah
+
+- **Jobdesc kosong**: admin/CEO belum mengisinya.
+- **Aset yang dipegang tidak tampil**: aset belum diberi pemegang karyawan (lihat *Panduan: Stok & Aset*).
+- **Karyawan keluar masih terlihat memegang pekerjaan**: admin memindahkannya lewat **Serah terima**.
+
+Kata kunci: tanggung jawab, jobdesc, uraian jabatan, kata kunci, di luar jobdesc, beban kerja, program, kpi, aset yang dipegang`,
+  },
+  {
+    code: "APP-26",
+    title: "Panduan Admin: karyawan, periode ATS (tutup periode) & serah terima",
+    sort: 126,
+    dept: "CA",
+    body: `> Buka menu **[Admin](/admin)**. Khusus **admin**. Tab: **Karyawan**, **Periode ATS**, **Tarif dinas**, **Gaji**, **Rekap gaji**, **Riwayat perubahan**. Gaji dan rekap gaji ada di *Panduan Admin: gaji, rekap gaji & slip*.
+
+**Tujuan:** mengelola data karyawan, mengunci ketercapaian ATS tiap periode sebagai dasar remunerasi, memindahkan pekerjaan karyawan yang keluar, dan mengatur tarif dinas.
+
+**Siapa:** admin (Corporate Affairs).
+
+### Menambah dan mengubah karyawan
+
+1. Tab **Karyawan**, tekan **+ Tambah karyawan**. Isi **Email** (dipakai untuk login), **Nama lengkap**, **Departemen**, **Jabatan**, **Tanggal masuk** (wajib untuk karyawan baru), **Status kerja** (PKWTT, PKWT, INTERN), **Golongan jabatan (tarif dinas)** (kosong = otomatis dari peran dan status), **Peran aplikasi** (admin, ceo, head, staff), dan **Wajib ATS**.
+2. Tekan **Tambah karyawan**. Hanya email yang ada di daftar ini dan berstatus aktif yang bisa masuk aplikasi.
+3. **Ubah** pada baris karyawan untuk mengganti data; gunakan kolom pencarian dan saringan departemen/status aktif untuk menemukannya.
+4. Peran **CEO, CTO, dan Head of Corporate Affairs** tidak wajib ATS: hilangkan centang **Wajib ATS** untuk mereka.
+
+### Menonaktifkan karyawan yang keluar
+
+1. **Pindahkan pekerjaannya dulu** lewat tombol **Serah terima** (lihat bawah).
+2. Tekan **Nonaktifkan**, **isi Tanggal keluar** (wajib: dipakai menentukan periode gaji terakhir dan snapshot), lalu **Nonaktifkan <nama>**.
+3. Karyawan nonaktif tidak bisa login dan tidak tampil di laporan ATS; log, tugas, dan snapshot lamanya tetap tersimpan. Notifikasi untuknya berhenti. **Aktifkan kembali** kapan saja.
+
+### Serah terima pekerjaan karyawan keluar
+
+1. Di baris karyawan tekan **Serah terima** (alamat \`/admin/serah-terima?orang=…\`).
+2. Pilih penerima di **Pindahkan ke** (harus karyawan aktif) dan centang bagian yang dipindahkan: tugas belum selesai (PIC/support), lead penjualan aktif (PIC sales), proyek berjalan (PIC proyek), item KPI belum tercentang, milestone program belum selesai, keanggotaan program berjalan, acara kalender mendatang, dan dinas yang menunggu persetujuannya.
+3. Tekan **Pindahkan pekerjaan**, setujui konfirmasi. Semuanya dipindah dalam satu transaksi; penerima mendapat **satu** notifikasi ringkasan (bukan satu per item), dan satu baris **riwayat** tercatat.
+4. **Kode referral tidak dipindah**: komisi referral tetap hak pemiliknya.
+
+### Menutup periode ATS
+
+1. Tab **Periode ATS** memuat setiap periode (tanggal 29 sampai 28). Periode yang **masih berjalan** belum bisa ditutup.
+2. Pada periode yang sudah berakhir tekan **Tutup periode**; kotak konfirmasi terbuka (catatan boleh kosong), lalu tekan **Tutup periode** lagi. Sistem menyimpan **snapshot** ketercapaian tiap karyawan wajib ATS yang aktif. Karyawan nonaktif ikut dibuatkan snapshot bila tanggal keluarnya di periode itu atau sesudahnya, atau bila ia punya log di periode itu. Karyawan yang **tanggal masuknya sesudah periode itu** tidak dibuatkan.
+3. Nilai snapshot **dikunci dan tidak pernah dihitung ulang**: dipakai sebagai dasar remunerasi. Log yang ditambahkan sesudahnya otomatis bertanda **Koreksi** dan tidak mengubah snapshot.
+4. **Buka ulang** (alasan wajib; tercatat di riwayat) membuat karyawan bisa kembali mengubah log periode itu. Bila periode dikunci lagi (**Kunci ulang**), snapshot lama tetap dipakai; snapshot baru hanya untuk yang belum punya.
+5. Snapshot Juli–September 2026 adalah **data impor** dan ditampilkan apa adanya.
+
+### Mengoreksi log karyawan (admin)
+
+Di **Log Kerja**, pilih karyawan di bagian atas, lalu ubah atau hapus log dengan **alasan wajib**. Perubahan tercatat (data lama, data baru, alasan, siapa, kapan) dan snapshot tidak ikut berubah. Admin tidak bisa mengubah log orang lain tanpa alasan, termasuk lewat jalur lain.
+
+### Tarif dinas
+
+Tab **Tarif dinas**: per golongan isi **Uang harian/hari**, **Hotel/malam (maks)**, **Transport lokal/hari (maks)**, dan **Representasi/kegiatan (maks, 0 = tidak ada)**. Perubahan berlaku untuk pengajuan dinas berikutnya (rumus di *Panduan: Perjalanan dinas*). Golongan tiap karyawan diatur di form karyawan.
+
+### Riwayat perubahan
+
+Tab **Riwayat perubahan** memuat jejak audit: koreksi log, penutupan dan pembukaan periode, serah terima, perubahan struktur organisasi, penggantian nama dan penggabungan pelanggan, dan sejenisnya, lengkap dengan alasan.
+
+### Aturan penting
+
+- **Tanggal keluar wajib** saat menonaktifkan, dan **tanggal masuk wajib** saat menambah karyawan; keduanya menentukan siapa masuk rekap gaji dan snapshot.
+- Jangan menutup periode sebelum log semua orang masuk; koreksi sesudahnya harus lewat alasan dan tidak mengubah snapshot.
+- Admin boleh menyetujui pengajuannya sendiri sampai tahap CEO; admin juga mendapat notifikasi **Perlu tindakan admin** bila sebuah tahap tidak punya orang lain yang berhak.
+
+### Kalau ada masalah
+
+- **Tombol Tutup periode tidak ada**: periodenya belum berakhir.
+- **Karyawan tidak masuk snapshot**: ia tidak wajib ATS, atau tanggal masuknya sesudah periode itu; cek form karyawan.
+- **Serah terima menolak**: penerima harus karyawan aktif; centang minimal satu bagian.
+
+Kata kunci: admin, karyawan, tambah karyawan, nonaktif, tanggal keluar, tanggal masuk, serah terima, tutup periode, snapshot, buka ulang, kunci ulang, ats, tarif dinas, riwayat perubahan, audit, golongan, wajib ats`,
+  },
+  {
+    code: "APP-27",
+    title: "Panduan Admin: gaji, rekap gaji & slip gaji",
+    sort: 127,
+    dept: "CA",
+    body: `> Buka **[Admin](/admin?bagian=gaji)** > **Gaji** dan **[Rekap gaji](/admin?bagian=rekap-gaji)**. Khusus **admin**.
+
+**Tujuan:** menghitung gaji dibayar tiap periode dari ketercapaian ATS yang sudah dikunci, menambah potongan atau tambahan (termasuk komisi), lalu menerbitkan slip gaji yang bisa diunduh karyawan.
+
+**Siapa:** admin. Karyawan hanya melihat slip miliknya di **Log Kerja > Slip gaji**.
+
+### 1. Isi gaji bulanan (tab Gaji)
+
+1. Tab **Gaji** memuat semua karyawan aktif dengan kolom gaji. Ketik **gaji bulanan** (angka), tekan **Simpan** pada barisnya.
+2. Di bawah nama tampil jam ekspektasi bulanan dan **upah per menit** (gaji ÷ menit ekspektasi).
+3. Gaji hanya dilihat admin dan pemiliknya (kartu *Estimasi gaji* di Log Kerja). Gaji tersimpan = gaji **saat ini** (tanpa riwayat), jadi periode lama yang dihitung ulang memakai gaji sekarang.
+
+### 2. Rekap gaji per periode
+
+1. Tab **Rekap gaji**: pilih **Periode** lalu **Tampilkan**. Hanya periode yang **sudah ditutup** (punya snapshot) yang muncul. Urutkan menurut Departemen, Nama, Gaji bersih/dibayar/bulanan terbesar, Ketercapaian, atau Potongan.
+2. Baris ditandai jenisnya: wajib ATS = **gaji × ketercapaian snapshot** (maksimal gaji penuh); **tidak wajib ATS** = gaji penuh; wajib ATS tanpa snapshot = **belum dihitung** (tutup periode dulu).
+3. Karyawan aktif ikut tampil; karyawan nonaktif hanya bila punya snapshot, dan tanggal masuk sesudah periode itu tidak ikut.
+4. Tekan **Export ke Excel** untuk menyimpan rekap.
+
+### 3. Potongan, tambahan, dan komisi
+
+1. Pada baris karyawan pilih **Potongan** atau **Tambahan**, isi nama (mis. *BPJS, kasbon* atau *tunjangan, bonus*), jumlah, dan keterangan (opsional), tekan **Tambah**. **Hapus** untuk membuang.
+2. **Gaji bersih = gaji dibayar + tambahan − potongan.**
+3. **Komisi** yang sudah *Diterima* muncul otomatis sebagai tambahan **"Komisi <nomor>"** (dengan tautan *Lihat klaim*) pada rekap periode diterima atau sesudahnya; tidak ada tombol Hapus. Menerbitkan slip otomatis menandai klaim itu **Ditransfer** (tanggal terbit) dan memberi tahu pemohonnya. Menarik slip mengembalikannya ke *Diterima*.
+
+### 4. Menerbitkan slip
+
+1. Periksa angkanya, lalu tekan **Terbitkan slip**. Slip dibuat sebagai **salinan beku** per karyawan; karyawan melihatnya di **Log Kerja** dan mengunduh PDF-nya.
+2. Slip resmi memuat **kode verifikasi 12 karakter dan QR** ke halaman *Verifikasi slip* (publik; menampilkan nama, jabatan, departemen, bulan, take home pay, dan tanggal terbit; maksimal 10 kode salah per 15 menit per jaringan). Tidak ada tanda tangan.
+3. Bila angka berubah sesudah terbit (mis. potongan baru), slip itu ditandai **berubah**, dan PDF-nya berupa **DRAF** tanpa kode sampai Anda memilih **Terbitkan ulang**. Kode verifikasi tetap sama saat terbit ulang.
+4. **Slip PDF** (per karyawan) dan **Semua slip (PDF)** (satu halaman A4 per orang) tersedia di rekap.
+5. **Tarik slip** membuat karyawan tidak lagi melihatnya; potongan dan tambahan tetap tersimpan, dan slip bisa diterbitkan lagi.
+
+### Aturan penting
+
+- Di slip, ketercapaian maksimal 100% dan jam tercatat maksimal jam ekspektasi (belum ada lembur).
+- **Gaji Juli–Oktober 2026 adalah hasil impor** (87 slip, *Final Salary* apa adanya; selisih tampil sebagai baris *Penyesuaian*). Rekap periode itu ditampilkan apa adanya: potongan, terbit ulang, dan tarik slip **ditolak**.
+- Nilai snapshot tidak dihitung ulang; yang bisa berubah hanya gaji tersimpan, potongan, dan tambahan.
+- Komisi dibayar lewat slip gaji (keputusan Athar 4 Des 2026).
+
+### Kalau ada masalah
+
+- **Periode tidak ada di daftar**: belum ditutup (lihat *Panduan Admin: karyawan, periode ATS & serah terima*).
+- **Karyawan "belum dihitung"**: ia wajib ATS tetapi belum punya snapshot; tutup atau kunci ulang periodenya.
+- **Slip tampil DRAF di PDF**: ada angka yang berubah sejak terbit; **Terbitkan ulang**.
+- **Karyawan keluar tidak masuk rekap**: tanggal keluarnya belum diisi; isi dulu di Admin > Karyawan.
+
+Kata kunci: gaji, rekap gaji, slip gaji, potongan, tambahan, komisi, take home pay, terbitkan slip, tarik slip, verifikasi slip, ats, ketercapaian, remunerasi, impor gaji, export excel`,
   },
 ];
 

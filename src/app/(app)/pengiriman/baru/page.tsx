@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { canManageStock } from "@/lib/sales";
@@ -50,6 +51,7 @@ export default async function PengirimanBaruPage({ searchParams }: { searchParam
           F&A memilih salah satunya.
         </p>
       </div>
+      <GuideBox code="APP-15" />
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <ShipmentForm initial={initial} canLinkStockAssets={canManageStock(me)} {...props} />
       </div>

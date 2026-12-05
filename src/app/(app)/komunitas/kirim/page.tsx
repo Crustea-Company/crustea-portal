@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { isFeedbackReviewer } from "@/lib/feedback";
@@ -25,6 +26,7 @@ export default async function KirimMasukanPage() {
           komunitas tanpa isi asli dan tanpa nama.
         </p>
       </div>
+      <GuideBox code="APP-23" section="Mengirim masukan" title="Cara mengirim masukan" />
       <FeedbackForm
         employees={(empRes.data ?? []) as { id: string; full_name: string; dept_code: string | null }[]}
         departments={(deptRes.data ?? []) as { code: string; name: string }[]}

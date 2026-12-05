@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -40,6 +41,7 @@ export default async function TinjauPage({ searchParams }: { searchParams: Searc
         <h1 className="text-xl font-bold text-slate-900">Tinjauan masukan (Corporate Affairs)</h1>
         <p className="text-sm text-slate-600">Isi masukan bersifat rahasia. Nama pengirim anonim tidak bisa dilihat siapa pun lewat aplikasi.</p>
       </div>
+      <GuideBox code="APP-23" section="Meninjau" title="Cara meninjau masukan" />
       <div className="flex gap-2 overflow-x-auto pb-1 text-sm">
         {Object.entries(TABS).map(([key, t]) => (
           <Link
