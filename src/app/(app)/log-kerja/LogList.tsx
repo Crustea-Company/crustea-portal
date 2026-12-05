@@ -5,6 +5,8 @@ import { formatDate } from "@/lib/format";
 import { formatDuration, formatHours } from "@/lib/ats";
 import { adminDeleteWorkLog, deleteWorkLog } from "./actions";
 import { EditLogForm } from "./LogForm";
+import { minutesByLink } from "@/lib/work-log-form";
+import type { LogChoices } from "@/lib/work-log-choices";
 
 export type WorkLog = {
   id: string;
@@ -13,6 +15,10 @@ export type WorkLog = {
   minutes: number;
   proof: string | null;
   is_correction: boolean;
+  task_id?: string | null;
+  project_id?: string | null;
+  task?: { code: string | null; title: string } | null;
+  project?: { number: string | null; name: string } | null;
 };
 
 const isUrl = (s: string) => /^https?:\/\//i.test(s);
@@ -22,8 +28,10 @@ export default function LogList({
   locked,
   adminMode,
   today,
+  choices,
 }: {
   logs: WorkLog[];
+  choices?: LogChoices;
   locked: boolean;
   adminMode: boolean; // admin mengoreksi log orang lain / periode tertutup: wajib alasan
   today: string;
@@ -48,6 +56,7 @@ export default function LogList({
   }, [logs]);
 
   const total = logs.reduce((t, l) => t + l.minutes, 0);
+  const byLink = minutesByLink(logs);
 
   const canModify = !locked || adminMode;
 
@@ -83,6 +92,19 @@ export default function LogList({
         {logs.length} catatan · total {formatHours(total)} jam
         {locked && " · periode sudah ditutup"}
       </p>
+      {byLink.length > 0 && (
+        <details className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium text-slate-700">Jam per tugas/proyek di periode ini</summary>
+          <ul className="mt-2 flex flex-col gap-1">
+            {byLink.map((r) => (
+              <li key={r.key} className="flex justify-between gap-3">
+                <span className="min-w-0 truncate text-slate-700">{r.label}</span>
+                <span className="shrink-0 font-semibold text-slate-900">{formatHours(r.minutes)} jam</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {message && (
         <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{message}</p>
       )}
@@ -95,7 +117,16 @@ export default function LogList({
           } ${pendingId === log.id ? "opacity-50" : ""}`}
         >
           {editingId === log.id ? (
-            <EditLogForm id={log.id} today={today} defaults={log} adminMode={adminMode} onDone={closeEdit} />
+            <EditLogForm
+              id={log.id}
+              today={today}
+              defaults={log}
+              choices={choices}
+              currentTask={log.task_id && log.task ? { id: log.task_id, label: `${log.task.code ? `${log.task.code} · ` : ""}${log.task.title}` } : null}
+              currentProject={log.project_id && log.project ? { id: log.project_id, label: `${log.project.number ? `${log.project.number} · ` : ""}${log.project.name}` } : null}
+              adminMode={adminMode}
+              onDone={closeEdit}
+            />
           ) : (
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -108,6 +139,20 @@ export default function LogList({
                 )}
               </p>
               <p className="mt-0.5 whitespace-pre-line text-slate-900">{log.activity}</p>
+              {(log.task || log.project) && (
+                <p className="mt-1 flex flex-wrap gap-1 text-xs">
+                  {log.task && (
+                    <span className="rounded bg-brand-50 px-1.5 py-0.5 text-brand-800">
+                      Tugas: {log.task.code ? `${log.task.code} ` : ""}{log.task.title}
+                    </span>
+                  )}
+                  {log.project && (
+                    <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-800">
+                      Proyek: {log.project.number ? `${log.project.number} ` : ""}{log.project.name}
+                    </span>
+                  )}
+                </p>
+              )}
               {log.proof && (
                 <p className="mt-1 truncate text-xs text-slate-500">
                   Bukti:{" "}

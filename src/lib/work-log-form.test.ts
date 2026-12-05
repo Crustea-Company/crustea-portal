@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_DAY_MINUTES, parseLogForm } from "@/lib/work-log-form";
+import { MAX_DAY_MINUTES, minutesByLink, parseLogForm } from "@/lib/work-log-form";
 
 // Aturan: tanggal tidak boleh di masa depan; satu catatan dan total per tanggal maks. 24 jam (audit S-3).
 const TODAY = "2026-12-04";
@@ -15,7 +15,7 @@ const base = { log_date: "2026-12-04", activity: "Rapat", hours: "1", minutes: "
 describe("parseLogForm", () => {
   it("isian benar = menit total, bukti kosong jadi null", () => {
     expect(parseLogForm(form(base), TODAY)).toEqual({
-      values: { log_date: "2026-12-04", activity: "Rapat", minutes: 90, proof: null },
+      values: { log_date: "2026-12-04", activity: "Rapat", minutes: 90, proof: null, task_id: null, project_id: null },
     });
   });
 
@@ -45,3 +45,31 @@ describe("parseLogForm", () => {
     expect(parseLogForm(form({ ...base, activity: "   " }), TODAY)).toEqual({ error: "Aktivitas belum diisi." });
   });
 });
+
+describe("tautan tugas/proyek (audit I-4)", () => {
+  const ID = "3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b";
+
+  it("tugas dan proyek opsional: kosong = null, uuid benar diterima", () => {
+    expect(parseLogForm(form({ ...base, task_id: ID, project_id: "" }), TODAY)).toHaveProperty("values.task_id", ID);
+    expect(parseLogForm(form({ ...base, project_id: ID.toUpperCase() }), TODAY)).toHaveProperty("values.project_id", ID);
+  });
+
+  it("pilihan bukan uuid ditolak", () => {
+    expect(parseLogForm(form({ ...base, task_id: "abc" }), TODAY)).toEqual({ error: "Pilihan tugas/proyek tidak dikenali." });
+  });
+
+  it("minutesByLink menjumlah per tugas/proyek, terbanyak dulu, tanpa tautan dilewati", () => {
+    const t = { code: "T-1", title: "Susun laporan" };
+    const p = { number: "AQ-1", name: "Kolam A" };
+    const rows = minutesByLink([
+      { minutes: 30, task: t },
+      { minutes: 60, task: t, project: p },
+      { minutes: 45 },
+    ]);
+    expect(rows.map((r) => [r.label, r.minutes])).toEqual([
+      ["Tugas: T-1 Susun laporan", 90],
+      ["Proyek: AQ-1 Kolam A", 60],
+    ]);
+  });
+});
+

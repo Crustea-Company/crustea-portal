@@ -9,6 +9,7 @@ import { loadQuarterRows, quarterResult, type QuarterRows } from "@/lib/kpi-data
 import { isAquaEditor } from "@/lib/aquaculture";
 import { canManageStock } from "@/lib/sales";
 import LogForm from "./log-kerja/LogForm";
+import { loadLogChoices, EMPTY_CHOICES } from "@/lib/work-log-choices";
 import AttentionPanel from "./AttentionPanel";
 import OpenOnDesktop from "./OpenOnDesktop";
 import ReminderBrief, { parseFlash } from "./ReminderBrief";
@@ -104,7 +105,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
 // Catat pekerjaan: satu baris "Hari ini: x jam"; formnya terbuka otomatis di layar lebar.
 async function LogSection({ meId, today }: { meId: string; today: string }) {
   const supabase = await createClient();
-  const { data } = await supabase.from("work_logs").select("minutes").eq("employee_id", meId).eq("log_date", today);
+  const [{ data }, choices] = await Promise.all([
+    supabase.from("work_logs").select("minutes").eq("employee_id", meId).eq("log_date", today),
+    loadLogChoices(supabase, meId).catch(() => EMPTY_CHOICES),
+  ]);
   const minutes = (data ?? []).reduce((t, r) => t + (r.minutes as number), 0);
   return (
     <OpenOnDesktop
@@ -117,7 +121,7 @@ async function LogSection({ meId, today }: { meId: string; today: string }) {
         </>
       }
     >
-      <LogForm today={today} />
+      <LogForm today={today} choices={choices} />
       <Link href="/log-kerja" className="mt-3 inline-block text-[13px] font-medium md:text-xs text-brand-700 hover:underline">
         Log saya →
       </Link>

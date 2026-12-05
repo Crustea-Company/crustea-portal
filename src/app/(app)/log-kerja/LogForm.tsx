@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { addWorkLog, adminUpdateWorkLog, updateWorkLog, type FormState } from "./actions";
+import type { LogChoices } from "@/lib/work-log-choices";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -9,10 +10,51 @@ const inputClass =
 // Isian jam/menit: lebar tetap supaya tidak terjepit di kolom sempit (mis. Beranda).
 const numberClass = inputClass.replace("w-full", "w-20 shrink-0");
 
-type Defaults = { log_date: string; activity: string; minutes: number; proof: string | null };
+type Defaults = {
+  log_date: string;
+  activity: string;
+  minutes: number;
+  proof: string | null;
+  task_id?: string | null;
+  project_id?: string | null;
+};
+
+type Choice = { id: string; label: string };
+
+// Pilihan opsional tugas/proyek. Tautan lama yang sudah tidak ada di daftar (mis. tugas selesai) tetap ditawarkan
+// supaya mengubah log tidak diam-diam melepasnya.
+function LinkSelect({ name, label, options, current }: { name: string; label: string; options: Choice[]; current: Choice | null }) {
+  const list = current && !options.some((o) => o.id === current.id) ? [current, ...options] : options;
+  if (list.length === 0) return null;
+  return (
+    <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+      {label} <span className="font-normal text-slate-500">(boleh kosong)</span>
+      <select name={name} defaultValue={current?.id ?? ""} className={inputClass}>
+        <option value="">Tidak ada</option>
+        {list.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 // Kolom isian yang sama untuk form catat baru dan form ubah.
-function LogFields({ today, defaults }: { today: string; defaults?: Defaults }) {
+function LogFields({
+  today,
+  defaults,
+  choices,
+  currentTask,
+  currentProject,
+}: {
+  today: string;
+  defaults?: Defaults;
+  choices?: LogChoices;
+  currentTask?: Choice | null;
+  currentProject?: Choice | null;
+}) {
   return (
     <>
       {/* @container: susunan mengikuti lebar kotak form, bukan lebar layar. */}
@@ -75,6 +117,13 @@ function LogFields({ today, defaults }: { today: string; defaults?: Defaults }) 
         />
       </label>
 
+      {choices && (
+        <>
+          <LinkSelect name="task_id" label="Tugas" options={choices.tasks} current={currentTask ?? null} />
+          <LinkSelect name="project_id" label="Proyek" options={choices.projects} current={currentProject ?? null} />
+        </>
+      )}
+
       <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
         Bukti <span className="font-normal text-slate-500">(link atau keterangan, boleh kosong)</span>
         <input
@@ -89,7 +138,7 @@ function LogFields({ today, defaults }: { today: string; defaults?: Defaults }) 
   );
 }
 
-export default function LogForm({ today }: { today: string }) {
+export default function LogForm({ today, choices }: { today: string; choices?: LogChoices }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(addWorkLog, null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -97,8 +146,8 @@ export default function LogForm({ today }: { today: string }) {
   useEffect(() => {
     if (state?.ok && formRef.current) {
       const form = formRef.current;
-      for (const name of ["activity", "hours", "minutes", "proof"]) {
-        const el = form.elements.namedItem(name) as HTMLInputElement | null;
+      for (const name of ["activity", "hours", "minutes", "proof", "task_id", "project_id"]) {
+        const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
         if (el) el.value = "";
       }
     }
@@ -106,7 +155,7 @@ export default function LogForm({ today }: { today: string }) {
 
   return (
     <form ref={formRef} action={formAction} className="flex flex-col gap-3">
-      <LogFields today={today} />
+      <LogFields today={today} choices={choices} />
 
       {state && (
         <p className={`text-sm ${state.ok ? "text-brand-700" : "text-red-700"}`}>{state.message}</p>
@@ -127,12 +176,18 @@ export function EditLogForm({
   id,
   today,
   defaults,
+  choices,
+  currentTask,
+  currentProject,
   adminMode,
   onDone,
 }: {
   id: string;
   today: string;
   defaults: Defaults;
+  choices?: LogChoices;
+  currentTask?: Choice | null;
+  currentProject?: Choice | null;
   adminMode: boolean; // koreksi admin: wajib alasan dan tercatat di audit_log
   onDone: () => void;
 }) {
@@ -148,7 +203,14 @@ export function EditLogForm({
   return (
     <form action={formAction} className="flex flex-col gap-3">
       <input type="hidden" name="id" value={id} />
-      <LogFields today={today} defaults={defaults} />
+      <LogFields
+        today={today}
+        defaults={defaults}
+        // Koreksi admin tidak mengubah tautan (hanya tanggal, aktivitas, durasi, bukti).
+        choices={adminMode ? undefined : choices}
+        currentTask={currentTask}
+        currentProject={currentProject}
+      />
 
       {adminMode && (
         <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">

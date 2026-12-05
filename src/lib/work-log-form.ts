@@ -4,7 +4,43 @@
 /** Total semua log satu karyawan di satu tanggal paling banyak 24 jam (keputusan Athar 4 Des 2026, audit S-3). */
 export const MAX_DAY_MINUTES = 24 * 60;
 
-export type LogValues = { log_date: string; activity: string; minutes: number; proof: string | null };
+export type LogValues = {
+  log_date: string;
+  activity: string;
+  minutes: number;
+  proof: string | null;
+  task_id: string | null; // opsional: tugas yang dikerjakan (migrasi 086)
+  project_id: string | null; // opsional: proyek yang dikerjakan
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function optionalId(v: FormDataEntryValue | null): string | null | "bad" {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  return UUID.test(s) ? s.toLowerCase() : "bad";
+}
+
+export type LinkedLog = {
+  minutes: number;
+  task?: { code: string | null; title: string } | null;
+  project?: { number: string | null; name: string } | null;
+};
+
+/** Jumlah menit per tugas/proyek (log tanpa tautan tidak dihitung); terbanyak dulu. */
+export function minutesByLink(logs: LinkedLog[]): { key: string; label: string; minutes: number }[] {
+  const map = new Map<string, { label: string; minutes: number }>();
+  const add = (key: string, label: string, minutes: number) => {
+    const cur = map.get(key);
+    if (cur) cur.minutes += minutes;
+    else map.set(key, { label, minutes });
+  };
+  for (const l of logs) {
+    if (l.task) add(`t:${l.task.code ?? l.task.title}`, `Tugas: ${l.task.code ? `${l.task.code} ` : ""}${l.task.title}`, l.minutes);
+    if (l.project) add(`p:${l.project.number ?? l.project.name}`, `Proyek: ${l.project.number ? `${l.project.number} ` : ""}${l.project.name}`, l.minutes);
+  }
+  return [...map].map(([key, v]) => ({ key, ...v })).sort((a, b) => b.minutes - a.minutes);
+}
 
 export function parseLogForm(
   formData: FormData,
@@ -15,6 +51,8 @@ export function parseLogForm(
   const proof = String(formData.get("proof") ?? "").trim();
   const hours = Number(formData.get("hours") || 0);
   const mins = Number(formData.get("minutes") || 0);
+  const taskId = optionalId(formData.get("task_id"));
+  const projectId = optionalId(formData.get("project_id"));
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(logDate)) return { error: "Tanggal belum diisi." };
   if (logDate > today) return { error: "Tanggal tidak boleh di masa depan." };
@@ -31,5 +69,9 @@ export function parseLogForm(
     return { error: "Durasi tidak boleh lebih dari 24 jam. Catat per tanggal pekerjaan." };
   }
 
-  return { values: { log_date: logDate, activity, minutes, proof: proof || null } };
+  if (taskId === "bad" || projectId === "bad") return { error: "Pilihan tugas/proyek tidak dikenali." };
+
+  return {
+    values: { log_date: logDate, activity, minutes, proof: proof || null, task_id: taskId, project_id: projectId },
+  };
 }

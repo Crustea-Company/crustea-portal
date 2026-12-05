@@ -21,6 +21,7 @@ import type { SlipData } from "@/lib/payroll";
 import ExportPanel from "./ExportPanel";
 import { exportableEmployees } from "@/lib/access";
 import EmployeePicker from "./EmployeePicker";
+import { loadLogChoices, EMPTY_CHOICES } from "@/lib/work-log-choices";
 
 export const metadata: Metadata = { title: "Log Kerja - Crustea Portal" };
 
@@ -56,6 +57,8 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
 
   // Dimulai bersamaan dengan permintaan log di bawah.
   const exportEmployeesPromise = exportableEmployees(me);
+  // Pilihan tugas/proyek untuk form (hanya untuk catatan sendiri); gagal = form tanpa pilihan.
+  const choicesPromise = viewingOther ? Promise.resolve(EMPTY_CHOICES) : loadLogChoices(supabase, me.id).catch(() => EMPTY_CHOICES);
 
   // Selalu batasi ke satu karyawan: admin, CEO, dan head juga boleh membaca log orang lain.
   const [periodRes, weekRes, listRes, monthsRes, lockedRes, snapshotRes, salaryRes, slipsRes] = await Promise.all([
@@ -68,7 +71,7 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
       .lte("log_date", week.end),
     supabase
       .from("work_logs")
-      .select("id, log_date, activity, minutes, proof, is_correction")
+      .select("id, log_date, activity, minutes, proof, is_correction, task_id, project_id, task:tasks(code, title), project:aqua_projects(number, name)")
       .eq("employee_id", viewed.id)
       .eq("period_month", selectedPeriod)
       .order("log_date", { ascending: false })
@@ -114,7 +117,7 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
   for (let d = new Date(`${currentPeriod}T00:00:00Z`); d >= new Date("2025-01-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1)) {
     exportPeriods.push(d.toISOString().slice(0, 10));
   }
-  const exportEmployees = await exportEmployeesPromise;
+  const [exportEmployees, choices] = await Promise.all([exportEmployeesPromise, choicesPromise]);
 
   const lockedPeriods = new Set((lockedRes.data ?? []).map((p) => p.period_month as string));
   const periodOptions = [
@@ -172,7 +175,7 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
       {!viewingOther && (
         <section className="rounded-xl border border-slate-200 bg-white p-4">
           <h2 className="mb-3 font-semibold text-slate-900">Catat pekerjaan</h2>
-          <LogForm today={today} />
+          <LogForm today={today} choices={choices} />
         </section>
       )}
 
@@ -186,10 +189,11 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
           />
         </div>
         <LogList
-          logs={(listRes.data ?? []) as WorkLog[]}
+          logs={(listRes.data ?? []) as unknown as WorkLog[]}
           locked={lockedPeriods.has(selectedPeriod)}
           adminMode={isAdmin && (viewingOther || lockedPeriods.has(selectedPeriod))}
           today={today}
+          choices={viewingOther ? undefined : choices}
         />
       </section>
 
