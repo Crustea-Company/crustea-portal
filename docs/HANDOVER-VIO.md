@@ -15,7 +15,7 @@ laptop Athar (`npm run dev`). **Tujuan handover: deploy ke server agar bisa dipa
 | Bagian | Isi |
 |---|---|
 | Frontend + server | Next.js 15 (App Router, TypeScript), React 19, Tailwind CSS 4, PWA (manifest + service worker) |
-| Database & login | Supabase (Postgres + Auth + Storage), region Singapore |
+| Database & login | Supabase (Postgres + Auth + Storage), region Sydney (ap-southeast-2) |
 | Login | Magic link email. Hanya email di tabel `employees` dengan `is_active = true` yang bisa masuk; lainnya ke `/akses-ditolak` |
 | Keamanan data | Row Level Security di semua tabel; logika sensitif di fungsi SQL `security definer` (lihat `schema.sql`, `migrations/`) |
 | Lainnya | `exceljs` (unduh log kerja ke Excel), `react-markdown` (halaman Prosedur) |
@@ -32,7 +32,21 @@ Tidak ada backend terpisah: halaman server + server action Next.js memanggil Sup
 | `SESSION_SECRET` | aplikasi (server, saat berjalan) | kunci tanda tangan cookie sesi, acak min. 32 karakter; **rahasia**, beri lewat `docker run -e`, bukan build-arg. Kosong = pengecekan sesi aplikasi dilewati (ada peringatan di log) |
 | `SUPABASE_SECRET_KEY` | skrip `scripts/*.mjs` **dan** halaman investor `/investor` (server, saat berjalan) | **rahasia**, beri lewat `docker run -e` (bukan build-arg, jangan pernah `NEXT_PUBLIC_`). Sejak migrasi 031 dipakai server untuk memanggil `investor_dashboard()` (sengaja hanya boleh dipanggil kunci server). Kosong = halaman investor menampilkan "Akses investor belum diaktifkan"; aplikasi karyawan tetap normal |
 
-Minta nilainya langsung ke Athar (jangan lewat chat/GitHub).
+Semua di bawah ini diberikan saat `docker run -e` (kecuali dua `NEXT_PUBLIC_*` = build-arg). Per 5 Des 2026:
+
+| Nama | Catatan |
+|---|---|
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | notifikasi HP/komputer (web push). Jangan diganti: perangkat yang sudah aktif harus mendaftar ulang |
+| `CRON_SECRET` | rahasia pemanggil `/api/cron/*` (notifikasi tiap 5 menit, email pagi). **Harus sama persis** dengan rahasia Vault Supabase `crustea_cron_secret` |
+| `RESEND_API_KEY`, `EMAIL_FROM` | email ringkasan pagi (`Crustea Portal <info@crustea.id>`) |
+| `EMAIL_TEST_TO` | opsional, hanya untuk uji email |
+| `NEXT_PUBLIC_SITE_URL` | opsional; kosong = `https://internal.crustea.id` |
+
+**Cloudflare:** alamat IP untuk batas percobaan kode (investor, verifikasi slip, langganan kalender) dibaca dari `CF-Connecting-IP`. Port aplikasi (3001) di server **harus tertutup selain dari Cloudflare**, kalau tidak IP bisa dipalsukan.
+
+**Repo GitHub:** riwayat lama masih memuat data pribadi (nomor HP pelanggan, email karyawan, log kerja). Jadikan repo privat; opsional tulis ulang riwayat (`git filter-repo` untuk `seed/`, `scripts/sekali-jalan/2026-10-29-impor-pipeline-order.sql`, `scripts/sekali-jalan/2026-11-06-backup-kpi.json`) lalu clone di server diambil ulang.
+
+Minta nilainya langsung ke Athar lewat pesan pribadi (jangan lewat grup/GitHub).
 
 ## 3a. Sesi login & JWT (permintaan Vio, 27 Okt 2026)
 
@@ -63,6 +77,7 @@ Minta nilainya langsung ke Athar (jangan lewat chat/GitHub).
 
 ## 4. Database
 
+- **Update 5 Des 2026:** migrasi sudah sampai `091` dan semuanya sudah dijalankan Athar di Supabase; jadwal pg_cron/pg_net ada di `scripts/sekali-jalan/2026-12-0*-jadwal-*.sql` (dijalankan Athar setelah deploy). Daftar di bawah ini hanya sampai 031.
 - Urutan menjalankan SQL: `schema.sql` → `migrations/002` … `020`. **Semua sudah dijalankan** di Supabase
   (dicek 27 Okt 2026: semua tabel/kolom ada, dan semua fungsi yang dipanggil aplikasi cocok nama &
   parameternya). Isi tiap migrasi: 002 koreksi admin & buka periode · 003 pending/catatan/delegasi/notifikasi ·
