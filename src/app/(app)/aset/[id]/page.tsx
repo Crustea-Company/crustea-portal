@@ -47,7 +47,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
   const today = todayJakarta();
   // Semua query bersamaan (audit S-19; dulu pilihan lead & lead penempatan dimuat berurutan setelah aset).
   // Pilihan lead hanya dipakai TechOps saat aset Terdaftar/Rusak; disaring setelah status aset diketahui.
-  const [assetRes, eventRes, leadOptionsRes] = await Promise.all([
+  const [assetRes, eventRes, leadOptionsRes, peopleRes] = await Promise.all([
     // lead = lokasi klien tempat aset ditempatkan (ikut dalam query aset, tanpa query terpisah).
     supabase.from("assets").select("*, lead:sales_leads(number, customer)").eq("id", id).maybeSingle(),
     supabase
@@ -64,7 +64,12 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
           .order("created_at", { ascending: false })
           .limit(100)
       : null,
+    // Pilihan pemegang karyawan (hanya untuk yang boleh mengubah aset).
+    canManageAssets(me) || isTechOps(me)
+      ? supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name")
+      : null,
   ]);
+  const people = (peopleRes?.data ?? []) as { id: string; full_name: string }[];
   if (!assetRes.data) notFound();
   const { lead: placed, ...assetRow } = assetRes.data as Record<string, unknown> & {
     lead: { number: string; customer: string } | null;
@@ -119,7 +124,15 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
           <Field label="Tanggal serah terima (BAST)">{formatDate(asset.received_on)}</Field>
           <Field label="Tanggal registrasi">{formatDate(asset.registered_on)}</Field>
           <Field label="Lokasi">{asset.location || "-"}</Field>
-          <Field label="Penerima / penanggung jawab">{asset.holder || "-"}</Field>
+          <Field label="Penerima / penanggung jawab">
+            {asset.holder_id ? (
+              <Link href={`/tanggung-jawab?orang=${asset.holder_id}`} className="text-brand-700 hover:underline">
+                {asset.holder}
+              </Link>
+            ) : (
+              asset.holder || "-"
+            )}
+          </Field>
           <Field label="Nilai perolehan">{asset.value !== null ? rp(asset.value) : "-"}</Field>
           <Field label="Nilai buku (garis lurus)">
             {book !== null ? `${rp(book)} · umur manfaat ${formatNumber(asset.useful_life_months ?? 0)} bulan` : "Isi nilai & umur manfaat"}
@@ -148,13 +161,14 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
         {asset.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{asset.notes}</p>}
       </section>
 
-      {manage && asset.status !== "disposed" && <EditAsset asset={asset} today={today} />}
+      {manage && asset.status !== "disposed" && <EditAsset asset={asset} today={today} people={people} />}
 
       {asset.status !== "disposed" && (
         <AssetPanel
           key={asset.status}
           asset={asset}
           leads={leads}
+          people={people}
           myApprovalDone={myApprovalDone}
           roles={{ manage, finance: canReviewRequests(me), techops: isTechOps(me), approver }}
         />

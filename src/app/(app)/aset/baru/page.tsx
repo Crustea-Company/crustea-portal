@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
 import { todayJakarta } from "@/lib/format";
 import { canManageAssets } from "@/lib/sales";
+import { createClient } from "@/lib/supabase/server";
 import AssetForm from "../AssetForm";
 
 export const metadata: Metadata = { title: "Aset Baru - Crustea Portal" };
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: "Aset Baru - Crustea Portal" };
 export default async function AsetBaruPage() {
   const me = (await getCurrentEmployee())!;
   if (!canManageAssets(me)) redirect("/aset");
+  const { data: people } = await (await createClient()).from("employees").select("id, full_name").eq("is_active", true).order("full_name");
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6">
       <div>
@@ -21,7 +23,7 @@ export default async function AsetBaruPage() {
         </p>
       </div>
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <AssetForm today={todayJakarta()} />
+        <AssetForm today={todayJakarta()} people={(people ?? []) as { id: string; full_name: string }[]} />
       </div>
       <Link href="/aset" className="text-sm font-medium text-brand-700 hover:underline">
         ← Daftar aset

@@ -35,6 +35,7 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
   const category = one(sp.kategori) in ASSET_CATEGORIES ? (one(sp.kategori) as AssetCategory) : null;
   const location = one(sp.lokasi);
   const q = one(sp.q);
+  const holderId = /^[0-9a-f-]{36}$/i.test(one(sp.pemegang)) ? one(sp.pemegang) : "";
   const terms = searchTerms(q);
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
@@ -46,11 +47,16 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
   const locations = [...new Set(active.map((a) => a.location?.trim()).filter((l): l is string => !!l))].sort((x, y) =>
     x.localeCompare(y, "id"),
   );
+  // Pemegang karyawan yang saat ini memegang aset (untuk filter "aset apa saja yang dipegang si A").
+  const holders = [...new Map(active.flatMap((a) => (a.holder_id && a.holder ? [[a.holder_id, a.holder] as const] : []))).entries()].sort((x, y) =>
+    x[1].localeCompare(y[1], "id"),
+  );
   const inTab = (t: AssetTab) => all.filter((a) => assetTabOf(a.status).includes(t));
   const list = inTab(tab).filter(
     (a) =>
       (!category || a.category === category) &&
       (!location || (a.location ?? "").trim() === location) &&
+      (!holderId || a.holder_id === holderId) &&
       (!terms.length ||
         terms.every((t) =>
           normalizeText(`${a.code ?? ""} ${a.name} ${a.location ?? ""} ${a.holder ?? ""} ${a.reference ?? ""}`).includes(t),
@@ -65,6 +71,7 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
       kategori: category,
       lokasi: location || null,
       q: q || null,
+      pemegang: holderId || null,
       ...patch,
     };
     const p = new URLSearchParams();
@@ -132,6 +139,16 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
             </option>
           ))}
         </select>
+        {holders.length > 0 && (
+          <select name="pemegang" defaultValue={holderId} className={FIELD} aria-label="Pemegang">
+            <option value="">Semua pemegang</option>
+            {holders.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
         <input
           type="search"
           name="q"
@@ -145,8 +162,8 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
         >
           Terapkan
         </button>
-        {(category || location || q) && (
-          <Link href={href({ kategori: null, lokasi: null, q: null })} className="text-sm text-brand-700 hover:underline">
+        {(category || location || q || holderId) && (
+          <Link href={href({ kategori: null, lokasi: null, q: null, pemegang: null })} className="text-sm text-brand-700 hover:underline">
             Hapus filter
           </Link>
         )}

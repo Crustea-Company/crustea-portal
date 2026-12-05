@@ -28,14 +28,17 @@ export default async function TanggungJawabPage({ searchParams }: { searchParams
   const me = (await getCurrentEmployee())!;
   const id = typeof sp.orang === "string" && /^[0-9a-f-]{36}$/i.test(sp.orang) ? sp.orang : me.id;
   const supabase = await createClient();
-  const [empRes, jobRes, taskRes, progRes, projRes, kpiRes] = await Promise.all([
+  const [empRes, jobRes, taskRes, progRes, projRes, kpiRes, assetRes] = await Promise.all([
     supabase.from("employees").select("id, full_name, dept_code, job_title").eq("is_active", true).order("full_name"),
     supabase.from("employee_jobdesc").select("id, item, keywords, sort").eq("employee_id", id).order("sort"),
     supabase.from("task_people").select("role, task:tasks(id, code, title, workstream, status, deadline, dept_code)").eq("employee_id", id),
     supabase.from("program_people").select("role, is_lead, program:programs(id, name, status)").eq("employee_id", id),
     supabase.from("aqua_projects").select("id, number, name, type, stage").eq("pic_id", id).not("stage", "in", "(completed,cancelled)"),
     supabase.from("kpi_items").select("id, objective_code, item, dept_code, is_done").eq("pic_type", "person").eq("pic_id", id).order("objective_code"),
+    // Aset yang dipegang orang ini (migrasi 088); kolom belum ada = bagian kosong.
+    supabase.from("assets").select("id, code, name, location, status").eq("holder_id", id).neq("status", "disposed").order("code"),
   ]);
+  const heldAssets = (assetRes.data ?? []) as { id: string; code: string | null; name: string; location: string | null; status: string }[];
   const people = (empRes.data ?? []) as { id: string; full_name: string; dept_code: string | null; job_title: string | null }[];
   const person = people.find((p) => p.id === id);
   const jobdesc = (jobRes.data ?? []) as JobdescItem[];
@@ -219,6 +222,25 @@ export default async function TanggungJawabPage({ searchParams }: { searchParams
         </>,
       )}
 
+      {section(
+        "Aset yang dipegang",
+        heldAssets.length,
+        heldAssets.length === 0 ? (
+          empty("Tidak ada aset yang tercatat atas nama orang ini.")
+        ) : (
+          <ul className="flex flex-col divide-y divide-slate-100">
+            {heldAssets.map((a) => (
+              <li key={a.id} className="py-1.5 text-sm">
+                <Link href={`/aset/${a.id}`} className="hover:text-brand-800 hover:underline">
+                  {a.code && <span className="font-mono text-xs text-slate-500">{a.code} </span>}
+                  {a.name}
+                  {a.location && <span className="text-xs text-slate-500"> · {a.location}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ),
+      )}
       {section("Tugas berjalan", running.length, running.length === 0 ? empty("Tidak ada tugas berjalan.") : taskList(running), true)}
       {section("Riwayat tugas selesai", done.length, done.length === 0 ? empty("Belum ada tugas selesai.") : taskList(done))}
     </main>

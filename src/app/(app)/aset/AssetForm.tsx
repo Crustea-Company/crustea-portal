@@ -12,7 +12,17 @@ const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
 const hintClass = "font-normal text-slate-500";
 
 // Serah terima aset baru (BAST) atau ubah data aset.
-export default function AssetForm({ today, asset, onDone }: { today: string; asset?: Asset; onDone?: () => void }) {
+export default function AssetForm({
+  today,
+  asset,
+  people = [],
+  onDone,
+}: {
+  today: string;
+  asset?: Asset;
+  people?: { id: string; full_name: string }[];
+  onDone?: () => void;
+}) {
   const router = useRouter();
   const [form, setForm] = useState<AssetInput>({
     name: asset?.name ?? "",
@@ -20,6 +30,7 @@ export default function AssetForm({ today, asset, onDone }: { today: string; ass
     received_on: asset?.received_on ?? today,
     location: asset?.location ?? "",
     holder: asset?.holder ?? "",
+    holder_id: asset?.holder_id ?? "",
     value: asset?.value ?? 0,
     useful_life_months: asset?.useful_life_months ?? 0,
     reference: asset?.reference ?? "",
@@ -74,8 +85,30 @@ export default function AssetForm({ today, asset, onDone }: { today: string; ass
           <span>
             Penanggung jawab <span className={hintClass}>(boleh kosong)</span>
           </span>
-          <input type="text" value={form.holder} onChange={(e) => set({ holder: e.target.value })} className={inputClass} />
+          <input type="text" value={form.holder} onChange={(e) => set({ holder: e.target.value, holder_id: "" })} className={inputClass} />
         </label>
+        {people.length > 0 && (
+          <label className={labelClass}>
+            <span>
+              Pemegang karyawan <span className={hintClass}>(boleh kosong; mengisi kolom di atas)</span>
+            </span>
+            <select
+              value={form.holder_id ?? ""}
+              onChange={(e) => {
+                const p = people.find((x) => x.id === e.target.value);
+                set({ holder_id: e.target.value, ...(p ? { holder: p.full_name } : {}) });
+              }}
+              className={inputClass}
+            >
+              <option value="">Bukan karyawan / belum ada</option>
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.full_name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
       {asset && asset.status !== "received" && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

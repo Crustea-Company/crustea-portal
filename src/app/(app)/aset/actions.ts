@@ -17,6 +17,7 @@ export type AssetInput = {
   received_on: string;
   location: string;
   holder: string;
+  holder_id?: string; // pemegang karyawan ("" = bukan karyawan); tidak diisi = tidak diubah (mis. impor Excel)
   value: number;
   useful_life_months: number;
   reference: string;
@@ -36,6 +37,7 @@ export async function saveAsset(input: AssetInput, id: string | null): Promise<R
     received_on: input.received_on,
     location: input.location.trim() || null,
     holder: input.holder.trim() || null,
+    ...(input.holder_id === undefined ? {} : { holder_id: input.holder_id || null }),
     value: input.value > 0 ? input.value : null,
     useful_life_months: input.useful_life_months > 0 ? input.useful_life_months : null,
     reference: input.reference.trim() || null,

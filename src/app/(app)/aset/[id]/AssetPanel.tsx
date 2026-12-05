@@ -22,10 +22,12 @@ export function AssetPanel({
   asset,
   roles,
   leads,
+  people,
   myApprovalDone,
 }: {
   asset: Asset;
   roles: Roles;
+  people: { id: string; full_name: string }[];
   leads: { id: string; label: string }[]; // penempatan di lokasi klien
   myApprovalDone: boolean;
 }) {
@@ -36,6 +38,7 @@ export function AssetPanel({
   const [life, setLife] = useState(asset.useful_life_months ?? 0);
   const [location, setLocation] = useState(asset.location ?? "");
   const [holder, setHolder] = useState(asset.holder ?? "");
+  const [holderId, setHolderId] = useState(asset.holder_id ?? "");
   const [reference, setReference] = useState("");
   const [leadId, setLeadId] = useState(asset.lead_id ?? "");
   const [pending, setPending] = useState(false);
@@ -91,8 +94,29 @@ export function AssetPanel({
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label className={labelClass}>
             Penerima
-            <input type="text" value={holder} onChange={(e) => setHolder(e.target.value)} className={inputClass} />
+            <input type="text" value={holder} onChange={(e) => { setHolder(e.target.value); setHolderId(""); }} className={inputClass} />
           </label>
+          {people.length > 0 && (
+            <label className={labelClass}>
+              Pemegang karyawan <span className="font-normal text-slate-500">(boleh kosong)</span>
+              <select
+                value={holderId}
+                onChange={(e) => {
+                  const p = people.find((x) => x.id === e.target.value);
+                  setHolderId(e.target.value);
+                  if (p) setHolder(p.full_name);
+                }}
+                className={inputClass}
+              >
+                <option value="">Bukan karyawan</option>
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className={labelClass}>
             Lokasi penempatan
             <input type="text" value={location} onChange={(e) => setLocation(e.target.value)} className={inputClass} />
@@ -117,7 +141,7 @@ export function AssetPanel({
             </select>
           </label>
         </div>
-        <div>{btn("Tandai ditempatkan", () => run("placed", { holder, location, reference, lead_id: leadId || null }))}</div>
+        <div>{btn("Tandai ditempatkan", () => run("placed", { holder, holder_id: holderId || null, location, reference, lead_id: leadId || null }))}</div>
       </div>,
     );
   }
@@ -159,7 +183,7 @@ export function AssetPanel({
 }
 
 // Ubah data aset (TechOps / Finance).
-export function EditAsset({ asset, today }: { asset: Asset; today: string }) {
+export function EditAsset({ asset, today, people }: { asset: Asset; today: string; people: { id: string; full_name: string }[] }) {
   const [open, setOpen] = useState(false);
   if (!open) {
     return (
@@ -170,7 +194,7 @@ export function EditAsset({ asset, today }: { asset: Asset; today: string }) {
   }
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <AssetForm today={today} asset={asset} onDone={() => setOpen(false)} />
+      <AssetForm today={today} asset={asset} people={people} onDone={() => setOpen(false)} />
     </div>
   );
 }

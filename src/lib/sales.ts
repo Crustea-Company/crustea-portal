@@ -324,6 +324,7 @@ export type Asset = {
   received_on: string;
   location: string | null;
   holder: string | null;
+  holder_id?: string | null; // pemegang karyawan (migrasi 088); teks holder dipakai untuk pemegang di luar perusahaan
   value: number | null;
   useful_life_months: number | null;
   reference: string | null;
@@ -361,7 +362,7 @@ export function assetRowLabel(status: AssetStatus): string {
 }
 
 export const ASSET_COLUMNS =
-  "id, code, name, category, status, status_since, received_on, location, holder, value, useful_life_months, reference, lead_id, notes, registered_on, disposal_ceo_at, disposal_fa_at, created_at";
+  "id, code, name, category, status, status_since, received_on, location, holder, holder_id, value, useful_life_months, reference, lead_id, notes, registered_on, disposal_ceo_at, disposal_fa_at, created_at";
 
 export function toAsset(row: Record<string, unknown>): Asset {
   return { ...(row as unknown as Asset), value: row.value === null ? null : Number(row.value) };
