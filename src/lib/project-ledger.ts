@@ -483,6 +483,45 @@ export function budgetFromRab(d: RabData): Omit<BudgetLine, "id" | "amount">[] {
   return rows;
 }
 
+// ---------- Anggaran vs RAB (audit D-7) ----------
+// Anggaran = salinan sekali dari RAB; bila RAB direvisi, anggaran tidak ikut. Pos dicocokkan menurut jenis + kelompok +
+// nama pos (huruf besar/kecil & spasi diabaikan; nama kembar dicocokkan berurutan). Catatan & urutan tidak dibandingkan.
+export type RabRow = Omit<BudgetLine, "id" | "amount">;
+export type RabChange = { line: BudgetLine; rab: RabRow };
+export type RabDiff = {
+  added: RabRow[]; // ada di RAB, belum ada di anggaran
+  changed: RabChange[]; // jumlah, satuan, atau harga berbeda
+  extra: BudgetLine[]; // ada di anggaran, tidak ada di RAB (pos tambahan manual atau dihapus dari RAB)
+  key: string; // sidik selisih: tombol "Perbarui dari RAB" ditolak bila selisihnya berubah sejak halaman dibuka
+};
+
+const budgetKey = (r: Pick<BudgetLine, "kind" | "grp" | "item">) =>
+  [r.kind, r.grp, r.item].map((s) => s.trim().replace(/\s+/g, " ").toLowerCase()).join("|");
+const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
+const sameRab = (b: Pick<BudgetLine, "qty" | "uom" | "price">, r: RabRow) =>
+  round(b.qty, 3) === round(r.qty, 3) && round(b.price, 2) === round(r.price, 2) && (b.uom?.trim() || null) === (r.uom?.trim() || null);
+
+export function rabBudgetDiff(budget: BudgetLine[], rab: RabRow[]): RabDiff {
+  const pool = new Map<string, BudgetLine[]>();
+  for (const b of budget) {
+    const k = budgetKey(b);
+    pool.set(k, [...(pool.get(k) ?? []), b]);
+  }
+  const added: RabRow[] = [];
+  const changed: RabChange[] = [];
+  for (const r of rab) {
+    const line = pool.get(budgetKey(r))?.shift();
+    if (!line) added.push(r);
+    else if (!sameRab(line, r)) changed.push({ line, rab: r });
+  }
+  const extra = [...pool.values()].flat().sort((a, b) => a.sort - b.sort);
+  const key = [
+    ...added.map((r) => `+${budgetKey(r)}:${round(r.qty, 3)}:${round(r.price, 2)}:${r.uom ?? ""}`),
+    ...changed.map((c) => `~${c.line.id}:${round(c.rab.qty, 3)}:${round(c.rab.price, 2)}:${c.rab.uom ?? ""}`),
+  ].join(";");
+  return { added, changed, extra, key };
+}
+
 // Harga satuan dari total (2 desimal, sama dengan kolom unit_price numeric(16,2)). Database mempertahankan total
 // bila harga satuan = round(total / jumlah, 2) (migrasi 072, audit S-20): 7 toples Rp250.000 tetap Rp250.000.
 export function unitPriceOf(amount: number, qty: number): number {

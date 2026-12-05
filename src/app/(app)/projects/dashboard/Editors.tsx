@@ -17,6 +17,7 @@ import {
   type StockItem,
   type StockMove,
   type StockMoveKind,
+  type RabDiff,
   type Tx,
   type TxKind,
 } from "@/lib/project-ledger";
@@ -33,6 +34,7 @@ import {
   revokeAccessCode,
   saveBudgetLine,
   saveStockItem,
+  updateBudgetFromRab,
   saveTransaction,
   type BudgetInput,
   type StockItemInput,
@@ -502,12 +504,14 @@ export function BudgetEditor({
   canEdit,
   hasPlan,
   report,
+  rabDiff,
 }: {
   projectId: string;
   budget: BudgetLine[];
   canEdit: boolean;
   hasPlan: boolean;
   report: BudgetReport;
+  rabDiff: RabDiff | null; // selisih anggaran vs RAB terbaru (audit D-7); null = tanpa RAB
 }) {
   const [form, setForm] = useState<BudgetForm | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
@@ -621,6 +625,10 @@ export function BudgetEditor({
       )}
       {!form && <ErrorText text={error} />}
 
+      {rabDiff && budget.length > 0 && (
+        <RabDiffPanel diff={rabDiff} canEdit={canEdit} pending={pending} onUpdate={() => run(() => updateBudgetFromRab(projectId, rabDiff.key))} />
+      )}
+
       <div className={card}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-semibold text-slate-900">Pos anggaran</h2>
@@ -699,6 +707,74 @@ export function BudgetEditor({
         )}
       </div>
     </section>
+  );
+}
+
+// Selisih anggaran dengan RAB proyek terbaru (audit D-7). Pos yang tidak ada di RAB hanya ditampilkan, tidak dihapus.
+function RabDiffPanel({ diff, canEdit, pending, onUpdate }: { diff: RabDiff; canEdit: boolean; pending: boolean; onUpdate: () => void }) {
+  const qtyPrice = (r: { qty: number; uom: string | null; price: number }) => `${formatNumber(r.qty)} ${r.uom ?? ""} × ${rp(r.price)}`;
+  if (!diff.key && diff.extra.length === 0) {
+    return <p className="text-sm text-slate-500">Anggaran sama dengan RAB proyek terbaru.</p>;
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+      <h2 className="font-semibold">Selisih dengan RAB proyek</h2>
+      <p className="text-amber-900">
+        Anggaran disalin dari RAB sekali saja. Bila RAB direvisi, bedanya tampil di sini.
+      </p>
+      {diff.added.length > 0 && (
+        <div>
+          <p className="font-medium">Baru di RAB, belum di anggaran ({diff.added.length})</p>
+          <ul className="ml-4 list-disc">
+            {diff.added.map((r, i) => (
+              <li key={i}>
+                {r.grp} · {r.item}: <span className="tabular-nums">{qtyPrice(r)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {diff.changed.length > 0 && (
+        <div>
+          <p className="font-medium">Jumlah/harga berbeda ({diff.changed.length})</p>
+          <ul className="ml-4 list-disc">
+            {diff.changed.map((c) => (
+              <li key={c.line.id}>
+                {c.line.grp} · {c.line.item}: <span className="tabular-nums">{qtyPrice(c.line)}</span> → RAB{" "}
+                <span className="tabular-nums font-medium">{qtyPrice(c.rab)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {diff.extra.length > 0 && (
+        <div>
+          <p className="font-medium">Ada di anggaran, tidak ada di RAB ({diff.extra.length})</p>
+          <ul className="ml-4 list-disc">
+            {diff.extra.map((b) => (
+              <li key={b.id}>
+                {b.grp} · {b.item}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-amber-900">Bisa pos tambahan manual atau pos yang dihapus dari RAB. Tidak dihapus otomatis; hapus sendiri bila perlu.</p>
+        </div>
+      )}
+      {canEdit && diff.key && (
+        <div>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              if (confirm("Tambahkan pos baru dari RAB dan samakan jumlah/harga pos yang berbeda?")) onUpdate();
+            }}
+            className={NEUTRAL}
+          >
+            {pending ? "Memperbarui…" : "Perbarui dari RAB"}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

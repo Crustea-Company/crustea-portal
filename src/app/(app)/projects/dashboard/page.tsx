@@ -5,17 +5,19 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { todayJakarta } from "@/lib/format";
-import { STAGE_LABEL, STAGE_STYLE, TYPE_LABEL, isAquaEditor, type AquaStage, type ProjectType } from "@/lib/aquaculture";
+import { STAGE_LABEL, STAGE_STYLE, TYPE_LABEL, isAquaEditor, type AquaStage, type ProjectType, type RabData } from "@/lib/aquaculture";
 import {
   BUDGET_COLUMNS,
   STOCK_ITEM_COLUMNS,
   STOCK_MOVE_COLUMNS,
   TX_COLUMNS,
+  budgetFromRab,
   budgetReport,
   categorySuggestions,
   normalizeLedger,
   paramsFromPlan,
   profitReport,
+  rabBudgetDiff,
   stockBalances,
 } from "@/lib/project-ledger";
 import { investorPerformance, type PlanCommodity } from "@/lib/investor-performance";
@@ -126,7 +128,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
   const [projectRes, listRes, budgetRes, txRes, itemsRes, movesRes, codesRes] = await Promise.all([
     supabase
       .from("aqua_projects")
-      .select("id, number, name, type, category, stage, pic_id, plan_id, investors, plan:requests!aqua_projects_plan_id_fkey(params:data->params, commodity:data->commodity)")
+      .select("id, number, name, type, category, stage, pic_id, plan_id, investors, plan:requests!aqua_projects_plan_id_fkey(params:data->params, commodity:data->commodity, capex:data->capex, workcap:data->workcap, opex:data->opex, revenue:data->revenue)")
       .eq("id", projectId)
       .maybeSingle(),
     supabase.from("aqua_projects").select("id, number, name, stage").neq("stage", "cancelled").order("created_at", { ascending: false }),
@@ -140,7 +142,11 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
       .eq("project_id", projectId)
       .order("created_at", { ascending: false }),
   ]);
-  const project = projectRes.data as (ProjectRow & { plan: { params: Record<string, number> | null; commodity: PlanCommodity } | null }) | null;
+  const project = projectRes.data as
+    | (ProjectRow & {
+        plan: ({ params: Record<string, number> | null; commodity: PlanCommodity } & Pick<RabData, "capex" | "workcap" | "opex" | "revenue">) | null;
+      })
+    | null;
   if (!project) notFound();
   const error = budgetRes.error ?? txRes.error ?? itemsRes.error ?? movesRes.error;
 
@@ -237,7 +243,14 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
         />
       )}
       {tab === "anggaran" && (
-        <BudgetEditor projectId={project.id} budget={data.budget} canEdit={canEdit} hasPlan={!!project.plan_id} report={budget} />
+        <BudgetEditor
+          projectId={project.id}
+          budget={data.budget}
+          canEdit={canEdit}
+          hasPlan={!!project.plan_id}
+          report={budget}
+          rabDiff={project.plan ? rabBudgetDiff(data.budget, budgetFromRab(project.plan as unknown as RabData)) : null}
+        />
       )}
       {tab === "stok" && (
         <>

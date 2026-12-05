@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { budgetFromRab, unitPriceOf, type BudgetKind, type StockMoveKind, type TxKind } from "@/lib/project-ledger";
+import { BUDGET_COLUMNS, budgetFromRab, normalizeLedger, rabBudgetDiff, unitPriceOf, type BudgetKind, type StockMoveKind, type TxKind } from "@/lib/project-ledger";
 import type { RabData } from "@/lib/aquaculture";
 
 type Result = { ok: true } | { ok: false; message: string };
@@ -173,6 +173,39 @@ export async function copyBudgetFromRab(projectId: string): Promise<Result> {
   if (rows.length === 0) return fail("RAB proyek belum punya baris biaya/pendapatan.");
   const { error } = await sb.from("project_budget_lines").insert(rows.map((r) => ({ ...r, project_id: projectId })));
   if (error) return fail(denied(error.message));
+  return done();
+}
+
+// Perbarui anggaran dari RAB yang direvisi (audit D-7): pos baru di RAB ditambahkan, jumlah/satuan/harga pos yang
+// cocok disamakan. Pos yang tidak ada di RAB TIDAK dihapus (bisa pos manual atau sudah dipakai jurnal); hapus sendiri.
+export async function updateBudgetFromRab(projectId: string, key: string): Promise<Result> {
+  const sb = await session();
+  if (!sb) return fail("Sesi login berakhir. Silakan masuk lagi.");
+  const [{ data: p }, { data: lines, error: lineErr }] = await Promise.all([
+    sb.from("aqua_projects").select("plan:requests!aqua_projects_plan_id_fkey(data)").eq("id", projectId).maybeSingle(),
+    sb.from("project_budget_lines").select(BUDGET_COLUMNS).eq("project_id", projectId),
+  ]);
+  const plan = (p as { plan: { data: RabData } | null } | null)?.plan;
+  if (!plan) return fail("Proyek ini belum punya paket kelayakan & RAB.");
+  if (lineErr) return fail(lineErr.message);
+  const budget = normalizeLedger({ budget: lines, transactions: null, stockItems: null, stockMoves: null }).budget;
+  const diff = rabBudgetDiff(budget, budgetFromRab(plan.data ?? ({} as RabData)));
+  if (!diff.key) return fail("Anggaran sudah sama dengan RAB.");
+  if (diff.key !== key) return fail("RAB atau anggaran berubah sejak halaman dibuka. Muat ulang halaman lalu cek selisihnya lagi.");
+  let sort = budget.reduce((m, b) => Math.max(m, b.sort), 0);
+  if (diff.added.length) {
+    const { error } = await sb
+      .from("project_budget_lines")
+      .insert(diff.added.map((r) => ({ ...r, sort: (sort += 10), project_id: projectId })));
+    if (error) return fail(denied(error.message));
+  }
+  const results = await Promise.all(
+    diff.changed.map((c) =>
+      sb.from("project_budget_lines").update({ qty: c.rab.qty, uom: c.rab.uom, price: c.rab.price }).eq("id", c.line.id).select("id"),
+    ),
+  );
+  const bad = results.find((r) => r.error || !r.data?.length);
+  if (bad) return fail(bad.error ? denied(bad.error.message) : "Anda tidak boleh mengubah anggaran ini.");
   return done();
 }
 

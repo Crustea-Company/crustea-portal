@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { normalizeLedger, profitReport, unitPriceOf } from "./project-ledger";
+import { budgetFromRab, normalizeLedger, profitReport, rabBudgetDiff, unitPriceOf, type BudgetLine } from "./project-ledger";
+import type { RabData } from "./aquaculture";
 
 const tx = (o: Record<string, unknown>) => ({ id: Math.random().toString(), status: "paid", description: "x", category: "Lain", budget_line_id: null, ...o });
 const ledger = (transactions: unknown[]) => normalizeLedger({ budget: [], transactions, stockItems: [], stockMoves: [] });
@@ -58,5 +59,54 @@ describe("unitPriceOf (audit S-20)", () => {
 
   it("pembagian pas tetap bulat", () => {
     expect(unitPriceOf(300000, 3)).toBe(100000);
+  });
+});
+
+// Audit D-7: anggaran = salinan sekali dari RAB; selisih dengan RAB yang direvisi ditampilkan + "Perbarui dari RAB".
+describe("rabBudgetDiff", () => {
+  const rab = {
+    capex: [{ desc: "Kolam terpal", qty: 2, volume: 1, uom: "unit", price: 1_500_000 }],
+    workcap: [{ desc: "Pakan", qty: 100, uom: "kg", price: 12_000 }],
+    opex: [{ desc: "Listrik", qty: 6, uom: "bulan", price: 200_000 }],
+    revenue: [{ commodity: "Lele", desc: "Panen 1", qty: 500, uom: "kg", price: 20_000 }],
+  } as unknown as RabData;
+  const fromRab = budgetFromRab(rab);
+  const asBudget = (rows: typeof fromRab): BudgetLine[] =>
+    rows.map((r, i) => ({ ...r, id: `b${i}`, amount: Math.round(r.qty * r.price) }));
+
+  it("anggaran hasil salinan RAB = tanpa selisih (huruf besar/spasi diabaikan, catatan & urutan tidak dibandingkan)", () => {
+    const budget = asBudget(fromRab).map((b) => ({ ...b, item: `  ${b.item.toUpperCase()} `, note: "ubah", sort: 999 }));
+    const d = rabBudgetDiff(budget, fromRab);
+    expect(d).toEqual({ added: [], changed: [], extra: [], key: "" });
+  });
+
+  it("RAB direvisi: pos baru, jumlah/harga berubah, pos yang hilang dari RAB hanya dilaporkan", () => {
+    const budget = [
+      ...asBudget(fromRab),
+      { id: "m1", kind: "expense", grp: "Opex", item: "Bensin (manual)", note: null, qty: 1, uom: null, price: 50_000, amount: 50_000, sort: 5 },
+    ] as BudgetLine[];
+    const revised = budgetFromRab({
+      ...rab,
+      workcap: [
+        { desc: "Pakan", qty: 120, uom: "kg", price: 12_000 },
+        { desc: "Vitamin", qty: 3, uom: "botol", price: 45_000 },
+      ],
+      opex: [],
+    } as unknown as RabData);
+    const d = rabBudgetDiff(budget, revised);
+    expect(d.added.map((r) => r.item)).toEqual(["Vitamin"]);
+    expect(d.changed.map((c) => [c.line.item, c.line.qty, c.rab.qty])).toEqual([["Pakan", 100, 120]]);
+    expect(d.extra.map((b) => b.item)).toEqual(["Bensin (manual)", "Listrik"]);
+    expect(d.key).not.toBe("");
+    // Sidik berubah bila selisihnya berubah (tombol ditolak bila halaman sudah basi).
+    expect(rabBudgetDiff(budget, budgetFromRab({ ...rab, workcap: [{ desc: "Pakan", qty: 130, uom: "kg", price: 12_000 }] } as unknown as RabData)).key).not.toBe(d.key);
+  });
+
+  it("nama pos kembar dicocokkan berurutan; satuan berbeda = berubah", () => {
+    const rows = budgetFromRab({ capex: [], workcap: [], opex: [{ desc: "Gaji", qty: 1, uom: "bulan", price: 1_000 }, { desc: "Gaji", qty: 1, uom: "bulan", price: 2_000 }], revenue: [] } as unknown as RabData);
+    const budget = asBudget(rows);
+    expect(rabBudgetDiff(budget, rows).key).toBe("");
+    const d = rabBudgetDiff(budget, rows.map((r, i) => (i === 1 ? { ...r, uom: "bln" } : r)));
+    expect(d.changed.map((c) => c.line.id)).toEqual(["b1"]);
   });
 });
