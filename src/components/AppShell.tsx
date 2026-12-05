@@ -33,6 +33,7 @@ const TITLES: [string, string][] = [
   ["/komunitas/masukan", "Masukan Saya"],
   ["/komunitas/tinjau", "Tinjauan Masukan"],
   ["/komunitas", "Masukan & Komunitas"],
+  ["/cari", "Cari"],
 ];
 
 const ROLE_LABEL: Record<string, string> = { admin: "Admin", ceo: "CEO", head: "Kepala Departemen", staff: "Staf" };
@@ -142,6 +143,25 @@ export default function AppShell({
               <Icon name="menu" />
             </button>
             <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-brand-900">{title}</h1>
+            <form action="/cari" className="hidden sm:block">
+              <input
+                type="search"
+                name="q"
+                placeholder="Cari nomor / nama..."
+                aria-label="Cari di semua modul"
+                className="w-44 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 lg:w-60"
+              />
+            </form>
+            <Link
+              href="/cari"
+              aria-label="Cari di semua modul"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-700 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50 sm:hidden"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden>
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+              </svg>
+            </Link>
             <span className="hidden text-sm text-slate-600 md:inline">{fullName}</span>
             <NotificationBell pushKey={pushKey} />
           </div>

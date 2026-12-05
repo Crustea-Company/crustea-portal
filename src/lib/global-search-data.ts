@@ -1,0 +1,78 @@
+import { createClient } from "@/lib/supabase/server";
+import { PER_MODULE, orIlike, type SearchGroup, type SearchHit } from "@/lib/global-search";
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+type Row = Record<string, string | null>;
+
+type ModuleDef = {
+  id: string;
+  label: string;
+  table: string;
+  select: string;
+  columns: string[]; // kolom yang dicari
+  order?: string;
+  hit: (r: Row) => SearchHit;
+};
+
+const sub = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
+
+const MODULES: ModuleDef[] = [
+  {
+    id: "pengajuan", label: "Pengajuan", table: "requests", select: "id, number, title, status",
+    columns: ["number", "title"], order: "created_at",
+    hit: (r) => ({ key: r.id!, title: `${r.number ?? ""} ${r.title ?? ""}`.trim(), sub: "Pengajuan", href: `/pengajuan/${r.id}` }),
+  },
+  {
+    id: "tugas", label: "Tugas", table: "tasks", select: "id, code, title, dept_code",
+    columns: ["code", "title"], order: "created_at",
+    hit: (r) => ({ key: r.id!, title: `${r.code ?? ""} ${r.title ?? ""}`.trim(), sub: sub("Tugas", r.dept_code), href: `/tugas?cari=${encodeURIComponent(r.code ?? r.title ?? "")}` }),
+  },
+  {
+    id: "penjualan", label: "Lead penjualan", table: "sales_leads", select: "id, number, customer",
+    columns: ["number", "customer"], order: "created_at",
+    hit: (r) => ({ key: r.id!, title: `${r.number ?? ""} ${r.customer ?? ""}`.trim(), sub: "Lead penjualan", href: `/penjualan/${r.id}` }),
+  },
+  {
+    id: "pengiriman", label: "Pengiriman", table: "shipments", select: "id, number, purpose, receiver_name",
+    columns: ["number", "purpose", "receiver_name"], order: "created_at",
+    hit: (r) => ({ key: r.id!, title: `${r.number ?? ""} ${r.purpose ?? ""}`.trim(), sub: sub("Pengiriman", r.receiver_name), href: `/pengiriman/${r.id}` }),
+  },
+  {
+    id: "aset", label: "Aset", table: "assets", select: "id, code, name",
+    columns: ["code", "name"], order: "created_at",
+    hit: (r) => ({ key: r.id!, title: `${r.code ?? ""} ${r.name ?? ""}`.trim(), sub: "Aset", href: `/aset/${r.id}` }),
+  },
+  {
+    id: "stok", label: "Stok", table: "stock_items", select: "id, code, name",
+    columns: ["code", "name"],
+    hit: (r) => ({ key: r.id!, title: `${r.code ?? ""} ${r.name ?? ""}`.trim(), sub: "Barang stok", href: "/stok" }),
+  },
+  {
+    id: "proyek", label: "Proyek", table: "aqua_projects", select: "id, number, name",
+    columns: ["number", "name"], order: "created_at",
+    hit: (r) => ({ key: r.id!, title: `${r.number ?? ""} ${r.name ?? ""}`.trim(), sub: "Project Management", href: `/projects/${r.id}` }),
+  },
+  {
+    id: "program", label: "Program", table: "programs", select: "id, name",
+    columns: ["name"],
+    hit: (r) => ({ key: r.id!, title: r.name ?? "", sub: "Program", href: `/program/${r.id}` }),
+  },
+  {
+    id: "prosedur", label: "Prosedur", table: "procedures", select: "id, sop_code, title",
+    columns: ["sop_code", "title"],
+    hit: (r) => ({ key: r.id!, title: `${r.sop_code ?? ""} ${r.title ?? ""}`.trim(), sub: "Prosedur", href: r.sop_code ? `/prosedur?sop=${encodeURIComponent(r.sop_code)}` : "/prosedur" }),
+  },
+];
+
+/** Cari kata kunci (sudah dibersihkan `cleanQuery`) di semua modul, bersamaan; hak akses dari RLS. */
+export async function globalSearch(supabase: Supabase, q: string): Promise<SearchGroup[]> {
+  return Promise.all(
+    MODULES.map(async (m): Promise<SearchGroup> => {
+      let query = supabase.from(m.table).select(m.select).or(orIlike(m.columns, q)).limit(PER_MODULE);
+      if (m.order) query = query.order(m.order, { ascending: false });
+      const { data, error } = await query;
+      if (error) return { id: m.id, label: m.label, hits: [], failed: true };
+      return { id: m.id, label: m.label, hits: ((data ?? []) as unknown as Row[]).map(m.hit), failed: false };
+    }),
+  );
+}
