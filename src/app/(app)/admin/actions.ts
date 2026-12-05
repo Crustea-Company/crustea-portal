@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { TRAVEL_PARAM_KEYS, defaultGrade, type TravelParams, type TravelRate } from "@/lib/travel";
 import { ADJUSTMENT_LABEL, commissionIdsOf, slipOf, type AdjustmentKind } from "@/lib/payroll";
 import { loadPayroll } from "@/lib/payroll-data";
+import { handoverSummary, isHandoverPart } from "@/lib/handover";
 
 type Result = { ok: boolean; message: string };
 
@@ -126,6 +127,32 @@ export async function setEmployeeActive(id: string, active: boolean, leftAt: str
     ok: true,
     message: active ? `${data[0].full_name} diaktifkan kembali.` : `${data[0].full_name} dinonaktifkan.`,
   };
+}
+
+// Serah terima pekerjaan terbuka ke karyawan lain (audit I-10, migrasi 084): satu transaksi di database.
+export async function handoverWork(fromId: string, toId: string, parts: string[]): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (me?.app_role !== "admin") return { ok: false, message: "Hanya admin yang boleh melakukan ini." };
+  if (!toId) return { ok: false, message: "Pilih penerima." };
+  if (fromId === toId) return { ok: false, message: "Pilih penerima yang berbeda." };
+  const chosen = [...new Set(parts)].filter(isHandoverPart);
+  if (chosen.length === 0) return { ok: false, message: "Centang minimal satu bagian." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("handover_work", { p_from: fromId, p_to: toId, p_parts: chosen });
+  if (error) {
+    return {
+      ok: false,
+      message:
+        error.code === "PGRST202"
+          ? "Jalankan dulu migrasi 084_serah_terima_karyawan.sql di Supabase."
+          : `Gagal memindahkan: ${error.message}`,
+    };
+  }
+  for (const path of ["/admin", "/tugas", "/penjualan", "/projects", "/kpi", "/program", "/kalender", "/pengajuan", "/tanggung-jawab"]) {
+    revalidatePath(path, "layout");
+  }
+  return { ok: true, message: `Dipindahkan: ${handoverSummary((data ?? {}) as Record<string, number>)}.` };
 }
 
 // Simpan tarif & parameter perjalanan dinas (tab Admin > Tarif dinas).

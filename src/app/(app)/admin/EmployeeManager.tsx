@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { formatDate } from "@/lib/format";
@@ -175,6 +176,12 @@ export default function EmployeeManager({
                   >
                     Ubah
                   </button>
+                  <Link
+                    href={`/admin/serah-terima?orang=${e.id}`}
+                    className="rounded-lg border border-slate-300 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-100"
+                  >
+                    Serah terima
+                  </Link>
                   {e.is_active ? (
                     e.id !== meId && (
                       <button
@@ -205,7 +212,8 @@ export default function EmployeeManager({
                 <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3 text-xs">
                   <p className="text-slate-600">
                     {e.full_name} tidak bisa login lagi dan tidak tampil di laporan ATS. Log kerja, tugas, dan snapshot
-                    lamanya tetap tersimpan. Bisa diaktifkan kembali kapan saja.
+                    lamanya tetap tersimpan. Bisa diaktifkan kembali kapan saja. Pindahkan dulu pekerjaannya yang masih
+                    terbuka lewat tombol &quot;Serah terima&quot;.
                   </p>
                   <label className="flex items-center gap-2 font-medium text-slate-700">
                     Tanggal keluar

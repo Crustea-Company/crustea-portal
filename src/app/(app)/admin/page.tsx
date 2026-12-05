@@ -11,6 +11,7 @@ import TravelRatesEditor from "./TravelRatesEditor";
 import SalaryEditor, { type SalaryRow } from "./SalaryEditor";
 import PayrollRecap from "./PayrollRecap";
 import { loadTravelSetup } from "@/lib/travel-data";
+import { handoverSummary } from "@/lib/handover";
 
 export const metadata: Metadata = { title: "Admin - Crustea Portal" };
 
@@ -26,6 +27,7 @@ const ACTION_LABEL: Record<string, string> = {
   employee_activate: "Aktifkan kembali karyawan",
   employee_delete: "Hapus karyawan",
   org_update: "Ubah struktur organisasi",
+  employee_handover: "Serah terima pekerjaan",
 };
 
 // Kolom data karyawan yang ditampilkan di riwayat (lama -> baru).
@@ -306,7 +308,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                       ` → ${formatDate(a.new_data.log_date)}, ${a.new_data.minutes} menit`}
                   </p>
                 )}
-                {a.table_name === "employees" && (
+                {a.action === "employee_handover" && (
+                  <p className="text-xs text-slate-600">
+                    {String(a.old_data?.from_name ?? "?")} → {String(a.new_data?.to_name ?? "?")}:{" "}
+                    {handoverSummary((a.new_data?.moved ?? {}) as Record<string, number>)}
+                  </p>
+                )}
+                {a.table_name === "employees" && a.action !== "employee_handover" && (
                   <div className="text-xs text-slate-600">
                     <p className="font-medium text-slate-800">
                       {String((a.new_data ?? a.old_data)?.full_name ?? "?")}
