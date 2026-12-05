@@ -456,7 +456,9 @@ export async function recordProcurementReceipt(
       ? { target: "stock", item_id: l.item_id, qty: l.qty }
       : l.target === "asset"
         ? { target: "asset", name: l.name.trim(), category: l.category, qty: l.qty, value_each: l.value_each, location: l.location.trim() }
-        : { target: "none", qty: l.qty },
+        : l.target === "project_stock"
+          ? { target: "project_stock", item_id: l.item_id, qty: l.qty, stock_qty: l.stock_qty }
+          : { target: "none", qty: l.qty },
   );
   const supabase = await createClient();
   const { error } = await supabase.rpc("record_procurement_receipt", { p_id: id, p_lines: payload, p_received_on: receivedOn });
@@ -468,6 +470,7 @@ export async function recordProcurementReceipt(
   revalidateRequests(id);
   revalidatePath("/stok");
   revalidatePath("/aset");
+  revalidatePath("/projects/dashboard");
   return { ok: true };
 }
 

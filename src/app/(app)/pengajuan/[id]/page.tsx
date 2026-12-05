@@ -38,6 +38,7 @@ import { formatPct, type CommissionData } from "@/lib/commission";
 import { isAquaEditor, type RabData } from "@/lib/aquaculture";
 import AquaPlanDetails from "./AquaPlanDetails";
 import { chargeLineLabel, chargeWhen } from "@/lib/project-charge";
+import { projectStockChoices } from "@/lib/procurement-receipt";
 
 export const metadata: Metadata = { title: "Detail Pengajuan - Crustea Portal" };
 
@@ -370,20 +371,32 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
   const leadIds = (commission?.lines ?? []).flatMap((l) => (l.lead_id ? [l.lead_id] : []));
   // Dibebankan ke proyek (audit I-1, migrasi 079): proyek, pos anggaran, dan baris jurnal yang dibuat saat Dibayar.
   const charge = req as unknown as { project_id?: string | null; budget_line_id?: string | null };
-  const [signedRes, receiptStockRes, receiptAssetRes, leadRes, chargeProjectRes, chargeLineRes, chargeTxRes] = await Promise.all([
-    // Link sementara (1 jam) untuk membuka file di Storage privat.
-    paths.length ? supabase.storage.from(BUCKET).createSignedUrls(paths, 3600) : null,
-    receiptOpen && !received
-      ? supabase.from("stock_items").select("id, code, name, unit").eq("is_active", true).order("code")
-      : null,
-    received ? supabase.from("assets").select("id, code, name").eq("request_id", req.id).order("created_at") : null,
-    leadIds.length ? supabase.from("sales_leads").select("id, paid_on").in("id", leadIds) : null,
-    charge.project_id ? supabase.from("aqua_projects").select("id, number, name").eq("id", charge.project_id).maybeSingle() : null,
-    charge.budget_line_id
-      ? supabase.from("project_budget_lines").select("grp, item").eq("id", charge.budget_line_id).maybeSingle()
-      : null,
-    charge.project_id ? supabase.from("project_transactions").select("tx_date, amount").eq("request_id", req.id).maybeSingle() : null,
-  ]);
+  const [signedRes, receiptStockRes, receiptAssetRes, leadRes, chargeProjectRes, chargeLineRes, chargeTxRes, projectStockRes] =
+    await Promise.all([
+      // Link sementara (1 jam) untuk membuka file di Storage privat.
+      paths.length ? supabase.storage.from(BUCKET).createSignedUrls(paths, 3600) : null,
+      receiptOpen && !received
+        ? supabase.from("stock_items").select("id, code, name, unit").eq("is_active", true).order("code")
+        : null,
+      received ? supabase.from("assets").select("id, code, name").eq("request_id", req.id).order("created_at") : null,
+      leadIds.length ? supabase.from("sales_leads").select("id, paid_on").in("id", leadIds) : null,
+      charge.project_id ? supabase.from("aqua_projects").select("id, number, name").eq("id", charge.project_id).maybeSingle() : null,
+      charge.budget_line_id
+        ? supabase.from("project_budget_lines").select("grp, item").eq("id", charge.budget_line_id).maybeSingle()
+        : null,
+      charge.project_id ? supabase.from("project_transactions").select("tx_date, amount").eq("request_id", req.id).maybeSingle() : null,
+      // Bahan baku proyek untuk tujuan "Stok proyek" (audit I-13, migrasi 081).
+      receiptOpen && !received
+        ? supabase
+            .from("project_stock_items")
+            .select("id, project_id, kind, name, size, unit, sort, project:aqua_projects(number, name, stage)")
+            .eq("kind", "material")
+        : null,
+    ]);
+  const projectStock = projectStockChoices(
+    (projectStockRes?.data ?? []) as unknown as Parameters<typeof projectStockChoices>[0],
+    charge.project_id ?? null,
+  );
   const chargeProject = (chargeProjectRes?.data ?? null) as { id: string; number: string | null; name: string } | null;
   const chargeLine = (chargeLineRes?.data ?? null) as { grp: string; item: string } | null;
   const chargeTx = (chargeTxRes?.data ?? null) as { tx_date: string; amount: number } | null;
@@ -587,6 +600,8 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
           unit={procurement.unit || "unit"}
           unitPrice={unitPrice}
           stockItems={(receiptStockRes?.data ?? []) as { id: string; code: string; name: string; unit: string }[]}
+          projectStock={projectStock}
+          preferProject={projectStock.some((p) => p.project_id === charge.project_id)}
           categories={ASSET_CATEGORIES}
           today={todayJakarta()}
         />

@@ -338,13 +338,15 @@ export type ProcurementData = Omit<ProcurementInput, "title"> & {
 export type ReceiptLineInput =
   | { target: "stock"; item_id: string; qty: number }
   | { target: "asset"; name: string; category: string; qty: number; value_each: number | null; location: string }
-  | { target: "none"; qty: number };
+  | { target: "none"; qty: number }
+  // Bahan baku proyek (migrasi 081): qty = jumlah PR, stock_qty = jumlah di satuan stok proyek (mis. kg).
+  | { target: "project_stock"; item_id: string; qty: number; stock_qty: number };
 
 export type ReceivedItems = {
   at: string;
   by: string;
   received_on: string;
-  lines: { target: "stock" | "asset" | "none"; qty: number; label: string }[];
+  lines: { target: "stock" | "asset" | "none" | "project_stock"; qty: number; label: string }[];
 };
 
 // Status pengadaan saat barang boleh dicatat ke Stok / Aset.

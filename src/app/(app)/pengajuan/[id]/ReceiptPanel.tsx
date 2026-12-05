@@ -7,8 +7,9 @@ import RupiahInput from "@/components/requests/RupiahInput";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { ReceivedItems } from "@/lib/requests";
 import { recordProcurementReceipt } from "../actions";
+import { projectStockLabel, validStockQty, type ProjectStockChoice } from "@/lib/procurement-receipt";
 
-// Catat barang pengadaan yang diterima ke Stok / Aset (migrasi 034).
+// Catat barang pengadaan yang diterima ke Stok / Aset (migrasi 034) atau stok proyek (migrasi 081, audit I-13).
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -16,12 +17,14 @@ const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
 const PRIMARY = "bg-brand-700 text-white hover:bg-brand-800";
 const NEUTRAL = "border border-slate-300 text-slate-700 hover:bg-slate-100";
 
-type Target = "stock" | "asset" | "none";
+type Target = "stock" | "project_stock" | "asset" | "none";
 
 type Line = {
   target: Target;
   qty: number;
   item_id: string;
+  project_item_id: string;
+  stock_qty: number; // stok proyek: jumlah di satuan stok proyek
   name: string;
   category: string;
   value_each: number;
@@ -30,6 +33,7 @@ type Line = {
 
 const TARGETS: { value: Target; label: string; hint: string }[] = [
   { value: "stock", label: "Masuk stok", hint: "Barang untuk dijual / dipasang" },
+  { value: "project_stock", label: "Stok proyek", hint: "Bahan baku proyek" },
   { value: "asset", label: "Jadi aset", hint: "Dipakai perusahaan" },
   { value: "none", label: "Jasa / habis pakai", hint: "Tidak dicatat" },
 ];
@@ -41,6 +45,8 @@ export function ReceiptForm({
   unit,
   unitPrice,
   stockItems,
+  projectStock,
+  preferProject,
   categories,
   today,
 }: {
@@ -50,6 +56,8 @@ export function ReceiptForm({
   unit: string;
   unitPrice: number | null;
   stockItems: { id: string; code: string; name: string; unit: string }[];
+  projectStock: ProjectStockChoice[]; // bahan baku proyek (pilihan "Stok proyek")
+  preferProject: boolean; // pengajuan dibebankan ke proyek yang punya bahan baku: mulai dari "Stok proyek"
   categories: Record<string, string>;
   today: string;
 }) {
@@ -58,12 +66,14 @@ export function ReceiptForm({
     target,
     qty,
     item_id: "",
+    project_item_id: "",
+    stock_qty: qty,
     name: title,
     category: "other",
     value_each: unitPrice ?? 0,
     location: "",
   });
-  const [lines, setLines] = useState<Line[]>([blank("stock", quantity)]);
+  const [lines, setLines] = useState<Line[]>([blank(preferProject ? "project_stock" : "stock", quantity)]);
   const [receivedOn, setReceivedOn] = useState(today);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -76,6 +86,10 @@ export function ReceiptForm({
     for (const l of lines) {
       if (l.target === "stock" && !l.item_id) return setError("Pilih barang stok untuk baris Masuk stok.");
       if (l.target === "asset" && !l.name.trim()) return setError("Nama aset wajib diisi.");
+      if (l.target === "project_stock" && !l.project_item_id) return setError("Pilih bahan stok proyek untuk baris Stok proyek.");
+      if (l.target === "project_stock" && !validStockQty(l.stock_qty)) {
+        return setError("Jumlah masuk stok proyek harus lebih dari 0 (maks. 3 angka di belakang koma).");
+      }
     }
     setPending(true);
     const res = await recordProcurementReceipt(
@@ -85,7 +99,9 @@ export function ReceiptForm({
           ? { target: "stock", item_id: l.item_id, qty: l.qty }
           : l.target === "asset"
             ? { target: "asset", name: l.name, category: l.category, qty: l.qty, value_each: l.value_each || null, location: l.location }
-            : { target: "none", qty: l.qty },
+            : l.target === "project_stock"
+              ? { target: "project_stock", item_id: l.project_item_id, qty: l.qty, stock_qty: l.stock_qty }
+              : { target: "none", qty: l.qty },
       ),
       receivedOn,
     );
@@ -97,7 +113,7 @@ export function ReceiptForm({
   return (
     <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
       <div>
-        <h2 className="font-semibold text-slate-900">Catat barang ke Stok / Aset</h2>
+        <h2 className="font-semibold text-slate-900">Catat barang ke Stok / Aset / Stok proyek</h2>
         <p className="text-sm text-slate-600">
           {title} · {formatNumber(quantity)} {unit} diterima
           {unitPrice !== null && ` · harga satuan Rp${formatNumber(unitPrice)} (vendor terpilih)`}. Jumlah boleh dibagi, mis.
@@ -108,7 +124,7 @@ export function ReceiptForm({
       {lines.map((l, i) => (
         <fieldset key={i} className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3">
           <legend className="sr-only">Baris {i + 1}</legend>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {TARGETS.map((t) => (
               <button
                 key={t.value}
@@ -147,6 +163,28 @@ export function ReceiptForm({
                 )}
               </label>
             )}
+            {l.target === "project_stock" && (
+              <label className={labelClass}>
+                Bahan baku proyek
+                <select
+                  value={l.project_item_id}
+                  onChange={(e) => update(i, { project_item_id: e.target.value })}
+                  className={inputClass}
+                >
+                  <option value="">Pilih bahan</option>
+                  {projectStock.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {projectStockLabel(s)}
+                    </option>
+                  ))}
+                </select>
+                {projectStock.length === 0 && (
+                  <span className="text-xs font-normal text-slate-500">
+                    Belum ada bahan baku proyek. Tambahkan dulu di Project Management {">"} Dashboard realisasi {">"} Stok.
+                  </span>
+                )}
+              </label>
+            )}
             {l.target === "asset" && (
               <label className={labelClass}>
                 Nama aset
@@ -162,11 +200,34 @@ export function ReceiptForm({
                 step={1}
                 inputMode="numeric"
                 value={l.qty || ""}
-                onChange={(e) => update(i, { qty: Math.max(0, Math.trunc(Number(e.target.value) || 0)) })}
+                onChange={(e) => {
+                  const qty = Math.max(0, Math.trunc(Number(e.target.value) || 0));
+                  // Jumlah stok proyek ikut berubah selama belum diubah sendiri (mis. 10 sak -> 250 kg).
+                  update(i, l.stock_qty === l.qty ? { qty, stock_qty: qty } : { qty });
+                }}
                 className={inputClass}
               />
             </label>
           </div>
+          {l.target === "project_stock" && (
+            <label className={`${labelClass} sm:max-w-xs`}>
+              <span>
+                Masuk stok proyek sebanyak ({projectStock.find((p) => p.id === l.project_item_id)?.unit ?? "satuan stok"})
+              </span>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                inputMode="decimal"
+                value={l.stock_qty || ""}
+                onChange={(e) => update(i, { stock_qty: Math.max(0, Number(e.target.value) || 0) })}
+                className={inputClass}
+              />
+              <span className="text-xs font-normal text-slate-500">
+                Isi dalam satuan stok proyek, mis. 10 sak pakan × 25 kg = 250 kg. Tercatat sebagai Bahan masuk.
+              </span>
+            </label>
+          )}
           {l.target === "asset" && (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <label className={labelClass}>
@@ -242,7 +303,7 @@ export function ReceiptSummary({
   received: ReceivedItems;
   assets: { id: string; code: string | null; name: string }[];
 }) {
-  const label = { stock: "Masuk stok", asset: "Aset baru", none: "Jasa / habis pakai" } as const;
+  const label = { stock: "Masuk stok", project_stock: "Stok proyek", asset: "Aset baru", none: "Jasa / habis pakai" } as const;
   return (
     <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <h2 className="font-semibold text-slate-900">Barang sudah dicatat</h2>
@@ -266,6 +327,11 @@ export function ReceiptSummary({
             </Link>
           ))}
         </div>
+      )}
+      {received.lines.some((l) => l.target === "project_stock") && (
+        <Link href="/projects/dashboard" className="text-sm font-medium text-brand-700 hover:underline">
+          Lihat stok proyek di Dashboard realisasi
+        </Link>
       )}
       {received.lines.some((l) => l.target === "stock") && (
         <Link href="/stok" className="text-sm font-medium text-brand-700 hover:underline">
