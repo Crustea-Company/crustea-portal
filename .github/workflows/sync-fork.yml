@@ -1,0 +1,36 @@
+name: Sinkronisasi otomatis dari repo utama
+
+on:
+  schedule:
+    # Cek pembaruan dari Crustea-Company/crustea-portal setiap 30 menit.
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    # Hanya berjalan di repo fork (tidak pernah berjalan di repo utama perusahaan).
+    if: github.repository != 'Crustea-Company/crustea-portal'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil isi repo fork
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tarik pembaruan terbaru dari Crustea-Company/crustea-portal
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Crustea-Company/crustea-portal.git
+          git fetch upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Sudah sinkron dengan repo utama, tidak ada pembaruan."
+            exit 0
+          fi
+          git merge --ff-only upstream/main
+          git push origin main
