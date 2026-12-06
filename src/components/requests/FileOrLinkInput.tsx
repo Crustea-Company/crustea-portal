@@ -13,6 +13,8 @@ export type AttachmentItem =
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
+const compactInputClass =
+  "w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
 
 const sizeLabel = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB` : `${Math.ceil(bytes / 1024)} KB`;
@@ -43,9 +45,11 @@ export async function resolveAttachments(
 export default function FileOrLinkInput({
   items,
   onChange,
+  compact = false,
 }: {
   items: AttachmentItem[];
   onChange: (items: AttachmentItem[]) => void;
+  compact?: boolean;
 }) {
   const [link, setLink] = useState("");
   const [error, setError] = useState("");
@@ -78,7 +82,9 @@ export default function FileOrLinkInput({
             return (
               <li
                 key={item.key}
-                className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+                className={`flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 ${
+                  compact ? "px-2.5 py-1.5 text-xs" : "px-3 py-2 text-sm"
+                }`}
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-slate-800">{name}</span>
@@ -110,13 +116,15 @@ export default function FileOrLinkInput({
             }
           }}
           placeholder="Tempel link (Google Drive, dll.)"
-          className={inputClass}
+          className={compact ? compactInputClass : inputClass}
         />
         <button
           type="button"
           onClick={addLink}
           disabled={full || !link.trim()}
-          className="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+          className={`shrink-0 rounded-lg border border-slate-300 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 ${
+            compact ? "px-2.5 py-1.5 text-xs" : "px-3 py-2 text-sm"
+          }`}
         >
           Tambah
         </button>
@@ -124,7 +132,7 @@ export default function FileOrLinkInput({
       <p className="text-xs text-slate-500">
         Maksimal {MAX_FILES} link. Pastikan link bisa dibuka oleh F&A (Google Drive: Bagikan → Siapa saja yang memiliki link).
       </p>
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <p className={compact ? "text-xs text-red-700" : "text-sm text-red-700"}>{error}</p>}
     </div>
   );
 }

@@ -8,6 +8,8 @@ import { addRequestNote, approveCommission, cancelRequest, changeRequestStatus, 
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
+const compactInputClass =
+  "w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
 
 type Action = { to: RequestStatus; label: string; style: string; needsNote?: boolean };
 
@@ -101,6 +103,7 @@ export function ReviewPanel({
   canNote = true,
   manualSalesLines = true,
   receiptMissing = false,
+  compact = false,
 }: {
   id: string;
   status: RequestStatus;
@@ -112,6 +115,7 @@ export function ReviewPanel({
   canNote?: boolean; // add_request_note: pemohon, F&A, dan (dinas) penugas & HR/CA
   manualSalesLines?: boolean; // klaim komisi punya baris di luar modul Penjualan (wajib centang lunas)
   receiptMissing?: boolean; // pengadaan: barang belum dicatat ke Stok / Aset (tombol Selesai disembunyikan)
+  compact?: boolean; // ukuran ringkas (seragam dengan detail di tabel/kartu Review F&A)
 }) {
   const router = useRouter();
   const [note, setNote] = useState("");
@@ -187,41 +191,51 @@ export function ReviewPanel({
   // Baris dari modul Penjualan memakai status Lunas di lead (diperiksa database); centang hanya untuk baris manual.
   const showSalesPaid = commission && manualSalesLines && mode === "fa" && (status === "submitted" || status === "in_review");
 
+  const fieldInput = compact ? compactInputClass : inputClass;
+  const labelText = compact ? "text-xs" : "text-sm";
+  const btnSize = compact ? "rounded-lg px-3 py-1.5 text-xs" : "rounded-lg px-4 py-2.5 text-sm";
+
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
-      <h2 className="font-semibold text-slate-900">{HEADING[mode]}</h2>
+    <section
+      className={
+        compact
+          ? "flex flex-col gap-2.5 rounded-xl border border-brand-600/40 bg-white p-3 text-xs"
+          : "flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4"
+      }
+    >
+      <h2 className={`font-semibold text-slate-900 ${compact ? "text-xs" : ""}`}>{HEADING[mode]}</h2>
       {commission && status === "approved" && (
-        <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
+        <p className={`rounded-xl bg-slate-50 text-slate-600 ${compact ? "p-2.5 text-xs" : "p-3 text-sm"}`}>
           Komisi dibayar lewat slip gaji: klaim ini otomatis masuk Admin &gt; Rekap gaji pemohon dan berstatus Ditransfer saat
           admin menerbitkan slip. Tidak perlu ditransfer terpisah.
         </p>
       )}
       {status === "ceo_review" && mode !== "ceo" && (
-        <p className="text-sm text-slate-600">Menunggu persetujuan CEO. Anda masih bisa mengirim catatan.</p>
+        <p className={`${labelText} text-slate-600`}>Menunggu persetujuan CEO. Anda masih bisa mengirim catatan.</p>
       )}
 
-      <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+      <label className={`flex flex-col gap-1 ${labelText} font-medium text-slate-700`}>
         Catatan{" "}
         <span className="font-normal text-slate-500">
           {procurement
             ? "(wajib untuk Perlu perbaikan, Tolak, Retur, dan Selesai: tulis nomor aset/catatan stok; terlihat pemohon)"
             : "(wajib untuk Perlu perbaikan dan Tolak; terlihat pemohon)"}
         </span>
-        <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
+        <textarea rows={compact ? 2 : 3} value={note} onChange={(e) => setNote(e.target.value)} className={fieldInput} />
       </label>
 
       {showDocs && (
-        <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+        <div className={`flex flex-col gap-1 ${labelText} font-medium text-slate-700`}>
           Link dokumen{" "}
           <span className="font-normal text-slate-500">
             (boleh kosong: PO, GRN/BAST, invoice; arsip di Drive Finance/Procurement/[Tahun]/[Divisi]/[No. PR])
           </span>
-          <FileOrLinkInput items={docs} onChange={setDocs} />
+          <FileOrLinkInput items={docs} onChange={setDocs} compact={compact} />
         </div>
       )}
 
       {showSalesPaid && (
-        <label className="flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+        <label className={`flex items-start gap-2 rounded-xl bg-slate-50 text-slate-700 ${compact ? "p-2.5 text-xs" : "p-3 text-sm"}`}>
           <input
             type="checkbox"
             checked={salesPaid}
@@ -236,19 +250,19 @@ export function ReviewPanel({
       )}
 
       {showPay && (
-        <div className="flex flex-col gap-3 rounded-xl bg-slate-50 p-3">
-          <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+        <div className={`flex flex-col rounded-xl bg-slate-50 ${compact ? "gap-2 p-2.5" : "gap-3 p-3"}`}>
+          <label className={`flex flex-col gap-1 ${labelText} font-medium text-slate-700`}>
             {travel ? "Tanggal pencairan uang muka" : "Tanggal transfer"}
-            <input type="date" required max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={inputClass} />
+            <input type="date" required max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={fieldInput} />
           </label>
-          <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+          <div className={`flex flex-col gap-1 ${labelText} font-medium text-slate-700`}>
             Bukti transfer <span className="font-normal text-slate-500">(boleh kosong)</span>
-            <FileOrLinkInput items={proof} onChange={setProof} />
+            <FileOrLinkInput items={proof} onChange={setProof} compact={compact} />
           </div>
         </div>
       )}
 
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p className={`rounded-lg bg-red-50 px-3 py-2 ${labelText} text-red-700`}>{error}</p>}
 
       <div className="flex flex-wrap gap-2">
         {actions.map((a) => (
@@ -257,7 +271,7 @@ export function ReviewPanel({
             type="button"
             disabled={pending}
             onClick={() => run(a.to, a.needsNote)}
-            className={`rounded-lg px-4 py-2.5 text-sm font-semibold disabled:opacity-60 ${a.style}`}
+            className={`${btnSize} font-semibold disabled:opacity-60 ${a.style}`}
           >
             {a.label}
           </button>
@@ -267,7 +281,7 @@ export function ReviewPanel({
             type="button"
             disabled={pending || !paidOn}
             onClick={() => run("paid")}
-            className={`rounded-lg px-4 py-2.5 text-sm font-semibold disabled:opacity-60 ${PRIMARY}`}
+            className={`${btnSize} font-semibold disabled:opacity-60 ${PRIMARY}`}
           >
             {travel ? "Tandai uang muka dicairkan" : procurement ? "Tandai dibayar ke vendor" : "Tandai ditransfer"}
           </button>
@@ -277,7 +291,7 @@ export function ReviewPanel({
             type="button"
             disabled={pending || !note.trim()}
             onClick={noteOnly}
-            className={`rounded-lg px-4 py-2.5 text-sm font-medium disabled:opacity-60 ${NEUTRAL}`}
+            className={`${btnSize} font-medium disabled:opacity-60 ${NEUTRAL}`}
           >
             Kirim catatan saja
           </button>
