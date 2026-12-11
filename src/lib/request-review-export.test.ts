@@ -1,14 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
   buildReviewWorkbook,
+  canApproveAndPay,
+  canMarkPaidRow,
   computeReviewAccess,
   extractRequestSummary,
   filterAndSortReviewRows,
   formatFilesForExcel,
   friendlyLinkLabel,
+  groupRowsByRequester,
   isSafeHttpUrl,
+  matchesMonth,
+  matchesWorkbenchTab,
   partitionFiles,
   reviewExportFileName,
+  transferBadgeInfo,
   type ReviewRequestRow,
 } from "./request-review-export";
 
@@ -357,5 +363,107 @@ describe("buildReviewWorkbook", () => {
     expect(wb.getWorksheet("Daftar pengajuan")).toBeDefined();
     expect(wb.getWorksheet("Rincian komisi")).toBeUndefined();
     expect(wb.getWorksheet("Keterangan")).toBeDefined();
+  });
+
+  it("menyertakan kolom status transfer, sudah TF, sisa belum TF, progres poin, dan catatan progres F&A di Excel", async () => {
+    const row = baseRow({
+      kind: "reimburse",
+      amount: 387000,
+      status: "approved",
+      paid_on: null,
+      payment_items: [
+        { id: "p-1", label: "Stop Kontak Rol 15m", amount: 65000, paid: false, paid_on: null, note: "" },
+        { id: "p-2", label: "Tali rafia", amount: 22000, paid: false, paid_on: null, note: "" },
+        { id: "p-3", label: "Lalamove Bram", amount: 300000, paid: true, paid_on: "2026-12-11", note: "TF BCA" },
+      ],
+      fa_note: "Poin 3 sudah TF, sisa tunggu nota",
+      requester_bank: { bank_name: "BCA", account_number: "1234567890", account_holder: "Athar" },
+    });
+    const wb = await buildReviewWorkbook([row], {
+      statusLabel: "Siap / Sebagian TF",
+      kindLabel: "Reimburse",
+      query: "",
+      exportedAt: "11 Des 2026",
+      siteOrigin: "https://internal.crustea.id",
+    });
+    const ws = wb.getWorksheet("Daftar pengajuan")!;
+    expect(ws.getRow(2).getCell("account").value).toBe("BCA · 1234567890");
+    expect(ws.getRow(2).getCell("transfer_status").value).toBe("SEBAGIAN TF");
+    expect(ws.getRow(2).getCell("paid_amount").value).toBe(300000);
+    expect(ws.getRow(2).getCell("remaining_amount").value).toBe(87000);
+    expect(String(ws.getRow(2).getCell("items_progress").value)).toContain("Sudah TF 2026-12-11");
+    expect(ws.getRow(2).getCell("fa_note").value).toBe("Poin 3 sudah TF, sisa tunggu nota");
+  });
+});
+
+describe("Meja Kerja Finance (migrasi 092)", () => {
+  const fa = { id: "fa-1", dept_code: "FA", app_role: "staff" };
+  const admin = { id: "emp-1", dept_code: "CA", app_role: "admin" };
+
+  it("mengelompokkan baris ke tab kerja yang tepat (Belum Dicek, Siap/Sebagian TF, Lunas, Revisi)", () => {
+    const sub = baseRow({ status: "submitted" });
+    const siap = baseRow({ status: "approved" });
+    const partial = baseRow({
+      status: "in_review",
+      amount: 387000,
+      payment_items: [{ id: "p-1", label: "Lalamove", amount: 300000, paid: true, paid_on: "2026-12-11", note: "" }],
+    });
+    const lunas = baseRow({ status: "paid", paid_on: "2026-12-10" });
+    const commApproved = baseRow({ kind: "commission", status: "approved" });
+    const rev = baseRow({ status: "needs_revision" });
+
+    expect(matchesWorkbenchTab(sub, "perlu_cek")).toBe(true);
+    expect(matchesWorkbenchTab(siap, "proses_tf")).toBe(true);
+    expect(matchesWorkbenchTab(partial, "proses_tf")).toBe(true);
+    expect(matchesWorkbenchTab(partial, "perlu_cek")).toBe(false);
+    expect(matchesWorkbenchTab(commApproved, "proses_tf")).toBe(false); // komisi via slip gaji
+    expect(matchesWorkbenchTab(lunas, "lunas")).toBe(true);
+    expect(matchesWorkbenchTab(rev, "revisi_ditolak")).toBe(true);
+    expect(matchesWorkbenchTab(lunas, "semua")).toBe(true);
+  });
+
+  it("aturan 1-klik Setujui & Langsung TF menolak pembayaran >= Rp5 juta dan pengajuan sendiri (non-admin)", () => {
+    expect(canApproveAndPay(fa, baseRow({ kind: "reimburse", amount: 8_000_000, status: "submitted" }))).toBe(true);
+    expect(canApproveAndPay(fa, baseRow({ kind: "payment", amount: 4_999_999, status: "submitted" }))).toBe(true);
+    expect(canApproveAndPay(fa, baseRow({ kind: "payment", amount: 5_000_000, status: "submitted" }))).toBe(false);
+    expect(canApproveAndPay(fa, baseRow({ requester_id: "fa-1", status: "submitted" }))).toBe(false);
+    expect(canApproveAndPay(admin, baseRow({ requester_id: "emp-1", status: "submitted" }))).toBe(true);
+    expect(canMarkPaidRow(fa, baseRow({ kind: "reimburse", status: "approved" }))).toBe(true);
+    expect(canMarkPaidRow(fa, baseRow({ kind: "commission", status: "approved" }))).toBe(false);
+  });
+
+  it("menampilkan badge transfer (termasuk SEBAGIAN TF), filter bulan, dan pengelompokan sisa per pemohon", () => {
+    expect(transferBadgeInfo(baseRow({ status: "submitted" })).label).toBe("BELUM TF");
+    expect(transferBadgeInfo(baseRow({ status: "approved" })).label).toBe("SIAP TF");
+    expect(
+      transferBadgeInfo(
+        baseRow({
+          status: "approved",
+          amount: 387000,
+          payment_items: [{ id: "p-3", label: "Lalamove", amount: 300000, paid: true, paid_on: "2026-12-11", note: "" }],
+        }),
+      ).label,
+    ).toBe("SEBAGIAN TF");
+    expect(transferBadgeInfo(baseRow({ status: "paid", paid_on: "2026-12-10" })).label).toBe("LUNAS (TF)");
+
+    const r1 = baseRow({
+      id: "1",
+      requester_id: "u1",
+      requester: { full_name: "Budi" },
+      amount: 387000,
+      payment_items: [{ id: "p-3", label: "Lalamove", amount: 300000, paid: true, paid_on: "2026-12-11", note: "" }],
+      submitted_at: "2026-11-30T08:00:00Z",
+      paid_on: "2026-12-02",
+      requester_bank: { bank_name: "BRI", account_number: "9988", account_holder: "Budi S" },
+    });
+    const r2 = baseRow({ id: "2", requester_id: "u1", requester: { full_name: "Budi" }, amount: 250_000 });
+    expect(matchesMonth(r1, "2026-11")).toBe(true);
+    expect(matchesMonth(r1, "2026-12")).toBe(true);
+    expect(matchesMonth(r1, "2026-10")).toBe(false);
+
+    const groups = groupRowsByRequester([r1, r2]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].totalAmount).toBe(337_000); // r1 sisa 87rb (387rb - 300rb) + r2 250rb
+    expect(groups[0].copyableAccount).toBe("9988");
   });
 });

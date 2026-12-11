@@ -4,7 +4,15 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import type { CancelMode, RequestKind, RequestStatus } from "@/lib/requests";
-import { addRequestNote, approveCommission, cancelRequest, changeRequestStatus, deleteDraft, submitTravelReport } from "../actions";
+import {
+  addRequestNote,
+  approveAndPayRequest,
+  approveCommission,
+  cancelRequest,
+  changeRequestStatus,
+  deleteDraft,
+  submitTravelReport,
+} from "../actions";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -82,11 +90,13 @@ function actionsFor(status: RequestStatus, kind: RequestKind, mode: ReviewMode, 
   }
   if (mode === "fa" && status === "submitted") {
     return [
-      { to: "in_review", label: "Mulai review", style: PRIMARY },
-      ...decide("Terima").map((a) => (a.to === "approved" ? { ...a, style: NEUTRAL } : a)),
+      { to: "approved", label: "Setujui (Siap TF)", style: PRIMARY },
+      { to: "in_review", label: "Tandai sedang dicek", style: NEUTRAL },
+      { to: "needs_revision", label: "Perlu perbaikan", style: NEUTRAL, needsNote: true },
+      { to: "rejected", label: "Tolak", style: DANGER, needsNote: true },
     ];
   }
-  if (mode === "fa" && status === "in_review") return decide("Terima");
+  if (mode === "fa" && status === "in_review") return decide("Setujui (Siap TF)");
   if (mode === "ceo" && status === "ceo_review") return decide("Setujui (CEO)");
   return [];
 }
@@ -103,6 +113,7 @@ export function ReviewPanel({
   canNote = true,
   manualSalesLines = true,
   receiptMissing = false,
+  canDirectPay = false,
   compact = false,
 }: {
   id: string;
@@ -115,6 +126,7 @@ export function ReviewPanel({
   canNote?: boolean; // add_request_note: pemohon, F&A, dan (dinas) penugas & HR/CA
   manualSalesLines?: boolean; // klaim komisi punya baris di luar modul Penjualan (wajib centang lunas)
   receiptMissing?: boolean; // pengadaan: barang belum dicatat ke Stok / Aset (tombol Selesai disembunyikan)
+  canDirectPay?: boolean; // boleh 1 klik "Setujui & Langsung TF" (migrasi 092)
   compact?: boolean; // ukuran ringkas (seragam dengan detail di tabel/kartu Review F&A)
 }) {
   const router = useRouter();
@@ -163,6 +175,26 @@ export function ReviewPanel({
     setNote("");
     setProof([]);
     setDocs([]);
+    router.refresh();
+  }
+
+  async function runDirectPay() {
+    setError("");
+    if (!paidOn) {
+      setError("Tanggal transfer wajib diisi.");
+      return;
+    }
+    setPending(true);
+    let files: Awaited<ReturnType<typeof resolveAttachments>> = { ok: true, list: [] };
+    if (proof.length) files = await resolveAttachments(proof, employeeId);
+    const res = !files.ok ? files : await approveAndPayRequest(id, paidOn, note, files.list);
+    setPending(false);
+    if (!res.ok) {
+      setError(res.message);
+      return;
+    }
+    setNote("");
+    setProof([]);
     router.refresh();
   }
 
@@ -249,10 +281,15 @@ export function ReviewPanel({
         </label>
       )}
 
-      {showPay && (
+      {(showPay || canDirectPay) && (
         <div className={`flex flex-col rounded-xl bg-slate-50 ${compact ? "gap-2 p-2.5" : "gap-3 p-3"}`}>
           <label className={`flex flex-col gap-1 ${labelText} font-medium text-slate-700`}>
             {travel ? "Tanggal pencairan uang muka" : "Tanggal transfer"}
+            {canDirectPay && (
+              <span className="font-normal text-slate-500">
+                (dipakai bila menekan &ldquo;Setujui &amp; Langsung TF&rdquo;)
+              </span>
+            )}
             <input type="date" required max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={fieldInput} />
           </label>
           <div className={`flex flex-col gap-1 ${labelText} font-medium text-slate-700`}>
@@ -265,13 +302,27 @@ export function ReviewPanel({
       {error && <p className={`rounded-lg bg-red-50 px-3 py-2 ${labelText} text-red-700`}>{error}</p>}
 
       <div className="flex flex-wrap gap-2">
+        {canDirectPay && (
+          <button
+            type="button"
+            disabled={pending || !paidOn}
+            onClick={runDirectPay}
+            className={`${btnSize} font-semibold disabled:opacity-60 bg-emerald-700 text-white hover:bg-emerald-800`}
+          >
+            {pending ? "Memproses..." : "Setujui & Langsung TF"}
+          </button>
+        )}
         {actions.map((a) => (
           <button
             key={a.to}
             type="button"
             disabled={pending}
             onClick={() => run(a.to, a.needsNote)}
-            className={`${btnSize} font-semibold disabled:opacity-60 ${a.style}`}
+            className={`${btnSize} font-semibold disabled:opacity-60 ${
+              canDirectPay && a.to === "approved"
+                ? "border border-brand-600 bg-brand-50 text-brand-800 hover:bg-brand-100"
+                : a.style
+            }`}
           >
             {a.label}
           </button>

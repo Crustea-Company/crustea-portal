@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { formatDate } from "@/lib/format";
 import { formatDuration, formatHours } from "@/lib/ats";
@@ -142,9 +143,18 @@ export default function LogList({
               {(log.task || log.project) && (
                 <p className="mt-1 flex flex-wrap gap-1 text-xs">
                   {log.task && (
-                    <span className="rounded bg-brand-50 px-1.5 py-0.5 text-brand-800">
-                      Tugas: {log.task.code ? `${log.task.code} ` : ""}{log.task.title}
-                    </span>
+                    log.task_id ? (
+                      <Link
+                        href={`/tugas?sprint=semua#task-${log.task_id}`}
+                        className="rounded bg-brand-50 px-1.5 py-0.5 text-brand-800 hover:bg-brand-100 hover:underline"
+                      >
+                        Tugas: {log.task.code ? `${log.task.code} ` : ""}{log.task.title}
+                      </Link>
+                    ) : (
+                      <span className="rounded bg-brand-50 px-1.5 py-0.5 text-brand-800">
+                        Tugas: {log.task.code ? `${log.task.code} ` : ""}{log.task.title}
+                      </span>
+                    )
                   )}
                   {log.project && (
                     <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-800">

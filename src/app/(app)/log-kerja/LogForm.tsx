@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { addWorkLog, adminUpdateWorkLog, updateWorkLog, type FormState } from "./actions";
-import type { LogChoices } from "@/lib/work-log-choices";
+import type { LogChoices, LogTaskChoice } from "@/lib/work-log-choices";
+import { normalizeText } from "@/lib/search";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -19,10 +20,126 @@ type Defaults = {
   project_id?: string | null;
 };
 
-type Choice = { id: string; label: string };
+type Choice = { id: string; label: string; status?: string };
 
-// Pilihan opsional tugas/proyek. Tautan lama yang sudah tidak ada di daftar (mis. tugas selesai) tetap ditawarkan
-// supaya mengubah log tidak diam-diam melepasnya.
+// Pemilih tugas dengan pencarian cepat (tugas Berjalan di urutan teratas).
+function SearchableTaskSelect({
+  options,
+  current,
+  resetSignal,
+}: {
+  options: LogTaskChoice[];
+  current: Choice | null;
+  resetSignal?: number;
+}) {
+  const list = useMemo(
+    () => (current && !options.some((o) => o.id === current.id) ? [current, ...options] : options),
+    [options, current],
+  );
+  const [selectedId, setSelectedId] = useState(current?.id ?? "");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (resetSignal) {
+      setSelectedId("");
+      setQuery("");
+      setOpen(false);
+    }
+  }, [resetSignal]);
+
+  const selected = list.find((o) => o.id === selectedId) ?? null;
+  const filtered = useMemo(() => {
+    const q = normalizeText(query);
+    if (!q) return list.slice(0, 30);
+    return list.filter((o) => normalizeText(o.label).includes(q)).slice(0, 30);
+  }, [list, query]);
+
+  if (list.length === 0) return null;
+
+  return (
+    <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+      <span>
+        Tugas <span className="font-normal text-slate-500">(boleh kosong · ketik untuk mencari)</span>
+      </span>
+      <input type="hidden" name="task_id" value={selectedId} />
+      {selected ? (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-brand-300 bg-brand-50 px-3 py-2 text-sm text-brand-900">
+          <span className="min-w-0 truncate font-medium">{selected.label}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedId("");
+              setQuery("");
+              setOpen(true);
+            }}
+            className="shrink-0 text-xs font-semibold text-brand-700 hover:underline"
+          >
+            Ganti
+          </button>
+        </div>
+      ) : (
+        <div className="relative">
+          <input
+            type="text"
+            value={query}
+            onFocus={() => setOpen(true)}
+            onBlur={() => setTimeout(() => setOpen(false), 150)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setOpen(true);
+            }}
+            placeholder="Cari kode atau judul tugas saya..."
+            aria-label="Cari dan pilih tugas"
+            className={inputClass}
+          />
+          {open && (
+            <ul className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
+              <li>
+                <button
+                  type="button"
+                  onMouseDown={() => {
+                    setSelectedId("");
+                    setOpen(false);
+                  }}
+                  className="w-full px-3 py-1.5 text-left text-xs text-slate-500 hover:bg-slate-50"
+                >
+                  Tidak tertaut ke tugas
+                </button>
+              </li>
+              {filtered.length === 0 ? (
+                <li className="px-3 py-2 text-xs text-slate-400">Tidak ada tugas yang cocok.</li>
+              ) : (
+                filtered.map((o) => (
+                  <li key={o.id}>
+                    <button
+                      type="button"
+                      onMouseDown={() => {
+                        setSelectedId(o.id);
+                        setQuery("");
+                        setOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-slate-800 hover:bg-brand-50 hover:text-brand-900"
+                    >
+                      <span className="min-w-0 truncate">{o.label}</span>
+                      {o.status === "on_going" && (
+                        <span className="shrink-0 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">
+                          Berjalan
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))
+              )}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Pilihan opsional proyek. Tautan lama tetap ditawarkan supaya mengubah log tidak diam-diam melepasnya.
 function LinkSelect({ name, label, options, current }: { name: string; label: string; options: Choice[]; current: Choice | null }) {
   const list = current && !options.some((o) => o.id === current.id) ? [current, ...options] : options;
   if (list.length === 0) return null;
@@ -48,12 +165,14 @@ function LogFields({
   choices,
   currentTask,
   currentProject,
+  resetSignal,
 }: {
   today: string;
   defaults?: Defaults;
   choices?: LogChoices;
   currentTask?: Choice | null;
   currentProject?: Choice | null;
+  resetSignal?: number;
 }) {
   return (
     <>
@@ -119,7 +238,7 @@ function LogFields({
 
       {choices && (
         <>
-          <LinkSelect name="task_id" label="Tugas" options={choices.tasks} current={currentTask ?? null} />
+          <SearchableTaskSelect options={choices.tasks} current={currentTask ?? null} resetSignal={resetSignal} />
           <LinkSelect name="project_id" label="Proyek" options={choices.projects} current={currentProject ?? null} />
         </>
       )}
@@ -141,21 +260,23 @@ function LogFields({
 export default function LogForm({ today, choices }: { today: string; choices?: LogChoices }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(addWorkLog, null);
   const formRef = useRef<HTMLFormElement>(null);
+  const [resetSignal, setResetSignal] = useState(0);
 
   // Kosongkan aktivitas, durasi, dan bukti setelah tersimpan; tanggal dibiarkan.
   useEffect(() => {
     if (state?.ok && formRef.current) {
       const form = formRef.current;
-      for (const name of ["activity", "hours", "minutes", "proof", "task_id", "project_id"]) {
+      for (const name of ["activity", "hours", "minutes", "proof", "project_id"]) {
         const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
         if (el) el.value = "";
       }
+      setResetSignal((n) => n + 1);
     }
   }, [state]);
 
   return (
     <form ref={formRef} action={formAction} className="flex flex-col gap-3">
-      <LogFields today={today} choices={choices} />
+      <LogFields today={today} choices={choices} resetSignal={resetSignal} />
 
       {state && (
         <p className={`text-sm ${state.ok ? "text-brand-700" : "text-red-700"}`}>{state.message}</p>

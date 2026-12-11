@@ -40,7 +40,7 @@ export async function loadPayroll(
   commissionsReady: boolean; // false = migrasi 083 belum dijalankan (komisi tidak dimuat)
   error: string | null;
 }> {
-  const [empRes, snapRes, salaryRes, corrections, adjRes, slipRes, deptRes, commRes] =
+  const [empRes, snapRes, salaryRes, corrections, adjRes, slipRes, deptRes, commRes, bankRes] =
     await Promise.all([
       supabase
         .from("employees")
@@ -85,6 +85,8 @@ export async function loadPayroll(
           .or(`status.eq.approved,payroll_period.eq.${period}`)
           .order("id"),
       ),
+      // Rekening bank karyawan (migrasi 092; diabaikan bila migrasi belum dijalankan).
+      supabase.from("employee_bank_accounts").select("employee_id, bank_name, account_number, account_holder"),
     ]);
 
   const error =
@@ -108,6 +110,16 @@ export async function loadPayroll(
     (salaryRes.data ?? []).map((s) => [
       s.employee_id as string,
       Number(s.monthly_salary),
+    ]),
+  );
+  const bankOf = new Map(
+    (!bankRes.error ? (bankRes.data ?? []) : []).map((b) => [
+      b.employee_id as string,
+      {
+        bank_name: b.bank_name as string,
+        account_number: b.account_number as string,
+        account_holder: b.account_holder as string,
+      },
     ]),
   );
   const correctionMin = new Map<string, number>();
@@ -152,6 +164,7 @@ export async function loadPayroll(
     const adjustments = [...(adjOf.get(r.employeeId) ?? []), ...(commOf.get(r.employeeId) ?? [])];
     return {
       ...r,
+      bankAccount: bankOf.get(r.employeeId) ?? null,
       adjustments,
       ...sumAdjustments(adjustments),
       net: netPay(r.paid, adjustments),
@@ -221,9 +234,10 @@ export async function loadPayroll(
     : [];
   const importedPeriod = importedSlips.length > 0;
   if (importedPeriod) {
-    rows = importedSlips.map((s) =>
-      rowFromSlip(s.employee_id as string, s.data as SlipData, empById.get(s.employee_id as string)?.is_active ?? false),
-    );
+    rows = importedSlips.map((s) => ({
+      ...rowFromSlip(s.employee_id as string, s.data as SlipData, empById.get(s.employee_id as string)?.is_active ?? false),
+      bankAccount: bankOf.get(s.employee_id as string) ?? null,
+    }));
   }
 
   const rowOf = new Map(rows.map((r) => [r.employeeId, r]));

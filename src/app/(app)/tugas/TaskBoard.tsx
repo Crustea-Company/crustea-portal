@@ -2,68 +2,97 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Highlight from "@/components/Highlight";
+import type { Employee } from "@/lib/auth";
+import { formatHours } from "@/lib/ats";
 import { formatDate, formatNumber } from "@/lib/format";
 import { normalizeText, searchTerms } from "@/lib/search";
 import {
   SORT_DIR_LABEL,
   STATUS_LABEL,
   STATUS_ORDER,
+  STATUS_STYLE,
+  canDeleteTask,
+  canEditTask,
   compareTasks,
   defaultSprint,
   isOverdue,
-  canDeleteTask,
-  canEditTask,
+  type EmployeeLite,
   type SortDir,
+  type Sprint,
   type Task,
+  type TaskNote,
   type TaskSort,
   type TaskStatus,
 } from "@/lib/tasks";
-import { useTaskState, type TaskStateInit } from "./useTaskState";
+import {
+  formatCompactMinutes,
+  groupLogsByTask,
+  type TaskLogSummary,
+  type TaskWorkLog,
+} from "@/lib/task-logs";
+import { deleteTask, updateTaskStatus } from "./actions";
 import BulkBar from "./BulkBar";
 import BulkTaskSheet from "./BulkTaskSheet";
+import QuickTaskLogModal from "./QuickTaskLogModal";
+import TaskDetailDrawer from "./TaskDetailDrawer";
+import TaskForm from "./TaskForm";
 
 export type Filters = {
-  dept: string; // "" = semua departemen
-  sprint: string; // "semua", "tanpa", atau id sprint
-  pic: string; // "" = semua, "saya", atau id karyawan
+  dept: string;
+  sprint: string;
+  pic: string; // "" = semua, "saya" = saya (PIC/support), atau id karyawan
   status: "" | TaskStatus;
   overdue: boolean;
   priorityOnly: boolean;
-  from: string; // deadline dari (YYYY-MM-DD), "" = tanpa batas
-  to: string; // deadline sampai
+  from: string;
+  to: string;
   sort: TaskSort;
   dir: SortDir;
-  view: "list" | "grid" | "kanban" | "pic";
-  q: string; // pencarian teks (judul, kode, output, catatan, nama PIC/support)
+  view: "list" | "kanban" | "pic";
+  q: string;
 };
+
+type GroupBy = "dept" | "status" | "none";
 
 const VIEWS: { key: Filters["view"]; label: string }[] = [
   { key: "list", label: "Daftar" },
-  { key: "grid", label: "Grid" },
   { key: "kanban", label: "Kanban" },
   { key: "pic", label: "Per PIC" },
 ];
 
-// scope = tugas apa yang dimuat server: "berjalan" (sprint berjalan + mendatang), "semua", "tanpa", atau id sprint.
-type Props = TaskStateInit & { initial: Partial<Filters>; scope: string; guide?: React.ReactNode };
+type Props = {
+  tasks: Task[];
+  workLogs: TaskWorkLog[];
+  notes: TaskNote[];
+  reminders: { task_id: string; remind_at: string }[];
+  employees: EmployeeLite[];
+  departments: { code: string; name: string }[];
+  sprints: Sprint[];
+  programs: { id: string; name: string }[];
+  me: Pick<Employee, "id" | "app_role" | "dept_code">;
+  today: string;
+  scope: string;
+  initial: Partial<Filters>;
+  guide?: React.ReactNode;
+};
 
-// Apakah data yang dimuat server (scope) sudah mencakup pilihan sprint di filter?
-function scopeCovers(scope: string, sprint: string, sprints: { id: number; end_date: string | null }[], today: string): boolean {
+function scopeCovers(
+  scope: string,
+  sprint: string,
+  sprints: { id: number; end_date: string | null }[],
+  today: string,
+): boolean {
   if (scope === "semua" || scope === sprint) return true;
   if (scope !== "berjalan") return false;
   const s = sprints.find((x) => String(x.id) === sprint);
   return !!s && !!s.end_date && s.end_date >= today;
 }
 
-// Di HP: deretan kontrol yang bisa digeser ke samping. Di layar lebar: grid 5 kolom.
-const sliderRow =
-  "-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-5 md:overflow-visible md:px-0 md:pb-0";
-const sliderItem = "w-44 shrink-0 snap-start md:w-auto";
 const control =
-  "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
+  "h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
 
-// Filter -> query string halaman (?dept=..&sprint=..).
 function toQuery(filters: Filters): URLSearchParams {
   const qs = new URLSearchParams();
   if (filters.dept) qs.set("dept", filters.dept);
@@ -74,15 +103,41 @@ function toQuery(filters: Filters): URLSearchParams {
   if (filters.priorityOnly) qs.set("prioritas", "1");
   if (filters.from) qs.set("dari", filters.from);
   if (filters.to) qs.set("sampai", filters.to);
-  if (filters.sort !== "deadline") qs.set("urut", { priority: "prioritas", title: "judul", newest: "terbaru" }[filters.sort]);
+  if (filters.sort !== "deadline") {
+    qs.set("urut", { priority: "prioritas", title: "judul", newest: "terbaru" }[filters.sort]);
+  }
   if (filters.dir === "desc") qs.set("arah", "turun");
   if (filters.view !== "list") qs.set("tampilan", filters.view);
   if (filters.q.trim()) qs.set("cari", filters.q.trim());
   return qs;
 }
 
+function firstName(full: string): string {
+  const parts = full.trim().split(/\s+/);
+  return parts[0] || full;
+}
+
+function initials(full: string): string {
+  const parts = full.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export default function TaskBoard(props: Props) {
-  const { departments, sprints, me, today, employees } = props;
+  const { departments, sprints, programs, me, today, employees } = props;
+  const router = useRouter();
+
+  const [tasks, setTasks] = useState<Task[]>(props.tasks);
+  const [workLogs, setWorkLogs] = useState<TaskWorkLog[]>(props.workLogs);
+  const [notesByTask, setNotesByTask] = useState(() => {
+    const map = new Map<string, TaskNote[]>();
+    for (const n of props.notes) map.set(n.task_id, [...(map.get(n.task_id) ?? []), n]);
+    return map;
+  });
+  const [reminders, setReminders] = useState(
+    () => new Map(props.reminders.map((r) => [r.task_id, r.remind_at])),
+  );
 
   const [filters, setFilters] = useState<Filters>(() => ({
     dept: props.initial.dept ?? "",
@@ -98,28 +153,69 @@ export default function TaskBoard(props: Props) {
     view: props.initial.view ?? "list",
     q: props.initial.q ?? "",
   }));
-  const set = <K extends keyof Filters>(key: K, value: Filters[K]) => setFilters((f) => ({ ...f, [key]: value }));
+  const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
+    setFilters((f) => ({ ...f, [key]: value }));
 
-  const { tasks, card, nameOf, openNew, messageBox, form, replaceTasks, dropTasks, notify } = useTaskState(props, {
-    highlightFromHash: true,
-    defaultSprintId:
-      filters.sprint !== "semua" && filters.sprint !== "tanpa" ? Number(filters.sprint) : null,
-  });
+  const [groupBy, setGroupBy] = useState<GroupBy>(() => (props.initial.pic === "saya" ? "none" : "dept"));
+  const [showMoreFilters, setShowMoreFilters] = useState(
+    Boolean(props.initial.status || props.initial.from || props.initial.to || (props.initial.pic && props.initial.pic !== "saya")),
+  );
+  const [showExcel, setShowExcel] = useState(false);
 
-  // Simpan pilihan filter di alamat halaman, supaya bisa dibagikan atau di-bookmark.
+  const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
+  const [quickLogTask, setQuickLogTask] = useState<Task | null>(null);
+  const [donePromptTask, setDonePromptTask] = useState<Task | null>(null);
+  const [editing, setEditing] = useState<Task | "new" | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [, startTransition] = useTransition();
+
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+
+  const nameOf = useMemo(() => {
+    const map = new Map(employees.map((e) => [e.id, e.full_name]));
+    return (id: string) => map.get(id) ?? "?";
+  }, [employees]);
+
+  const sprintName = useMemo(() => {
+    const map = new Map(sprints.map((s) => [s.id, s.name]));
+    return (id: number | null) => (id == null ? null : (map.get(id) ?? null));
+  }, [sprints]);
+
+  const programName = useMemo(() => {
+    const map = new Map(programs.map((p) => [p.id, p.name]));
+    return (id: string | null | undefined) => (id ? (map.get(id) ?? null) : null);
+  }, [programs]);
+
+  const logsByTask = useMemo(() => groupLogsByTask(workLogs, me.id), [workLogs, me.id]);
+
+  // Link #task-<id> dari notifikasi/riwayat/dashboard: gulir, sorot, dan langsung buka panel detailnya.
+  useEffect(() => {
+    const match = window.location.hash.match(/^#task-(.+)$/);
+    if (!match) return;
+    const id = match[1];
+    const exists = tasks.some((t) => t.id === id);
+    if (exists) {
+      setDetailTaskId(id);
+      setHighlightId(id);
+      const el = document.getElementById(`task-${id}`);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+      const timer = setTimeout(() => setHighlightId(null), 4000);
+      return () => clearTimeout(timer);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     window.history.replaceState(null, "", `/tugas?${toQuery(filters)}${window.location.hash}`);
   }, [filters]);
 
-  // Server hanya memuat tugas sprint yang dilihat: ganti sprint = muat ulang data dari server.
-  const router = useRouter();
   const changeSprint = (sprint: string) => {
     set("sprint", sprint);
     router.replace(`/tugas?${toQuery({ ...filters, sprint })}`, { scroll: false });
   };
 
-  // Pengaman: bila filter sprint menampilkan pilihan yang belum dimuat server (mis. "Semua sprint" saat tidak ada
-  // sprint berjalan/mendatang, atau data lama dari cache), muat ulang data yang sesuai supaya daftar tidak terpotong.
   const covered = scopeCovers(props.scope, filters.sprint, sprints, today);
   const reloading = useRef<string | null>(null);
   useEffect(() => {
@@ -129,51 +225,149 @@ export default function TaskBoard(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [covered, filters.sprint]);
 
-  // Pilihan PIC: hanya orang yang memang pernah jadi PIC.
+  const changeStatus = useCallback((task: Task, status: TaskStatus) => {
+    const previous = task.status;
+    setMessage(null);
+    setTasks((ts) => ts.map((t) => (t.id === task.id ? { ...t, status } : t)));
+    startTransition(async () => {
+      const result = await updateTaskStatus(task.id, status);
+      if (!result.ok) {
+        setTasks((ts) => ts.map((t) => (t.id === task.id ? { ...t, status: previous } : t)));
+        setMessage({ ok: false, text: result.message });
+        return;
+      }
+      // Tawaran ramah catat Log Kerja saat tugas ditandai Selesai.
+      if (status === "done" && previous !== "done") {
+        setDonePromptTask({ ...task, status: "done" });
+      }
+    });
+  }, []);
+
+  const removeTask = useCallback((task: Task) => {
+    if (!window.confirm(`Hapus tugas ${task.code ?? ""} "${task.title}"? Tindakan ini tercatat di riwayat.`)) return;
+    setMessage(null);
+    startTransition(async () => {
+      const res = await deleteTask(task.id);
+      if (!res.ok) return setMessage({ ok: false, text: res.message });
+      setTasks((ts) => ts.filter((t) => t.id !== task.id));
+      setMessage({ ok: true, text: `Tugas ${task.code ?? ""} dihapus.` });
+    });
+  }, []);
+
+  // Tugas dalam cakupan sprint aktif (untuk menghitung badge tab fokus cepat).
+  const sprintTasks = useMemo(
+    () =>
+      tasks.filter((t) =>
+        filters.sprint === "semua"
+          ? true
+          : filters.sprint === "tanpa"
+            ? t.sprint_id == null
+            : String(t.sprint_id) === filters.sprint,
+      ),
+    [tasks, filters.sprint],
+  );
+
+  const isMyTask = useCallback(
+    (t: Task) => t.task_people.some((p) => p.employee_id === me.id),
+    [me.id],
+  );
+
+  const focusCounts = useMemo(
+    () => ({
+      mine: sprintTasks.filter((t) => isMyTask(t) && t.status !== "done").length,
+      all: sprintTasks.length,
+      overdue: sprintTasks.filter((t) => isOverdue(t, today)).length,
+      priority: sprintTasks.filter((t) => t.is_priority && t.status !== "done").length,
+    }),
+    [sprintTasks, isMyTask, today],
+  );
+
   const picOptions = useMemo(() => {
     const ids = new Set(
-      props.tasks.flatMap((t) => t.task_people.filter((p) => p.role === "pic").map((p) => p.employee_id)),
+      tasks.flatMap((t) => t.task_people.filter((p) => p.role === "pic").map((p) => p.employee_id)),
     );
     return employees.filter((e) => ids.has(e.id));
-  }, [props.tasks, employees]);
+  }, [tasks, employees]);
 
-  // Pencarian langsung saat mengetik: huruf besar/aksen diabaikan, semua kata harus ada (src/lib/search.ts).
   const terms = useMemo(() => searchTerms(filters.q), [filters.q]);
   const visible = useMemo(() => {
-    const picId = filters.pic === "saya" ? me.id : filters.pic;
     const matches = (t: Task) => {
       if (terms.length === 0) return true;
       const people = t.task_people.map((p) => nameOf(p.employee_id)).join(" ");
       const hay = normalizeText([t.code, t.title, t.workstream, t.output, t.notes, people].filter(Boolean).join(" "));
       return terms.every((w) => hay.includes(w));
     };
-    return tasks
+    return sprintTasks
       .filter(matches)
       .filter((t) => !filters.dept || t.dept_code === filters.dept)
       .filter((t) =>
-        filters.sprint === "semua"
+        !filters.pic
           ? true
-          : filters.sprint === "tanpa"
-            ? t.sprint_id == null
-            : String(t.sprint_id) === filters.sprint,
+          : filters.pic === "saya"
+            ? t.task_people.some((p) => p.employee_id === me.id)
+            : t.task_people.some((p) => p.role === "pic" && p.employee_id === filters.pic),
       )
-      .filter((t) => !picId || t.task_people.some((p) => p.role === "pic" && p.employee_id === picId))
       .filter((t) => !filters.status || t.status === filters.status)
       .filter((t) => !filters.overdue || isOverdue(t, today))
       .filter((t) => !filters.priorityOnly || t.is_priority)
       .filter((t) => !filters.from || (!!t.deadline && t.deadline >= filters.from))
       .filter((t) => !filters.to || (!!t.deadline && t.deadline <= filters.to))
       .sort((a, b) => compareTasks(a, b, filters.sort, filters.dir));
-  }, [tasks, filters, me.id, today, terms, nameOf]);
+  }, [sprintTasks, filters, me.id, today, terms, nameOf]);
 
   const overdueCount = visible.filter((t) => isOverdue(t, today)).length;
-  const byDept = departments
-    .map((d) => ({ dept: d, tasks: visible.filter((t) => t.dept_code === d.code) }))
-    .filter((g) => g.tasks.length > 0);
+  const visibleLoggedMinutes = visible.reduce(
+    (sum, t) => sum + (logsByTask.get(t.id)?.totalMinutes ?? 0),
+    0,
+  );
 
-  // Mode "pilih banyak": hanya tugas yang boleh Anda ubah yang bisa dipilih.
-  const [selectMode, setSelectMode] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const extraFilterCount = [
+    filters.pic && filters.pic !== "saya",
+    filters.status,
+    filters.from,
+    filters.to,
+    filters.sort !== "deadline",
+    filters.dir !== "asc",
+  ].filter(Boolean).length;
+
+  const activeFocus: "mine" | "all" | "overdue" | "priority" = filters.overdue
+    ? "overdue"
+    : filters.priorityOnly
+      ? "priority"
+      : filters.pic === "saya"
+        ? "mine"
+        : "all";
+
+  const pickFocus = (mode: "mine" | "all" | "overdue" | "priority") => {
+    setFilters((f) => ({
+      ...f,
+      pic: mode === "mine" ? "saya" : "",
+      overdue: mode === "overdue",
+      priorityOnly: mode === "priority",
+    }));
+    if (mode === "mine") setGroupBy("none");
+    else if (mode === "all") setGroupBy("dept");
+  };
+
+  // Grouping untuk tampilan Daftar.
+  const listGroups = useMemo(() => {
+    if (groupBy === "none") return [{ key: "all", label: "", tasks: visible }];
+    if (groupBy === "status") {
+      return STATUS_ORDER.map((s) => ({
+        key: s,
+        label: STATUS_LABEL[s],
+        tasks: visible.filter((t) => t.status === s),
+      })).filter((g) => g.tasks.length > 0);
+    }
+    return departments
+      .map((d) => ({
+        key: d.code,
+        label: `${d.code} · ${d.name}`,
+        tasks: visible.filter((t) => t.dept_code === d.code),
+      }))
+      .filter((g) => g.tasks.length > 0);
+  }, [groupBy, visible, departments]);
+
   const toggleSelect = (id: string) =>
     setSelected((cur) => {
       const next = new Set(cur);
@@ -184,50 +378,103 @@ export default function TaskBoard(props: Props) {
   const selectableVisible = visible.filter((t) => canEditTask(t, me));
   const selectedTasks = tasks.filter((t) => selected.has(t.id));
 
-  const cardFor = (t: Task, compact = false) =>
-    card(t, {
-      compact,
-      ...(selectMode && canEditTask(t, me)
-        ? { selected: selected.has(t.id), onToggleSelect: () => toggleSelect(t.id) }
-        : {}),
-      highlight: terms,
-    });
+  const detailTask = detailTaskId ? (tasks.find((t) => t.id === detailTaskId) ?? null) : null;
+
+  const replaceTasks = useCallback((updated: Task[]) => {
+    const byId = new Map(updated.map((t) => [t.id, t]));
+    setTasks((ts) => ts.map((t) => byId.get(t.id) ?? t));
+  }, []);
+  const dropTasks = useCallback((ids: string[]) => {
+    const gone = new Set(ids);
+    setTasks((ts) => ts.filter((t) => !gone.has(t.id)));
+  }, []);
+
+  const handleQuickLogSaved = (log: TaskWorkLog, msg: string) => {
+    setWorkLogs((prev) => [log, ...prev]);
+    setQuickLogTask(null);
+    setDonePromptTask(null);
+    setMessage({ ok: true, text: msg });
+  };
 
   return (
-    <main className={`mx-auto max-w-6xl px-4 pt-6 ${selectMode ? "pb-48" : "pb-32"}`}>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-slate-900">Tugas</h1>
-        <div className="flex gap-2">
+    <main className={`mx-auto max-w-6xl px-4 pt-5 ${selectMode ? "pb-48" : "pb-24"}`}>
+      {/* Header bersih dengan tombol Tambah Tugas langsung terlihat */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Tugas</h1>
+          <p className="text-xs text-slate-500">
+            {formatNumber(visible.length)} tugas
+            {overdueCount > 0 && (
+              <>
+                {" · "}
+                <span className="font-semibold text-red-700">{formatNumber(overdueCount)} terlambat</span>
+              </>
+            )}
+            {visibleLoggedMinutes > 0 && (
+              <>
+                {" · "}
+                <span className="font-semibold text-brand-800">
+                  {formatHours(visibleLoggedMinutes)} jam tercatat di Log Kerja
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setEditing("new")}
+            className="rounded-lg bg-brand-700 px-3.5 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-800"
+          >
+            + Tambah tugas
+          </button>
           <button
             type="button"
             onClick={() => {
               setSelectMode((m) => !m);
               setSelected(new Set());
             }}
-            className={`rounded-lg border px-3 py-1.5 text-sm font-medium ${
+            className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
               selectMode
                 ? "border-brand-700 bg-brand-700 text-white"
-                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
             }`}
           >
-            {selectMode ? "Mode pilih aktif" : "Pilih banyak"}
+            {selectMode ? "Selesai pilih" : "Pilih banyak"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowExcel((v) => !v)}
+            className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
+              showExcel
+                ? "border-brand-600 bg-brand-50 text-brand-800"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            Excel
           </button>
           <Link
             href="/tugas/riwayat"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             Riwayat
           </Link>
         </div>
       </div>
 
-      {props.guide && <div className="mb-2">{props.guide}</div>}
+      {props.guide && <div className="mb-3">{props.guide}</div>}
 
-      <details className="mb-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-        <summary className="cursor-pointer font-medium text-slate-700">Ubah banyak tugas lewat Excel</summary>
-        <div className="mt-2 flex flex-col gap-2">
+      {showExcel && (
+        <div className="mb-3 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-xs">
+          <div className="flex items-center justify-between">
+            <p className="font-semibold text-slate-800">Ubah banyak tugas lewat Excel</p>
+            <button type="button" onClick={() => setShowExcel(false)} className="text-xs text-slate-500 hover:text-slate-800">
+              Tutup
+            </button>
+          </div>
           <p className="text-xs text-slate-500">
-            Ekspor tugas yang sedang tampil ({formatNumber(visible.length)}), ubah di Excel, lalu impor kembali. Ada pratinjau dulu; belum ada yang tersimpan sebelum Anda menekan Terapkan.
+            Ekspor tugas yang sedang tampil ({formatNumber(visible.length)}), ubah di Excel, lalu impor kembali dengan pratinjau.
           </p>
           <BulkTaskSheet
             tasks={visible}
@@ -235,40 +482,109 @@ export default function TaskBoard(props: Props) {
               employees: employees.map((e) => ({ id: e.id, full_name: e.full_name })),
               departments,
               sprints: sprints.map((s) => ({ id: s.id, name: s.name })),
-              programs: props.programs ?? [],
+              programs,
             }}
             exportedBy={nameOf(me.id)}
             today={today}
           />
         </div>
-      </details>
-      {!covered && (
-        <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Memuat tugas untuk pilihan sprint ini…</p>
       )}
-      <p className="mb-2 text-sm text-slate-600">
-        {formatNumber(visible.length)} tugas
-        {overdueCount > 0 && (
-          <>
-            {" · "}
-            <span className="font-semibold text-red-700">{formatNumber(overdueCount)} terlambat</span>
-          </>
-        )}
-        <span className="text-xs text-slate-500 md:hidden"> · geser baris filter untuk pilihan lain</span>
-      </p>
 
-      {/* Filter dan sortir menempel tepat di bawah header aplikasi saat halaman digulir. */}
-      <div className="sticky top-[var(--app-header-h,0px)] z-30 -mx-4 mb-4 flex flex-col gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
+      {/* 4 Tab Fokus Cepat (1 klik) */}
+      <div className="mb-2.5 flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Fokus tugas">
+        {(
+          [
+            { key: "mine", label: "Tugas Saya", count: focusCounts.mine, tone: "brand" },
+            { key: "all", label: "Semua Tim", count: focusCounts.all, tone: "slate" },
+            { key: "overdue", label: "Terlambat", count: focusCounts.overdue, tone: "red" },
+            { key: "priority", label: "Prioritas", count: focusCounts.priority, tone: "amber" },
+          ] as const
+        ).map((tab) => {
+          const active = activeFocus === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => pickFocus(tab.key)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                active
+                  ? tab.tone === "red"
+                    ? "border-red-700 bg-red-700 text-white"
+                    : tab.tone === "amber"
+                      ? "border-amber-600 bg-amber-600 text-white"
+                      : "border-brand-700 bg-brand-700 text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-brand-500 hover:text-brand-800"
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[11px] tabular-nums ${
+                  active
+                    ? "bg-white/20 text-white"
+                    : tab.tone === "red" && tab.count > 0
+                      ? "bg-red-100 text-red-800"
+                      : tab.tone === "amber" && tab.count > 0
+                        ? "bg-amber-100 text-amber-900"
+                        : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {formatNumber(tab.count)}
+              </span>
+            </button>
+          );
+        })}
 
-        <input
-          type="search"
-          value={filters.q}
-          onChange={(e) => set("q", e.target.value)}
-          placeholder="Cari tugas: judul, kode, output, catatan, nama PIC..."
-          aria-label="Cari tugas"
-          className={control}
-        />
-        <div className={sliderRow} aria-label="Filter">
-          <select aria-label="Departemen" className={`${control} ${sliderItem}`} value={filters.dept} onChange={(e) => set("dept", e.target.value)}>
+        {/* Pemilih tampilan langsung terlihat di kanan atas */}
+        <div className="ml-auto inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs shadow-2xs">
+          {VIEWS.map((v) => (
+            <button
+              key={v.key}
+              type="button"
+              aria-pressed={filters.view === v.key}
+              onClick={() => set("view", v.key)}
+              className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                filters.view === v.key ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 1 Baris Filter Ringkas (tidak lagi memakan 35% layar) */}
+      <div className="mb-4 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={filters.q}
+            onChange={(e) => set("q", e.target.value)}
+            placeholder="Cari judul, kode, output, PIC..."
+            aria-label="Cari tugas"
+            className={`${control} min-w-[180px] flex-1`}
+          />
+          <select
+            aria-label="Sprint"
+            value={filters.sprint}
+            onChange={(e) => changeSprint(e.target.value)}
+            className={`${control} max-w-[230px]`}
+          >
+            <option value="semua">Semua sprint</option>
+            {sprints.map((s) => (
+              <option key={s.id} value={String(s.id)}>
+                {s.name}
+              </option>
+            ))}
+            <option value="tanpa">Tanpa sprint</option>
+          </select>
+          <select
+            aria-label="Departemen"
+            value={filters.dept}
+            onChange={(e) => set("dept", e.target.value)}
+            className={`${control} max-w-[190px]`}
+          >
             <option value="">Semua departemen</option>
             {departments.map((d) => (
               <option key={d.code} value={d.code}>
@@ -276,150 +592,354 @@ export default function TaskBoard(props: Props) {
               </option>
             ))}
           </select>
-          <select aria-label="Sprint" className={`${control} ${sliderItem}`} value={filters.sprint} onChange={(e) => changeSprint(e.target.value)}>
-            <option value="semua">Semua sprint</option>
-            {sprints.map((s) => (
-              <option key={s.id} value={String(s.id)}>
-                {s.name} ({formatDate(s.start_date)} - {formatDate(s.end_date)})
-              </option>
-            ))}
-            <option value="tanpa">Tanpa sprint</option>
-          </select>
-          <select aria-label="PIC" className={`${control} ${sliderItem}`} value={filters.pic} onChange={(e) => set("pic", e.target.value)}>
-            <option value="">Semua PIC</option>
-            <option value="saya">Saya sebagai PIC</option>
-            {picOptions.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.full_name}
-                {e.is_active ? "" : " (nonaktif)"}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Status"
-            className={`${control} ${sliderItem}`}
-            value={filters.status}
-            onChange={(e) => set("status", e.target.value as Filters["status"])}
+
+          {filters.view === "list" && (
+            <select
+              aria-label="Kelompokkan daftar"
+              value={groupBy}
+              onChange={(e) => setGroupBy(e.target.value as GroupBy)}
+              className={control}
+            >
+              <option value="dept">Kelompok: Departemen</option>
+              <option value="status">Kelompok: Status</option>
+              <option value="none">Tanpa kelompok</option>
+            </select>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowMoreFilters((v) => !v)}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+              showMoreFilters || extraFilterCount > 0
+                ? "border-brand-600 bg-brand-50 text-brand-800"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
           >
-            <option value="">Semua status</option>
-            {STATUS_ORDER.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABEL[s]}
-              </option>
-            ))}
-          </select>
-          <label className={`${control} ${sliderItem} flex items-center gap-2`}>
-            <input
-              type="checkbox"
-              checked={filters.overdue}
-              onChange={(e) => set("overdue", e.target.checked)}
-              className="h-4 w-4 accent-red-600"
-            />
-            Hanya yang terlambat
-          </label>
+            <span>Filter lain</span>
+            {extraFilterCount > 0 && (
+              <span className="rounded-full bg-brand-700 px-1.5 text-[10px] text-white">{extraFilterCount}</span>
+            )}
+          </button>
         </div>
 
-        <div className={sliderRow} aria-label="Sortir">
-          <select
-            aria-label="Urutkan berdasarkan"
-            className={`${control} ${sliderItem}`}
-            value={filters.sort}
-            onChange={(e) => set("sort", e.target.value as TaskSort)}
-          >
-            <option value="deadline">Urutkan: Deadline</option>
-            <option value="priority">Urutkan: Prioritas</option>
-            <option value="title">Urutkan: Judul A-Z</option>
-            <option value="newest">Urutkan: Terbaru dibuat</option>
-          </select>
-          <select
-            aria-label="Arah urutan"
-            className={`${control} ${sliderItem}`}
-            value={filters.dir}
-            onChange={(e) => set("dir", e.target.value as SortDir)}
-          >
-            <option value="asc">{SORT_DIR_LABEL[filters.sort][0]}</option>
-            <option value="desc">{SORT_DIR_LABEL[filters.sort][1]}</option>
-          </select>
-          <label className={`${control} ${sliderItem} flex items-center gap-2`}>
-            <input
-              type="checkbox"
-              checked={filters.priorityOnly}
-              onChange={(e) => set("priorityOnly", e.target.checked)}
-              className="h-4 w-4 accent-amber-600"
-            />
-            Hanya prioritas
-          </label>
-          <label className={`${control} ${sliderItem} flex items-center gap-1.5 text-slate-500`}>
-            <span className="shrink-0 text-xs">Deadline dari</span>
-            <input
-              type="date"
-              aria-label="Deadline dari"
-              value={filters.from}
-              onChange={(e) => set("from", e.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none"
-            />
-          </label>
-          <label className={`${control} ${sliderItem} flex items-center gap-1.5 text-slate-500`}>
-            <span className="shrink-0 text-xs">sampai</span>
-            <input
-              type="date"
-              aria-label="Deadline sampai"
-              value={filters.to}
-              onChange={(e) => set("to", e.target.value)}
-              className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none"
-            />
-          </label>
-        </div>
+        {/* Panel filter lanjutan (buka-tutup) */}
+        {showMoreFilters && (
+          <div className="grid grid-cols-1 gap-2 border-t border-slate-100 pt-2 sm:grid-cols-2 lg:grid-cols-6">
+            <select
+              aria-label="PIC"
+              value={filters.pic}
+              onChange={(e) => set("pic", e.target.value)}
+              className={control}
+            >
+              <option value="">Semua PIC</option>
+              <option value="saya">Saya (PIC / Support)</option>
+              {picOptions.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.full_name}
+                  {e.is_active ? "" : " (nonaktif)"}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Status"
+              value={filters.status}
+              onChange={(e) => set("status", e.target.value as Filters["status"])}
+              className={control}
+            >
+              <option value="">Semua status</option>
+              {STATUS_ORDER.map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_LABEL[s]}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Urutkan berdasarkan"
+              value={filters.sort}
+              onChange={(e) => set("sort", e.target.value as TaskSort)}
+              className={control}
+            >
+              <option value="deadline">Urut: Deadline</option>
+              <option value="priority">Urut: Prioritas</option>
+              <option value="title">Urut: Judul A-Z</option>
+              <option value="newest">Urut: Terbaru dibuat</option>
+            </select>
+
+            <select
+              aria-label="Arah urutan"
+              value={filters.dir}
+              onChange={(e) => set("dir", e.target.value as SortDir)}
+              className={control}
+            >
+              <option value="asc">{SORT_DIR_LABEL[filters.sort][0]}</option>
+              <option value="desc">{SORT_DIR_LABEL[filters.sort][1]}</option>
+            </select>
+
+            <label className={`${control} flex items-center gap-1.5 text-slate-500`}>
+              <span className="shrink-0 text-xs">Dari</span>
+              <input
+                type="date"
+                aria-label="Deadline dari"
+                value={filters.from}
+                onChange={(e) => set("from", e.target.value)}
+                className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none"
+              />
+            </label>
+
+            <label className={`${control} flex items-center gap-1.5 text-slate-500`}>
+              <span className="shrink-0 text-xs">Sampai</span>
+              <input
+                type="date"
+                aria-label="Deadline sampai"
+                value={filters.to}
+                onChange={(e) => set("to", e.target.value)}
+                className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none"
+              />
+            </label>
+          </div>
+        )}
       </div>
 
-      {messageBox}
-
-      {byDept.length === 0 && (
-        <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-          Tidak ada tugas yang cocok dengan filter.
+      {!covered && (
+        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Memuat tugas untuk pilihan sprint ini…
         </p>
       )}
 
-      <div className="flex flex-col gap-8">
-        {byDept.map(({ dept, tasks: deptTasks }) => (
-          <section key={dept.code}>
-            <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-              {dept.code} · {dept.name}{" "}
-              <span className="font-normal normal-case">({formatNumber(deptTasks.length)})</span>
-            </h2>
+      {message && (
+        <div
+          className={`mb-3 flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium ${
+            message.ok
+              ? "border-brand-200 bg-brand-50 text-brand-800"
+              : "border-red-200 bg-red-50 text-red-800"
+          }`}
+        >
+          <span>{message.text}</span>
+          <button type="button" onClick={() => setMessage(null)} className="text-xs underline">
+            Tutup
+          </button>
+        </div>
+      )}
 
-            {filters.view === "list" ? (
-              <div className="flex flex-col gap-2">{deptTasks.map((t) => cardFor(t))}</div>
-            ) : filters.view === "grid" ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{deptTasks.map((t) => cardFor(t))}</div>
-            ) : filters.view === "pic" ? (
-              <PicColumns
-                tasks={deptTasks}
-                onlyPic={filters.pic === "saya" ? me.id : filters.pic}
-                nameOf={nameOf}
-                card={(t) => cardFor(t, true)}
-              />
-            ) : (
-              <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
-                {STATUS_ORDER.map((status) => {
-                  const column = deptTasks.filter((t) => t.status === status);
-                  return (
-                    <div key={status} className="w-[85%] shrink-0 snap-start rounded-xl bg-slate-100 p-2 sm:w-[45%] lg:w-auto">
-                      <p className="mb-2 px-1 text-sm font-semibold text-slate-700">
-                        {STATUS_LABEL[status]} ({formatNumber(column.length)})
-                      </p>
-                      <div className="flex flex-col gap-2">{column.map((t) => cardFor(t))}</div>
-                    </div>
-                  );
-                })}
+      {/* Konten Utama */}
+      {visible.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+          Tidak ada tugas yang cocok dengan filter ini.
+        </div>
+      ) : filters.view === "list" ? (
+        <div className="flex flex-col gap-5">
+          {listGroups.map((g) => (
+            <section key={g.key}>
+              {g.label && (
+                <h2 className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+                  <span>{g.label}</span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold normal-case text-slate-600">
+                    {formatNumber(g.tasks.length)}
+                  </span>
+                </h2>
+              )}
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs divide-y divide-slate-100">
+                {g.tasks.map((t) => (
+                  <TaskListRow
+                    key={t.id}
+                    task={t}
+                    notesCount={(notesByTask.get(t.id) ?? []).length}
+                    hasReminder={reminders.has(t.id)}
+                    logSummary={logsByTask.get(t.id)}
+                    today={today}
+                    me={me}
+                    nameOf={nameOf}
+                    highlight={terms}
+                    highlighted={highlightId === t.id}
+                    selectMode={selectMode}
+                    selected={selected.has(t.id)}
+                    onToggleSelect={() => toggleSelect(t.id)}
+                    onChangeStatus={(s) => changeStatus(t, s)}
+                    onOpenDetail={() => setDetailTaskId(t.id)}
+                    onOpenQuickLog={() => setQuickLogTask(t)}
+                  />
+                ))}
               </div>
-            )}
-          </section>
-        ))}
-      </div>
+            </section>
+          ))}
+        </div>
+      ) : filters.view === "kanban" ? (
+        /* Kanban Terpadu (4 kolom, tidak 7 papan bertumpuk) */
+        <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
+          {STATUS_ORDER.map((status) => {
+            const col = visible.filter((t) => t.status === status);
+            return (
+              <div
+                key={status}
+                className="flex w-[84%] shrink-0 snap-start flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50/90 p-2.5 sm:w-[46%] lg:w-auto"
+              >
+                <div className="flex items-center justify-between px-1">
+                  <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${STATUS_STYLE[status]}`}>
+                    {STATUS_LABEL[status]}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">{formatNumber(col.length)}</span>
+                </div>
+                <div className="flex flex-col gap-2">
+                  {col.map((t) => (
+                    <KanbanCard
+                      key={t.id}
+                      task={t}
+                      notesCount={(notesByTask.get(t.id) ?? []).length}
+                      logSummary={logsByTask.get(t.id)}
+                      today={today}
+                      me={me}
+                      nameOf={nameOf}
+                      highlight={terms}
+                      selectMode={selectMode}
+                      selected={selected.has(t.id)}
+                      onToggleSelect={() => toggleSelect(t.id)}
+                      onChangeStatus={(s) => changeStatus(t, s)}
+                      onOpenDetail={() => setDetailTaskId(t.id)}
+                      onOpenQuickLog={() => setQuickLogTask(t)}
+                    />
+                  ))}
+                  {col.length === 0 && (
+                    <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
+                      Kosong
+                    </p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        /* Tampilan Per PIC Terpadu */
+        <UnifiedPicColumns
+          tasks={visible}
+          onlyPic={filters.pic === "saya" ? me.id : filters.pic}
+          nameOf={nameOf}
+          logsByTask={logsByTask}
+          renderCard={(t) => (
+            <KanbanCard
+              key={t.id}
+              task={t}
+              notesCount={(notesByTask.get(t.id) ?? []).length}
+              logSummary={logsByTask.get(t.id)}
+              today={today}
+              me={me}
+              nameOf={nameOf}
+              highlight={terms}
+              selectMode={selectMode}
+              selected={selected.has(t.id)}
+              onToggleSelect={() => toggleSelect(t.id)}
+              onChangeStatus={(s) => changeStatus(t, s)}
+              onOpenDetail={() => setDetailTaskId(t.id)}
+              onOpenQuickLog={() => setQuickLogTask(t)}
+            />
+          )}
+        />
+      )}
 
-      {form}
-      {selectMode ? (
+      {/* Panel Detail Samping (Slide-over) */}
+      {detailTask && (
+        <TaskDetailDrawer
+          task={detailTask}
+          notes={notesByTask.get(detailTask.id) ?? []}
+          reminder={reminders.get(detailTask.id) ?? null}
+          logSummary={logsByTask.get(detailTask.id)}
+          today={today}
+          me={me}
+          employees={employees}
+          departments={departments}
+          nameOf={nameOf}
+          sprintName={sprintName}
+          programName={programName}
+          onClose={() => setDetailTaskId(null)}
+          onChangeStatus={changeStatus}
+          onTaskChange={(updated) => setTasks((ts) => ts.map((t) => (t.id === updated.id ? updated : t)))}
+          onNotesChange={(taskId, list) => setNotesByTask((m) => new Map(m).set(taskId, list))}
+          onReminderChange={(taskId, at) =>
+            setReminders((m) => {
+              const next = new Map(m);
+              if (at) next.set(taskId, at);
+              else next.delete(taskId);
+              return next;
+            })
+          }
+          onEdit={(t) => setEditing(t)}
+          onDelete={removeTask}
+          onOpenQuickLog={(t) => setQuickLogTask(t)}
+        />
+      )}
+
+      {/* Modal Catat Log Kerja Cepat */}
+      {quickLogTask && (
+        <QuickTaskLogModal
+          task={quickLogTask}
+          today={today}
+          onClose={() => setQuickLogTask(null)}
+          onSaved={handleQuickLogSaved}
+        />
+      )}
+
+      {/* Modal Tambah / Ubah Tugas */}
+      {editing && (
+        <TaskForm
+          task={editing === "new" ? null : editing}
+          me={me}
+          employees={employees}
+          departments={departments}
+          sprints={sprints}
+          programs={programs}
+          defaultSprintId={
+            filters.sprint !== "semua" && filters.sprint !== "tanpa" ? Number(filters.sprint) : null
+          }
+          onClose={() => setEditing(null)}
+          onSaved={(task, isNew) => {
+            setTasks((ts) => (isNew ? [task, ...ts] : ts.map((t) => (t.id === task.id ? task : t))));
+            setEditing(null);
+            setMessage({
+              ok: true,
+              text: isNew ? `Tugas ${task.code ?? ""} ditambahkan.` : `Tugas ${task.code ?? ""} disimpan.`,
+            });
+          }}
+        />
+      )}
+
+      {/* Tawaran Catat Log Kerja saat tugas ditandai Selesai */}
+      {donePromptTask && !quickLogTask && !selectMode && (
+        <div className="fixed bottom-4 right-4 z-40 max-w-sm rounded-2xl border border-brand-600 bg-white p-3.5 shadow-xl">
+          <p className="text-xs font-bold text-brand-800">Tugas ditandai Selesai!</p>
+          <p className="mt-0.5 line-clamp-2 text-xs text-slate-700">
+            Mau sekalian catat pekerjaan{" "}
+            <strong>
+              {donePromptTask.code ? `${donePromptTask.code} · ` : ""}
+              {donePromptTask.title}
+            </strong>{" "}
+            ke Log Kerja (ATS)?
+          </p>
+          <div className="mt-2.5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setQuickLogTask(donePromptTask);
+                setDonePromptTask(null);
+              }}
+              className="rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800"
+            >
+              + Catat Log Sekarang
+            </button>
+            <button
+              type="button"
+              onClick={() => setDonePromptTask(null)}
+              className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100"
+            >
+              Nanti saja
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bilah Ubah Massal */}
+      {selectMode && (
         <BulkBar
           selectedIds={[...selected]}
           deletableIds={selectedTasks.filter((t) => canDeleteTask(t, me)).map((t) => t.id)}
@@ -432,31 +952,324 @@ export default function TaskBoard(props: Props) {
           }}
           onUpdated={replaceTasks}
           onDeleted={dropTasks}
-          onMessage={notify}
+          onMessage={setMessage}
           me={me}
           employees={employees}
           departments={departments}
           sprints={sprints}
         />
-      ) : (
-        <FloatingActions view={filters.view} onView={(v) => set("view", v)} onAdd={openNew} />
       )}
     </main>
   );
 }
 
-// Tampilan Per PIC: satu kolom per PIC, berdampingan. Tugas dengan beberapa PIC
-// muncul di kolom setiap PIC-nya. Di HP satu PIC per layar, digeser ke samping.
-function PicColumns({
+// ---------- Baris Tugas Ringkas (Tampilan Daftar Baru) ----------
+
+function TaskListRow({
+  task,
+  notesCount,
+  hasReminder,
+  logSummary,
+  today,
+  me,
+  nameOf,
+  highlight,
+  highlighted,
+  selectMode,
+  selected,
+  onToggleSelect,
+  onChangeStatus,
+  onOpenDetail,
+  onOpenQuickLog,
+}: {
+  task: Task;
+  notesCount: number;
+  hasReminder: boolean;
+  logSummary?: TaskLogSummary;
+  today: string;
+  me: Pick<Employee, "id" | "app_role" | "dept_code">;
+  nameOf: (id: string) => string;
+  highlight: string[];
+  highlighted: boolean;
+  selectMode: boolean;
+  selected: boolean;
+  onToggleSelect: () => void;
+  onChangeStatus: (s: TaskStatus) => void;
+  onOpenDetail: () => void;
+  onOpenQuickLog: () => void;
+}) {
+  const overdue = isOverdue(task, today);
+  const editable = canEditTask(task, me);
+  const pics = task.task_people.filter((p) => p.role === "pic").map((p) => nameOf(p.employee_id));
+  const loggedText = formatCompactMinutes(logSummary?.totalMinutes ?? 0);
+
+  return (
+    <div
+      id={`task-${task.id}`}
+      onClick={onOpenDetail}
+      className={`group flex cursor-pointer flex-col gap-2 px-3.5 py-2.5 transition-colors hover:bg-brand-50/40 md:flex-row md:items-center md:gap-3 ${
+        selected
+          ? "bg-brand-50"
+          : highlighted
+            ? "bg-amber-50"
+            : overdue
+              ? "bg-red-50/20"
+              : ""
+      }`}
+    >
+      {/* Bagian Kiri: Checkbox, Status, Kode, Judul, Badge */}
+      <div className="flex min-w-0 flex-1 items-start gap-2.5 md:items-center">
+        {selectMode && editable && (
+          <input
+            type="checkbox"
+            checked={selected}
+            onClick={(e) => e.stopPropagation()}
+            onChange={onToggleSelect}
+            aria-label={`Pilih tugas ${task.code ?? task.title}`}
+            className="mt-1 h-4 w-4 shrink-0 accent-brand-700 md:mt-0"
+          />
+        )}
+
+        <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+          {editable ? (
+            <select
+              aria-label={`Ubah status ${task.title}`}
+              value={task.status}
+              onChange={(e) => onChangeStatus(e.target.value as TaskStatus)}
+              className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold outline-none ${STATUS_STYLE[task.status]}`}
+            >
+              {STATUS_ORDER.map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_LABEL[s]}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[task.status]}`}>
+              {STATUS_LABEL[task.status]}
+            </span>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {task.code && (
+              <span className="font-mono text-[11px] font-semibold text-slate-400">
+                <Highlight text={task.code} terms={highlight} />
+              </span>
+            )}
+            <p
+              className={`min-w-0 text-sm font-medium group-hover:text-brand-800 ${
+                task.status === "done" ? "text-slate-500 line-through" : "text-slate-900"
+              }`}
+            >
+              <Highlight text={task.title} terms={highlight} />
+            </p>
+            {task.is_priority && (
+              <span className="rounded bg-amber-100 px-1.5 py-0.2 text-[10px] font-bold text-amber-900">
+                Prioritas
+              </span>
+            )}
+            {overdue && (
+              <span className="rounded bg-red-100 px-1.5 py-0.2 text-[10px] font-bold text-red-700">
+                Terlambat
+              </span>
+            )}
+            {notesCount > 0 && (
+              <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-medium text-slate-600">
+                💬 {notesCount}
+              </span>
+            )}
+            {hasReminder && (
+              <span className="rounded bg-violet-100 px-1.5 py-0.2 text-[10px] font-medium text-violet-800">
+                🔔
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Bagian Kanan: Jam Log, Deadline, PIC, tombol + Log */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pl-1 text-xs md:shrink-0 md:justify-end md:pl-0">
+        <div className="flex items-center gap-2.5">
+          {loggedText && (
+            <span
+              title={`Total log kerja tercatat: ${formatHours(logSummary!.totalMinutes)} jam`}
+              className="rounded-md bg-brand-50 px-1.5 py-0.5 font-semibold tabular-nums text-brand-800"
+            >
+              ⏱ {loggedText}
+            </span>
+          )}
+
+          <span
+            className={`w-[72px] text-right tabular-nums ${
+              overdue ? "font-bold text-red-700" : "text-slate-500"
+            }`}
+          >
+            {task.deadline ? formatDate(task.deadline) : "–"}
+          </span>
+
+          {pics.length > 0 ? (
+            <span
+              title={`PIC: ${pics.join(", ")}`}
+              className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-0.5 pl-1 pr-2 text-[11px] font-medium text-slate-700"
+            >
+              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-brand-700 text-[9px] font-bold text-white">
+                {initials(pics[0])}
+              </span>
+              <span className="max-w-[80px] truncate">{firstName(pics[0])}</span>
+              {pics.length > 1 && <span className="text-slate-400">+{pics.length - 1}</span>}
+            </span>
+          ) : (
+            <span className="text-slate-400">–</span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenQuickLog();
+          }}
+          title="Catat Log Kerja (ATS) untuk tugas ini"
+          className="rounded-lg border border-brand-600/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-brand-800 transition-colors hover:border-brand-700 hover:bg-brand-700 hover:text-white"
+        >
+          + Log
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Kartu Ringkas untuk Kanban & Per PIC ----------
+
+function KanbanCard({
+  task,
+  notesCount,
+  logSummary,
+  today,
+  me,
+  nameOf,
+  highlight,
+  selectMode,
+  selected,
+  onToggleSelect,
+  onChangeStatus,
+  onOpenDetail,
+  onOpenQuickLog,
+}: {
+  task: Task;
+  notesCount: number;
+  logSummary?: TaskLogSummary;
+  today: string;
+  me: Pick<Employee, "id" | "app_role" | "dept_code">;
+  nameOf: (id: string) => string;
+  highlight: string[];
+  selectMode: boolean;
+  selected: boolean;
+  onToggleSelect: () => void;
+  onChangeStatus: (s: TaskStatus) => void;
+  onOpenDetail: () => void;
+  onOpenQuickLog: () => void;
+}) {
+  const overdue = isOverdue(task, today);
+  const editable = canEditTask(task, me);
+  const pics = task.task_people.filter((p) => p.role === "pic").map((p) => nameOf(p.employee_id));
+  const loggedText = formatCompactMinutes(logSummary?.totalMinutes ?? 0);
+
+  return (
+    <article
+      id={`task-${task.id}`}
+      onClick={onOpenDetail}
+      className={`cursor-pointer rounded-xl border bg-white p-2.5 text-xs shadow-2xs transition-colors hover:border-brand-500 ${
+        selected ? "border-brand-600 bg-brand-50/40" : overdue ? "border-red-300" : "border-slate-200"
+      }`}
+    >
+      <div className="mb-1 flex flex-wrap items-center gap-1">
+        {selectMode && editable && (
+          <input
+            type="checkbox"
+            checked={selected}
+            onClick={(e) => e.stopPropagation()}
+            onChange={onToggleSelect}
+            aria-label={`Pilih tugas ${task.code ?? task.title}`}
+            className="h-3.5 w-3.5 accent-brand-700"
+          />
+        )}
+        <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-bold text-slate-600">{task.dept_code}</span>
+        {task.code && (
+          <span className="font-mono text-[10px] text-slate-400">
+            <Highlight text={task.code} terms={highlight} />
+          </span>
+        )}
+        {task.is_priority && (
+          <span className="rounded bg-amber-100 px-1.5 py-0.2 text-[10px] font-bold text-amber-900">Prioritas</span>
+        )}
+        {overdue && (
+          <span className="rounded bg-red-100 px-1.5 py-0.2 text-[10px] font-bold text-red-700">Terlambat</span>
+        )}
+      </div>
+
+      <p className="font-medium leading-snug text-slate-900">
+        <Highlight text={task.title} terms={highlight} />
+      </p>
+
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+        <span className={overdue ? "font-semibold text-red-700" : ""}>
+          {task.deadline ? formatDate(task.deadline) : "Tanpa deadline"}
+        </span>
+        {pics.length > 0 && <span className="truncate">· {pics.map(firstName).join(", ")}</span>}
+        {notesCount > 0 && <span>· 💬 {notesCount}</span>}
+        {loggedText && (
+          <span className="rounded bg-brand-50 px-1 font-semibold text-brand-800">⏱ {loggedText}</span>
+        )}
+      </div>
+
+      <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-slate-100 pt-2" onClick={(e) => e.stopPropagation()}>
+        {editable ? (
+          <select
+            aria-label="Ubah status"
+            value={task.status}
+            onChange={(e) => onChangeStatus(e.target.value as TaskStatus)}
+            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[task.status]}`}
+          >
+            {STATUS_ORDER.map((s) => (
+              <option key={s} value={s}>
+                {STATUS_LABEL[s]}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[task.status]}`}>
+            {STATUS_LABEL[task.status]}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={onOpenQuickLog}
+          className="rounded-md border border-brand-600/40 bg-white px-2 py-0.5 text-[11px] font-semibold text-brand-800 hover:bg-brand-700 hover:text-white"
+        >
+          + Log
+        </button>
+      </div>
+    </article>
+  );
+}
+
+// ---------- Kolom Per PIC Terpadu ----------
+
+function UnifiedPicColumns({
   tasks,
   onlyPic,
   nameOf,
-  card,
+  logsByTask,
+  renderCard,
 }: {
   tasks: Task[];
   onlyPic: string;
   nameOf: (id: string) => string;
-  card: (t: Task) => React.ReactNode;
+  logsByTask: Map<string, TaskLogSummary>;
+  renderCard: (t: Task) => React.ReactNode;
 }) {
   const columns = new Map<string, Task[]>();
   for (const t of tasks) {
@@ -471,137 +1284,25 @@ function PicColumns({
   );
 
   return (
-    <>
-      {ordered.length > 1 && (
-        <p className="mb-2 text-xs text-slate-500 md:hidden">
-          {ordered.length} PIC · geser ke samping untuk PIC berikutnya
-        </p>
-      )}
-      <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:scroll-px-0 md:px-0">
-        {ordered.map(([id, picTasks], i) => (
-          <div key={id || "tanpa-pic"} className="w-full shrink-0 snap-start rounded-xl bg-slate-100 p-2 md:w-72">
-            <p className="mb-2 flex items-baseline justify-between gap-2 px-1 text-sm font-semibold text-slate-700">
-              <span className="truncate">{id ? nameOf(id) : "Tanpa PIC"}</span>
-              <span className="shrink-0 text-xs font-normal text-slate-500">
+    <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:scroll-px-0 md:px-0">
+      {ordered.map(([id, picTasks]) => {
+        const totalMins = picTasks.reduce((sum, t) => sum + (logsByTask.get(t.id)?.totalMinutes ?? 0), 0);
+        return (
+          <div
+            key={id || "tanpa-pic"}
+            className="flex w-[86%] shrink-0 snap-start flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50/90 p-2.5 md:w-72"
+          >
+            <div className="flex items-baseline justify-between gap-2 px-1">
+              <span className="truncate text-sm font-bold text-slate-800">{id ? nameOf(id) : "Tanpa PIC"}</span>
+              <span className="shrink-0 text-[11px] text-slate-500">
                 {picTasks.length} tugas
-                <span className="md:hidden">
-                  {" "}
-                  · {i + 1}/{ordered.length}
-                </span>
+                {totalMins > 0 && ` · ${formatCompactMinutes(totalMins)}`}
               </span>
-            </p>
-            <div className="flex flex-col gap-2">{picTasks.map((t) => card(t))}</div>
+            </div>
+            <div className="flex flex-col gap-2">{picTasks.map((t) => renderCard(t))}</div>
           </div>
-        ))}
-      </div>
-    </>
-  );
-}
-
-// ---------- Tombol bulat di pojok kanan bawah ----------
-
-function ViewIcon({ view }: { view: Filters["view"] }) {
-  const common = { viewBox: "0 0 24 24", className: "h-5 w-5", fill: "none", stroke: "currentColor", strokeWidth: 2, "aria-hidden": true };
-  if (view === "list")
-    return (
-      <svg {...common}>
-        <circle cx="4" cy="6" r="1" fill="currentColor" />
-        <circle cx="4" cy="12" r="1" fill="currentColor" />
-        <circle cx="4" cy="18" r="1" fill="currentColor" />
-        <path d="M9 6h12M9 12h12M9 18h12" />
-      </svg>
-    );
-  if (view === "grid")
-    return (
-      <svg {...common}>
-        <rect x="3" y="3" width="7" height="7" rx="1.5" />
-        <rect x="14" y="3" width="7" height="7" rx="1.5" />
-        <rect x="3" y="14" width="7" height="7" rx="1.5" />
-        <rect x="14" y="14" width="7" height="7" rx="1.5" />
-      </svg>
-    );
-  if (view === "kanban")
-    return (
-      <svg {...common}>
-        <rect x="3" y="3" width="5" height="18" rx="1.5" />
-        <rect x="10" y="3" width="5" height="12" rx="1.5" />
-        <rect x="17" y="3" width="4" height="8" rx="1.5" />
-      </svg>
-    );
-  return (
-    <svg {...common}>
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
-    </svg>
-  );
-}
-
-function FloatingActions({
-  view,
-  onView,
-  onAdd,
-}: {
-  view: Filters["view"];
-  onView: (v: Filters["view"]) => void;
-  onAdd: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const boxRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
-
-  return (
-    <div ref={boxRef} className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-3">
-      {open && (
-        <div className="flex flex-col gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
-          {VIEWS.map((v) => (
-            <button
-              key={v.key}
-              type="button"
-              title={v.label}
-              aria-label={`Tampilan ${v.label}`}
-              aria-pressed={view === v.key}
-              onClick={() => {
-                onView(v.key);
-                setOpen(false);
-              }}
-              className={`flex h-10 w-10 items-center justify-center rounded-full ${
-                view === v.key ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              <ViewIcon view={v.key} />
-            </button>
-          ))}
-        </div>
-      )}
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-label="Ganti tampilan"
-        aria-expanded={open}
-        className="mr-1.5 flex h-11 w-11 items-center justify-center rounded-full border border-slate-300 bg-white text-slate-700 shadow-md hover:bg-slate-100"
-      >
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
-          <path d="M4 6h16M4 12h16M4 18h16" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        onClick={onAdd}
-        aria-label="Tambah tugas"
-        className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-700 text-white shadow-lg hover:bg-brand-800"
-      >
-        <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden>
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-      </button>
+        );
+      })}
     </div>
   );
 }

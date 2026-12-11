@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { TASK_SELECT, type EmployeeLite, type Sprint, type Task, type TaskNote } from "@/lib/tasks";
+import type { TaskWorkLog } from "@/lib/task-logs";
 import TaskBoard, { type Filters } from "./TaskBoard";
 
 export const metadata: Metadata = { title: "Tugas - Crustea Portal" };
@@ -21,11 +22,12 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
   };
 
   // Hanya muat tugas sprint yang dilihat (database jauh: 447 tugas ~0,8 detik, satu sprint ~0,3 detik).
-  // Tanpa pilihan sprint: sprint berjalan + mendatang (pilihan bawaan papan ada di dalamnya).
-  // Ganti sprint di papan = muat ulang dari server (lihat TaskBoard).
   const sprintParam = param("sprint");
   const today = todayJakarta();
-  const scope = sprintParam === "semua" || sprintParam === "tanpa" || /^\d+$/.test(sprintParam ?? "") ? sprintParam! : "berjalan";
+  const scope =
+    sprintParam === "semua" || sprintParam === "tanpa" || /^\d+$/.test(sprintParam ?? "")
+      ? sprintParam!
+      : "berjalan";
   const tasksQuery = () => {
     if (scope === "semua") return supabase.from("tasks").select(TASK_SELECT).order("id");
     if (scope === "tanpa") return supabase.from("tasks").select(TASK_SELECT).is("sprint_id", null).order("id");
@@ -39,21 +41,33 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
     return supabase.from("tasks").select(TASK_SELECT).eq("sprint_id", Number(scope)).order("id");
   };
 
-  const [tasksRes, employeesRes, departmentsRes, sprintsRes, notesRes, remindersRes, programsRes] =await Promise.all([
-    fetchAll<Task>(tasksQuery),
-    supabase.from("employees").select("id, full_name, dept_code, is_active").order("full_name"),
-    supabase.from("departments").select("code, name").order("code"),
-    supabase.from("sprints").select("id, name, start_date, end_date").order("id"),
-    fetchAll<TaskNote>(() =>
-      supabase
-        .from("task_notes")
-        .select("id, task_id, author_id, body, created_at, updated_at")
-        .order("created_at")
-        .order("id"),
-    ),
-    // Pengingat pribadi: database hanya mengembalikan milik pengguna ini.
-    supabase.from("task_reminders").select("task_id, remind_at"),
-    supabase.from("programs").select("id, name").in("status", ["planned", "active", "on_hold"]).order("name"),  ]);
+  // Semua query dijalankan bersamaan (Promise.all).
+  // work_logs tunduk pada RLS: staf melihat log miliknya, head melihat departemennya, admin/CEO semua.
+  const [tasksRes, employeesRes, departmentsRes, sprintsRes, notesRes, remindersRes, programsRes, workLogsRes] =
+    await Promise.all([
+      fetchAll<Task>(tasksQuery),
+      supabase.from("employees").select("id, full_name, dept_code, is_active").order("full_name"),
+      supabase.from("departments").select("code, name").order("code"),
+      supabase.from("sprints").select("id, name, start_date, end_date").order("id"),
+      fetchAll<TaskNote>(() =>
+        supabase
+          .from("task_notes")
+          .select("id, task_id, author_id, body, created_at, updated_at")
+          .order("created_at")
+          .order("id"),
+      ),
+      supabase.from("task_reminders").select("task_id, remind_at"),
+      supabase.from("programs").select("id, name").in("status", ["planned", "active", "on_hold"]).order("name"),
+      fetchAll<TaskWorkLog>(() =>
+        supabase
+          .from("work_logs")
+          .select("id, task_id, employee_id, log_date, activity, minutes, proof, is_correction")
+          .not("task_id", "is", null)
+          .order("log_date", { ascending: false })
+          .order("created_at", { ascending: false })
+          .order("id"),
+      ),
+    ]);
 
   const error =
     tasksRes.error ??
@@ -72,6 +86,10 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
     );
   }
 
+  const rawView = param("tampilan");
+  const initialView: Filters["view"] =
+    rawView === "kanban" || rawView === "pic" ? rawView : "list";
+
   const initial: Partial<Filters> = {
     dept: param("dept"),
     sprint: param("sprint"),
@@ -82,12 +100,15 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
     from: param("dari"),
     to: param("sampai"),
     sort:
-      param("urut") === "prioritas" ? "priority"
-      : param("urut") === "judul" ? "title"
-      : param("urut") === "terbaru" ? "newest"
-      : "deadline",
+      param("urut") === "prioritas"
+        ? "priority"
+        : param("urut") === "judul"
+          ? "title"
+          : param("urut") === "terbaru"
+            ? "newest"
+            : "deadline",
     dir: param("arah") === "turun" ? "desc" : "asc",
-    view: (["grid", "kanban", "pic"] as const).find((v) => v === param("tampilan")) ?? "list",
+    view: initialView,
     q: param("cari"),
   };
 
@@ -96,6 +117,7 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
       key={scope}
       guide={<GuideBox code="APP-02" />}
       tasks={tasksRes.data}
+      workLogs={workLogsRes.error ? [] : workLogsRes.data}
       employees={(employeesRes.data ?? []) as EmployeeLite[]}
       departments={departmentsRes.data ?? []}
       sprints={(sprintsRes.data ?? []) as Sprint[]}

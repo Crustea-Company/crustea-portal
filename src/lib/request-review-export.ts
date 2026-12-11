@@ -4,6 +4,7 @@ import type { CommissionData } from "./commission";
 import { formatPct } from "./commission";
 import { formatDate, formatDateTime, formatNumber } from "./format";
 import {
+  CEO_APPROVAL_MIN,
   KIND_LABEL,
   PAYMENT_CONTRACT,
   PAYMENT_PRIORITIES,
@@ -22,6 +23,8 @@ import {
   type RequestRow,
   type RequestStatus,
 } from "./requests";
+import type { BankAccountLite } from "./bank-account";
+import { computePaymentProgress, normalizePaymentItems, type PaymentItem } from "./payment-progress";
 import type { ReviewMode } from "@/app/(app)/pengajuan/[id]/ReviewPanel";
 import { normalizeText } from "./search";
 import { ZONE_LABEL, type TravelData } from "./travel";
@@ -34,7 +37,192 @@ export type ReviewRequestRow = RequestRow & {
   project_label?: string | null;
   received_items?: ReceivedItems | null;
   files?: ReviewRequestFile[] | null;
+  requester_bank?: BankAccountLite | null; // rekening dari Profil pemohon (migrasi 092)
 };
+
+// Tab utama di Meja Kerja Finance (/pengajuan/review) — tanpa jurnal, fokus pada progres transfer.
+export type ReviewWorkbenchTab =
+  | "perlu_cek"
+  | "proses_tf"
+  | "lunas"
+  | "semua"
+  | "revisi_ditolak";
+
+export const WORKBENCH_TABS: { key: ReviewWorkbenchTab; label: string; shortLabel: string; hint: string }[] = [
+  {
+    key: "perlu_cek",
+    label: "Belum Dicek",
+    shortLabel: "Belum Dicek",
+    hint: "Pengajuan baru masuk atau menunggu persetujuan sebelum tahap transfer",
+  },
+  {
+    key: "proses_tf",
+    label: "Siap / Sebagian TF",
+    shortLabel: "Proses TF",
+    hint: "Sudah disetujui atau baru dibayar sebagian poin — masih ada sisa yang perlu ditransfer",
+  },
+  {
+    key: "lunas",
+    label: "Sudah Lunas (TF)",
+    shortLabel: "Lunas",
+    hint: "Pengajuan yang sudah 100% ditransfer / selesai",
+  },
+  {
+    key: "semua",
+    label: "Semua",
+    shortLabel: "Semua",
+    hint: "Gabungan semua pengajuan lintas tahap dalam satu tampilan ringkas",
+  },
+  {
+    key: "revisi_ditolak",
+    label: "Revisi & Ditolak",
+    shortLabel: "Revisi/Tolak",
+    hint: "Pengajuan yang dikembalikan ke pemohon atau ditolak",
+  },
+];
+
+// Pengajuan yang siap ditandai "Ditransfer" oleh F&A (sama dengan batch_mark_requests_paid di migrasi 092).
+export function isReadyToTransfer(r: Pick<ReviewRequestRow, "kind" | "status" | "data">): boolean {
+  if ((r.kind === "reimburse" || r.kind === "payment") && r.status === "approved") return true;
+  if (r.kind === "procurement" && r.status === "payment_approved") return true;
+  if (r.kind === "travel" && r.status === "approved") {
+    return Boolean((r.data as Partial<TravelData> | null)?.advance);
+  }
+  return false;
+}
+
+// Sudah keluar uang penuh / lunas ditransfer.
+export function isTransferred(r: Pick<ReviewRequestRow, "kind" | "status" | "paid_on">): boolean {
+  if (r.status === "paid") return true;
+  if (r.status === "completed" && Boolean(r.paid_on)) return true;
+  return false;
+}
+
+export function isPartiallyTransferred(
+  r: Pick<ReviewRequestRow, "amount" | "status" | "paid_on" | "payment_items">,
+): boolean {
+  return computePaymentProgress(r.amount, r.status, r.paid_on, r.payment_items).state === "partial";
+}
+
+export type TransferBadgeState = "paid" | "partial" | "ready" | "unpaid" | "na";
+
+export function transferBadgeInfo(
+  r: Pick<ReviewRequestRow, "kind" | "status" | "paid_on" | "data" | "amount" | "payment_items">,
+): {
+  state: TransferBadgeState;
+  label: string;
+} {
+  if (r.status === "rejected") return { state: "na", label: "Ditolak" };
+  if (r.kind === "aqua_plan") return { state: "na", label: "Non-transfer (RAB)" };
+  if (r.kind === "commission") {
+    return r.status === "paid"
+      ? { state: "paid", label: "Via slip gaji" }
+      : { state: "na", label: "Dibayar via slip" };
+  }
+  if (isTransferred(r)) return { state: "paid", label: "LUNAS (TF)" };
+  if (isPartiallyTransferred(r)) return { state: "partial", label: "SEBAGIAN TF" };
+  if (isReadyToTransfer(r)) return { state: "ready", label: "SIAP TF" };
+  if (r.status === "completed") return { state: "na", label: "Selesai (tanpa TF)" };
+  return { state: "unpaid", label: "BELUM TF" };
+}
+
+export function matchesWorkbenchTab(
+  r: Pick<ReviewRequestRow, "kind" | "status" | "paid_on" | "amount" | "payment_items" | "data">,
+  tab: ReviewWorkbenchTab,
+): boolean {
+  if (tab === "semua") return r.status !== "draft";
+  if (tab === "revisi_ditolak") return r.status === "needs_revision" || r.status === "rejected";
+  if (tab === "lunas") return isTransferred(r) || r.status === "completed";
+  const partial = isPartiallyTransferred(r);
+  if (tab === "proses_tf") return isReadyToTransfer(r) || partial;
+  // perlu_cek: pengajuan aktif yang belum lunas, belum siap TF, dan belum dibayar sebagian.
+  if (r.status === "draft" || r.status === "needs_revision" || r.status === "rejected" || r.status === "completed") {
+    return false;
+  }
+  if (isTransferred(r) || isReadyToTransfer(r) || partial) return false;
+  if (r.kind === "commission" && r.status === "approved") return false;
+  if (r.kind === "aqua_plan" && r.status === "approved") return false;
+  return true;
+}
+
+export function remainingAmountOf(
+  r: Pick<ReviewRequestRow, "amount" | "status" | "paid_on" | "payment_items">,
+): number {
+  return computePaymentProgress(r.amount, r.status, r.paid_on, r.payment_items).remainingAmount;
+}
+
+// Boleh memakai tombol 1-klik "Setujui & Langsung TF" (sama dengan approve_and_pay_request di migrasi 092).
+export function canApproveAndPay(
+  actor: ReviewActor,
+  r: Pick<ReviewRequestRow, "kind" | "status" | "amount" | "requester_id">,
+): boolean {
+  if (!canReviewRequests(actor)) return false;
+  if (actor.app_role !== "admin" && r.requester_id === actor.id) return false;
+  if (r.status !== "submitted" && r.status !== "in_review") return false;
+  return r.kind === "reimburse" || (r.kind === "payment" && r.amount < CEO_APPROVAL_MIN);
+}
+
+// Boleh dicentang untuk "Tandai Ditransfer" massal.
+export function canMarkPaidRow(
+  actor: ReviewActor,
+  r: Pick<ReviewRequestRow, "kind" | "status" | "requester_id" | "data">,
+): boolean {
+  if (!canReviewRequests(actor)) return false;
+  if (actor.app_role !== "admin" && r.requester_id === actor.id) return false;
+  return isReadyToTransfer(r);
+}
+
+// Cocok dengan filter bulan YYYY-MM (cek tanggal diajukan ATAU tanggal transfer agar rekonsiliasi lengkap).
+export function matchesMonth(r: Pick<ReviewRequestRow, "submitted_at" | "created_at" | "paid_on">, ym: string): boolean {
+  if (!ym) return true;
+  const sub = (r.submitted_at ?? r.created_at).slice(0, 7);
+  const paid = (r.paid_on ?? "").slice(0, 7);
+  return sub === ym || paid === ym;
+}
+
+export function availableMonths(rows: Pick<ReviewRequestRow, "submitted_at" | "created_at" | "paid_on">[]): string[] {
+  const set = new Set<string>();
+  for (const r of rows) {
+    const sub = (r.submitted_at ?? r.created_at).slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(sub)) set.add(sub);
+    if (r.paid_on && /^\d{4}-\d{2}/.test(r.paid_on)) set.add(r.paid_on.slice(0, 7));
+  }
+  return [...set].sort((a, b) => b.localeCompare(a));
+}
+
+export type RequesterGroup = {
+  requesterId: string;
+  requesterName: string;
+  deptCode: string | null;
+  bankLabel: string;
+  copyableAccount: string;
+  rows: ReviewRequestRow[];
+  totalAmount: number;
+};
+
+export function groupRowsByRequester(rows: ReviewRequestRow[]): RequesterGroup[] {
+  const map = new Map<string, RequesterGroup>();
+  for (const r of rows) {
+    let g = map.get(r.requester_id);
+    if (!g) {
+      const s = extractRequestSummary(r);
+      const bank = r.requester_bank;
+      g = {
+        requesterId: r.requester_id,
+        requesterName: r.requester?.full_name ?? "-",
+        deptCode: r.dept_code,
+        bankLabel: bank ? `${bank.bank_name} · ${bank.account_number} (a.n. ${bank.account_holder})` : s.account,
+        copyableAccount: bank ? bank.account_number : s.copyableAccount,
+        rows: [],
+        totalAmount: 0,
+      };
+      map.set(r.requester_id, g);
+    }
+    g.rows.push(r);
+    g.totalAmount += remainingAmountOf(r);
+  }
+  return [...map.values()].sort((a, b) => b.totalAmount - a.totalAmount || a.requesterName.localeCompare(b.requesterName, "id"));
+}
 
 export type ReviewActor = {
   id: string;
@@ -113,7 +301,8 @@ export type RequestSummary = {
   relevantDateLabel: string; // label singkat untuk tanggal relevan, mis. "Transaksi" / "Bayar"
   priority: string; // "Segera" / "Normal" / "Terjadwal" / ""
   counterparty: string; // penerima / vendor / tujuan / pelanggan
-  account: string; // nomor rekening / VA / QRIS
+  account: string; // nomor rekening / VA / QRIS (tampilan)
+  copyableAccount: string; // teks bersih yang disalin tombol Salin (mis. angka rekening saja)
   method: string; // metode pembayaran atau metode pengadaan
   categoryOrInfo: string; // kategori / kontrak / durasi dinas / status lunas komisi
   referenceNo: string; // No. PO / No. Surat Tugas
@@ -162,8 +351,23 @@ export function extractRequestSummary(r: ReviewRequestRow): RequestSummary {
     const categoryText = cats.join(", ");
     const txDate = isoDateOnly(d.transaction_date);
     const detailsText = str(d.details);
+    const overrideBank = str(d.bank_account);
+    const profileBank = r.requester_bank ?? null;
+    const accountDisplay = overrideBank
+      ? overrideBank
+      : profileBank
+        ? `${profileBank.bank_name} · ${profileBank.account_number}`
+        : "";
+    const copyableAccount = overrideBank ? overrideBank : (profileBank?.account_number ?? "");
+    const holderDisplay = !overrideBank && profileBank ? `a.n. ${profileBank.account_holder}` : "";
 
     if (txDate) detailLines.push({ label: "Tanggal transaksi", value: formatDate(txDate) });
+    if (accountDisplay) {
+      detailLines.push({
+        label: "Rekening tujuan",
+        value: holderDisplay ? `${accountDisplay} (${holderDisplay})` : accountDisplay,
+      });
+    }
     if (categoryText) detailLines.push({ label: "Kategori", value: categoryText });
     if (detailsText) detailLines.push({ label: "Detail transaksi", value: detailsText });
     if (d.mission && typeof d.mission === "object") {
@@ -183,8 +387,9 @@ export function extractRequestSummary(r: ReviewRequestRow): RequestSummary {
       relevantDate: txDate,
       relevantDateLabel: "Transaksi",
       priority: "",
-      counterparty: "",
-      account: "",
+      counterparty: holderDisplay,
+      account: accountDisplay,
+      copyableAccount,
       method: "",
       categoryOrInfo: categoryText,
       referenceNo: "",
@@ -222,6 +427,7 @@ export function extractRequestSummary(r: ReviewRequestRow): RequestSummary {
       priority: priorityShort,
       counterparty: vendor,
       account,
+      copyableAccount: account,
       method,
       categoryOrInfo: contractText,
       referenceNo: "",
@@ -275,6 +481,7 @@ export function extractRequestSummary(r: ReviewRequestRow): RequestSummary {
       priority: "",
       counterparty,
       account: "",
+      copyableAccount: "",
       method,
       categoryOrInfo: info,
       referenceNo: poNumber,
@@ -316,6 +523,7 @@ export function extractRequestSummary(r: ReviewRequestRow): RequestSummary {
       priority: "",
       counterparty: dest,
       account: "",
+      copyableAccount: "",
       method: advText,
       categoryOrInfo: info,
       referenceNo: r.st_number ?? "",
@@ -353,6 +561,7 @@ export function extractRequestSummary(r: ReviewRequestRow): RequestSummary {
       priority: "",
       counterparty: customers.join(", "),
       account: "",
+      copyableAccount: "",
       method: "Slip gaji",
       categoryOrInfo: info,
       referenceNo: lines.map((l) => str(l.invoice)).filter(Boolean).join(", "),
@@ -370,6 +579,7 @@ export function extractRequestSummary(r: ReviewRequestRow): RequestSummary {
     priority: "",
     counterparty: projectLabel,
     account: "",
+    copyableAccount: "",
     method: "",
     categoryOrInfo: "Paket kelayakan & RAB",
     referenceNo: "",
@@ -462,6 +672,8 @@ export function filterAndSortReviewRows(
             s.categoryOrInfo,
             s.referenceNo,
             s.brief,
+            r.fa_note ?? "",
+            ...normalizePaymentItems(r.payment_items).map((p) => `${p.label} ${p.note}`),
             ...s.detailLines.map((d) => d.value),
           ].join(" "),
         );
@@ -501,8 +713,24 @@ function slugify(s: string): string {
     .replace(/^-|-$/g, "");
 }
 
-export function reviewExportFileName(status: RequestStatus, kind: RequestKind | "", today: string): string {
-  const parts = ["review-pengajuan", slugify(statusLabel(status, kind || undefined))];
+const WORKBENCH_EXPORT_SLUG: Record<ReviewWorkbenchTab, string> = {
+  perlu_cek: "belum-dicek",
+  proses_tf: "proses-transfer",
+  lunas: "sudah-lunas",
+  semua: "semua",
+  revisi_ditolak: "revisi-ditolak",
+};
+
+export function reviewExportFileName(
+  statusOrTab: RequestStatus | ReviewWorkbenchTab,
+  kind: RequestKind | "",
+  today: string,
+): string {
+  const tabSlug =
+    statusOrTab in WORKBENCH_EXPORT_SLUG
+      ? WORKBENCH_EXPORT_SLUG[statusOrTab as ReviewWorkbenchTab]
+      : slugify(statusLabel(statusOrTab as RequestStatus, kind || undefined));
+  const parts = ["review-pengajuan", tabSlug];
   if (kind) parts.push(slugify(KIND_LABEL[kind]));
   parts.push(today);
   return `${parts.filter(Boolean).join("_")}.xlsx`;
@@ -531,7 +759,12 @@ export async function buildReviewWorkbook(rows: ReviewRequestRow[], meta: Review
     { header: "Kategori / info utama", key: "category", width: 28 },
     { header: "No. PO / Surat Tugas", key: "ref_no", width: 18 },
     { header: "Rincian", key: "details", width: 44 },
+    { header: "Status transfer", key: "transfer_status", width: 16 },
+    { header: "Sudah TF (Rp)", key: "paid_amount", width: 16 },
+    { header: "Sisa belum TF (Rp)", key: "remaining_amount", width: 18 },
+    { header: "Progres poin", key: "items_progress", width: 36 },
     { header: "Tgl ditransfer", key: "paid_on", width: 14 },
+    { header: "Catatan progres F&A", key: "fa_note", width: 28 },
     { header: "Batas SLA", key: "sla_due", width: 20 },
     { header: "Link bukti / lampiran", key: "proof_links", width: 42 },
     { header: "Link bukti transfer", key: "transfer_links", width: 36 },
@@ -545,6 +778,17 @@ export async function buildReviewWorkbook(rows: ReviewRequestRow[], meta: Review
     const { proofAndDocs, transfer } = partitionFiles(r.files);
     const detailsText = s.detailLines.map((d) => `${d.label}: ${d.value}`).join("\n");
     const portalUrl = base ? `${base}/pengajuan/${r.id}` : `/pengajuan/${r.id}`;
+    const items: PaymentItem[] = normalizePaymentItems(r.payment_items);
+    const prog = computePaymentProgress(r.amount, r.status, r.paid_on, items);
+    const itemsProgressText =
+      items.length > 0
+        ? items
+            .map(
+              (it, idx) =>
+                `${idx + 1}. [${it.paid ? `Sudah TF${it.paid_on ? ` ${it.paid_on}` : ""}` : "Belum TF"}] ${it.label} (${rp(it.amount)})${it.note ? ` · ${it.note}` : ""}`,
+            )
+            .join("\n")
+        : "";
     const row = ws.addRow({
       number: r.number,
       kind: KIND_LABEL[r.kind],
@@ -563,7 +807,12 @@ export async function buildReviewWorkbook(rows: ReviewRequestRow[], meta: Review
       category: s.categoryOrInfo,
       ref_no: s.referenceNo,
       details: detailsText,
+      transfer_status: transferBadgeInfo(r).label,
+      paid_amount: prog.paidAmount,
+      remaining_amount: prog.remainingAmount,
+      items_progress: itemsProgressText,
       paid_on: r.paid_on ?? "",
+      fa_note: r.fa_note ?? "",
       sla_due: r.sla_due ? formatDateTime(r.sla_due) : "",
       proof_links: formatFilesForExcel(proofAndDocs),
       transfer_links: formatFilesForExcel(transfer),
@@ -583,6 +832,8 @@ export async function buildReviewWorkbook(rows: ReviewRequestRow[], meta: Review
     totalRow.font = { bold: true };
   }
   ws.getColumn("amount").numFmt = "#,##0";
+  ws.getColumn("paid_amount").numFmt = "#,##0";
+  ws.getColumn("remaining_amount").numFmt = "#,##0";
   styleHeader(ws);
 
   // Sheet tambahan bila ada klaim komisi agar rincian per invoice/pelanggan tidak bertumpuk di satu sel.

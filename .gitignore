@@ -52,3 +52,9 @@ scripts/sekali-jalan/2026-11-06-backup-kpi.json
 
 # Catatan lokal agen yang memuat detail server internal (jangan ke GitHub publik)
 .agents/rules/catatan-lokal-deploy.md
+
+# Mesin & hasil video tutorial (hanya lokal, tidak ikut ke GitHub)
+/video-tutorial/
+
+# Arsip chat WhatsApp lokal (sensitif, jangan pernah masuk GitHub publik)
+/WhatsApp chat update/

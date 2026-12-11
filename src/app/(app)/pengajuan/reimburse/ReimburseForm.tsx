@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import ProjectChargeInput from "@/components/requests/ProjectChargeInput";
 import { NO_CHARGE, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
+import { formatBankAccount, type BankAccountLite } from "@/lib/bank-account";
+import { normalizePaymentItems } from "@/lib/payment-progress";
 import {
   REIMBURSE_CATEGORIES,
   REIMBURSE_DETAILS_MAX,
@@ -41,7 +44,15 @@ const MISSION_FIELDS: { key: keyof MissionReport; label: string }[] = [
   { key: "evaluation", label: "Evaluasi dan rekomendasi" },
 ];
 
-export type ReimburseInitial = { id: string; input: ReimburseInput; attachments: AttachmentItem[]; charge?: ChargeInput };
+type DraftItem = { key: string; label: string; amount: number };
+
+export type ReimburseInitial = {
+  id: string;
+  input: ReimburseInput;
+  attachments: AttachmentItem[];
+  charge?: ChargeInput;
+  paymentItems?: unknown;
+};
 
 export default function ReimburseForm({
   employeeId,
@@ -50,6 +61,7 @@ export default function ReimburseForm({
   initial,
   projects,
   shipment,
+  profileBank,
 }: {
   employeeId: string;
   fullName: string;
@@ -57,6 +69,7 @@ export default function ReimburseForm({
   initial?: ReimburseInitial; // terisi saat mengubah pengajuan "Perlu perbaikan" / draf
   projects: ChargeProject[]; // pilihan "Dibebankan ke proyek" (audit I-1)
   shipment?: ReimburseShipment; // reimburse ongkir kiriman: tanpa pilihan proyek (ongkir masuk jurnal lewat kiriman)
+  profileBank?: BankAccountLite | null; // rekening tersimpan di Profil (migrasi 092)
 }) {
   const router = useRouter();
   const start = initial?.input ?? shipment?.draft;
@@ -69,6 +82,10 @@ export default function ReimburseForm({
   const [categories, setCategories] = useState<string[]>(start?.categories ?? []);
   const [otherOn, setOtherOn] = useState(Boolean(start?.category_other));
   const [other, setOther] = useState(start?.category_other ?? "");
+  const [items, setItems] = useState<DraftItem[]>(() => {
+    const saved = normalizePaymentItems(initial?.paymentItems);
+    return saved.map((it, idx) => ({ key: it.id || `init-${idx}`, label: it.label, amount: it.amount }));
+  });
   const [amount, setAmount] = useState(start?.amount ?? 0);
   const [attachments, setAttachments] = useState<AttachmentItem[]>(
     initial?.attachments ??
@@ -78,11 +95,33 @@ export default function ReimburseForm({
   const [noMission, setNoMission] = useState(start ? start.mission === null : false);
   const [mission, setMission] = useState<MissionReport>(start?.mission ?? EMPTY_MISSION);
   const [reason, setReason] = useState(start?.no_mission_reason ?? "");
+  const [customBank, setCustomBank] = useState(Boolean(start?.bank_account));
+  const [bankAccount, setBankAccount] = useState(start?.bank_account ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   const toggleCategory = (c: string) =>
     setCategories((list) => (list.includes(c) ? list.filter((x) => x !== c) : [...list, c]));
+
+  const itemsSum = items.reduce((sum, it) => sum + (it.amount > 0 ? it.amount : 0), 0);
+  const addItem = () =>
+    setItems((list) => [...list, { key: `row-${Date.now()}-${list.length}`, label: "", amount: 0 }]);
+  const updateItem = (key: string, patch: Partial<DraftItem>) => {
+    setItems((list) => {
+      const next = list.map((it) => (it.key === key ? { ...it, ...patch } : it));
+      const sum = next.reduce((s, x) => s + (x.amount > 0 ? x.amount : 0), 0);
+      if (sum > 0) setAmount(sum);
+      return next;
+    });
+  };
+  const removeItem = (key: string) => {
+    setItems((list) => {
+      const next = list.filter((it) => it.key !== key);
+      const sum = next.reduce((s, x) => s + (x.amount > 0 ? x.amount : 0), 0);
+      if (next.length > 0 && sum > 0) setAmount(sum);
+      return next;
+    });
+  };
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -111,16 +150,27 @@ export default function ReimburseForm({
       setPending(false);
       return;
     }
+    const cleanItems = items
+      .map((it, idx) => ({ id: `p-${idx + 1}`, label: it.label.trim(), amount: it.amount }))
+      .filter((it) => it.label.length > 0);
+    const effectiveDetails =
+      details.trim() ||
+      (cleanItems.length > 0
+        ? cleanItems.map((it, idx) => `${idx + 1}. ${it.label} | Rp${formatNumber(it.amount)}`).join("\n")
+        : "");
+
     const res = await submitReimburse(
       {
         transaction_date: date,
         description,
-        details,
+        details: effectiveDetails,
         categories,
         category_other: otherOn ? other : "",
         amount,
         mission: noMission ? null : mission,
         no_mission_reason: noMission ? reason : "",
+        bank_account: customBank || !profileBank ? bankAccount : "",
+        items: cleanItems,
       },
       files.list,
       initial?.id ?? null,
@@ -142,6 +192,45 @@ export default function ReimburseForm({
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
         Nama: <span className="font-semibold text-slate-900">{fullName}</span>
+      </div>
+
+      <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium text-slate-800">Rekening tujuan transfer</span>
+          <Link href="/profil" className="text-xs font-medium text-brand-700 hover:underline">
+            {profileBank ? "Ubah rekening di Profil" : "Simpan di Profil (sekali isi) →"}
+          </Link>
+        </div>
+        {profileBank ? (
+          <>
+            <p className="font-mono text-xs text-slate-800">{formatBankAccount(profileBank)}</p>
+            <label className="flex items-center gap-2 text-xs text-slate-600">
+              <input
+                type="checkbox"
+                checked={customBank}
+                onChange={(e) => setCustomBank(e.target.checked)}
+                className="h-3.5 w-3.5 accent-brand-700"
+              />
+              Gunakan rekening lain khusus untuk pengajuan ini
+            </label>
+          </>
+        ) : (
+          <p className="text-xs text-amber-800">
+            Rekening belum tersimpan di Profil. Anda bisa menyimpannya sekali di Profil agar otomatis muncul di semua
+            reimburse &amp; rekap gaji, atau tulis rekening sementara di bawah ini.
+          </p>
+        )}
+        {(!profileBank || customBank) && (
+          <input
+            type="text"
+            maxLength={160}
+            value={bankAccount}
+            onChange={(e) => setBankAccount(e.target.value)}
+            placeholder="Contoh: BCA 1234567890 a.n. Nama Lengkap (boleh kosong bila sudah di Profil)"
+            aria-label="Rekening tujuan transfer"
+            className={inputClass}
+          />
+        )}
       </div>
       {shipment && (
         <div className="rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-900">
@@ -171,18 +260,80 @@ export default function ReimburseForm({
         />
       </label>
 
+      <section className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-medium text-slate-800">
+              Rincian per poin <span className={hintClass}>(disarankan bila lebih dari 1 nota)</span>
+            </p>
+            <p className="text-xs text-slate-500">
+              Memudahkan Finance menandai poin mana yang sudah ditransfer jika pencairan dilakukan bertahap.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={addItem}
+            className="rounded-lg border border-brand-600 bg-white px-2.5 py-1.5 text-xs font-semibold text-brand-800 hover:bg-brand-50"
+          >
+            + Tambah poin
+          </button>
+        </div>
+
+        {items.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {items.map((it, idx) => (
+              <div key={it.key} className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-white p-2.5 sm:grid-cols-[1fr_140px_auto] sm:items-center">
+                <input
+                  type="text"
+                  maxLength={300}
+                  value={it.label}
+                  onChange={(e) => updateItem(it.key, { label: e.target.value })}
+                  placeholder={`Poin ${idx + 1}: mis. Sinar Subang 88 | 1x Stop Kontak Rol 15m`}
+                  aria-label={`Keterangan poin ${idx + 1}`}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-brand-600"
+                />
+                <div className="flex items-center gap-1">
+                  <span className="text-xs text-slate-500">Rp</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={it.amount ? formatNumber(it.amount) : ""}
+                    onChange={(e) =>
+                      updateItem(it.key, { amount: Number(e.target.value.replace(/\D/g, "")) || 0 })
+                    }
+                    placeholder="0"
+                    aria-label={`Nominal poin ${idx + 1}`}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-right text-sm tabular-nums outline-none focus:border-brand-600"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeItem(it.key)}
+                  className="self-end rounded-lg px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 sm:self-center"
+                >
+                  Hapus
+                </button>
+              </div>
+            ))}
+            <p className="text-right text-xs text-slate-600">
+              Total dari {items.length} poin:{" "}
+              <span className="font-bold text-brand-800">Rp{formatNumber(itemsSum)}</span>
+            </p>
+          </div>
+        )}
+      </section>
+
       <label className={labelClass}>
-        Detail transaksi <span className={hintClass}>(boleh kosong)</span>
+        Detail transaksi / catatan tambahan <span className={hintClass}>(boleh kosong)</span>
         <span className={hintClass}>
-          Untuk banyak nota: tulis satu item per baris (tanggal, keperluan, jumlah, nama file, rute). Baris baru tetap
-          tersimpan.
+          Boleh juga tulis daftar nota satu item per baris (otomatis bisa dibaca Finance sebagai poin).
         </span>
         <textarea
-          rows={6}
+          rows={4}
           maxLength={REIMBURSE_DETAILS_MAX}
           value={details}
           onChange={(e) => setDetails(e.target.value)}
-          placeholder={"1. GoRide 17 Okt - Kuningan ke JCC: Rp12.000 (Perjalanan ke JCC.pdf)\n2. Makan 18 Okt: Rp35.000 (Makan 18 Okt.jpg)"}
+          placeholder={"1. GoRide 17 Okt - Kuningan ke JCC | Rp12.000\n2. Makan 18 Okt | Rp35.000"}
           className={inputClass}
         />
       </label>

@@ -5,8 +5,60 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
 import { parseLogForm } from "@/lib/work-log-form";
+import type { TaskWorkLog } from "@/lib/task-logs";
 
 export type FormState = { ok: boolean; message: string } | null;
+
+export type QuickTaskLogResult =
+  | { ok: true; message: string; log: TaskWorkLog }
+  | { ok: false; message: string };
+
+// Catat log kerja cepat langsung dari halaman Tugas (terhubung otomatis ke task_id).
+export async function quickAddTaskWorkLog(input: {
+  taskId: string;
+  logDate: string;
+  hours: number;
+  minutes: number;
+  activity: string;
+  proof: string;
+}): Promise<QuickTaskLogResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+
+  const fd = new FormData();
+  fd.set("log_date", input.logDate);
+  fd.set("hours", String(input.hours));
+  fd.set("minutes", String(input.minutes));
+  fd.set("activity", input.activity);
+  fd.set("proof", input.proof);
+  fd.set("task_id", input.taskId);
+
+  const parsed = parseLogForm(fd, todayJakarta());
+  if ("error" in parsed) return { ok: false, message: parsed.error };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("work_logs")
+    .insert({ employee_id: me.id, ...parsed.values })
+    .select("id, task_id, employee_id, log_date, activity, minutes, proof, is_correction")
+    .single();
+
+  if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
+
+  revalidatePath("/log-kerja");
+  revalidatePath("/dashboard");
+  revalidatePath("/tugas");
+  revalidatePath("/");
+
+  const log = data as unknown as TaskWorkLog;
+  return {
+    ok: true,
+    log,
+    message: log.is_correction
+      ? "Log tersimpan sebagai koreksi (periode sudah dikunci)."
+      : "Log kerja tersimpan dan terhubung ke tugas.",
+  };
+}
 
 export async function addWorkLog(_prev: FormState, formData: FormData): Promise<FormState> {
   const me = await getCurrentEmployee();

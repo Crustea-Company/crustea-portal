@@ -19,6 +19,7 @@ import type { CommissionData } from "@/lib/commission";
 import { loadChargeProjects } from "@/lib/project-charge-data";
 import { CHARGE_KINDS, chargeInputOf, chargeOptions } from "@/lib/project-charge";
 import type { RequestKind } from "@/lib/requests";
+import type { BankAccountLite } from "@/lib/bank-account";
 
 export const metadata: Metadata = { title: "Ubah Pengajuan - Crustea Portal" };
 
@@ -31,7 +32,7 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const supabase = await createClient();
-  const [reqRes, fileRes, chargeRes] = await Promise.all([
+  const [reqRes, fileRes, chargeRes, bankRes] = await Promise.all([
     // "*" agar project_id/budget_line_id (migrasi 079) ikut terbaca bila sudah ada, tanpa error bila belum.
     supabase.from("requests").select("*").eq("id", id).maybeSingle(),
     supabase
@@ -41,7 +42,13 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
       .eq("purpose", "proof")
       .order("created_at"),
     loadChargeProjects(supabase),
+    supabase
+      .from("employee_bank_accounts")
+      .select("bank_name, account_number, account_holder")
+      .eq("employee_id", me.id)
+      .maybeSingle(),
   ]);
+  const profileBank = (!bankRes.error ? bankRes.data : null) as BankAccountLite | null;
   const req = reqRes.data;
   if (!req) notFound();
   if (req.requester_id !== me.id || !["draft", "needs_revision"].includes(req.status) || !["reimburse", "payment", "travel", "procurement", "commission"].includes(req.kind)) {
@@ -180,11 +187,13 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
             today={todayJakarta()}
             projects={projects}
             shipment={reimburseShipment}
+            profileBank={profileBank}
             initial={{
               id: req.id as string,
               charge,
               input: { ...(req.data as ReimburseData), description: req.title as string, amount: Number(req.amount) },
               attachments,
+              paymentItems: (req as { payment_items?: unknown }).payment_items,
             }}
           />
         )}

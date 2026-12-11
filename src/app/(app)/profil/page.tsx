@@ -4,11 +4,13 @@ import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import CopyButton from "./CopyButton";
+import BankAccountForm from "./BankAccountForm";
 import CalendarFeed from "@/components/calendar/CalendarFeed";
 import { feedView, loadFeedStatus } from "@/lib/calendar-data";
 import PushToggle from "@/components/PushToggle";
 import DailyEmailToggle from "@/components/DailyEmailToggle";
 import { pushPublicKey } from "@/lib/push";
+import type { BankAccountLite } from "@/lib/bank-account";
 
 export const metadata: Metadata = { title: "Profil Saya - Crustea Portal" };
 
@@ -17,11 +19,18 @@ const ROLE_LABEL: Record<string, string> = { admin: "Admin", ceo: "CEO", head: "
 export default async function ProfilPage() {
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [{ data }, feed] = await Promise.all([
+  const [{ data }, feed, bankRes] = await Promise.all([
     supabase.from("employees").select("referral_code, daily_email").eq("id", me.id).single(),
     loadFeedStatus(supabase, me.id),
+    supabase
+      .from("employee_bank_accounts")
+      .select("bank_name, account_number, account_holder")
+      .eq("employee_id", me.id)
+      .maybeSingle(),
   ]);
   const code = (data?.referral_code as string | null) ?? null;
+  const bankReady = !bankRes.error;
+  const bankAccount = (bankReady ? bankRes.data : null) as BankAccountLite | null;
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6">
@@ -72,6 +81,8 @@ export default async function ProfilPage() {
           Ajukan klaim komisi →
         </Link>
       </section>
+
+      <BankAccountForm initial={bankAccount} defaultHolder={me.full_name} ready={bankReady} />
 
       <GuideBox code="APP-17" section="Mengaktifkan" title="Cara mengaktifkan notifikasi" />
       <PushToggle publicKey={pushPublicKey()} />

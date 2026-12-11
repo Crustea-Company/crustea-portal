@@ -150,6 +150,9 @@ export type RequestRow = {
   created_at: string;
   data: Record<string, unknown>;
   requester?: { full_name: string } | null;
+  // Progres pembayaran per poin & catatan progres F&A (migrasi 092; opsional agar aman sebelum migrasi jalan).
+  payment_items?: { id: string; label: string; amount: number; paid: boolean; paid_on: string | null; note: string }[];
+  fa_note?: string | null;
 };
 
 // Arsip = pengajuan yang tidak menunggu siapa pun lagi: Selesai, Ditolak, dan Ditransfer selain dinas/pengadaan
@@ -254,13 +257,18 @@ export type ReimburseData = {
   mission: MissionReport | null;
   no_mission_reason: string; // wajib kalau mission = null
   details?: string; // rincian per item (boleh banyak baris); kosong di pengajuan lama
+  bank_account?: string; // rekening tujuan khusus reimburse ini (kosong = pakai rekening di Profil)
 };
 
 // Uraian = judul singkat; rincian panjang masuk "Detail transaksi".
 export const REIMBURSE_TITLE_MAX = 150;
 export const REIMBURSE_DETAILS_MAX = 5000;
 
-export type ReimburseInput = ReimburseData & { description: string; amount: number };
+export type ReimburseInput = ReimburseData & {
+  description: string;
+  amount: number;
+  items?: { id?: string; label: string; amount: number }[];
+};
 
 // ---------- Permintaan pembayaran ----------
 

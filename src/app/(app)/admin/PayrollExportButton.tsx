@@ -33,6 +33,9 @@ export default function PayrollExportButton({
         { header: "Tambahan (Rp)", key: "additions", width: 15 },
         { header: "Potongan (Rp)", key: "deductions", width: 15 },
         { header: "Gaji bersih (Rp)", key: "net", width: 17 },
+        { header: "Bank", key: "bankName", width: 16 },
+        { header: "No. Rekening", key: "accountNumber", width: 22 },
+        { header: "Atas Nama", key: "accountHolder", width: 26 },
         { header: "Log susulan (jam)", key: "correctionHours", width: 17 },
         { header: "Keterangan", key: "note", width: 34 },
       ];
@@ -49,6 +52,9 @@ export default function PayrollExportButton({
           additions: r.additions || null,
           deductions: r.deductions || null,
           net: r.net,
+          bankName: r.bankAccount?.bank_name ?? "",
+          accountNumber: r.bankAccount?.account_number ?? "",
+          accountHolder: r.bankAccount?.account_holder ?? "",
           correctionHours: r.correctionHours ? Math.round(r.correctionHours * 10) / 10 : null,
           note: [
             r.kind === "noats" && "tidak wajib ATS, dibayar penuh",
@@ -68,6 +74,7 @@ export default function PayrollExportButton({
       }
       total.font = { bold: true };
       ws.getColumn("achievement").numFmt = "0.0%";
+      ws.getColumn("accountNumber").numFmt = "@";
       for (const k of ["salary", "paid", "additions", "deductions", "net"]) ws.getColumn(k).numFmt = "#,##0";
       styleHeader(ws);
 

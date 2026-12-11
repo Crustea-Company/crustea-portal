@@ -30,6 +30,7 @@ import {
   type VendorQuote,
 } from "@/lib/requests";
 import { chargeRow, type ChargeInput, type ChargeRow } from "@/lib/project-charge";
+import { parseDetailsTextToItems, type PaymentItem } from "@/lib/payment-progress";
 
 type Result = { ok: true; id: string } | { ok: false; message: string };
 type SimpleResult = { ok: true } | { ok: false; message: string };
@@ -93,6 +94,7 @@ function parseReimburse(input: ReimburseInput): { error: string } | { title: str
   const details = (input.details ?? "").trim();
   const categories = input.categories.filter((c) => (REIMBURSE_CATEGORIES as readonly string[]).includes(c));
   const other = input.category_other.trim();
+  const bankAccount = (input.bank_account ?? "").replace(/\s+/g, " ").trim();
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.transaction_date)) return { error: "Tanggal transaksi belum diisi." };
   if (input.transaction_date > todayJakarta()) return { error: "Tanggal transaksi tidak boleh di masa depan." };
@@ -101,6 +103,7 @@ function parseReimburse(input: ReimburseInput): { error: string } | { title: str
     return { error: `Uraian maksimal ${REIMBURSE_TITLE_MAX} huruf. Pindahkan rinciannya ke Detail transaksi.` };
   }
   if (details.length > REIMBURSE_DETAILS_MAX) return { error: `Detail transaksi maksimal ${REIMBURSE_DETAILS_MAX} huruf.` };
+  if (bankAccount.length > 160) return { error: "Rekening tujuan maksimal 160 karakter." };
   if (categories.length === 0 && !other) return { error: "Pilih minimal satu kategori transaksi." };
   if (!Number.isSafeInteger(input.amount) || input.amount <= 0) return { error: "Jumlah (Rp) harus lebih dari 0." };
 
@@ -130,6 +133,7 @@ function parseReimburse(input: ReimburseInput): { error: string } | { title: str
       mission,
       no_mission_reason: mission ? "" : reason,
       details,
+      ...(bankAccount ? { bank_account: bankAccount } : {}),
     },
   };
 }
@@ -138,7 +142,14 @@ function parseReimburse(input: ReimburseInput): { error: string } | { title: str
 // id terisi untuk mengubah draf / pengajuan "Perlu perbaikan" lalu mengirimnya ulang.
 async function saveAndSubmit(
   kind: RequestKind,
-  row: { title: string; amount: number; data: object; assigner_id?: string; shipment_id?: string } & Partial<ChargeRow>,
+  row: {
+    title: string;
+    amount: number;
+    data: object;
+    assigner_id?: string;
+    shipment_id?: string;
+    payment_items?: PaymentItem[];
+  } & Partial<ChargeRow>,
   attachments: AttachmentInput[],
   id: string | null,
   missingFiles: string | null, // null = lampiran boleh kosong
@@ -155,17 +166,32 @@ async function saveAndSubmit(
 
   if (requestId) {
     // Database hanya mengizinkan mengubah milik sendiri saat Draf / Perlu perbaikan.
-    const { data, error } = await supabase.from("requests").update(row).eq("id", requestId).select("id");
-    if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
-    if (!data?.length) return { ok: false, message: "Pengajuan ini tidak bisa diubah lagi." };
+    let res = await supabase.from("requests").update(row).eq("id", requestId).select("id");
+    // Jika migrasi 092 belum dijalankan (kolom payment_items belum ada), simpan ulang tanpa kolom itu.
+    if (res.error && row.payment_items && /payment_items/.test(res.error.message)) {
+      const rest = { ...row };
+      delete rest.payment_items;
+      res = await supabase.from("requests").update(rest).eq("id", requestId).select("id");
+    }
+    if (res.error) return { ok: false, message: `Gagal menyimpan: ${res.error.message}` };
+    if (!res.data?.length) return { ok: false, message: "Pengajuan ini tidak bisa diubah lagi." };
   } else {
-    const { data, error } = await supabase
+    let res = await supabase
       .from("requests")
       .insert({ kind, requester_id: me.id, ...row })
       .select("id")
       .single();
-    if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
-    requestId = data.id as string;
+    if (res.error && row.payment_items && /payment_items/.test(res.error.message)) {
+      const rest = { ...row };
+      delete rest.payment_items;
+      res = await supabase
+        .from("requests")
+        .insert({ kind, requester_id: me.id, ...rest })
+        .select("id")
+        .single();
+    }
+    if (res.error) return { ok: false, message: `Gagal menyimpan: ${res.error.message}` };
+    requestId = res.data.id as string;
   }
 
   const fileErr = await syncAttachments(supabase, requestId, "proof", attachments);
@@ -198,8 +224,26 @@ export async function submitReimburse(
   const ch = chargeRow(charge);
   if ("error" in ch) return { ok: false, message: ch.error };
   if (shipmentId && (id || !/^[0-9a-f-]{36}$/i.test(shipmentId))) return { ok: false, message: "Kiriman tidak valid." };
+  // Poin pembayaran awal: dari daftar poin terstruktur form Reimburse, atau otomatis dipecah dari Detail transaksi.
+  const structuredItems: PaymentItem[] = (input.items ?? [])
+    .map((it, i) => ({
+      id: it.id?.trim() || `p-${i + 1}`,
+      label: it.label.replace(/\s+/g, " ").trim().slice(0, 300),
+      amount: Number.isFinite(it.amount) && it.amount > 0 ? Math.round(it.amount) : 0,
+      paid: false,
+      paid_on: null,
+      note: "",
+    }))
+    .filter((it) => it.label.length > 0)
+    .slice(0, 50);
+  const payment_items =
+    structuredItems.length > 0 ? structuredItems : parseDetailsTextToItems(parsed.data.details ?? "");
+
   // Ongkir kiriman masuk jurnal proyek lewat kiriman; pengajuannya tidak dibebankan ke proyek lagi.
-  const row = shipmentId ? { ...parsed, project_id: null, budget_line_id: null, shipment_id: shipmentId } : { ...parsed, ...ch };
+  const baseRow = payment_items.length > 0 ? { ...parsed, payment_items } : parsed;
+  const row = shipmentId
+    ? { ...baseRow, project_id: null, budget_line_id: null, shipment_id: shipmentId }
+    : { ...baseRow, ...ch };
   const res = await saveAndSubmit("reimburse", row, attachments, id, "Lampirkan bukti nota (file atau link).");
   if (!res.ok && /requests_shipment_open_key/.test(res.message)) {
     return { ok: false, message: "Ongkir kiriman ini sudah diajukan reimburse (yang belum ditolak)." };
@@ -593,5 +637,107 @@ export async function deleteDraft(id: string): Promise<SimpleResult> {
   const paths = (files ?? []).filter((f) => f.kind === "file" && f.path).map((f) => f.path as string);
   if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
   revalidateRequests();
+  return { ok: true };
+}
+
+// ---------- Aksi Meja Kerja Finance (migrasi 092) ----------
+
+type CountResult = { ok: true; count: number } | { ok: false; message: string };
+
+function mapMigration092Error(msg: string): string {
+  if (/save_request_payment_progress|approve_and_pay_request|batch_mark_requests_paid|set_request_fa_note/.test(msg)) {
+    return "Fitur ini belum aktif di database: jalankan migrasi 092 di Supabase terlebih dahulu.";
+  }
+  return msg;
+}
+
+// 1 klik: Setujui & Langsung Tandai Ditransfer (reimburse atau permintaan pembayaran < Rp5 jt).
+export async function approveAndPayRequest(
+  id: string,
+  paidOn: string,
+  note = "",
+  transferFiles: AttachmentInput[] = [],
+): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  if (!paidOn || !/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) return { ok: false, message: "Tanggal transfer wajib diisi." };
+
+  const supabase = await createClient();
+  if (transferFiles.length) {
+    const bad = checkAttachments(transferFiles, me.id);
+    if (bad) return { ok: false, message: bad };
+    const err = await syncAttachments(supabase, id, "transfer", transferFiles);
+    if (err) return { ok: false, message: `Gagal menyimpan bukti transfer: ${err}` };
+  }
+
+  const { error } = await supabase.rpc("approve_and_pay_request", {
+    p_id: id,
+    p_paid_on: paidOn,
+    p_note: note.trim() || null,
+  });
+  if (error) return { ok: false, message: mapMigration092Error(error.message) };
+  revalidateRequests(id);
+  revalidatePath("/projects/dashboard");
+  return { ok: true };
+}
+
+// Tandai banyak pengajuan sekaligus sebagai Ditransfer (maks. 100 per sekali jalan).
+export async function batchMarkRequestsPaid(ids: string[], paidOn: string, note = ""): Promise<CountResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  if (!ids.length) return { ok: false, message: "Pilih minimal satu pengajuan." };
+  if (!paidOn || !/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) return { ok: false, message: "Tanggal transfer wajib diisi." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("batch_mark_requests_paid", {
+    p_ids: ids,
+    p_paid_on: paidOn,
+    p_note: note.trim() || null,
+  });
+  if (error) return { ok: false, message: mapMigration092Error(error.message) };
+  revalidateRequests();
+  revalidatePath("/projects/dashboard");
+  return { ok: true, count: Number(data ?? ids.length) };
+}
+
+// Simpan checklist pembayaran per poin (sebagian/penuh) + catatan progres F&A.
+// Bila markPaidOn diisi, sekaligus menandai pengajuan Lunas (Ditransfer).
+export async function saveRequestPaymentProgress(
+  id: string,
+  items: PaymentItem[],
+  faNote: string,
+  markPaidOn: string | null = null,
+): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  if (markPaidOn && !/^\d{4}-\d{2}-\d{2}$/.test(markPaidOn)) {
+    return { ok: false, message: "Tanggal transfer tidak valid." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_request_payment_progress", {
+    p_id: id,
+    p_items: items,
+    p_fa_note: faNote.trim() || null,
+    p_mark_paid_on: markPaidOn,
+  });
+  if (error) return { ok: false, message: mapMigration092Error(error.message) };
+  revalidateRequests(id);
+  if (markPaidOn) revalidatePath("/projects/dashboard");
+  return { ok: true };
+}
+
+// Catatan internal privat F&A (tidak terlihat oleh pemohon).
+export async function setRequestFaNote(id: string, note: string): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_request_fa_note", {
+    p_id: id,
+    p_note: note.trim() || null,
+  });
+  if (error) return { ok: false, message: mapMigration092Error(error.message) };
+  revalidateRequests(id);
   return { ok: true };
 }

@@ -7,6 +7,7 @@ import { loadChargeProjects } from "@/lib/project-charge-data";
 import { chargeOptions } from "@/lib/project-charge";
 import { todayJakarta } from "@/lib/format";
 import { SHIPMENT_CLAIM_COLUMNS, canClaimShipment, reimburseDraft, type ShipmentClaim } from "@/lib/shipment-claim";
+import type { BankAccountLite } from "@/lib/bank-account";
 import ReimburseForm, { type ReimburseShipment } from "../ReimburseForm";
 
 export const metadata: Metadata = { title: "Ajukan Reimburse - Crustea Portal" };
@@ -18,11 +19,17 @@ export default async function ReimburseBaruPage({ searchParams }: { searchParams
   const raw = (await searchParams).kiriman;
   const shipmentId = typeof raw === "string" && /^[0-9a-f-]{36}$/i.test(raw) ? raw : null;
   const supabase = await createClient();
-  const [me, charge, shipmentRes] = await Promise.all([
-    getCurrentEmployee().then((e) => e!),
+  const me = (await getCurrentEmployee())!;
+  const [charge, shipmentRes, bankRes] = await Promise.all([
     loadChargeProjects(supabase),
     shipmentId ? supabase.from("shipments").select(SHIPMENT_CLAIM_COLUMNS).eq("id", shipmentId).maybeSingle() : null,
+    supabase
+      .from("employee_bank_accounts")
+      .select("bank_name, account_number, account_holder")
+      .eq("employee_id", me.id)
+      .maybeSingle(),
   ]);
+  const profileBank = (!bankRes.error ? bankRes.data : null) as BankAccountLite | null;
   const today = todayJakarta();
   const s = (shipmentRes?.data ?? null) as ShipmentClaim | null;
   const claim: ReimburseShipment | undefined =
@@ -60,6 +67,7 @@ export default async function ReimburseBaruPage({ searchParams }: { searchParams
           today={today}
           projects={chargeOptions(charge.projects, null)}
           shipment={claim}
+          profileBank={profileBank}
         />
       </div>
       <Link

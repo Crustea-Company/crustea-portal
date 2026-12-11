@@ -42,6 +42,7 @@ export type PayrollRow = {
   additions: number;
   deductions: number;
   net: number | null; // gaji bersih = paid + additions - deductions
+  bankAccount?: { bank_name: string; account_number: string; account_holder: string } | null; // rekening bank (migrasi 092; tidak masuk slip PDF)
 };
 
 // Apakah karyawan tanpa snapshot tetap masuk rekap gaji periode ini?

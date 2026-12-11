@@ -173,8 +173,22 @@ function PayrollCard({
   importedPeriod: boolean;
 }) {
   const data = slipOf(row, period);
+  const [copiedAcc, setCopiedAcc] = useState(false);
   const value =
     row.net !== null ? rupiah(row.net) : row.kind === "nosnap" ? "belum dihitung" : "gaji belum diisi";
+
+  const copyAcc = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!row.bankAccount) return;
+    try {
+      await navigator.clipboard.writeText(row.bankAccount.account_number);
+      setCopiedAcc(true);
+      setTimeout(() => setCopiedAcc(false), 1500);
+    } catch {
+      // Abaikan bila izin clipboard ditolak.
+    }
+  };
 
   return (
     <li className="rounded-xl border border-slate-200 bg-white text-sm">
@@ -220,6 +234,26 @@ function PayrollCard({
               Ada {formatHours(row.correctionHours * 60)} jam log susulan setelah periode dikunci (tidak mengubah gaji).
             </p>
           )}
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {row.bankAccount ? (
+              <>
+                <span className="text-slate-500">Rekening:</span>
+                <span className="font-mono font-medium text-slate-800">
+                  {row.bankAccount.bank_name} · {row.bankAccount.account_number}
+                </span>
+                <span className="text-slate-500">a.n. {row.bankAccount.account_holder}</span>
+                <button
+                  type="button"
+                  onClick={copyAcc}
+                  className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700 hover:border-brand-600 hover:text-brand-800"
+                >
+                  {copiedAcc ? "Tersalin" : "Salin"}
+                </button>
+              </>
+            ) : (
+              <span className="text-slate-400">Rekening belum diisi di Profil</span>
+            )}
+          </div>
         </summary>
         <div className="px-3 pb-3">
           <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs text-slate-600 sm:grid-cols-4">

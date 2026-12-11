@@ -28,6 +28,7 @@ import {
 import RequestStatusBadge, { SlaLabel } from "@/components/requests/RequestStatusBadge";
 import RequestTimeline, { type RequestEvent } from "@/components/requests/RequestTimeline";
 import RequestFileList, { type ViewFile } from "@/components/requests/RequestFileList";
+import PaymentProgressPanel from "@/components/requests/PaymentProgressPanel";
 import { CancelRequestButton, DeleteDraftButton, NoteForm, ReviewPanel, TravelReportForm, type ReviewMode } from "./ReviewPanel";
 import { LOCAL_ZONE_NOTE, ZONE_LABEL, type TravelData } from "@/lib/travel";
 import type { AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -591,6 +592,29 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
         )}
       </section>
 
+      {req.kind !== "commission" && req.kind !== "aqua_plan" && req.status !== "draft" && (
+        <PaymentProgressPanel
+          requestId={req.id}
+          kind={req.kind}
+          title={req.title}
+          amount={req.amount}
+          status={req.status}
+          paidOn={req.paid_on}
+          data={req.data}
+          initialItems={req.payment_items}
+          initialFaNote={isReviewer ? req.fa_note : null}
+          today={todayJakarta()}
+          editable={isReviewer && req.status !== "rejected"}
+          canMarkFullyPaid={
+            isReviewer &&
+            ((req.status === "approved" && (req.kind !== "travel" || Boolean(travel?.advance))) ||
+              (req.kind === "procurement" && req.status === "payment_approved") ||
+              ((req.status === "submitted" || req.status === "in_review") &&
+                (req.kind === "reimburse" || (req.kind === "payment" && req.amount < 5_000_000))))
+          }
+        />
+      )}
+
       {req.kind === "reimburse" && reimburseDetails && <LongDetails text={reimburseDetails} />}
       {req.kind === "reimburse" && <MissionDetails data={data} />}
       {commission && <CommissionLines data={commission} leadPaid={leadPaid} />}
@@ -658,6 +682,11 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
           mode={mode}
           advance={travel?.advance ?? false}
           canNote={canNote}
+          canDirectPay={
+            mode === "fa" &&
+            (req.status === "submitted" || req.status === "in_review") &&
+            (req.kind === "reimburse" || (req.kind === "payment" && req.amount < 5_000_000))
+          }
           manualSalesLines={manualSalesLines}
           receiptMissing={procurement !== null && !received}
         />
