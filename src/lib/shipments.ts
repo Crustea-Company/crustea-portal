@@ -2,6 +2,7 @@
 // hak tampilan, dan perhitungan bantu (cek ongkir, berat volume).
 
 import { normalizeText } from "./search";
+import type { AssetStatus } from "./sales";
 
 type Me = { dept_code: string | null; app_role: string };
 
@@ -253,9 +254,30 @@ export function itemsLabel(items: Pick<ShipmentItem, "name" | "qty">[]): string 
 }
 
 // Lead yang sudah closing: hanya ini yang bisa ditautkan ke pengiriman.
+export const OPEN_SHIPMENT_STAGES = ["requested", "approved", "booked", "in_transit"] as const;
+
+// Aset yang boleh dipilih pada pengiriman baru (tidak hilang, tidak diusulkan hapus, tidak sudah dihapus).
+export function isShippableAssetStatus(status: AssetStatus): boolean {
+  return status !== "lost" && status !== "disposal_proposed" && status !== "disposed";
+}
+
+// Kekurangan stok bila jumlah yang akan dikirim melebihi stok tercatat saat ini.
+export function stockShortage(qty: number | null | undefined, onHand: number): number {
+  const need = Math.round(Number(qty ?? 0));
+  if (!(need > 0)) return 0;
+  return need > onHand ? need - onHand : 0;
+}
+
+// Sisa unit produk lead yang akan dipotong otomatis saat kiriman penjualan berangkat (aturan sama dengan SQL 094).
+export function leadRemainingToDeduct(leadUnits: number, alreadyOut: number, requestedQty: number | null | undefined): number {
+  const remaining = Math.max(0, Math.round(leadUnits) - Math.max(0, Math.round(alreadyOut)));
+  const qty = Math.max(0, Math.round(Number(requestedQty ?? 0)));
+  return Math.min(qty, remaining);
+}
+
 export const SHIPPABLE_LEAD_STAGES = ["won", "paid", "work_order", "installed", "feedback"];
 
-// Alat dari lead penjualan: satu baris per produk, ditautkan ke barang stok produk itu (tanpa potong stok lagi).
+// Alat dari lead penjualan: satu baris per produk, ditautkan ke barang stok produk itu (otomatis potong saat berangkat, migrasi 094).
 export function itemsFromLead(
   lead: { items: { product_code: string | null; units: number }[]; notes: string | null },
   label: (it: { product_code: string | null; units: number; value: number }) => string,

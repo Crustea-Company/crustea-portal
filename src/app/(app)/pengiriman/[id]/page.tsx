@@ -20,6 +20,7 @@ import {
 } from "@/lib/shipments";
 import StagePanel from "./StagePanel";
 import { canClaimShipment } from "@/lib/shipment-claim";
+import { ASSET_STATUS_LABEL, type AssetStatus } from "@/lib/sales";
 import { STATUS_LABEL, type RequestStatus } from "@/lib/requests";
 
 export const metadata: Metadata = { title: "Pengiriman - Crustea Portal" };
@@ -50,16 +51,17 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const today = todayJakarta();
-  const [res, eventRes, assetRes, stockRes, claimRes, txRes, customer] = await Promise.all([
+  const [res, eventRes, assetRes, stockRes, overviewRes, claimRes, txRes, customer] = await Promise.all([
     supabase.from("shipments").select(SHIPMENT_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("shipment_events")
       .select("id, action, from_stage, to_stage, note, created_at, actor:employees!shipment_events_actor_fkey(full_name)")
       .eq("shipment_id", id)
       .order("created_at"),
-    supabase.from("shipment_items").select("asset:assets(id, code, name)").eq("shipment_id", id).not("asset_id", "is", null),
+    supabase.from("shipment_items").select("asset:assets(id, code, name, status)").eq("shipment_id", id).not("asset_id", "is", null),
     // Barang stok (migrasi 037; kosong bila belum dijalankan).
-    supabase.from("shipment_items").select("stock:stock_items(id, code, name)").eq("shipment_id", id).not("stock_item_id", "is", null),
+    supabase.from("shipment_items").select("stock:stock_items(id, code, name, unit)").eq("shipment_id", id).not("stock_item_id", "is", null),
+    supabase.rpc("stock_overview"),
     // Reimburse ongkir & baris jurnal proyek kiriman ini (audit I-3, migrasi 082). Reimburse terlihat sesuai hak
     // pengajuan (pemohon, F&A, CEO); kosong bila migrasi belum dijalankan.
     supabase.from("requests").select("id, number, status").eq("shipment_id", id).order("created_at"),
@@ -68,15 +70,18 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
   ]);
   const claims = (claimRes.data ?? []) as { id: string; number: string | null; status: RequestStatus }[];
   const journal = (txRes.data ?? null) as { tx_date: string; status: "paid" | "unpaid" } | null;
+  const onHandByStockId = new Map(
+    ((overviewRes.data ?? []) as { item_id: string; on_hand: number }[]).map((o) => [o.item_id, Number(o.on_hand)]),
+  );
   const stockById = new Map(
-    ((stockRes.data ?? []) as unknown as { stock: { id: string; code: string; name: string } | null }[])
+    ((stockRes.data ?? []) as unknown as { stock: { id: string; code: string; name: string; unit: string } | null }[])
       .flatMap((r) => (r.stock ? [[r.stock.id, r.stock] as const] : [])),
   );
   if (!res.data) notFound();
   const s = toShipment(res.data as Record<string, unknown>);
   const events = (eventRes.data ?? []) as unknown as Event[];
   const assetById = new Map(
-    ((assetRes.data ?? []) as unknown as { asset: { id: string; code: string | null; name: string } | null }[])
+    ((assetRes.data ?? []) as unknown as { asset: { id: string; code: string | null; name: string; status: AssetStatus } | null }[])
       .flatMap((r) => (r.asset ? [[r.asset.id, r.asset] as const] : [])),
   );
   const rights = {
@@ -112,13 +117,19 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
                   {it.unit && it.qty ? ` ${it.unit}` : ""}
                   {it.asset_id && assetById.get(it.asset_id) && (
                     <Link href={`/aset/${it.asset_id}`} className="ml-1 text-xs text-brand-700 hover:underline">
-                      ({assetById.get(it.asset_id)!.code ?? "aset"})
+                      ({assetById.get(it.asset_id)!.code ?? "aset"} · {ASSET_STATUS_LABEL[assetById.get(it.asset_id)!.status]})
                     </Link>
                   )}
                   {it.stock_item_id && stockById.get(it.stock_item_id) && (
                     <Link href="/stok" className="ml-1 text-xs text-brand-700 hover:underline">
-                      (stok {stockById.get(it.stock_item_id)!.code}
-                      {it.stock_move_id ? ", sudah dipotong" : it.deduct_stock ? ", dipotong saat dikirim" : ""})
+                      (stok {stockById.get(it.stock_item_id)!.code}: sisa{" "}
+                      {formatNumber(onHandByStockId.get(it.stock_item_id) ?? 0)}{" "}
+                      {stockById.get(it.stock_item_id)!.unit}
+                      {it.stock_move_id
+                        ? ", sudah dipotong"
+                        : it.deduct_stock || s.lead_id
+                          ? ", dipotong saat berangkat"
+                          : ""})
                     </Link>
                   )}
                 </span>

@@ -18,6 +18,13 @@ import {
   toAsset,
   type AssetEvent,
 } from "@/lib/sales";
+import {
+  OPEN_SHIPMENT_STAGES,
+  SHIPMENT_STAGE_LABEL,
+  SHIPMENT_STAGE_STYLE,
+  isShippableAssetStatus,
+  type ShipmentStage,
+} from "@/lib/shipments";
 import { AssetLogForm, AssetPanel, EditAsset } from "./AssetPanel";
 
 export const metadata: Metadata = { title: "Detail Aset - Crustea Portal" };
@@ -48,7 +55,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
   const today = todayJakarta();
   // Semua query bersamaan (audit S-19; dulu pilihan lead & lead penempatan dimuat berurutan setelah aset).
   // Pilihan lead hanya dipakai TechOps saat aset Terdaftar/Rusak; disaring setelah status aset diketahui.
-  const [assetRes, eventRes, leadOptionsRes, peopleRes, customer] = await Promise.all([
+  const [assetRes, eventRes, leadOptionsRes, peopleRes, shipmentRes, customer] = await Promise.all([
     // lead = lokasi klien tempat aset ditempatkan (ikut dalam query aset, tanpa query terpisah).
     supabase.from("assets").select("*, lead:sales_leads(number, customer)").eq("id", id).maybeSingle(),
     supabase
@@ -69,6 +76,14 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
     canManageAssets(me) || isTechOps(me)
       ? supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name")
       : null,
+    // Riwayat pengiriman yang membawa aset ini.
+    supabase
+      .from("shipment_items")
+      .select(
+        "id, shipment:shipments(id, number, purpose, stage, ship_date, received_on, receiver_name, receiver_location)",
+      )
+      .eq("asset_id", id)
+      .order("id", { ascending: false }),
     loadCustomerOf(supabase, "assets", id),
   ]);
   const people = (peopleRes?.data ?? []) as { id: string; full_name: string }[];
@@ -78,6 +93,25 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
   };
   const asset = toAsset(assetRow);
   const events = (eventRes.data ?? []) as unknown as AssetEvent[];
+  type AssetShipment = {
+    id: string;
+    number: string;
+    purpose: string;
+    stage: ShipmentStage;
+    ship_date: string | null;
+    received_on: string | null;
+    receiver_name: string | null;
+    receiver_location: string | null;
+  };
+  const seenShipments = new Set<string>();
+  const assetShipments: AssetShipment[] = [];
+  for (const r of (shipmentRes.data ?? []) as unknown as { shipment: AssetShipment | null }[]) {
+    if (!r.shipment || seenShipments.has(r.shipment.id)) continue;
+    seenShipments.add(r.shipment.id);
+    assetShipments.push(r.shipment);
+  }
+  const activeShipment =
+    assetShipments.find((s) => (OPEN_SHIPMENT_STAGES as readonly string[]).includes(s.stage)) ?? null;
   const approvals = assetRes.data as unknown as { disposal_ceo_by?: string | null; disposal_fa_by?: string | null };
   const manage = canManageAssets(me);
   const book = bookValue(asset, today);
@@ -114,6 +148,17 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
           <p className="text-sm text-orange-800">Menunggu registrasi Finance (maks. 5 hari kerja setelah BAST).</p>
         )}
       </div>
+
+      {activeShipment && (
+        <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2.5 text-sm text-indigo-950">
+          Aset ini sedang dalam pengiriman aktif{" "}
+          <Link href={`/pengiriman/${activeShipment.id}`} className="font-mono font-semibold text-indigo-800 underline">
+            {activeShipment.number}
+          </Link>{" "}
+          ({SHIPMENT_STAGE_LABEL[activeShipment.stage]}
+          {activeShipment.receiver_location ? ` → ${activeShipment.receiver_location}` : ""}).
+        </div>
+      )}
 
       {asset.status === "disposal_proposed" && (
         <div className="rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900">
@@ -164,7 +209,19 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
         {asset.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{asset.notes}</p>}
       </section>
 
-      {manage && asset.status !== "disposed" && <EditAsset asset={asset} today={today} people={people} />}
+      {manage && asset.status !== "disposed" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <EditAsset asset={asset} today={today} people={people} />
+          {isShippableAssetStatus(asset.status) && (
+            <Link
+              href={`/pengiriman/baru?aset=${asset.id}`}
+              className="rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-800"
+            >
+              + Kirim aset ini
+            </Link>
+          )}
+        </div>
+      )}
 
       {asset.status !== "disposed" && (
         <AssetPanel
@@ -175,6 +232,45 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
           myApprovalDone={myApprovalDone}
           roles={{ manage, finance: canReviewRequests(me), techops: isTechOps(me), approver }}
         />
+      )}
+
+      {assetShipments.length > 0 && (
+        <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold text-slate-900">Riwayat pengiriman</h2>
+            {manage && isShippableAssetStatus(asset.status) && (
+              <Link href={`/pengiriman/baru?aset=${asset.id}`} className="text-sm font-medium text-brand-700 hover:underline">
+                + Kirim aset ini
+              </Link>
+            )}
+          </div>
+          <ul className="flex flex-col divide-y divide-slate-100 text-sm">
+            {assetShipments.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="min-w-0">
+                  <Link href={`/pengiriman/${s.id}`} className="font-mono font-semibold text-brand-700 hover:underline">
+                    {s.number}
+                  </Link>
+                  {" · "}
+                  <span className="text-slate-800">{s.purpose}</span>
+                  {(s.receiver_location || s.receiver_name) && (
+                    <span className="block text-xs text-slate-500">
+                      Tujuan: {[s.receiver_name, s.receiver_location].filter(Boolean).join(" · ")}
+                      {s.received_on
+                        ? ` · diterima ${formatDate(s.received_on)}`
+                        : s.ship_date
+                          ? ` · kirim ${formatDate(s.ship_date)}`
+                          : ""}
+                    </span>
+                  )}
+                </span>
+                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${SHIPMENT_STAGE_STYLE[s.stage]}`}>
+                  {SHIPMENT_STAGE_LABEL[s.stage]}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

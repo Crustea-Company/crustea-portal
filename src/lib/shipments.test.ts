@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   findRates,
   inShipmentTab,
+  isShippableAssetStatus,
   itemsFromLead,
   itemsLabel,
+  leadRemainingToDeduct,
   paidByText,
   shipmentSlaStatus,
   sortShipments,
+  stockShortage,
   toShipment,
   validItemQty,
   validRupiah,
@@ -176,5 +179,34 @@ describe("penanggung ongkir & SLA booking 24 jam", () => {
     expect(late?.overdue).toBe(true);
     expect(late?.label).toContain("Lewat SLA 1×24 jam");
     expect(shipmentSlaStatus("in_transit", start, Date.parse("2026-12-20T00:00:00Z"))).toBeNull();
+  });
+});
+
+describe("penyelarasan stok & aset pengiriman (migrasi 094)", () => {
+  it("hanya aset layak kirim yang ditawarkan di form pengiriman baru", () => {
+    expect(isShippableAssetStatus("received")).toBe(true);
+    expect(isShippableAssetStatus("registered")).toBe(true);
+    expect(isShippableAssetStatus("placed")).toBe(true);
+    expect(isShippableAssetStatus("damaged")).toBe(true);
+    expect(isShippableAssetStatus("lost")).toBe(false);
+    expect(isShippableAssetStatus("disposal_proposed")).toBe(false);
+    expect(isShippableAssetStatus("disposed")).toBe(false);
+  });
+
+  it("stockShortage menghitung kekurangan stok terhadap stok tercatat", () => {
+    expect(stockShortage(2, 5)).toBe(0);
+    expect(stockShortage(5, 5)).toBe(0);
+    expect(stockShortage(7, 5)).toBe(2);
+    expect(stockShortage(1, -2)).toBe(3);
+    expect(stockShortage(null, 0)).toBe(0);
+  });
+
+  it("leadRemainingToDeduct memotong bertahap tanpa pernah melebihi jatah lead", () => {
+    // Pesanan 4 unit, kirim tahap 1 (2 unit) -> potong 2; tahap 2 (2 unit) -> potong 2; tahap 3 (1 unit) -> 0.
+    expect(leadRemainingToDeduct(4, 0, 2)).toBe(2);
+    expect(leadRemainingToDeduct(4, 2, 2)).toBe(2);
+    expect(leadRemainingToDeduct(4, 4, 1)).toBe(0);
+    // Kirim 5 unit padahal di lead 4 -> otomatis hanya potong 4.
+    expect(leadRemainingToDeduct(4, 0, 5)).toBe(4);
   });
 });

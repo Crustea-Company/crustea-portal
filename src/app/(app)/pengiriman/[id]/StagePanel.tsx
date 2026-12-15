@@ -118,10 +118,11 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
               ? "Ongkir ditanggung customer — tidak perlu persetujuan F&A. Informasikan biaya ongkir ke Sales/customer, lalu lanjut booking ekspedisi (target SLA 1×24 jam) dan catat nomor resi."
               : "Minta resi dari ekspedisi untuk pembayaran oleh F&A (target booking 1×24 jam)."}
           </p>
-          {!s.lead_id && s.items.some((it) => it.deduct_stock && !it.stock_move_id) && (
+          {s.items.some((it) => !it.stock_move_id && it.stock_item_id && (it.deduct_stock || !!s.lead_id)) && (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              Saat ditandai <span className="font-semibold">Sudah dikirim</span>, stok untuk alat bertanda &quot;kurangi stok&quot;
-              otomatis berkurang.
+              Saat ditandai <span className="font-semibold">Sudah dikirim</span>, stok untuk barang yang tertaut{" "}
+              {s.lead_id ? "(sesuai sisa unit penjualan) " : 'bertanda "kurangi stok" '}
+              otomatis berkurang di menu Stok.
             </p>
           )}
           {shipFields}
@@ -159,7 +160,11 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
             <input type="url" value={handover} onChange={(e) => setHandover(e.target.value)} placeholder="https://" className={inputClass} />
           </label>
           {s.items.some((it) => it.asset_id) && (
-            <p className="text-xs text-slate-500">Aset Crustea di kiriman ini akan pindah ke lokasi & penerima yang tercatat.</p>
+            <p className="text-xs text-slate-600">
+              Aset Crustea di kiriman ini otomatis pindah ke lokasi &amp; penerima yang tercatat. Aset berstatus Terdaftar
+              otomatis menjadi Ditempatkan; bila kondisi dipilih <span className="font-medium">Rusak berat</span>, status
+              aset otomatis berubah menjadi <span className="font-medium">Rusak</span> dan TechOps dinotifikasi.
+            </p>
           )}
         </div>
       )}

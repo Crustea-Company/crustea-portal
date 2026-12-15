@@ -50,7 +50,9 @@ const friendly = (msg: string) =>
 
 function revalidate(id?: string) {
   revalidatePath("/pengiriman");
+  revalidatePath("/stok");
   revalidatePath("/aset");
+  revalidatePath("/penjualan");
   if (id) revalidatePath(`/pengiriman/${id}`);
 }
 
@@ -67,7 +69,7 @@ export async function saveShipment(input: ShipmentInput, id: string | null): Pro
     if (!validItemQty(it.qty))
       return { ok: false, message: `Alat ${i + 1}: jumlah maksimal 2 angka di belakang koma (mis. 1,5).` };
     if (it.asset_id && it.stock_item_id) return { ok: false, message: `Alat ${i + 1}: pilih aset atau barang stok, bukan keduanya.` };
-    if (it.deduct_stock && !input.lead_id && !(it.stock_item_id && it.qty && Number.isInteger(it.qty)))
+    if (it.deduct_stock && !(it.stock_item_id && it.qty && Number.isInteger(it.qty)))
       return { ok: false, message: `Alat ${i + 1}: untuk mengurangi stok, pilih barang stok dan isi jumlah bulat.` };
   }
   if (!t(input.receiver_name) || !t(input.receiver_location)) return { ok: false, message: "Isi nama dan lokasi penerima." };
@@ -119,8 +121,9 @@ export async function saveShipment(input: ShipmentInput, id: string | null): Pro
     unit: it.unit?.trim() || null,
     asset_id: it.asset_id || null,
     stock_item_id: it.stock_item_id || null,
-    // Kiriman untuk lead tidak pernah mengurangi stok (sudah dikurangi saat Work order).
-    deduct_stock: !!it.stock_item_id && !input.lead_id && !!it.deduct_stock,
+    // Untuk kiriman penjualan (lead), produk lead dipotong otomatis oleh trigger saat Dalam perjalanan
+    // (migrasi 094) walau deduct_stock = false; centang deduct_stock tetap diteruskan bila diatur pengelola.
+    deduct_stock: !!it.stock_item_id && !!it.deduct_stock,
   }));
 
   // Data kiriman + daftar alat disimpan dalam satu transaksi (berhasil semua atau batal semua).

@@ -6,7 +6,25 @@ import Highlight from "@/components/Highlight";
 import { formatDate, formatNumber } from "@/lib/format";
 import { normalizeText, searchTerms } from "@/lib/search";
 import { STOCK_MOVE_LABEL, stockCondition, type StockMoveKind, type StockRow } from "@/lib/sales";
+import { SHIPMENT_STAGE_LABEL, SHIPMENT_STAGE_STYLE, type ShipmentStage } from "@/lib/shipments";
 import { StockItemForm, StockMoveForm } from "./StockForms";
+
+export type ActiveStockShipment = {
+  id: number;
+  stock_item_id: string;
+  qty: number | null;
+  unit: string | null;
+  deduct_stock: boolean;
+  stock_move_id: number | null;
+  shipment: {
+    id: string;
+    number: string;
+    stage: ShipmentStage;
+    purpose: string;
+    receiver_location: string | null;
+    lead_id: string | null;
+  };
+};
 
 export type StockMoveRow = {
   id: number;
@@ -16,6 +34,7 @@ export type StockMoveRow = {
   moved_on: string;
   reference: string | null;
   lead_id: string | null;
+  lead?: { number: string } | null;
   request_id: string | null;
   shipment_id?: string | null; // pengiriman alat (migrasi 037)
   note: string | null;
@@ -32,12 +51,14 @@ const SMALL_BTN = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-
 export default function StockList({
   rows,
   moves,
+  activeShipments = [],
   products,
   canEdit,
   today,
 }: {
   rows: StockRow[];
   moves: StockMoveRow[];
+  activeShipments?: ActiveStockShipment[];
   products: { code: string; name: string }[];
   canEdit: boolean;
   today: string;
@@ -52,6 +73,11 @@ export default function StockList({
     for (const mv of moves) m.set(mv.item_id, [...(m.get(mv.item_id) ?? []), mv]);
     return m;
   }, [moves]);
+  const shipmentsByItem = useMemo(() => {
+    const m = new Map<string, ActiveStockShipment[]>();
+    for (const sh of activeShipments) m.set(sh.stock_item_id, [...(m.get(sh.stock_item_id) ?? []), sh]);
+    return m;
+  }, [activeShipments]);
 
   const active = rows.filter((r) => r.item.is_active);
   const count = {
@@ -121,6 +147,7 @@ export default function StockList({
               const c = stockCondition(r);
               const isOpen = open === r.item.id;
               const itemMoves = movesByItem.get(r.item.id) ?? [];
+              const itemShipments = shipmentsByItem.get(r.item.id) ?? [];
               return (
                 <li key={r.item.id}>
                   <button
@@ -140,6 +167,7 @@ export default function StockList({
                         · {r.item.unit}
                         {r.item.min_qty ? ` · min ${formatNumber(r.item.min_qty)}` : ""}
                         {r.item.product_code ? "" : " · komponen"}
+                        {itemShipments.length > 0 ? ` · ${itemShipments.length} kiriman aktif` : ""}
                       </span>
                     </span>
                     <span className={`justify-self-end rounded-full px-2.5 py-0.5 text-xs font-semibold sm:order-4 sm:justify-self-center ${c.style}`}>
@@ -161,6 +189,7 @@ export default function StockList({
                     <StockDetail
                       row={r}
                       moves={itemMoves}
+                      shipments={itemShipments}
                       productLabel={r.item.product_code ? (productName.get(r.item.product_code) ?? r.item.product_code) : null}
                       products={products}
                       canEdit={canEdit}
@@ -180,6 +209,7 @@ export default function StockList({
 function StockDetail({
   row,
   moves,
+  shipments,
   productLabel,
   products,
   canEdit,
@@ -187,6 +217,7 @@ function StockDetail({
 }: {
   row: StockRow;
   moves: StockMoveRow[];
+  shipments: ActiveStockShipment[];
   productLabel: string | null;
   products: { code: string; name: string }[];
   canEdit: boolean;
@@ -202,6 +233,37 @@ function StockDetail({
         {item.product_code && ` · selisih dengan kebutuhan pipeline ${gap > 0 ? "+" : ""}${formatNumber(gap)} ${item.unit}`}
         {item.notes ? ` · ${item.notes}` : ""}
       </p>
+
+      {shipments.length > 0 && (
+        <div>
+          <p className="mb-1 text-xs font-medium text-slate-500">Dalam pengiriman aktif</p>
+          <ul className="flex flex-col divide-y divide-slate-200/70">
+            {shipments.map((sh) => (
+              <li key={sh.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-xs">
+                <span className="min-w-0 text-slate-700">
+                  <Link href={`/pengiriman/${sh.shipment.id}`} className="font-mono font-semibold text-brand-700 hover:underline">
+                    {sh.shipment.number}
+                  </Link>
+                  {" · "}
+                  {sh.qty ? `${formatNumber(sh.qty)} ${sh.unit || item.unit} · ` : ""}
+                  {sh.shipment.purpose}
+                  {sh.shipment.receiver_location ? ` → ${sh.shipment.receiver_location}` : ""}
+                  <span className="text-slate-500">
+                    {sh.stock_move_id
+                      ? " (stok sudah dipotong)"
+                      : sh.deduct_stock || sh.shipment.lead_id
+                        ? " (stok dipotong saat berangkat)"
+                        : " (tanpa potong stok)"}
+                  </span>
+                </span>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${SHIPMENT_STAGE_STYLE[sh.shipment.stage]}`}>
+                  {SHIPMENT_STAGE_LABEL[sh.shipment.stage]}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div>
         <p className="mb-1 text-xs font-medium text-slate-500">Mutasi terakhir</p>
@@ -227,9 +289,19 @@ function StockDetail({
           <button type="button" onClick={() => setKind(kind === "adjust" ? null : "adjust")} className={SMALL_BTN}>
             Stock opname
           </button>
+          <Link href={`/pengiriman/baru?stok=${item.id}`} className={SMALL_BTN}>
+            + Kirim barang
+          </Link>
           <span className="sm:ml-auto">
             <StockItemForm item={item} products={products} />
           </span>
+        </div>
+      )}
+      {!canEdit && item.is_active && (
+        <div>
+          <Link href={`/pengiriman/baru?stok=${item.id}`} className={SMALL_BTN}>
+            + Minta pengiriman barang ini
+          </Link>
         </div>
       )}
       {canEdit && !item.is_active && <StockItemForm item={item} products={products} />}
@@ -250,9 +322,19 @@ export function MoveLine({ m, itemLabel }: { m: StockMoveRow; itemLabel?: string
         {m.reference}
       </Link>
     ) : m.shipment_id ? (
-      <Link href={`/pengiriman/${m.shipment_id}`} className="text-brand-700 hover:underline">
-        {m.reference}
-      </Link>
+      <>
+        <Link href={`/pengiriman/${m.shipment_id}`} className="text-brand-700 hover:underline">
+          {m.reference}
+        </Link>
+        {m.lead_id && (
+          <>
+            {" · "}
+            <Link href={`/penjualan/${m.lead_id}`} className="text-brand-700 hover:underline">
+              {m.lead?.number ?? "Lead"}
+            </Link>
+          </>
+        )}
+      </>
     ) : m.lead_id ? (
       <Link href={`/penjualan/${m.lead_id}`} className="text-brand-700 hover:underline">
         {m.reference}

@@ -17,7 +17,7 @@ export default async function PengirimanUbahPage({ params }: { params: Promise<{
   const supabase = await createClient();
   const res = await supabase.from("shipments").select(SHIPMENT_COLUMNS).eq("id", id).maybeSingle();
   if (!res.data) notFound();
-  const props = await loadShipmentFormProps(supabase, (res.data as { lead_id: string | null }).lead_id);
+  const props = await loadShipmentFormProps(supabase, (res.data as { lead_id: string | null }).lead_id, id);
   const s = toShipment(res.data as Record<string, unknown>);
   const allowed = (s.requested_by === me.id || canManageShipments(me)) && !["done", "cancelled"].includes(s.stage);
   if (!allowed) redirect(`/pengiriman/${id}`);

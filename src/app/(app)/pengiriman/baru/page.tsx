@@ -14,33 +14,64 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function PengirimanBaruPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
-  const leadId = typeof sp.lead === "string" && /^[0-9a-f-]{36}$/i.test(sp.lead) ? sp.lead : null;
+  const uuid = (v: string | string[] | undefined) =>
+    typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v : null;
+  const leadId = uuid(sp.lead);
+  const assetId = uuid(sp.aset);
+  const stockId = uuid(sp.stok);
   const me = (await getCurrentEmployee())!;
+  const canLink = canManageStock(me);
   const supabase = await createClient();
   const props = await loadShipmentFormProps(supabase, leadId);
   const lead = leadId ? (props.leads.find((l) => l.id === leadId) ?? null) : null;
+  const asset = !lead && assetId ? (props.assets.find((a) => a.id === assetId) ?? null) : null;
+  const stock = !lead && !asset && stockId ? (props.stockItems.find((x) => x.id === stockId) ?? null) : null;
 
-  // Dari halaman lead (tombol Buat pengiriman): penerima & alat diisi dari lead (alat tertaut ke barang stok).
+  // Dari halaman lead (?lead=), detail aset (?aset=), atau halaman stok (?stok=): isi awal otomatis.
   const initial: ShipmentInput = {
-    purpose: lead ? `${lead.number} · ${lead.customer}` : "",
+    purpose: lead
+      ? `${lead.number} · ${lead.customer}`
+      : asset
+        ? `Pengiriman aset ${asset.code ? `${asset.code} · ` : ""}${asset.name}`
+        : stock
+          ? `Pengiriman ${stock.name}`
+          : "",
     lead_id: lead?.id ?? "",
     project_id: "",
     ship_date: "",
     weight: null,
     weight_unit: "kg",
-    sender_name: "",
+    sender_name: asset?.holder ?? "",
     sender_phone: "",
-    sender_location: "",
+    sender_location: asset?.location ?? "",
     sender_address: "",
     receiver_name: lead?.customer ?? "",
     receiver_phone: lead?.contact ?? "",
     receiver_location: lead?.location ?? "",
     receiver_address: "",
     options: [],
-    items: lead?.items.length ? lead.items : [{ name: "", qty: 1, unit: "Unit", asset_id: null }],
+    items: lead?.items.length
+      ? lead.items
+      : asset
+        ? [{ name: asset.name, qty: 1, unit: "Unit", asset_id: canLink ? asset.id : null }]
+        : stock
+          ? [
+              {
+                name: stock.name,
+                qty: 1,
+                unit: stock.unit || "Unit",
+                asset_id: null,
+                stock_item_id: stock.id,
+                deduct_stock: canLink,
+              },
+            ]
+          : [{ name: "", qty: 1, unit: "Unit", asset_id: null }],
     paid_by: "finance",
     notes: "",
   };
+
+  const backHref = lead ? `/penjualan/${lead.id}` : asset ? `/aset/${asset.id}` : stock ? "/stok" : "/pengiriman";
+  const backLabel = lead ? lead.number : asset ? (asset.code ?? asset.name) : stock ? "Stok" : "Pengiriman alat";
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6">
@@ -55,10 +86,10 @@ export default async function PengirimanBaruPage({ searchParams }: { searchParam
       </div>
       <GuideBox code="APP-15" />
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <ShipmentForm initial={initial} canLinkStockAssets={canManageStock(me)} {...props} />
+        <ShipmentForm initial={initial} canLinkStockAssets={canLink} {...props} />
       </div>
-      <Link href={lead ? `/penjualan/${lead.id}` : "/pengiriman"} className="text-sm font-medium text-brand-700 hover:underline">
-        ← {lead ? lead.number : "Pengiriman alat"}
+      <Link href={backHref} className="text-sm font-medium text-brand-700 hover:underline">
+        ← {backLabel}
       </Link>
     </main>
   );

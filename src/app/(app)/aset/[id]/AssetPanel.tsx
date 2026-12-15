@@ -9,7 +9,8 @@ import { addAssetLog, changeAssetStatus } from "../actions";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
-const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
+const selectClass = `${inputClass} h-[46px]`;
+const labelClass = "flex flex-col gap-1.5 text-sm font-medium text-slate-700";
 const hintClass = "font-normal text-slate-500";
 const PRIMARY = "bg-brand-700 text-white hover:bg-brand-800";
 const NEUTRAL = "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50";
@@ -64,9 +65,9 @@ export function AssetPanel({
   const blocks: React.ReactNode[] = [];
   if (s === "received" && roles.finance) {
     blocks.push(
-      <div key="reg" className="flex flex-col gap-2 rounded-xl border border-brand-200 bg-brand-50 p-3">
+      <div key="reg" className="flex flex-col gap-3 rounded-xl border border-brand-200 bg-brand-50 p-4">
         <p className="text-sm font-semibold text-brand-900">Registrasi aset (Finance): kode unik dibuat otomatis</p>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-3">
           <div className={labelClass}>
             <label htmlFor="reg-value">Nilai perolehan</label>
             <RupiahInput id="reg-value" value={value} onChange={setValue} />
@@ -83,22 +84,24 @@ export function AssetPanel({
               onChange={(e) => setLife(Math.max(0, Math.floor(Number(e.target.value) || 0)))} className={inputClass} />
           </label>
         </div>
-        <div>{btn("Registrasi & beri kode", () => run("registered", { value, location, useful_life_months: life || null }))}</div>
+        <div className="pt-1">{btn("Registrasi & beri kode", () => run("registered", { value, location, useful_life_months: life || null }))}</div>
       </div>,
     );
   }
   if ((s === "registered" || s === "damaged") && roles.techops) {
     blocks.push(
-      <div key="place" className="flex flex-col gap-2 rounded-xl bg-slate-50 p-3">
+      <div key="place" className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-slate-50 p-4">
         <p className="text-sm font-semibold text-slate-900">Tempatkan di lokasi klien / program (BAST penempatan)</p>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
           <label className={labelClass}>
             Penerima
             <input type="text" value={holder} onChange={(e) => { setHolder(e.target.value); setHolderId(""); }} className={inputClass} />
           </label>
           {people.length > 0 && (
             <label className={labelClass}>
-              Pemegang karyawan <span className="font-normal text-slate-500">(boleh kosong)</span>
+              <span>
+                Pemegang karyawan <span className={hintClass}>(boleh kosong)</span>
+              </span>
               <select
                 value={holderId}
                 onChange={(e) => {
@@ -106,7 +109,7 @@ export function AssetPanel({
                   setHolderId(e.target.value);
                   if (p) setHolder(p.full_name);
                 }}
-                className={inputClass}
+                className={selectClass}
               >
                 <option value="">Bukan karyawan</option>
                 {people.map((p) => (
@@ -127,11 +130,11 @@ export function AssetPanel({
             </span>
             <input type="text" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="https://" className={inputClass} />
           </label>
-          <label className={labelClass}>
+          <label className={`${labelClass} sm:col-span-2`}>
             <span>
               Penjualan terkait <span className={hintClass}>(boleh kosong)</span>
             </span>
-            <select value={leadId} onChange={(e) => setLeadId(e.target.value)} className={inputClass}>
+            <select value={leadId} onChange={(e) => setLeadId(e.target.value)} className={selectClass}>
               <option value="">Tidak ada</option>
               {leads.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -141,7 +144,7 @@ export function AssetPanel({
             </select>
           </label>
         </div>
-        <div>{btn("Tandai ditempatkan", () => run("placed", { holder, holder_id: holderId || null, location, reference, lead_id: leadId || null }))}</div>
+        <div className="pt-1">{btn("Tandai ditempatkan", () => run("placed", { holder, holder_id: holderId || null, location, reference, lead_id: leadId || null }))}</div>
       </div>,
     );
   }
@@ -193,7 +196,7 @@ export function EditAsset({ asset, today, people }: { asset: Asset; today: strin
     );
   }
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <AssetForm today={today} asset={asset} people={people} onDone={() => setOpen(false)} />
     </div>
   );

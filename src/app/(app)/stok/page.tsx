@@ -4,10 +4,11 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatNumber, todayJakarta } from "@/lib/format";
 import { canManageStock, stockCondition, type StockItem, type StockRow } from "@/lib/sales";
+import { OPEN_SHIPMENT_STAGES, type ShipmentStage } from "@/lib/shipments";
 import { loadLeadFormProps } from "@/lib/sales-data";
 import { StockItemForm, StockMoveForm } from "./StockForms";
 import BulkStockSheet from "./BulkStockSheet";
-import StockList, { MoveLine, type StockMoveRow } from "./StockList";
+import StockList, { MoveLine, type ActiveStockShipment, type StockMoveRow } from "./StockList";
 
 export const metadata: Metadata = { title: "Stok - Crustea Portal" };
 
@@ -17,8 +18,8 @@ export default async function StokPage() {
   const canEdit = canManageStock(me);
   const today = todayJakarta();
   const monthStart = `${today.slice(0, 7)}-01`;
-  const MOVE_COLUMNS = "*, actor:employees!stock_moves_actor_fkey(full_name)";
-  const [itemRes, overviewRes, moveRes, monthRes, { products }] = await Promise.all([
+  const MOVE_COLUMNS = "*, actor:employees!stock_moves_actor_fkey(full_name), lead:sales_leads(number)";
+  const [itemRes, overviewRes, moveRes, monthRes, activeShipRes, { products }] = await Promise.all([
     // Tiap barang membawa 5 mutasi terakhirnya sendiri (audit S-19: dulu diambil dari 500 mutasi terbaru semua
     // barang, sehingga barang yang jarang bergerak tampil "Belum ada mutasi").
     supabase
@@ -31,6 +32,13 @@ export default async function StokPage() {
     // "*" agar kolom request_id (migrasi 034) ikut terbaca bila sudah ada, tanpa error bila belum.
     supabase.from("stock_moves").select(MOVE_COLUMNS).order("created_at", { ascending: false }).limit(50),
     supabase.from("stock_moves").select("id", { count: "exact", head: true }).gte("moved_on", monthStart),
+    supabase
+      .from("shipment_items")
+      .select(
+        "id, stock_item_id, qty, unit, deduct_stock, stock_move_id, shipment:shipments!inner(id, number, stage, purpose, receiver_location, lead_id)",
+      )
+      .not("stock_item_id", "is", null)
+      .in("shipment.stage", [...OPEN_SHIPMENT_STAGES]),
     loadLeadFormProps(supabase),
   ]);
   // Gagal memuat = pesan, bukan stok 0 (audit S-19).
@@ -58,6 +66,37 @@ export default async function StokPage() {
       { onHand: Number(o.on_hand), demand: Number(o.demand) },
     ]),
   );
+  const activeShipments: ActiveStockShipment[] = (
+    (activeShipRes.data ?? []) as unknown as {
+      id: number;
+      stock_item_id: string | null;
+      qty: number | null;
+      unit: string | null;
+      deduct_stock: boolean;
+      stock_move_id: number | null;
+      shipment: {
+        id: string;
+        number: string;
+        stage: ShipmentStage;
+        purpose: string;
+        receiver_location: string | null;
+        lead_id: string | null;
+      } | null;
+    }[]
+  )
+    .filter((r): r is typeof r & { stock_item_id: string; shipment: NonNullable<typeof r.shipment> } =>
+      Boolean(r.stock_item_id && r.shipment),
+    )
+    .map((r) => ({
+      id: r.id,
+      stock_item_id: r.stock_item_id,
+      qty: r.qty === null ? null : Number(r.qty),
+      unit: r.unit,
+      deduct_stock: Boolean(r.deduct_stock),
+      stock_move_id: r.stock_move_id,
+      shipment: r.shipment,
+    }));
+
   const moves = ((moveRes.data ?? []) as unknown as StockMoveRow[]).map(toMove);
   const rows: StockRow[] = items.map((item) => ({ item, ...(overview.get(item.id) ?? { onHand: 0, demand: 0 }) }));
   const active = rows.filter((r) => r.item.is_active);
@@ -73,8 +112,9 @@ export default async function StokPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Penjualan & Aset</p>
           <h1 className="text-2xl font-bold text-slate-900">Stok</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Klik barang untuk melihat mutasinya dan mencatat masuk, keluar, atau stock opname. Kebutuhan = unit di lead
-            tahap quotation sampai lunas; work order mengurangi stok otomatis.
+            Klik barang untuk melihat mutasinya, pengiriman aktif, dan mencatat masuk, keluar, atau stock opname.
+            Kebutuhan = sisa unit di lead tahap quotation sampai lunas yang belum dikirim; stok berkurang otomatis saat
+            kiriman berangkat atau work order (tidak dobel).
           </p>
         </div>
         {canEdit && <StockItemForm products={products} />}
@@ -88,7 +128,14 @@ export default async function StokPage() {
         <Stat label="Mutasi bulan ini" value={movesThisMonth} />
       </div>
 
-      <StockList rows={rows} moves={itemMoves} products={products} canEdit={canEdit} today={today} />
+      <StockList
+        rows={rows}
+        moves={itemMoves}
+        activeShipments={activeShipments}
+        products={products}
+        canEdit={canEdit}
+        today={today}
+      />
 
       {canEdit && active.length > 0 && (
         <details className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">

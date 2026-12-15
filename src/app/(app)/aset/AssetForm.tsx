@@ -8,7 +8,8 @@ import { saveAsset, type AssetInput } from "./actions";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
-const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
+const selectClass = `${inputClass} h-[46px]`;
+const labelClass = "flex flex-col gap-1.5 text-sm font-medium text-slate-700";
 const hintClass = "font-normal text-slate-500";
 
 // Serah terima aset baru (BAST) atau ubah data aset.
@@ -62,10 +63,10 @@ export default function AssetForm({
         Nama aset
         <input type="text" required value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="mis. EBII System unit #3" className={inputClass} />
       </label>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
         <label className={labelClass}>
           Kategori
-          <select value={form.category} onChange={(e) => set({ category: e.target.value as AssetCategory })} className={inputClass}>
+          <select value={form.category} onChange={(e) => set({ category: e.target.value as AssetCategory })} className={selectClass}>
             {Object.entries(ASSET_CATEGORIES).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -75,7 +76,7 @@ export default function AssetForm({
         </label>
         <label className={labelClass}>
           Tanggal serah terima (BAST)
-          <input type="date" required max={today} value={form.received_on} onChange={(e) => set({ received_on: e.target.value })} className={inputClass} />
+          <input type="date" required max={today} value={form.received_on} onChange={(e) => set({ received_on: e.target.value })} className={selectClass} />
         </label>
         <label className={labelClass}>
           Lokasi
@@ -88,7 +89,7 @@ export default function AssetForm({
           <input type="text" value={form.holder} onChange={(e) => set({ holder: e.target.value, holder_id: "" })} className={inputClass} />
         </label>
         {people.length > 0 && (
-          <label className={labelClass}>
+          <label className={`${labelClass} sm:col-span-2`}>
             <span>
               Pemegang karyawan <span className={hintClass}>(boleh kosong; mengisi kolom di atas)</span>
             </span>
@@ -98,7 +99,7 @@ export default function AssetForm({
                 const p = people.find((x) => x.id === e.target.value);
                 set({ holder_id: e.target.value, ...(p ? { holder: p.full_name } : {}) });
               }}
-              className={inputClass}
+              className={selectClass}
             >
               <option value="">Bukan karyawan / belum ada</option>
               {people.map((p) => (
@@ -111,7 +112,7 @@ export default function AssetForm({
         )}
       </div>
       {asset && asset.status !== "received" && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
           <div className={labelClass}>
             <label htmlFor="asset-value">Nilai perolehan</label>
             <RupiahInput id="asset-value" value={form.value} onChange={(n) => set({ value: n })} />

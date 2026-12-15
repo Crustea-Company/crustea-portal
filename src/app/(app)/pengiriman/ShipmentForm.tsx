@@ -4,16 +4,20 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
+import { ASSET_STATUS_LABEL } from "@/lib/sales";
 import {
   ITEM_UNITS,
   PAID_BY_LABEL,
+  SHIPMENT_STAGE_LABEL,
   findRates,
+  isShippableAssetStatus,
+  stockShortage,
   type PaidBy,
   type ShipmentItem,
   type ShipmentOption,
   type ShippingRate,
 } from "@/lib/shipments";
-import type { LeadChoice, StockChoice } from "@/lib/shipments-data";
+import type { AssetChoice, LeadChoice, StockChoice } from "@/lib/shipments-data";
 import { saveShipment, type ShipmentInput } from "./actions";
 
 const inputClass =
@@ -35,12 +39,7 @@ export type ShipmentFormProps = {
   contacts: BookEntry[];
   locations: BookEntry[];
   rates: ShippingRate[];
-  assets: {
-    id: string;
-    code: string | null;
-    name: string;
-    location: string | null;
-  }[];
+  assets: AssetChoice[];
   stockItems: StockChoice[];
   leads: LeadChoice[]; // hanya lead yang sudah closing
   projects: { id: string; number: string; name: string }[];
@@ -328,146 +327,185 @@ export default function ShipmentForm({
             (pilih sumbernya: barang stok, aset Crustea, atau lainnya)
           </span>
         </legend>
-        {form.items.map((it, i) => (
-          <div
-            key={i}
-            className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2 rounded-xl border border-slate-200 p-2 sm:grid-cols-[minmax(0,1fr)_5rem_6rem]"
-          >
-            <input
-              type="text"
-              value={it.name}
-              onChange={(e) => setItem(i, { name: e.target.value })}
-              placeholder="Nama alat, mis. EBII, Mini Aerator"
-              aria-label={`Alat ${i + 1}`}
-              className={`${inputClass} col-span-2 sm:col-span-1`}
-            />
-            <input
-              type="number"
-              min={0}
-              step="0.01"
-              inputMode="decimal"
-              value={it.qty ?? ""}
-              onChange={(e) =>
-                setItem(i, {
-                  qty: e.target.value === "" ? null : Number(e.target.value),
-                })
-              }
-              disabled={!!it.stock_move_id || (!canLinkStockAssets && !!it.deduct_stock)}
-              aria-label={`Jumlah alat ${i + 1}`}
-              placeholder="Jml"
-              className={inputClass}
-            />
-            <select
-              value={it.unit ?? ""}
-              onChange={(e) => setItem(i, { unit: e.target.value })}
-              aria-label={`Satuan alat ${i + 1}`}
-              className={inputClass}
+        {form.items.map((it, i) => {
+          const selectedStock = it.stock_item_id ? stockBy.get(it.stock_item_id) : undefined;
+          const selectedAsset = it.asset_id ? assetBy.get(it.asset_id) : undefined;
+          const isLeadProduct = Boolean(
+            lead && selectedStock?.product_code && lead.productCodes.includes(selectedStock.product_code),
+          );
+          const willDeduct =
+            !it.stock_move_id &&
+            !departed &&
+            ((isLeadProduct && !lead?.workOrderDone) || !!it.deduct_stock);
+          const shortage = selectedStock && willDeduct ? stockShortage(it.qty, selectedStock.onHand) : 0;
+          const assetOptions = assets.filter(
+            (a) => (canLinkStockAssets && isShippableAssetStatus(a.status)) || a.id === it.asset_id,
+          );
+          return (
+            <div
+              key={i}
+              className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2 rounded-xl border border-slate-200 p-2 sm:grid-cols-[minmax(0,1fr)_5rem_6rem]"
             >
-              {[...new Set([...ITEM_UNITS, it.unit ?? ""])]
-                .filter(Boolean)
-                .map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-            </select>
-            <div className="col-span-2 flex flex-col gap-1 sm:col-span-3">
-              <div className="flex items-center gap-2">
-                <select
-                  value={
-                    it.stock_item_id
-                      ? `stock:${it.stock_item_id}`
-                      : it.asset_id
-                        ? `asset:${it.asset_id}`
-                        : ""
-                  }
-                  onChange={(e) => pickSource(i, e.target.value)}
-                  disabled={!!it.stock_move_id || (!canLinkStockAssets && !!it.deduct_stock)}
-                  aria-label={`Sumber alat ${i + 1}`}
-                  className={`${inputClass} min-w-0 flex-1 text-sm`}
-                >
-                  <option value="">
-                    Sumber: lainnya (tanpa stok/aset)
-                  </option>
-                  {stockItems.length > 0 && (
-                    <optgroup label="Barang stok">
-                      {stockItems.map((x) => (
-                        <option key={x.id} value={`stock:${x.id}`}>
-                          {x.code} · {x.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {/* Selain TechOps/F&A/admin: hanya aset yang sudah ditautkan pengelola (untuk ditampilkan). */}
-                  {assets.some((a) => canLinkStockAssets || a.id === it.asset_id) && (
-                    <optgroup label="Aset Crustea">
-                      {assets.filter((a) => canLinkStockAssets || a.id === it.asset_id).map((a) => (
-                        <option key={a.id} value={`asset:${a.id}`}>
-                          {a.code ?? "Belum ada kode"} · {a.name}
-                          {a.location ? ` · ${a.location}` : ""}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
-                {form.items.length > 1 && !it.stock_move_id && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      set({ items: form.items.filter((_, j) => j !== i) })
+              <input
+                type="text"
+                value={it.name}
+                onChange={(e) => setItem(i, { name: e.target.value })}
+                placeholder="Nama alat, mis. EBII, Mini Aerator"
+                aria-label={`Alat ${i + 1}`}
+                className={`${inputClass} col-span-2 sm:col-span-1`}
+              />
+              <input
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                value={it.qty ?? ""}
+                onChange={(e) =>
+                  setItem(i, {
+                    qty: e.target.value === "" ? null : Number(e.target.value),
+                  })
+                }
+                disabled={!!it.stock_move_id || (!canLinkStockAssets && !!it.deduct_stock)}
+                aria-label={`Jumlah alat ${i + 1}`}
+                placeholder="Jml"
+                className={inputClass}
+              />
+              <select
+                value={it.unit ?? ""}
+                onChange={(e) => setItem(i, { unit: e.target.value })}
+                aria-label={`Satuan alat ${i + 1}`}
+                className={inputClass}
+              >
+                {[...new Set([...ITEM_UNITS, it.unit ?? ""])]
+                  .filter(Boolean)
+                  .map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+              </select>
+              <div className="col-span-2 flex flex-col gap-1 sm:col-span-3">
+                <div className="flex items-center gap-2">
+                  <select
+                    value={
+                      it.stock_item_id
+                        ? `stock:${it.stock_item_id}`
+                        : it.asset_id
+                          ? `asset:${it.asset_id}`
+                          : ""
                     }
-                    className="shrink-0 px-1 text-sm font-medium text-red-700 hover:underline"
+                    onChange={(e) => pickSource(i, e.target.value)}
+                    disabled={!!it.stock_move_id || (!canLinkStockAssets && !!it.deduct_stock)}
+                    aria-label={`Sumber alat ${i + 1}`}
+                    className={`${inputClass} min-w-0 flex-1 text-sm`}
                   >
-                    Hapus
-                  </button>
+                    <option value="">
+                      Sumber: lainnya (tanpa stok/aset)
+                    </option>
+                    {stockItems.length > 0 && (
+                      <optgroup label="Barang stok">
+                        {stockItems.map((x) => (
+                          <option key={x.id} value={`stock:${x.id}`}>
+                            {x.code} · {x.name} (stok: {formatNumber(x.onHand)} {x.unit})
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {/* Selain TechOps/F&A/admin: hanya aset yang sudah ditautkan pengelola (untuk ditampilkan). */}
+                    {assetOptions.length > 0 && (
+                      <optgroup label="Aset Crustea">
+                        {assetOptions.map((a) => (
+                          <option key={a.id} value={`asset:${a.id}`}>
+                            {a.code ?? "Belum ada kode"} · {a.name}
+                            {a.status !== "registered" ? ` [${ASSET_STATUS_LABEL[a.status]}]` : ""}
+                            {a.location ? ` · ${a.location}` : ""}
+                            {a.activeShipment ? ` (sedang dikirim di ${a.activeShipment.number})` : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                  {form.items.length > 1 && !it.stock_move_id && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        set({ items: form.items.filter((_, j) => j !== i) })
+                      }
+                      className="shrink-0 px-1 text-sm font-medium text-red-700 hover:underline"
+                    >
+                      Hapus
+                    </button>
+                  )}
+                </div>
+                {selectedAsset && (
+                  <>
+                    <span className="text-xs text-slate-500">
+                      Saat kiriman diterima: lokasi &amp; penerima aset ikut pindah, status Terdaftar otomatis menjadi
+                      Ditempatkan (atau Rusak bila kondisi Rusak berat).
+                    </span>
+                    {selectedAsset.activeShipment && (
+                      <span className="rounded-lg bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900">
+                        Perhatian: aset ini sedang terdaftar di pengiriman aktif {selectedAsset.activeShipment.number} (
+                        {SHIPMENT_STAGE_LABEL[selectedAsset.activeShipment.stage]}).
+                      </span>
+                    )}
+                  </>
+                )}
+                {it.stock_item_id && (
+                  <>
+                    {it.stock_move_id ? (
+                      <span className="text-xs text-slate-500">
+                        Stok sudah dipotong saat berangkat: jumlah dan barang stok terkunci. Bila jumlah yang dikirim
+                        berbeda, TechOps/F&amp;A mencatat penyesuaian di menu Stok.
+                      </span>
+                    ) : departed && !it.deduct_stock && !isLeadProduct ? (
+                      <span className="text-xs text-slate-500">
+                        Kiriman sudah berangkat: stok tidak dipotong otomatis lagi. Bila barang ini keluar dari stok,
+                        TechOps/F&amp;A mencatatnya di menu Stok.
+                      </span>
+                    ) : isLeadProduct ? (
+                      <span className="text-xs text-slate-600">
+                        {lead?.workOrderDone
+                          ? "Kiriman penjualan (Work order sudah berjalan): stok tidak dipotong dua kali bila sudah keluar saat Work order."
+                          : "Kiriman penjualan: stok produk ini otomatis berkurang saat kiriman masuk Dalam perjalanan (saat Work order nanti tidak dipotong dua kali)."}
+                      </span>
+                    ) : !canLinkStockAssets ? (
+                      <span className="text-xs text-slate-500">
+                        {it.deduct_stock
+                          ? "Stok dipotong saat dikirim (ditandai TechOps/F&A): jumlah dan barang stok terkunci."
+                          : "Bila barang ini keluar dari stok (sampel, hibah, ganti unit), minta TechOps/F&A menandai Kurangi stok."}
+                      </span>
+                    ) : (
+                      <label className="flex items-center gap-2 text-xs text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={!!it.deduct_stock}
+                          onChange={(e) =>
+                            setItem(i, { deduct_stock: e.target.checked })
+                          }
+                          className="h-4 w-4 accent-brand-700"
+                        />
+                        Kurangi stok saat dikirim (sampel, hibah, ganti unit; bukan pindah gudang / pameran)
+                      </label>
+                    )}
+                    {selectedStock && !it.stock_move_id && shortage > 0 && (
+                      <span className="rounded-lg bg-orange-50 px-2 py-1 text-xs font-medium text-orange-900">
+                        Stok tercatat saat ini {formatNumber(selectedStock.onHand)} {selectedStock.unit} (kurang{" "}
+                        {formatNumber(shortage)} {selectedStock.unit}). Pengiriman tetap bisa dilanjutkan, tetapi stok
+                        akan tercatat minus dan TechOps/F&amp;A akan dinotifikasi.
+                      </span>
+                    )}
+                    {selectedStock && !it.stock_move_id && shortage === 0 && willDeduct && (
+                      <span className="text-xs text-brand-800">
+                        Stok tersedia saat ini: {formatNumber(selectedStock.onHand)} {selectedStock.unit}.
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
-              {it.asset_id && (
-                <span className="text-xs text-slate-500">
-                  Aset ini pindah ke lokasi & penerima saat kiriman diterima.
-                </span>
-              )}
-              {it.stock_item_id &&
-                (it.stock_move_id ? (
-                  <span className="text-xs text-slate-500">
-                    Stok sudah dipotong saat berangkat: jumlah dan barang stok
-                    terkunci. Bila jumlah yang dikirim berbeda, TechOps/F&A
-                    mencatat penyesuaian di menu Stok.
-                  </span>
-                ) : departed && !form.lead_id && !it.deduct_stock ? (
-                  <span className="text-xs text-slate-500">
-                    Kiriman sudah berangkat: stok tidak dipotong otomatis lagi.
-                    Bila barang ini keluar dari stok, TechOps/F&A mencatatnya di
-                    menu Stok.
-                  </span>
-                ) : form.lead_id ? (
-                  <span className="text-xs text-slate-500">
-                    Kiriman penjualan: stok tidak dipotong lagi (sudah saat Work
-                    order).
-                  </span>
-                ) : !canLinkStockAssets ? (
-                  <span className="text-xs text-slate-500">
-                    {it.deduct_stock
-                      ? "Stok dipotong saat dikirim (ditandai TechOps/F&A): jumlah dan barang stok terkunci."
-                      : "Bila barang ini keluar dari stok (sampel, hibah, ganti unit), minta TechOps/F&A menandai Kurangi stok."}
-                  </span>
-                ) : (
-                  <label className="flex items-center gap-2 text-xs text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={!!it.deduct_stock}
-                      onChange={(e) =>
-                        setItem(i, { deduct_stock: e.target.checked })
-                      }
-                      className="h-4 w-4 accent-brand-700"
-                    />
-                    Kurangi stok saat dikirim (sampel, hibah, ganti unit; bukan
-                    pindah gudang / pameran)
-                  </label>
-                ))}
             </div>
-          </div>
-        ))}
+          );
+        })}
         <button
           type="button"
           onClick={() => set({ items: [...form.items, emptyItem()] })}
