@@ -30,11 +30,19 @@ describe("queuesFor", () => {
 });
 
 describe("antrian menunggu saya", () => {
-  const ship = [{ id: "1", number: "K-1", purpose: "Instalasi", stage_since: "2026-12-01", receiver_name: "PT A" }];
-  it("ongkir: F&A dan CEO, bukan yang lain", () => {
-    expect(shipmentItems(fa, ship)).toHaveLength(1);
-    expect(shipmentItems(ceo, ship)[0].badge).toBe("Setujui ongkir");
-    expect(shipmentItems(to, ship)).toEqual([]);
+  const ship = [
+    { id: "1", number: "K-1", purpose: "Instalasi", stage_since: "2026-12-01T00:00:00Z", receiver_name: "PT A", paid_by: "finance" as const },
+    { id: "2", number: "K-2", purpose: "Kirim customer", stage_since: "2026-12-01T00:00:00Z", receiver_name: "PT B", paid_by: "customer" as const },
+  ];
+  it("ongkir: F&A dan CEO, lewati ongkir customer, tandai lewat SLA 24 jam", () => {
+    const withinSla = Date.parse("2026-12-01T10:00:00Z");
+    const overSla = Date.parse("2026-12-02T05:00:00Z");
+    expect(shipmentItems(fa, ship, withinSla)).toHaveLength(1);
+    expect(shipmentItems(fa, ship, withinSla)[0].late).toBe(false);
+    expect(shipmentItems(ceo, ship, withinSla)[0].badge).toBe("Setujui ongkir");
+    expect(shipmentItems(fa, ship, overSla)[0].late).toBe(true);
+    expect(shipmentItems(fa, ship, overSla)[0].badge).toContain("lewat SLA 24 jam");
+    expect(shipmentItems(to, ship, withinSla)).toEqual([]);
   });
 
   const asset = [{ id: "a", code: "AS-1", name: "Blower", status_since: "2026-12-01", disposal_ceo_at: null, disposal_fa_at: "2026-12-02" }];
@@ -53,17 +61,25 @@ describe("antrian menunggu saya", () => {
   });
 
   const leads = [
-    { id: "q", number: "L-1", customer: "A", stage: "quotation" as const, stage_since: "2026-12-01" },
-    { id: "w", number: "L-2", customer: "B", stage: "won" as const, stage_since: "2026-12-01" },
-    { id: "p", number: "L-3", customer: "C", stage: "paid" as const, stage_since: "2026-12-01" },
-    { id: "o", number: "L-4", customer: "D", stage: "work_order" as const, stage_since: "2026-12-01" },
+    { id: "q", number: "L-1", customer: "A", stage: "quotation" as const, stage_since: "2026-12-01T08:00:00Z" },
+    { id: "w", number: "L-2", customer: "B", stage: "won" as const, stage_since: "2026-12-01T08:00:00Z" },
+    { id: "p", number: "L-3", customer: "C", stage: "paid" as const, stage_since: "2026-12-01T08:00:00Z" },
+    { id: "o", number: "L-4", customer: "D", stage: "work_order" as const, stage_since: "2026-12-01T08:00:00Z" },
   ];
-  it("langkah lead menurut peran", () => {
+  it("langkah lead menurut peran (termasuk Quotation Finance & SLA 3 jam)", () => {
+    const within3h = Date.parse("2026-12-01T09:30:00Z");
+    const over3h = Date.parse("2026-12-01T12:00:00Z");
     expect(leadStagesFor(cmo)).toEqual(["quotation"]);
-    expect(leadItems(cmo, leads).map((i) => i.key)).toEqual(["lead-q"]);
-    expect(leadItems(fa, leads).map((i) => i.badge)).toEqual(["Konfirmasi lunas (Finance)"]);
-    expect(leadItems(to, leads).map((i) => i.key)).toEqual(["lead-p", "lead-o"]);
-    expect(leadItems(staff, leads)).toEqual([]);
+    expect(leadStagesFor(fa)).toEqual(["quotation", "won"]);
+    expect(leadItems(cmo, leads, within3h).map((i) => i.key)).toEqual(["lead-q"]);
+    const faOk = leadItems(fa, leads, within3h);
+    expect(faOk.map((i) => i.badge)).toEqual(["Buat quotation (SLA 3 jam)", "Invoice & konfirmasi bayar (Finance)"]);
+    expect(faOk[0].late).toBe(false);
+    const faLate = leadItems(fa, leads, over3h);
+    expect(faLate[0].late).toBe(true);
+    expect(faLate[0].badge).toBe("Buat quotation · lewat SLA 3 jam");
+    expect(leadItems(to, leads, within3h).map((i) => i.key)).toEqual(["lead-p", "lead-o"]);
+    expect(leadItems(staff, leads, within3h)).toEqual([]);
   });
 
   it("dana masuk proyek: F&A, hanya yang belum punya dana masuk", () => {

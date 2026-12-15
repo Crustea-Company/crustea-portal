@@ -120,10 +120,10 @@ export default function TaskForm({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
+    <div className="anim-fade-in fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center sm:p-4">
       <form
         onSubmit={submit}
-        className="flex max-h-full w-full flex-col overflow-hidden bg-white shadow-xl sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl"
+        className="anim-modal flex max-h-full w-full flex-col overflow-hidden bg-white shadow-xl sm:max-h-[90vh] sm:max-w-2xl sm:rounded-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <h2 className="font-semibold text-slate-900">
@@ -249,7 +249,7 @@ export default function TaskForm({
             {chips("support")}
           </div>
           {pickerFor && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <div className="anim-page-in rounded-xl border border-slate-200 bg-slate-50 p-3">
               <p className="mb-2 text-xs font-semibold text-slate-600">
                 Pilih {pickerFor === "pic" ? "PIC" : "support"} (klik nama untuk memilih / melepas)
               </p>
@@ -278,7 +278,7 @@ export default function TaskForm({
         </div>
 
         <div className="flex flex-col gap-2 border-t border-slate-200 px-4 py-3">
-          {error && <p className="text-sm text-red-700">{error}</p>}
+          {error && <p className="anim-pop-in text-sm text-red-700">{error}</p>}
           <div className="flex gap-2">
             <button
               type="submit"

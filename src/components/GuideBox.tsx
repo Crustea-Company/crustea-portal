@@ -33,7 +33,7 @@ async function GuideBoxInner({ code, section, title = "Cara mengisi", className 
 
   return (
     <details className={`group rounded-2xl border border-brand-100 bg-brand-50/60 ${className}`}>
-      <summary className="flex cursor-pointer select-none list-none items-center gap-2 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer select-none list-none items-center gap-2 rounded-2xl px-4 py-3 text-sm hover:bg-brand-100/50 [&::-webkit-details-marker]:hidden">
         <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-brand-700" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
           <circle cx="12" cy="12" r="9" />
           <path d="M12 11v5M12 8h.01" strokeLinecap="round" />
@@ -41,6 +41,16 @@ async function GuideBoxInner({ code, section, title = "Cara mengisi", className 
         <span className="font-semibold text-brand-900">{title}</span>
         <span className="ml-auto text-xs font-medium text-brand-700 group-open:hidden">Buka</span>
         <span className="hidden text-xs font-medium text-slate-500 group-open:inline">Tutup</span>
+        <svg
+          viewBox="0 0 24 24"
+          className="h-4 w-4 shrink-0 text-brand-700 transition-transform duration-200 group-open:rotate-180"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          aria-hidden
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
       </summary>
       <div className="border-t border-brand-100 px-4 pb-3 pt-3">
         <Markdown>{steps.markdown}</Markdown>

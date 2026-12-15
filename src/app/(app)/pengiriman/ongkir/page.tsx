@@ -10,15 +10,15 @@ import VolumeCalc from "./VolumeCalc";
 
 export const metadata: Metadata = { title: "Cek Ongkir - Crustea Portal" };
 
-// Prosedur pengiriman dari file Delivery Recap (sheet Prosedur).
+// Prosedur pengiriman (diselaraskan dengan SOP Proses Pengiriman Produk kepada Customer).
 const STEPS = [
-  "Pastikan berat/volume alat dan alamat. Minta foto packing dari pengirim.",
-  "Cari ongkir: tabel di bawah, atau rajaongkir.com, cek-ongkir.com, biteship.com, berdu.id (berat > 100 kg: J&T Cargo, JNE Trucking, Indah Cargo, Deliveree).",
-  "Pilih yang paling ekonomis dan lokasi ekspedisi yang dekat titik jemput.",
-  "Ajukan lewat Minta pengiriman dengan minimal 2 opsi ongkir; F&A memilih salah satunya.",
-  "Catat nama & no. HP pengirim dan penerima.",
-  "Minta resi untuk pembayaran oleh F&A.",
-  "Setelah barang sampai: tandai diterima + link bukti serah terima; F&A melengkapi nota.",
+  "Pastikan berat/volume alat, alamat penerima, dan alamat titik jemput (gudang Crustea atau workshop vendor). Minta foto packing dari pengirim/vendor.",
+  "Cari ongkir di tabel di bawah, atau lewat rajaongkir.com, cek-ongkir.com, biteship.com, berdu.id (berat > 100 kg: J&T Cargo, JNE Trucking, Indah Cargo, Deliveree).",
+  "Pilih ekspedisi paling ekonomis dan dekat titik jemput, lalu buat permintaan di Minta pengiriman (boleh diproses sejak pesanan DP 50%).",
+  "Pilih penanggung ongkir: bila ditanggung perusahaan (F&A langsung / ditalangi karyawan), ajukan opsi ongkir ke F&A; bila ditanggung customer, info biaya ke Sales → customer lalu langsung booking (tanpa perlu approval F&A).",
+  "Lakukan pemesanan ekspedisi maks. 1×24 jam, catat nama ekspedisi & no. resi (berikan resi ke Sales → customer), serta nama & no. HP pengirim dan penerima.",
+  "Setelah barang sampai: tandai Diterima + kondisi barang + link bukti serah terima. Untuk pesanan DP 50%, Sales otomatis diingatkan menindaklanjuti pelunasan.",
+  "Tutup kiriman ke Selesai: F&A/TechOps melengkapi nota ongkir (link nota opsional bila ongkir ditanggung customer).",
 ];
 
 const NOTES = [

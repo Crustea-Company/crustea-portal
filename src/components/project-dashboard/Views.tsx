@@ -21,7 +21,10 @@ function Bar({ value, max }: { value: number; max: number }) {
   const over = ratio > 1.0001;
   return (
     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden>
-      <div className={`h-full rounded-full ${over ? "bg-red-500" : "bg-brand-600"}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+      <div
+        className={`anim-bar-grow h-full rounded-full transition-[width] duration-300 ease-out ${over ? "bg-red-500" : "bg-brand-600"}`}
+        style={{ width: `${Math.min(100, ratio * 100)}%` }}
+      />
     </div>
   );
 }
@@ -93,8 +96,8 @@ export function BudgetSection({ report }: { report: BudgetReport }) {
           const over = g.kind !== "income" && g.actual > g.budget;
           return (
             <li key={`${g.kind}-${g.grp}`}>
-              <details className="group rounded-xl border border-slate-200">
-                <summary className="flex cursor-pointer list-none flex-col gap-1.5 p-3 [&::-webkit-details-marker]:hidden">
+              <details className="group rounded-xl border border-slate-200 transition-colors hover:border-slate-300">
+                <summary className="flex cursor-pointer list-none flex-col gap-1.5 rounded-xl p-3 hover:bg-slate-50/80 [&::-webkit-details-marker]:hidden">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                     <p className="font-medium text-slate-900">
                       {g.grp}{" "}

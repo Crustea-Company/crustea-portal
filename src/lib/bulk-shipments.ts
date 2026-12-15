@@ -3,7 +3,7 @@
 // Satu baris = satu pengiriman; kolom Alat berisi semua alat, dipisah titik koma: "EBII x1 Unit; Mini Aerator x4 Unit".
 import { normalizeText } from "./search";
 import type { RowValues, SheetDef } from "./bulk-sheet";
-import { CONDITION_LABEL, SHIPMENT_STAGE_LABEL, validItemQty, validRupiah, type Shipment, type ShipmentItem } from "./shipments";
+import { CONDITION_LABEL, SHIPMENT_STAGE_LABEL, validItemQty, validRupiah, type PaidBy, type Shipment, type ShipmentItem } from "./shipments";
 import type { ShipmentInput } from "@/app/(app)/pengiriman/actions";
 
 export const SH = {
@@ -36,7 +36,11 @@ export const SH = {
   notes: "Catatan",
 } as const;
 
-const PAID_BY = { finance: "F&A langsung", employee: "Ditalangi karyawan" } as const;
+const PAID_BY: Record<PaidBy, string> = {
+  finance: "F&A langsung",
+  employee: "Ditalangi karyawan",
+  customer: "Ditanggung customer",
+};
 
 const fmtQty = (n: number) => (Number.isInteger(n) ? String(n) : String(n).replace(".", ","));
 
@@ -151,7 +155,7 @@ export function shipmentInputFromValues(v: RowValues, ctx: ShipmentSheetCtx): { 
   const leadNo = (v[SH.lead] ?? "").trim().toUpperCase();
   const leadId = leadNo ? ctx.leadIdByNumber.get(leadNo) : "";
   if (leadNo && !leadId) problems.push(`No. lead "${leadNo}" tidak ditemukan.`);
-  const paidKey = (Object.entries(PAID_BY).find(([, l]) => l === v[SH.paidBy])?.[0] ?? "") as "finance" | "employee" | "";
+  const paidKey = (Object.entries(PAID_BY).find(([, l]) => l === v[SH.paidBy])?.[0] ?? "") as PaidBy | "";
   const num = (h: string) => (v[h] === "" || v[h] === undefined ? null : Number(v[h]));
   const weight = num(SH.weight);
   if (weight !== null && !(weight >= 0)) problems.push("Berat tidak valid.");

@@ -6,7 +6,9 @@ import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
 import {
   ITEM_UNITS,
+  PAID_BY_LABEL,
   findRates,
+  type PaidBy,
   type ShipmentItem,
   type ShipmentOption,
   type ShippingRate,
@@ -220,7 +222,11 @@ export default function ShipmentForm({
             autoComplete="off"
             value={form[`${side}_location`]}
             onChange={(e) => pickLocation(side, e.target.value)}
-            placeholder="mis. Workshop Tangerang"
+            placeholder={
+              side === "sender"
+                ? "mis. Workshop Vendor Surabaya / Workshop Tangerang"
+                : "mis. Tambak Indramayu / alamat customer"
+            }
             className={inputClass}
           />
         </label>
@@ -289,9 +295,10 @@ export default function ShipmentForm({
             ))}
           </select>
           {lead && !lead.paid && (
-            <span className="rounded-lg bg-amber-50 px-2 py-1 text-xs font-normal text-amber-800">
-              Lead ini belum Lunas. Menurut alur penjualan, work order dan
-              pengiriman dilakukan setelah lunas.
+            <span className="rounded-lg bg-brand-50 px-2 py-1 text-xs font-normal text-brand-900">
+              Lead ini belum Lunas (Closing / DP). Pengiriman tetap boleh
+              diproses; setelah barang diterima customer, Sales menindaklanjuti
+              pelunasan.
             </span>
           )}
         </label>
@@ -513,8 +520,34 @@ export default function ShipmentForm({
         </label>
       </div>
 
-      {party("sender", "Pengirim (titik jemput)")}
-      {party("receiver", "Penerima")}
+      {party("sender", "Pengirim / titik jemput (gudang Crustea atau workshop vendor)")}
+      {party("receiver", "Penerima (customer / lokasi tujuan)")}
+
+      <fieldset className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3">
+        <legend className="px-1 text-sm font-semibold text-slate-900">
+          Penanggung ongkir
+        </legend>
+        <div className="flex flex-col gap-2 text-sm sm:flex-row sm:flex-wrap sm:gap-4">
+          {(["finance", "employee", "customer"] as PaidBy[]).map((key) => (
+            <label key={key} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="paid_by"
+                disabled={optionsLocked && !canLinkStockAssets}
+                checked={(form.paid_by ?? "") === key}
+                onChange={() => set({ paid_by: key })}
+                className="h-4 w-4 accent-brand-700"
+              />
+              <span>{PAID_BY_LABEL[key]}</span>
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-slate-500">
+          {form.paid_by === "customer"
+            ? "Ongkir ditanggung customer: tidak perlu persetujuan ongkir F&A. Operasional/TechOps menginfokan biaya ongkir ke Sales/customer dan langsung booking (target SLA 1×24 jam)."
+            : "Ongkir ditanggung perusahaan (F&A langsung atau ditalangi karyawan): ajukan opsi ongkir di bawah untuk disetujui F&A."}
+        </p>
+      </fieldset>
 
       {optionsLocked ? (
         <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
@@ -633,7 +666,9 @@ export default function ShipmentForm({
           ? "Menyimpan..."
           : id
             ? "Simpan perubahan"
-            : "Kirim permintaan ke F&A"}
+            : form.paid_by === "customer"
+              ? "Simpan permintaan pengiriman"
+              : "Kirim permintaan ke F&A"}
       </button>
     </form>
   );

@@ -87,7 +87,7 @@ export default async function PengirimanPage({ searchParams }: { searchParams: S
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Penjualan & Aset</p>
           <h1 className="text-2xl font-bold text-slate-900">Pengiriman alat</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Dari permintaan kirim, persetujuan ongkir F&A, sampai barang diterima dan nota lengkap.
+            Dari permintaan kirim (gudang atau workshop vendor), ongkir F&amp;A / karyawan / customer, booking maks. 1×24 jam, sampai barang diterima.
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -106,7 +106,7 @@ export default async function PengirimanPage({ searchParams }: { searchParams: S
       <GuideBox code="APP-15" title="Cara meminta pengiriman" />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Link href={href("requested")}>
-          <Stat label="Menunggu ongkir F&A" value={formatNumber(count("requested"))} warn={count("requested") > 0} />
+          <Stat label="Menunggu ongkir / booking" value={formatNumber(count("requested"))} warn={count("requested") > 0} />
         </Link>
         <Link href={href("in_transit")}>
           <Stat label="Dalam perjalanan" value={formatNumber(count("in_transit"))} />

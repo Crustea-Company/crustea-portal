@@ -65,13 +65,13 @@ export default function QuickTaskLogModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/45 sm:items-center sm:p-4"
+      className="anim-fade-in fixed inset-0 z-50 flex items-end justify-center bg-slate-900/45 sm:items-center sm:p-4"
       onClick={onClose}
     >
       <form
         onSubmit={submit}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-w-lg sm:rounded-2xl"
+        className="anim-modal flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-w-lg sm:rounded-2xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3.5">
           <div className="min-w-0">
@@ -180,7 +180,7 @@ export default function QuickTaskLogModal({
             />
           </label>
 
-          {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p>}
+          {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p>}
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3">

@@ -101,12 +101,12 @@ export default function PushPrompt({ publicKey }: { publicKey: string | null }) 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-3 sm:items-center">
+    <div className="anim-fade-in fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-3 sm:items-center">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="push-intro-title"
-        className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl"
+        className="anim-modal w-full max-w-md rounded-2xl bg-white p-5 shadow-xl"
       >
         {done ? (
           <div className="flex flex-col gap-3">

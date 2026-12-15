@@ -24,7 +24,7 @@ export default function PayslipList({
         {slips.map(({ data, publishedAt, verifyCode }) => (
           <li
             key={data.period_month}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm"
+            className="card-hover flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm"
           >
             <div>
               <p className="font-medium text-slate-900">{periodLabel(data.period_month)}</p>

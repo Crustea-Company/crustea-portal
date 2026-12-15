@@ -150,7 +150,7 @@ function ProgressSummaryCell({ row }: { row: ReviewRequestRow }) {
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
             <div
-              className={`h-full rounded-full ${prog.paidAmount > 0 ? "bg-amber-500" : "bg-slate-300"}`}
+              className={`anim-bar-grow h-full rounded-full transition-[width,background-color] duration-300 ease-out ${prog.paidAmount > 0 ? "bg-amber-500" : "bg-slate-300"}`}
               style={{ width: `${prog.pct}%` }}
             />
           </div>
@@ -276,7 +276,7 @@ function ExpandedReviewBody({
     isReviewer && r.kind !== "commission" && r.kind !== "aqua_plan" && r.status !== "rejected";
 
   return (
-    <div className="flex items-stretch gap-2.5 text-xs" onClick={(e) => e.stopPropagation()}>
+    <div className="anim-page-in flex items-stretch gap-2.5 text-xs" onClick={(e) => e.stopPropagation()}>
       <button
         type="button"
         onClick={onCollapse}
@@ -454,9 +454,16 @@ export default function ReviewBrowser({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
   const [batchPaidOn, setBatchPaidOn] = useState(today);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [batchPending, startBatch] = useTransition();
+
+  useEffect(() => {
+    if (!flashId) return;
+    const t = setTimeout(() => setFlashId(null), 950);
+    return () => clearTimeout(t);
+  }, [flashId]);
 
   useEffect(() => {
     try {
@@ -649,7 +656,10 @@ export default function ReviewBrowser({
     }
   };
 
-  const notify = (ok: boolean, text: string) => setFeedback({ ok, text });
+  const notify = (ok: boolean, text: string, reqId?: string) => {
+    setFeedback({ ok, text });
+    if (ok && reqId) setFlashId(reqId);
+  };
 
   const quickApproveOnly = async (r: ReviewRequestRow) => {
     setBusyId(r.id);
@@ -657,7 +667,7 @@ export default function ReviewBrowser({
     const res = await changeRequestStatus(r.id, "approved", "", null);
     setBusyId(null);
     if (!res.ok) return notify(false, res.message);
-    notify(true, `${r.number} disetujui dan masuk tab Siap / Sebagian TF.`);
+    notify(true, `${r.number} disetujui dan masuk tab Siap / Sebagian TF.`, r.id);
     router.refresh();
   };
 
@@ -667,7 +677,7 @@ export default function ReviewBrowser({
     const res = await approveAndPayRequest(r.id, today);
     setBusyId(null);
     if (!res.ok) return notify(false, res.message);
-    notify(true, `${r.number} disetujui & ditandai LUNAS TF (${formatDate(today)}).`);
+    notify(true, `${r.number} disetujui & ditandai LUNAS TF (${formatDate(today)}).`, r.id);
     router.refresh();
   };
 
@@ -677,7 +687,7 @@ export default function ReviewBrowser({
     const res = await changeRequestStatus(r.id, "paid", "", today);
     setBusyId(null);
     if (!res.ok) return notify(false, res.message);
-    notify(true, `${r.number} ditandai LUNAS TF (${formatDate(today)}).`);
+    notify(true, `${r.number} ditandai LUNAS TF (${formatDate(today)}).`, r.id);
     router.refresh();
   };
 
@@ -802,7 +812,7 @@ export default function ReviewBrowser({
               aria-selected={active}
               title={t.hint}
               onClick={() => switchTab(t.key)}
-              className={`flex flex-col items-start rounded-2xl border p-3 text-left transition-all ${accent}`}
+              className={`card-hover flex flex-col items-start rounded-2xl border p-3 text-left transition-all ${accent}`}
             >
               <div className="flex w-full items-center justify-between gap-1">
                 <span className={`text-xs font-bold ${active ? "text-slate-900" : "text-slate-700"}`}>{t.label}</span>
@@ -987,7 +997,7 @@ export default function ReviewBrowser({
 
       {feedback && (
         <div
-          className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium ${
+          className={`anim-pop-in flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium ${
             feedback.ok
               ? "border-emerald-200 bg-emerald-50 text-emerald-900"
               : "border-red-200 bg-red-50 text-red-800"
@@ -1017,13 +1027,16 @@ export default function ReviewBrowser({
 
       {/* Konten Utama */}
       {visible.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+        <div
+          key={`${tab}-empty`}
+          className="anim-fade-in rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500"
+        >
           {query.trim()
             ? `Tidak ada pengajuan yang cocok dengan "${query.trim()}" di tab ${currentTabMeta.label}.`
             : `Tidak ada pengajuan di tab ${currentTabMeta.label}.`}
         </div>
       ) : groupByPerson && tab === "proses_tf" ? (
-        <div className="flex flex-col gap-3">
+        <div key={`${tab}-grouped`} className="anim-page-in flex flex-col gap-3">
           {grouped.map((g) => {
             const groupPayableIds = g.rows.filter((r) => canMarkPaidRow(actor, r)).map((r) => r.id);
             const allIn = groupPayableIds.length > 0 && groupPayableIds.every((id) => selected.has(id));
@@ -1075,7 +1088,7 @@ export default function ReviewBrowser({
                     const payable = canMarkPaidRow(actor, r);
                     const rem = remainingAmountOf(r);
                     return (
-                      <li key={r.id} className="px-4 py-3">
+                      <li key={r.id} className={`px-4 py-3 transition-colors ${flashId === r.id ? "anim-flash" : ""}`}>
                         <div
                           onClick={() => toggleRow(r.id)}
                           className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm"
@@ -1111,7 +1124,7 @@ export default function ReviewBrowser({
                               migration092Ready={migration092Ready}
                               onCopyAccount={copyAccount}
                               onCollapse={() => toggleRow(r.id)}
-                              onFeedback={notify}
+                              onFeedback={(ok, text) => notify(ok, text, r.id)}
                             />
                           </div>
                         )}
@@ -1124,7 +1137,7 @@ export default function ReviewBrowser({
           })}
         </div>
       ) : view === "cards" ? (
-        <ul className="flex max-w-4xl flex-col gap-2.5">
+        <ul key={`${tab}-cards`} className="anim-page-in flex max-w-4xl flex-col gap-2.5">
           {visible.map((r) => {
             const s = summaries.get(r.id)!;
             const open = expanded.has(r.id);
@@ -1135,11 +1148,13 @@ export default function ReviewBrowser({
               <li
                 key={r.id}
                 className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition-colors ${
+                  flashId === r.id ? "anim-flash " : ""
+                }${
                   selected.has(r.id) || open
                     ? "border-brand-600"
                     : overdue
-                      ? "border-red-300"
-                      : "border-slate-200"
+                      ? "card-hover border-red-300"
+                      : "card-hover border-slate-200"
                 }`}
               >
                 <div
@@ -1222,7 +1237,7 @@ export default function ReviewBrowser({
                       migration092Ready={migration092Ready}
                       onCopyAccount={copyAccount}
                       onCollapse={() => toggleRow(r.id)}
-                      onFeedback={notify}
+                      onFeedback={(ok, text) => notify(ok, text, r.id)}
                     />
                   </div>
                 )}
@@ -1232,7 +1247,7 @@ export default function ReviewBrowser({
         </ul>
       ) : (
         /* Mode Tabel Ringkas & Bersih (Hanya 4 Kolom Utama + Checkbox: Bebas Clutter!) */
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div key={`${tab}-table`} className="anim-page-in overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
           <table className="w-full min-w-[880px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600">
@@ -1267,7 +1282,15 @@ export default function ReviewBrowser({
                     <tr
                       onClick={() => toggleRow(r.id)}
                       className={`cursor-pointer align-top transition-colors hover:bg-brand-50/40 ${
-                        checked ? "bg-brand-50/60" : open ? "bg-brand-50/40" : overdue ? "bg-red-50/20" : ""
+                        flashId === r.id
+                          ? "anim-flash"
+                          : checked
+                            ? "bg-brand-50/60"
+                            : open
+                              ? "bg-brand-50/40"
+                              : overdue
+                                ? "bg-red-50/20"
+                                : ""
                       }`}
                     >
                       {isReviewer && (
@@ -1368,7 +1391,7 @@ export default function ReviewBrowser({
                             migration092Ready={migration092Ready}
                             onCopyAccount={copyAccount}
                             onCollapse={() => toggleRow(r.id)}
-                            onFeedback={notify}
+                            onFeedback={(ok, text) => notify(ok, text, r.id)}
                           />
                         </td>
                       </tr>
@@ -1396,7 +1419,7 @@ export default function ReviewBrowser({
 
       {/* Bilah Transfer Massal (muncul saat >= 1 pengajuan Siap TF dicentang) */}
       {isReviewer && selectedPayableIds.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t-2 border-brand-600 bg-white/95 px-4 py-3 shadow-2xl backdrop-blur">
+        <div className="anim-sheet-up fixed inset-x-0 bottom-0 z-40 border-t-2 border-brand-600 bg-white/95 px-4 py-3 shadow-2xl backdrop-blur">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
             <div className="text-sm">
               <span className="font-bold text-slate-900">

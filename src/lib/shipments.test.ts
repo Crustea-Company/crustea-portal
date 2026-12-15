@@ -4,6 +4,8 @@ import {
   inShipmentTab,
   itemsFromLead,
   itemsLabel,
+  paidByText,
+  shipmentSlaStatus,
   sortShipments,
   toShipment,
   validItemQty,
@@ -64,6 +66,7 @@ describe("tab & label", () => {
     expect(inShipmentTab("booked", { stage: "approved" })).toBe(true);
     expect(inShipmentTab("received", { stage: "done" })).toBe(true);
     expect(inShipmentTab("nota", { stage: "received" })).toBe(true);
+    expect(inShipmentTab("nota", { stage: "received", paid_by: "customer" })).toBe(false);
     expect(inShipmentTab("nota", { stage: "done" })).toBe(false);
     expect(inShipmentTab("open", { stage: "in_transit" })).toBe(true);
     expect(inShipmentTab("open", { stage: "cancelled" })).toBe(false);
@@ -153,5 +156,25 @@ describe("validItemQty / validRupiah", () => {
     expect(validRupiah(25000)).toBe(true);
     expect(validRupiah(25000.5)).toBe(false);
     expect(validRupiah(-1)).toBe(false);
+  });
+});
+
+describe("penanggung ongkir & SLA booking 24 jam", () => {
+  it("paidByText mendukung F&A, karyawan, dan customer", () => {
+    expect(paidByText("finance")).toBe("F&A langsung");
+    expect(paidByText("employee", "Imam")).toBe("Ditalangi Imam");
+    expect(paidByText("customer")).toBe("Ditanggung customer");
+    expect(paidByText(null)).toBe("-");
+  });
+
+  it("SLA booking 1×24 jam pada tahap requested/approved", () => {
+    const start = "2026-12-15T01:00:00Z";
+    const ok = shipmentSlaStatus("requested", start, Date.parse("2026-12-15T10:00:00Z"));
+    expect(ok?.overdue).toBe(false);
+    expect(ok?.label).toContain("SLA booking 1×24 jam");
+    const late = shipmentSlaStatus("approved", start, Date.parse("2026-12-16T05:00:00Z"));
+    expect(late?.overdue).toBe(true);
+    expect(late?.label).toContain("Lewat SLA 1×24 jam");
+    expect(shipmentSlaStatus("in_transit", start, Date.parse("2026-12-20T00:00:00Z"))).toBeNull();
   });
 });

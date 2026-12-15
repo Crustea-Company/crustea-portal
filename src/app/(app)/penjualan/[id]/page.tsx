@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import CustomerLink, { loadCustomerOf } from "@/components/CustomerLink";
+import SalesPaymentPanel from "@/components/sales/SalesPaymentPanel";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -19,19 +20,19 @@ import {
   daysSince,
   isSalesManager,
   itemLabel,
+  leadSlaStatus,
   stageRank,
   toLead,
   type LeadEvent,
 } from "@/lib/sales";
-import { loadLeadClaims } from "@/lib/sales-data";
+import { loadLeadClaims, loadLeadPayments } from "@/lib/sales-data";
+import { canRecordSalesPayment, computeLeadPaymentProgress } from "@/lib/sales-payments";
 import { LeadNoteForm, StagePanel } from "./StagePanel";
 import { SHIPMENT_STAGE_LABEL, SHIPMENT_STAGE_STYLE, type ShipmentStage } from "@/lib/shipments";
 
 export const metadata: Metadata = { title: "Detail Lead - Crustea Portal" };
 
 const rp = (n: number) => `Rp${formatNumber(n)}`;
-
-type Payment = { id: string; revenue_date: string; amount: number; description: string; status: string };
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -59,7 +60,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [leadRes, eventRes, productRes, paymentRes, shipmentRes, customer] = await Promise.all([
+  const [leadRes, eventRes, productRes, payments, shipmentRes, customer] = await Promise.all([
     supabase.from("sales_leads").select(LEAD_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("sales_lead_events")
@@ -67,7 +68,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
       .eq("lead_id", id)
       .order("created_at"),
     supabase.from("products").select("code, name, valid_from").order("valid_from"),
-    supabase.from("revenue_leads").select("revenue:revenues(id, revenue_date, amount, description, status)").eq("lead_id", id),
+    loadLeadPayments(supabase, id),
     // Pengiriman alat untuk lead ini (migrasi 036; kosong bila belum dijalankan).
     supabase.from("shipments").select("id, number, stage, ship_date, received_on").eq("lead_id", id).order("number"),
     loadCustomerOf(supabase, "sales_leads", id),
@@ -84,10 +85,8 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   const events = (eventRes.data ?? []) as unknown as LeadEvent[];
   const productName = new Map(((productRes.data ?? []) as { code: string; name: string }[]).map((p) => [p.code, p.name]));
   const claims = await loadLeadClaims(supabase, [lead.id]);
-  // Uang masuk yang tercatat di Target kuartal (pendapatan) untuk penjualan ini.
-  const payments = ((paymentRes.data ?? []) as unknown as { revenue: Payment | null }[])
-    .flatMap((p) => (p.revenue ? [p.revenue] : []))
-    .sort((a, b) => a.revenue_date.localeCompare(b.revenue_date));
+  const paymentProg = computeLeadPaymentProgress(lead, payments);
+  const today = todayJakarta();
 
   const manager = isSalesManager(me);
   const own = lead.sales_id === me.id || manager;
@@ -95,6 +94,8 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   const canClaim = closed && claims.length === 0 && commissionOwner(lead) === me.id;
   const complaints = events.filter((e) => e.action === "complaint");
   const rank = stageRank(lead.stage);
+  const quotationSla = leadSlaStatus(lead.stage, lead.stage_since);
+  const receivedWhileDp = lead.stage === "won" && shipments.some((s) => s.stage === "received" || s.stage === "done");
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6">
@@ -102,6 +103,15 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
         <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
           <span className="font-mono font-semibold text-slate-700">{lead.number}</span>
           <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STAGE_STYLE[lead.stage]}`}>{STAGE_LABEL[lead.stage]}</span>
+          {quotationSla && (
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                quotationSla.overdue ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"
+              }`}
+            >
+              {quotationSla.label}
+            </span>
+          )}
           <span>· {daysSince(lead.stage_since)} hari di tahap ini</span>
         </div>
         <h1 className="text-xl font-bold text-slate-900">{lead.customer}</h1>
@@ -109,6 +119,16 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
         <p className="text-2xl font-bold text-brand-800">{rp(lead.value)}</p>
         {STAGE_HINT[lead.stage] && <p className="text-sm text-slate-600">{STAGE_HINT[lead.stage]}</p>}
       </div>
+
+      {receivedWhileDp && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950">
+          <p className="font-semibold">Barang sudah diterima customer — lanjutkan pelunasan</p>
+          <p className="mt-0.5 text-xs text-amber-900">
+            Pengiriman untuk pesanan ini sudah diterima customer, sementara status pembayaran masih DP / belum lunas.
+            Sales dapat mengonfirmasi ke customer &amp; meminta bukti pelunasan agar Finance menandai Lunas.
+          </p>
+        </div>
+      )}
 
       {lead.stage === "lost" && lead.lost_reason && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
@@ -119,13 +139,17 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
 
       {/* Langkah pipeline */}
       <ol className="flex gap-1 overflow-x-auto pb-1">
-        {LEAD_STAGES.map((s, i) => (
-          <li
-            key={s}
-            title={STAGE_LABEL[s]}
-            className={`h-2 min-w-6 flex-1 rounded-full ${lead.stage !== "lost" && i <= rank ? "bg-brand-600" : "bg-slate-200"}`}
-          />
-        ))}
+        {LEAD_STAGES.map((s, i) => {
+          const reached = lead.stage !== "lost" && i <= rank;
+          return (
+            <li
+              key={s}
+              title={STAGE_LABEL[s]}
+              className={`h-2 min-w-6 flex-1 rounded-full ${reached ? "anim-bar-grow bg-brand-600" : "bg-slate-200"}`}
+              style={reached ? { animationDelay: `${i * 35}ms`, animationFillMode: "backwards" } : undefined}
+            />
+          );
+        })}
       </ol>
 
       <div className="flex flex-wrap gap-2">
@@ -154,10 +178,14 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
           <Field label="Total unit">{formatNumber(lead.units)}</Field>
           {lead.so_number && <Field label="No. Sales Order / invoice">{lead.so_number}</Field>}
           {lead.closed_on && <Field label="Tanggal closing">{formatDate(lead.closed_on)}</Field>}
-          {closed && (
-            <Field label="Pelunasan">
+          {(closed || paymentProg.paidAmount > 0) && (
+            <Field label="Pembayaran">
               {lead.paid_on ? (
                 <span className="font-semibold text-brand-800">Lunas {formatDate(lead.paid_on)}</span>
+              ) : paymentProg.paidAmount > 0 ? (
+                <span className="font-semibold text-amber-800">
+                  Masuk DP {rp(paymentProg.paidAmount)} (KPI) · Sisa {rp(paymentProg.remainingAmount)}
+                </span>
               ) : (
                 <span className="font-semibold text-orange-800">Belum lunas</span>
               )}
@@ -202,26 +230,18 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
         {lead.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{lead.notes}</p>}
       </section>
 
-      {payments.length > 0 && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="mb-1 font-semibold text-slate-900">Uang masuk (pendapatan tercatat)</h2>
-          <p className="mb-2 text-xs text-slate-500">Realisasi target kuartal untuk penjualan ini dihitung dari pembayaran ini.</p>
-          <ul className="flex flex-col divide-y divide-slate-100 text-sm">
-            {payments.map((p) => (
-              <li key={p.id} className="flex flex-wrap justify-between gap-2 py-1.5">
-                <span>
-                  {formatDate(p.revenue_date)} · {p.description}
-                  {p.status !== "paid" && <span className="text-xs text-orange-800"> · belum lunas</span>}
-                </span>
-                <span className="tabular-nums font-medium">{rp(p.amount)}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-right text-sm font-semibold text-slate-900">
-            Total {rp(payments.reduce((sum, p) => sum + Number(p.amount), 0))}
-          </p>
-        </section>
-      )}
+      <SalesPaymentPanel
+        leadId={lead.id}
+        leadNumber={lead.number}
+        customer={lead.customer}
+        stage={lead.stage}
+        totalValue={lead.value}
+        paidOn={lead.paid_on}
+        payments={payments}
+        today={today}
+        canRecord={canRecordSalesPayment(me)}
+        canMarkPaid={canReviewRequests(me)}
+      />
 
       {complaints.length > 0 && (
         <section className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
@@ -270,11 +290,14 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
         key={lead.stage}
         id={lead.id}
         stage={lead.stage}
-        today={todayJakarta()}
+        stageSince={lead.stage_since}
+        today={today}
         own={own}
         manager={manager}
         finance={canReviewRequests(me)}
         techops={isTechOps(me)}
+        paidAmount={paymentProg.paidAmount}
+        remainingAmount={paymentProg.remainingAmount}
       />
 
       <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

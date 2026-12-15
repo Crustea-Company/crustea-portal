@@ -1,96 +1,107 @@
 import type { Metadata } from "next";
 import GuideBox from "@/components/GuideBox";
-import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
-import { formatNumber } from "@/lib/format";
+import { todayJakarta } from "@/lib/format";
+import { canManageCustomers, duplicateGroups } from "@/lib/customers";
 import {
-  CUSTOMER_LIST_COLUMNS,
-  canManageCustomers,
-  customerTotal,
-  duplicateGroups,
-  filterCustomers,
-  toCustomerSummary,
-} from "@/lib/customers";
+  buildCustomerRows,
+  type CustAsset,
+  type CustLead,
+  type CustProject,
+  type CustShipment,
+} from "@/lib/customer-board";
+import CustomerBoard from "./CustomerBoard";
 
 export const metadata: Metadata = { title: "Pelanggan - Crustea Portal" };
 
-export default async function PelangganPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const { q = "" } = await searchParams;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function PelangganPage({ searchParams }: { searchParams: SearchParams }) {
+  const sp = await searchParams;
+  const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const { data, error } = await fetchAll(() => supabase.from("customers").select(CUSTOMER_LIST_COLUMNS).order("name"));
-  const all = (data as unknown as Record<string, unknown>[]).map(toCustomerSummary);
-  const list = filterCustomers(all, q);
-  const dupIds = new Set(duplicateGroups(all).flat());
+  // Semua riwayat diambil sekaligus (paralel) supaya rincian tiap pelanggan bisa dibuka langsung di daftar.
+  const [custRes, leadRes, projectRes, shipRes, assetRes] = await Promise.all([
+    fetchAll(() => supabase.from("customers").select("id, name, note, created_at").order("name")),
+    fetchAll(() =>
+      supabase
+        .from("sales_leads")
+        .select(
+          "id, number, customer, customer_id, stage, lead_date, contact, location, value, closed_on, paid_on, lost_reason, sales_id, sales:employees!sales_leads_sales_id_fkey(full_name)",
+        )
+        .not("customer_id", "is", null)
+        .order("id"),
+    ),
+    fetchAll(() =>
+      supabase.from("aqua_projects").select("id, number, name, type, stage, partner, customer_id, created_at").not("customer_id", "is", null).order("id"),
+    ),
+    fetchAll(() =>
+      supabase
+        .from("shipments")
+        .select("id, number, purpose, stage, ship_date, receiver_name, receiver_location, customer_id, created_at")
+        .not("customer_id", "is", null)
+        .order("id"),
+    ),
+    fetchAll(() =>
+      supabase.from("assets").select("id, code, name, status, location, holder, customer_id, created_at").not("customer_id", "is", null).order("id"),
+    ),
+  ]);
+
+  const customers = custRes.data as unknown as { id: string; name: string; note: string | null; created_at: string }[];
+  const leads: CustLead[] = (leadRes.data as unknown as Record<string, unknown>[]).map((r) => {
+    const sales = (Array.isArray(r.sales) ? r.sales[0] : r.sales) as { full_name?: string } | null;
+    return { ...(r as unknown as CustLead), value: Number(r.value) || 0, sales_name: sales?.full_name ?? null };
+  });
   const manage = canManageCustomers(me);
+  const dupIds = manage ? new Set(duplicateGroups(customers).flat()) : new Set<string>();
+  const rows = buildCustomerRows(
+    customers,
+    leads,
+    projectRes.data as unknown as CustProject[],
+    shipRes.data as unknown as CustShipment[],
+    assetRes.data as unknown as CustAsset[],
+    dupIds,
+  );
+  const historyFailed = [leadRes, projectRes, shipRes, assetRes].some((r) => r.error);
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6">
+    <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 pb-16">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Penjualan & Aset</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Penjualan &amp; Aset</p>
         <h1 className="text-2xl font-bold text-slate-900">Pelanggan</h1>
-        <p className="mt-1 max-w-2xl text-sm text-slate-600">
-          Satu daftar pelanggan dari lead penjualan, proyek (mitra/klien), penerima kiriman, dan pemegang aset di luar
-          perusahaan. Terisi otomatis dari nama yang diketik di modul-modul itu; klik nama untuk melihat riwayatnya.
-          {manage && " Nama ganda bisa digabungkan di halaman pelanggan."}
+        <p className="mt-0.5 max-w-3xl text-sm text-slate-600">
+          Satu daftar pelanggan dari lead penjualan, proyek (mitra/klien), penerima kiriman, dan pemegang aset. Terisi otomatis
+          dari nama yang diketik di modul-modul itu. Klik baris untuk melihat kontak, lokasi, dan seluruh riwayatnya langsung di sini.
+          {manage && " Ganti nama & gabungkan nama ganda lewat tombol Kelola."}
         </p>
       </div>
 
       <GuideBox code="APP-22" section="Mencari dan membaca" title="Cara memakai daftar pelanggan" />
-      <form className="flex gap-2" action="/pelanggan">
-        <input
-          name="q"
-          defaultValue={q}
-          placeholder="Cari nama pelanggan…"
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
-        />
-        <button className="rounded-lg bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800">Cari</button>
-      </form>
 
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Daftar pelanggan gagal dimuat: {error.message}</p>}
-      {manage && dupIds.size > 0 && !q && (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          {formatNumber(dupIds.size)} pelanggan bertanda <span className="font-semibold">mirip</span> punya nama yang sama bila
-          tanda baca dibuang. Buka salah satunya lalu pakai Gabungkan bila memang pelanggan yang sama.
-        </p>
+      {custRes.error && (
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Daftar pelanggan gagal dimuat: {custRes.error.message}</p>
+      )}
+      {historyFailed && (
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Sebagian riwayat pelanggan gagal dimuat. Muat ulang halaman.</p>
       )}
 
-      <p className="text-xs text-slate-500">
-        {formatNumber(list.length)} dari {formatNumber(all.length)} pelanggan
-      </p>
-      {list.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-sm text-slate-500">
-          {q ? "Tidak ada pelanggan yang cocok." : "Belum ada pelanggan."}
-        </p>
-      ) : (
-        <ul className="flex flex-col divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
-          {list.map((c) => (
-            <li key={c.id}>
-              <Link href={`/pelanggan/${c.id}`} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 hover:bg-slate-50">
-                <span className="min-w-0">
-                  <span className="font-medium text-slate-900">{c.name}</span>
-                  {dupIds.has(c.id) && manage && (
-                    <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">mirip</span>
-                  )}
-                  {c.note && <span className="block truncate text-xs text-slate-500">{c.note}</span>}
-                </span>
-                <span className="text-xs text-slate-500">
-                  {[
-                    c.leads && `${c.leads} lead`,
-                    c.projects && `${c.projects} proyek`,
-                    c.shipments && `${c.shipments} kiriman`,
-                    c.assets && `${c.assets} aset`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || (customerTotal(c) === 0 ? "belum dipakai" : "")}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <CustomerBoard
+        rows={rows}
+        manage={manage}
+        today={todayJakarta()}
+        initial={{
+          tab: str("tab"),
+          q: str("q"),
+          sales: str("pic"),
+          leadStage: str("tahap"),
+          activity: str("aktif"),
+          duplicateOnly: str("mirip") === "1",
+          sort: str("urut"),
+        }}
+      />
     </main>
   );
 }

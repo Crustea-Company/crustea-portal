@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { SHIPMENT_COLUMNS, canManageShipments, toShipment, validItemQty, validRupiah, type Shipment, type ShipmentItem, type ShipmentOption, type ShipmentStage } from "@/lib/shipments";
+import { SHIPMENT_COLUMNS, canManageShipments, toShipment, validItemQty, validRupiah, type PaidBy, type Shipment, type ShipmentItem, type ShipmentOption, type ShipmentStage } from "@/lib/shipments";
 import { rowValues, sameValue, type ApplyResult, type RowValues } from "@/lib/bulk-sheet";
 import { shipmentInputFromValues, shipmentSheetDef, type ShipmentSheetOp } from "@/lib/bulk-shipments";
 
@@ -27,6 +27,7 @@ export type ShipmentInput = {
   receiver_address: string;
   options: ShipmentOption[];
   items: ShipmentItem[];
+  paid_by?: PaidBy | "";
   notes: string;
   // Hanya dari impor Excel: data logistik (ekspedisi, resi, ongkir, nota). Tidak dikirim form biasa.
   logistics?: ShipmentLogistics;
@@ -37,7 +38,7 @@ export type ShipmentLogistics = {
   tracking_no: string;
   shipping_cost: number | null;
   extra_cost: number | null;
-  paid_by: "finance" | "employee" | "";
+  paid_by: PaidBy | "";
   payer_name: string;
   nota_url: string;
   handover_url: string;
@@ -96,6 +97,7 @@ export async function saveShipment(input: ShipmentInput, id: string | null): Pro
     receiver_address: t(input.receiver_address),
     options,
     notes: t(input.notes),
+    ...(input.paid_by !== undefined ? { paid_by: input.paid_by || null } : {}),
     ...(input.logistics
       ? {
           courier: t(input.logistics.courier),

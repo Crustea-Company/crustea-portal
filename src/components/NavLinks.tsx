@@ -229,29 +229,37 @@ function NavItem({ item }: { item: Item }) {
       <button type="button" onClick={() => setOpen((o) => !o)} className={rowClass(false)} aria-expanded={open}>
         <Icon name={item.icon} className={iconClass(false)} />
         <span className="flex-1 text-left">{item.label}</span>
-        <Icon name="chevron" className={`h-4 w-4 text-logo-leaf transition-transform ${open ? "rotate-180" : ""}`} />
+        <Icon name="chevron" className={`h-4 w-4 text-logo-leaf transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
       </button>
-      {open && (
-        <ul className="ml-5 mt-1 flex flex-col gap-0.5 border-l border-slate-200 pl-3">
-          {item.children.map((c) => {
-            const active = childActive(c.href);
-            return (
-              <li key={c.href}>
-                <Link
-                  href={c.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${
-                    active ? "bg-brand-800 font-semibold text-white" : "text-slate-600 hover:bg-slate-100"
-                  }`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${active ? "bg-logo-lime" : "bg-slate-400"}`} />
-                  {c.label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <div
+        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+          open ? "grid-rows-[1fr] opacity-100" : "pointer-events-none grid-rows-[0fr] opacity-0"
+        }`}
+        aria-hidden={!open}
+      >
+        <div className="overflow-hidden">
+          <ul className="ml-5 mt-1 flex flex-col gap-0.5 border-l border-slate-200 pl-3">
+            {item.children.map((c) => {
+              const active = childActive(c.href);
+              return (
+                <li key={c.href}>
+                  <Link
+                    href={c.href}
+                    tabIndex={open ? undefined : -1}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${
+                      active ? "bg-brand-800 font-semibold text-white" : "text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full transition-colors ${active ? "bg-logo-lime" : "bg-slate-400"}`} />
+                    {c.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
     </li>
   );
 }

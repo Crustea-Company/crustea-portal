@@ -28,8 +28,8 @@ export const STAGE_LABEL: Record<LeadStage, string> = {
   contacted: "Kontak awal",
   site_visit: "Site visit",
   stock_checked: "Stok dicek",
-  quotation: "Quotation",
-  quotation_approved: "Disetujui CMO",
+  quotation: "Quotation (F&A)",
+  quotation_approved: "Quotation siap",
   negotiation: "Negosiasi",
   contract: "Kontrak",
   won: "Closing (Sales Order)",
@@ -46,12 +46,12 @@ export const STAGE_HINT: Partial<Record<LeadStage, string>> = {
   contacted: "Jelaskan solusi dan jadwalkan site visit.",
   site_visit: "Site visit report ≤ 2 hari kerja setelah visit.",
   stock_checked: "Cek stok & lead time ke TechOps ≤ 1 hari kerja.",
-  quotation: "Produk, harga, waktu instalasi, garansi 6 bulan, T&C.",
-  quotation_approved: "Diskon / custom / nilai besar: approval CMO ≤ 1 hari kerja.",
+  quotation: "Sales kirim detail order ke Finance; Finance membuat quotation (target SLA maks. 3 jam). Diskon/custom butuh approval CMO.",
+  quotation_approved: "Quotation siap dari Finance / disetujui CMO; Sales kirim ke customer.",
   negotiation: "Follow-up ≤ 2×24 jam.",
   contract: "Bila perlu: Form Permohonan Kontrak ke CA.",
-  won: "Sales Order ke FA & TO ≤ 1 hari kerja setelah deal.",
-  paid: "Finance mengonfirmasi pelunasan.",
+  won: "Sales Order ke F&A & TO. Customer boleh DP 50% atau Lunas; target SLA invoice Finance maks. 3 jam setelah bayar.",
+  paid: "Finance mengonfirmasi pelunasan. Pengiriman boleh dimulai sejak DP 50%; setelah barang diterima, Sales tagih pelunasan.",
   work_order: "Work order instalasi ≤ 1 hari kerja setelah lunas.",
   installed: "Instalasi 1 hari + BAST.",
   feedback: "Follow-up kepuasan H+7 setelah BAST.",
@@ -395,4 +395,40 @@ export type AssetEvent = {
 // Lama di tahap/status yang sama, dalam hari.
 export function daysSince(iso: string): number {
   return Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000));
+}
+
+// Target SLA (SOP Pengiriman Produk kepada Customer): pembuatan quotation & invoice maks. 3 jam.
+export const QUOTATION_SLA_HOURS = 3;
+export const INVOICE_SLA_HOURS = 3;
+
+export type SlaInfo = {
+  targetHours: number;
+  elapsedMs: number;
+  overdue: boolean;
+  label: string;
+};
+
+export function formatShortDuration(ms: number): string {
+  const totalMin = Math.max(0, Math.floor(ms / 60_000));
+  if (totalMin < 60) return `${totalMin} mnt`;
+  const totalHours = Math.floor(totalMin / 60);
+  const remMin = totalMin % 60;
+  if (totalHours < 24) return remMin > 0 ? `${totalHours}j ${remMin}m` : `${totalHours} jam`;
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  return remHours > 0 ? `${days}h ${remHours}j` : `${days} hari`;
+}
+
+// Status SLA 3 jam pada tahap Quotation (Finance membuat quotation dari detail order Sales).
+export function leadSlaStatus(stage: LeadStage, stageSince: string | null | undefined, nowMs = Date.now()): SlaInfo | null {
+  if (stage !== "quotation" || !stageSince) return null;
+  const start = Date.parse(stageSince);
+  if (Number.isNaN(start)) return null;
+  const limitMs = QUOTATION_SLA_HOURS * 3_600_000;
+  const elapsedMs = Math.max(0, nowMs - start);
+  const overdue = elapsedMs > limitMs;
+  const label = overdue
+    ? `Lewat SLA ${QUOTATION_SLA_HOURS} jam (+${formatShortDuration(elapsedMs - limitMs)})`
+    : `SLA ${QUOTATION_SLA_HOURS} jam · sisa ${formatShortDuration(limitMs - elapsedMs)}`;
+  return { targetHours: QUOTATION_SLA_HOURS, elapsedMs, overdue, label };
 }

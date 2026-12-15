@@ -10,6 +10,7 @@ import {
   SHIPMENT_STAGE_LABEL,
   SHIPMENT_STAGE_STYLE,
   itemsLabel,
+  paidByText,
   sortShipments,
   type Shipment,
   type ShipmentSort,
@@ -160,11 +161,7 @@ function Detail({ s }: { s: Shipment }) {
           {s.weight ? `${formatNumber(s.weight)} ${s.weight_unit}` : "-"}
         </Field>
         <Field label="Dibayar">
-          {s.paid_by === "finance"
-            ? "F&A langsung"
-            : s.paid_by === "employee"
-              ? `Ditalangi ${s.payer_name ?? ""}`
-              : "-"}
+          {paidByText(s.paid_by, s.payer_name)}
         </Field>
       </dl>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

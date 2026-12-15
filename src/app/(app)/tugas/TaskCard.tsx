@@ -86,7 +86,7 @@ export default function TaskCard({
         if ((e.target as HTMLElement).closest("[data-panel]")) return;
         router.push(href);
       }}
-      className={`scroll-mt-40 rounded-xl border shadow-sm transition-colors duration-700 ${href ? "cursor-pointer hover:border-brand-400" : ""} ${
+      className={`card-hover scroll-mt-40 rounded-xl border shadow-sm transition-colors duration-700 ${href ? "cursor-pointer hover:border-brand-400" : ""} ${
         compact ? "p-2.5 text-xs" : "p-3 text-sm"
       } ${
         selected
@@ -251,7 +251,7 @@ function ReminderPanel({
     });
 
   return (
-    <div className="mt-3 flex flex-col gap-2 rounded-lg border border-violet-200 bg-violet-50 p-2.5 text-xs">
+    <div className="anim-page-in mt-3 flex flex-col gap-2 rounded-lg border border-violet-200 bg-violet-50 p-2.5 text-xs">
       <label className="flex flex-col gap-1 font-medium text-violet-900">
         Ingatkan saya pada
         <input
@@ -262,7 +262,7 @@ function ReminderPanel({
         />
       </label>
       <p className="text-violet-800">Pengingat ini pribadi: hanya Anda yang menerimanya.</p>
-      {error && <p className="text-red-700">{error}</p>}
+      {error && <p className="anim-pop-in text-red-700">{error}</p>}
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
@@ -325,7 +325,7 @@ function NotesPanel({ task, notes, ctx }: { task: Task; notes: TaskNote[]; ctx: 
     });
 
   return (
-    <div className="mt-3 flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
+    <div className="anim-page-in mt-3 flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
       {notes.length === 0 && <p className="text-slate-500">Belum ada catatan.</p>}
       {notes.map((n) => {
         const mine = n.author_id === ctx.me.id;
@@ -393,7 +393,7 @@ function NotesPanel({ task, notes, ctx }: { task: Task; notes: TaskNote[]; ctx: 
         placeholder="Tambahkan catatan..."
         className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm"
       />
-      {error && <p className="text-red-700">{error}</p>}
+      {error && <p className="anim-pop-in text-red-700">{error}</p>}
       <button
         type="button"
         onClick={add}
@@ -430,7 +430,7 @@ function DelegatePanel({ task, ctx, onClose }: { task: Task; ctx: CardCtx; onClo
     });
 
   return (
-    <div className="mt-3 flex flex-col gap-2 rounded-lg border border-brand-200 bg-brand-50/50 p-2.5 text-xs">
+    <div className="anim-page-in mt-3 flex flex-col gap-2 rounded-lg border border-brand-200 bg-brand-50/50 p-2.5 text-xs">
       <p className="font-semibold text-slate-800">Delegasikan kepada</p>
       <p className="text-slate-600">
         Orang yang dipilih ditambahkan sebagai PIC dan mendapat notifikasi. PIC yang sekarang tetap ada.
@@ -446,7 +446,7 @@ function DelegatePanel({ task, ctx, onClose }: { task: Task; ctx: CardCtx; onClo
         suggestionLabel="Support tugas ini"
         onPick={setPicked}
       />
-      {error && <p className="text-red-700">{error}</p>}
+      {error && <p className="anim-pop-in text-red-700">{error}</p>}
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"

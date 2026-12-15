@@ -53,7 +53,10 @@ export default function LogSummaryCards({
           {formatPercent(achievement)}
         </p>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
-          <div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.min(achievement, 1) * 100}%` }} />
+          <div
+            className="anim-bar-grow h-full rounded-full bg-brand-600 transition-[width] duration-300 ease-out"
+            style={{ width: `${Math.min(achievement, 1) * 100}%` }}
+          />
         </div>
         <p className="mt-2 text-sm text-slate-600">
           {formatHours(periodMinutes)} dari {monthlyExpectedHours(empStatus)} jam

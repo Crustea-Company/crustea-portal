@@ -19,8 +19,8 @@ export default async function LeadBaruPage() {
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Penjualan</p>
         <h1 className="text-2xl font-bold text-slate-900">Catat lead baru</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Catat paling lambat 1×24 jam setelah lead masuk. Isi kode referral bila lead datang dari rekan kerja: pemilik
-          kode itu yang nanti mengklaim komisinya.
+          Pastikan data customer, kontak, alamat, produk, dan harga lengkap. Setelah masuk tahap Quotation (F&amp;A),
+          Finance akan membuat quotation dengan target SLA 3 jam. Isi kode referral bila lead datang dari rekan kerja.
         </p>
       </div>
       <GuideBox code="APP-09" />

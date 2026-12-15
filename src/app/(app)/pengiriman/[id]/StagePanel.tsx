@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
-import { CONDITION_LABEL, type Condition, type Shipment, type ShipmentStage } from "@/lib/shipments";
+import { CONDITION_LABEL, PAID_BY_LABEL, type Condition, type PaidBy, type Shipment, type ShipmentStage } from "@/lib/shipments";
 import { addShipmentNote, changeShipmentStage, deleteShipment } from "../actions";
 
 const inputClass =
@@ -31,7 +31,7 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
   const [condition, setCondition] = useState<Condition>("good");
   const [handover, setHandover] = useState(s.handover_url ?? "");
   const [nota, setNota] = useState(s.nota_url ?? "");
-  const [paidBy, setPaidBy] = useState<"finance" | "employee" | "">(s.paid_by ?? "");
+  const [paidBy, setPaidBy] = useState<PaidBy | "">(s.paid_by ?? "");
   const [payer, setPayer] = useState(s.payer_name ?? "");
   const [cost, setCost] = useState(s.shipping_cost ?? 0);
   const [extra, setExtra] = useState(s.extra_cost ?? 0);
@@ -65,6 +65,8 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
   }
 
   const st = s.stage;
+  const customerPays = s.paid_by === "customer";
+  const canBookNow = (st === "approved" || st === "booked" || (st === "requested" && customerPays)) && rights.own;
   const shipFields = (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
       <label className={labelClass}>
@@ -86,7 +88,7 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
 
   return (
     <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
-      {st === "requested" && rights.finance && (
+      {st === "requested" && rights.finance && !customerPays && (
         <div className="flex flex-col gap-2">
           <h2 className="font-semibold text-slate-900">Setujui ongkir (F&A)</h2>
           {s.options.length === 0 ? (
@@ -106,10 +108,16 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
           )}
         </div>
       )}
-      {(st === "approved" || st === "booked") && rights.own && (
+      {canBookNow && (
         <div className="flex flex-col gap-2">
-          <h2 className="font-semibold text-slate-900">{st === "approved" ? "Booking & kirim" : "Barang sudah berangkat?"}</h2>
-          <p className="text-sm text-slate-600">Minta resi dari ekspedisi untuk pembayaran oleh F&A.</p>
+          <h2 className="font-semibold text-slate-900">
+            {st === "booked" ? "Barang sudah berangkat?" : "Booking & kirim"}
+          </h2>
+          <p className="text-sm text-slate-600">
+            {customerPays
+              ? "Ongkir ditanggung customer — tidak perlu persetujuan F&A. Informasikan biaya ongkir ke Sales/customer, lalu lanjut booking ekspedisi (target SLA 1×24 jam) dan catat nomor resi."
+              : "Minta resi dari ekspedisi untuk pembayaran oleh F&A (target booking 1×24 jam)."}
+          </p>
           {!s.lead_id && s.items.some((it) => it.deduct_stock && !it.stock_move_id) && (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
               Saat ditandai <span className="font-semibold">Sudah dikirim</span>, stok untuk alat bertanda &quot;kurangi stok&quot;
@@ -158,19 +166,19 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
       {st === "received" && rights.manage && (
         <div className="flex flex-col gap-2">
           <h2 className="font-semibold text-slate-900">Lengkapi nota & pembayaran</h2>
-          <label className={labelClass}>
-            Link nota / resi pembayaran
-            <input type="url" value={nota} onChange={(e) => setNota(e.target.value)} placeholder="https://" className={inputClass} />
-          </label>
           <div className="flex flex-wrap gap-3 text-sm">
-            <label className="flex items-center gap-2">
-              <input type="radio" name="paid" checked={paidBy === "finance"} onChange={() => setPaidBy("finance")} className="h-4 w-4 accent-brand-700" />
-              Dibayar F&A langsung
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="radio" name="paid" checked={paidBy === "employee"} onChange={() => setPaidBy("employee")} className="h-4 w-4 accent-brand-700" />
-              Ditalangi karyawan (diajukan reimburse)
-            </label>
+            {(["finance", "employee", "customer"] as PaidBy[]).map((key) => (
+              <label key={key} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="paid"
+                  checked={paidBy === key}
+                  onChange={() => setPaidBy(key)}
+                  className="h-4 w-4 accent-brand-700"
+                />
+                {PAID_BY_LABEL[key]}
+              </label>
+            ))}
           </div>
           {paidBy === "employee" && (
             <label className={labelClass}>
@@ -178,6 +186,13 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
               <input type="text" value={payer} onChange={(e) => setPayer(e.target.value)} className={inputClass} />
             </label>
           )}
+          <label className={labelClass}>
+            <span>
+              Link nota / resi pembayaran{" "}
+              {paidBy === "customer" && <span className={hintClass}>(opsional bila ongkir ditanggung customer)</span>}
+            </span>
+            <input type="url" value={nota} onChange={(e) => setNota(e.target.value)} placeholder="https://" className={inputClass} />
+          </label>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className={labelClass}>
               <label htmlFor="ship-cost">Ongkir akhir (Rp)</label>
@@ -201,17 +216,17 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
       <div className="flex flex-wrap gap-2">
-        {st === "requested" && rights.finance && s.options.length > 0 && (
+        {st === "requested" && rights.finance && !customerPays && s.options.length > 0 && (
           <button type="button" disabled={pending || option === null} onClick={() => run("approved", { option })} className={PRIMARY}>
             Setujui ongkir
           </button>
         )}
-        {st === "approved" && rights.own && (
+        {(st === "approved" || (st === "requested" && customerPays)) && rights.own && (
           <button type="button" disabled={pending} onClick={() => run("booked", { courier, tracking_no: tracking, ship_date: shipDate })} className={NEUTRAL}>
             Tandai booking
           </button>
         )}
-        {(st === "approved" || st === "booked") && rights.own && (
+        {canBookNow && (
           <button type="button" disabled={pending} onClick={() => run("in_transit", { courier, tracking_no: tracking, ship_date: shipDate })} className={PRIMARY}>
             Sudah dikirim
           </button>
@@ -233,7 +248,7 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
             onClick={() => run("done", { nota_url: nota, paid_by: paidBy, payer_name: payer, shipping_cost: cost, extra_cost: extra })}
             className={PRIMARY}
           >
-            Selesai: nota lengkap
+            {paidBy === "customer" ? "Selesai (ongkir customer)" : "Selesai: nota lengkap"}
           </button>
         )}
         <button type="button" disabled={pending} onClick={saveNote} className={NEUTRAL}>

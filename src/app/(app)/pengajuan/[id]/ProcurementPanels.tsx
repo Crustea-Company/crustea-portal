@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
 import { CEO_APPROVAL_MIN, MIN_VENDORS, PROCUREMENT_METHODS, type VendorQuote } from "@/lib/requests";
@@ -32,6 +32,13 @@ export function VendorCompareForm({ id }: { id: string }) {
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [lastAddedIdx, setLastAddedIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (lastAddedIdx === null) return;
+    const t = setTimeout(() => setLastAddedIdx(null), 950);
+    return () => clearTimeout(t);
+  }, [lastAddedIdx]);
 
   const update = (i: number, patch: Partial<VendorQuote>) =>
     setVendors((list) => list.map((v, j) => (j === i ? { ...v, ...patch } : v)));
@@ -61,7 +68,12 @@ export function VendorCompareForm({ id }: { id: string }) {
       </div>
 
       {vendors.map((v, i) => (
-        <fieldset key={i} className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3">
+        <fieldset
+          key={i}
+          className={`flex flex-col gap-2 rounded-xl border border-slate-200 p-3 ${
+            lastAddedIdx === i ? "anim-page-in anim-flash" : ""
+          }`}
+        >
           <div className="flex items-center justify-between gap-2">
             <legend className="text-sm font-semibold text-slate-900">Vendor {i + 1}</legend>
             {vendors.length > MIN_VENDORS && (
@@ -136,7 +148,11 @@ export function VendorCompareForm({ id }: { id: string }) {
 
       <button
         type="button"
-        onClick={() => setVendors((list) => [...list, emptyVendor()])}
+        onClick={() => {
+          const nextIdx = vendors.length;
+          setVendors((list) => [...list, emptyVendor()]);
+          setLastAddedIdx(nextIdx);
+        }}
         className={`self-start rounded-lg px-3 py-2 text-sm font-medium ${NEUTRAL}`}
       >
         + Tambah vendor
@@ -147,7 +163,7 @@ export function VendorCompareForm({ id }: { id: string }) {
         <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
       </label>
 
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <button
         type="button"
         disabled={pending}
@@ -176,6 +192,13 @@ export function ChooseVendorForm({
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [lastAddedIdx, setLastAddedIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (lastAddedIdx === null) return;
+    const t = setTimeout(() => setLastAddedIdx(null), 950);
+    return () => clearTimeout(t);
+  }, [lastAddedIdx]);
 
   async function save() {
     setError("");
@@ -228,13 +251,13 @@ export function ChooseVendorForm({
         </datalist>
       </label>
       {price >= CEO_APPROVAL_MIN && (
-        <p className="text-sm text-slate-600">Nilai ≥ Rp5 juta: setelah disetujui, diteruskan ke CEO untuk approval final.</p>
+        <p className="anim-fade-in text-sm text-slate-600">Nilai ≥ Rp5 juta: setelah disetujui, diteruskan ke CEO untuk approval final.</p>
       )}
       <label className={labelClass}>
         Catatan <span className="font-normal text-slate-500">(boleh kosong; terlihat pemohon)</span>
         <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
       </label>
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <button
         type="button"
         disabled={pending}

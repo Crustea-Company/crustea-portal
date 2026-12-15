@@ -122,12 +122,27 @@ export type Revenue = {
   status: "paid" | "unpaid";
   description: string;
   creator: { full_name: string } | null;
-  project?: { type: string } | null; // proyek asal (record_aqua_income), bila ada
+  aqua_project_id?: string | null;
+  project?: { id?: string; number?: string | null; name?: string | null; type: string } | null; // proyek asal (record_aqua_income), bila ada
   project_tx_id?: string | null; // cermin baris Pemasukan jurnal proyek (migrasi 078): ubah nilai/tanggal di jurnal
+  lead_links?: {
+    lead: {
+      id: string;
+      number: string;
+      customer: string;
+      value: number;
+      units: number;
+      product_code: string | null;
+      items: { product_code: string | null; units: number; value: number }[];
+      notes: string | null;
+      stage: string;
+      paid_on: string | null;
+    } | null;
+  }[];
 };
 
 export const REVENUE_COLUMNS =
-  "id, revenue_date, amount, allocation, status, description, project_tx_id, creator:employees!revenues_created_by_fkey(full_name), project:aqua_projects(type)";
+  "id, revenue_date, amount, allocation, status, description, aqua_project_id, project_tx_id, creator:employees!revenues_created_by_fkey(full_name), project:aqua_projects(id, number, name, type), lead_links:revenue_leads(lead:sales_leads(id, number, customer, value, units, product_code, items, notes, stage, paid_on))";
 
 // Dana masuk proyek Aquagrowth = modal investor, bukan penjualan (keputusan Athar 4 Des 2026, audit D-1): tidak dihitung
 // ke target. Sejak migrasi 077 dicatat di jurnal proyek (Modal masuk); baris pendapatan lama tetap ada tetapi dilewati.

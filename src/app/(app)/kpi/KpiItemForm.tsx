@@ -6,7 +6,7 @@ import { DEPT_ORDER, type KpiItem } from "@/lib/kpi";
 import { deleteKpiItem, saveKpiItem, type KpiInput } from "./actions";
 
 const inputClass =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-colors focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
 const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
 const hint = "font-normal text-slate-500";
 
@@ -24,11 +24,13 @@ export default function KpiItemForm({
   defaultDept,
   options,
   onDone,
+  onSaved,
 }: {
   item: KpiItem | null;
   defaultDept: string;
   options: KpiFormOptions;
   onDone: () => void;
+  onSaved?: (kind: "create" | "update" | "delete") => void;
 }) {
   const router = useRouter();
   const [f, setF] = useState<KpiInput>({
@@ -60,6 +62,7 @@ export default function KpiItemForm({
     const res = await saveKpiItem(f, item?.id ?? null);
     setPending(false);
     if (!res.ok) return setError(res.message);
+    onSaved?.(item ? "update" : "create");
     onDone();
     router.refresh();
   }
@@ -70,142 +73,186 @@ export default function KpiItemForm({
     const res = await deleteKpiItem(item.id);
     setPending(false);
     if (!res.ok) return setError(res.message);
+    onSaved?.("delete");
     onDone();
     router.refresh();
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-xl border border-brand-200 bg-brand-50/40 p-3">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[8rem_10rem_1fr]">
-        <label className={labelClass}>
-          Departemen
-          <select value={f.dept_code} onChange={(e) => set({ dept_code: e.target.value })} className={inputClass}>
-            {DEPT_ORDER.filter((d) => options.depts.includes(d)).map((d) => (
-              <option key={d}>{d}</option>
-            ))}
-          </select>
-        </label>
-        <label className={labelClass}>
-          <span>
-            Kode objective <span className={hint}>(mis. BDS-A.1)</span>
-          </span>
-          <input
-            required
-            list={`kpi-obj-${item?.id ?? "baru"}`}
-            value={f.objective_code}
-            onChange={(e) => {
-              const code = e.target.value;
-              const found = objectives.find((o) => o.code === code);
-              set({ objective_code: code, ...(found ? { objective: found.objective } : {}) });
-            }}
-            className={inputClass}
-          />
-          <datalist id={`kpi-obj-${item?.id ?? "baru"}`}>
-            {objectives.map((o) => (
-              <option key={o.code} value={o.code}>
-                {o.objective}
-              </option>
-            ))}
-          </datalist>
-        </label>
-        <label className={labelClass}>
-          Objective
-          <input required value={f.objective} onChange={(e) => set({ objective: e.target.value })} className={inputClass} />
-        </label>
+    <form onSubmit={submit} className="anim-page-in flex flex-col gap-4 rounded-2xl border border-brand-200 bg-brand-50/40 p-4">
+      <div className="flex items-center justify-between gap-2 border-b border-brand-200/70 pb-3">
+        <div>
+          <h3 className="text-base font-semibold text-slate-900">{item ? "Ubah detail item KPI" : "Tambah item KPI baru"}</h3>
+          <p className="text-xs text-slate-600">Tentukan objective, uraian indikator, PIC penanggung jawab, dan target capaiannya.</p>
+        </div>
+        <button
+          type="button"
+          onClick={onDone}
+          className="rounded-lg px-2.5 py-1 text-sm font-medium text-slate-600 transition-colors hover:bg-white/80 hover:text-slate-900"
+        >
+          Tutup
+        </button>
       </div>
-      <label className={labelClass}>
-        Item KPI
-        <textarea required rows={2} value={f.item} onChange={(e) => set({ item: e.target.value })} className={inputClass} />
-      </label>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className={labelClass}>
-          PIC
-          <select
-            value={f.pic_type === "department" ? "__dept" : f.pic_id}
-            onChange={(e) =>
-              e.target.value === "__dept" ? set({ pic_type: "department", pic_id: "" }) : set({ pic_type: "person", pic_id: e.target.value })
-            }
-            className={inputClass}
-          >
-            <option value="" disabled>
-              Pilih PIC
-            </option>
-            <option value="__dept">Departemen {f.dept_code} (semua anggota)</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.full_name}
-                {p.dept_code ? ` (${p.dept_code})` : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="grid grid-cols-2 gap-2">
+
+      {/* Kelompok 1: Identitas & Objective */}
+      <div className="flex flex-col gap-3">
+        <p className="text-xs font-semibold text-brand-900">1. Objective & uraian KPI</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[8rem_11rem_1fr]">
           <label className={labelClass}>
-            Target
-            <input
-              type="number"
-              step="any"
-              min={0}
-              value={f.target_value ?? ""}
-              onChange={(e) => set({ target_value: e.target.value === "" ? null : Number(e.target.value) })}
-              className={inputClass}
-            />
+            Departemen
+            <select value={f.dept_code} onChange={(e) => set({ dept_code: e.target.value })} className={inputClass}>
+              {DEPT_ORDER.filter((d) => options.depts.includes(d)).map((d) => (
+                <option key={d}>{d}</option>
+              ))}
+            </select>
           </label>
           <label className={labelClass}>
-            Satuan
-            <input value={f.target_unit} onChange={(e) => set({ target_unit: e.target.value })} placeholder="mis. lead" className={inputClass} />
+            <span>
+              Kode objective <span className={hint}>(mis. BDS-A.1)</span>
+            </span>
+            <input
+              required
+              list={`kpi-obj-${item?.id ?? "baru"}`}
+              value={f.objective_code}
+              onChange={(e) => {
+                const code = e.target.value;
+                const found = objectives.find((o) => o.code === code);
+                set({ objective_code: code, ...(found ? { objective: found.objective } : {}) });
+              }}
+              className={inputClass}
+            />
+            <datalist id={`kpi-obj-${item?.id ?? "baru"}`}>
+              {objectives.map((o) => (
+                <option key={o.code} value={o.code}>
+                  {o.objective}
+                </option>
+              ))}
+            </datalist>
+          </label>
+          <label className={labelClass}>
+            Nama objective
+            <input required value={f.objective} onChange={(e) => set({ objective: e.target.value })} className={inputClass} />
           </label>
         </div>
         <label className={labelClass}>
-          Periode target
-          <select value={f.target_period} onChange={(e) => set({ target_period: e.target.value as KpiInput["target_period"] })} className={inputClass}>
-            <option value="">-</option>
-            <option value="quarter">Per kuartal</option>
-          </select>
-        </label>
-        <label className={labelClass}>
-          <span>
-            Minggu target <span className={hint}>(bulan-minggu, mis. 9-W1;9-W2)</span>
-          </span>
-          <input value={f.target_weeks} onChange={(e) => set({ target_weeks: e.target.value })} className={inputClass} />
+          Uraian item KPI
+          <textarea
+            required
+            rows={2}
+            value={f.item}
+            onChange={(e) => set({ item: e.target.value })}
+            placeholder="Contoh: Mendapatkan 20 prospek tambak baru di wilayah Jawa Tengah"
+            className={inputClass}
+          />
         </label>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className={labelClass}>
-          <span>
-            Program terkait <span className={hint}>(boleh kosong)</span>
-          </span>
-          <select value={f.program_id} onChange={(e) => set({ program_id: e.target.value })} className={inputClass}>
-            <option value="">Tanpa program</option>
-            {options.programs.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
+
+      {/* Kelompok 2: PIC & Target */}
+      <div className="flex flex-col gap-3 border-t border-brand-200/60 pt-3">
+        <p className="text-xs font-semibold text-brand-900">2. Penanggung jawab (PIC) & target</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className={labelClass}>
+            PIC
+            <select
+              value={f.pic_type === "department" ? "__dept" : f.pic_id}
+              onChange={(e) =>
+                e.target.value === "__dept" ? set({ pic_type: "department", pic_id: "" }) : set({ pic_type: "person", pic_id: e.target.value })
+              }
+              className={inputClass}
+            >
+              <option value="" disabled>
+                Pilih PIC
               </option>
-            ))}
-            {f.program_id && !options.programs.some((p) => p.id === f.program_id) && <option value={f.program_id}>Program saat ini</option>}
-          </select>
-        </label>
-        <label className={labelClass}>
-          <span>
-            Realisasi otomatis dari target <span className={hint}>(untuk KPI pendapatan; boleh kosong)</span>
-          </span>
-          <select value={f.alloc_label} onChange={(e) => set({ alloc_label: e.target.value })} className={inputClass}>
-            <option value="">Diketik manual</option>
-            {options.allocLabels.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-            {f.alloc_label && !options.allocLabels.includes(f.alloc_label) && <option value={f.alloc_label}>{f.alloc_label}</option>}
-          </select>
-        </label>
+              <option value="__dept">Departemen {f.dept_code} (semua anggota)</option>
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.full_name}
+                  {p.dept_code ? ` (${p.dept_code})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className={labelClass}>
+              Target angka
+              <input
+                type="number"
+                step="any"
+                min={0}
+                value={f.target_value ?? ""}
+                placeholder="opsional"
+                onChange={(e) => set({ target_value: e.target.value === "" ? null : Number(e.target.value) })}
+                className={inputClass}
+              />
+            </label>
+            <label className={labelClass}>
+              Satuan
+              <input value={f.target_unit} onChange={(e) => set({ target_unit: e.target.value })} placeholder="mis. lead, unit, Rp" className={inputClass} />
+            </label>
+          </div>
+          <label className={labelClass}>
+            Periode target
+            <select value={f.target_period} onChange={(e) => set({ target_period: e.target.value as KpiInput["target_period"] })} className={inputClass}>
+              <option value="">Tidak ditentukan</option>
+              <option value="quarter">Per kuartal</option>
+            </select>
+          </label>
+          <label className={labelClass}>
+            <span>
+              Minggu target <span className={hint}>(mis. 9-W1;9-W2)</span>
+            </span>
+            <input value={f.target_weeks} onChange={(e) => set({ target_weeks: e.target.value })} placeholder="bulan-minggu" className={inputClass} />
+          </label>
+        </div>
       </div>
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={pending} className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
-          {pending ? "Menyimpan..." : item ? "Simpan perubahan" : "Tambah item"}
+
+      {/* Kelompok 3: Keterkaitan opsional */}
+      <div className="flex flex-col gap-3 border-t border-brand-200/60 pt-3">
+        <p className="text-xs font-semibold text-brand-900">3. Tautan program & realisasi otomatis (opsional)</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className={labelClass}>
+            Program terkait
+            <select value={f.program_id} onChange={(e) => set({ program_id: e.target.value })} className={inputClass}>
+              <option value="">Tanpa program</option>
+              {options.programs.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              {f.program_id && !options.programs.some((p) => p.id === f.program_id) && <option value={f.program_id}>Program saat ini</option>}
+            </select>
+          </label>
+          <label className={labelClass}>
+            <span>
+              Ambil angka otomatis dari Target kuartal <span className={hint}>(untuk KPI pendapatan)</span>
+            </span>
+            <select value={f.alloc_label} onChange={(e) => set({ alloc_label: e.target.value })} className={inputClass}>
+              <option value="">Diisi manual oleh PIC</option>
+              {options.allocLabels.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+              {f.alloc_label && !options.allocLabels.includes(f.alloc_label) && <option value={f.alloc_label}>{f.alloc_label}</option>}
+            </select>
+          </label>
+        </div>
+      </div>
+
+      {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button
+          type="submit"
+          disabled={pending}
+          className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-800 disabled:opacity-60"
+        >
+          {pending ? "Menyimpan..." : item ? "Simpan perubahan" : "Tambah item KPI"}
         </button>
-        <button type="button" onClick={onDone} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm text-slate-700 hover:bg-slate-100">
+        <button
+          type="button"
+          onClick={onDone}
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+        >
           Batal
         </button>
         {item && (
@@ -213,7 +260,7 @@ export default function KpiItemForm({
             type="button"
             disabled={pending}
             onClick={remove}
-            className="ml-auto rounded-lg border border-red-300 bg-white px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+            className="ml-auto rounded-lg border border-red-200 bg-white px-3.5 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 disabled:opacity-60"
           >
             Hapus item
           </button>
@@ -223,15 +270,28 @@ export default function KpiItemForm({
   );
 }
 
-// Tombol "+ Tambah item KPI" di atas daftar.
-export function NewKpiItem({ defaultDept, options }: { defaultDept: string; options: KpiFormOptions }) {
-  const [open, setOpen] = useState(false);
+// Tombol "+ Tambah item KPI" yang dapat dikendalikan dari luar atau mandiri.
+export function NewKpiItem({
+  defaultDept,
+  options,
+  open: controlledOpen,
+  onOpenChange,
+}: {
+  defaultDept: string;
+  options: KpiFormOptions;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = onOpenChange ?? setInternalOpen;
+
   if (!open) {
     return (
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="self-start rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-800"
+        className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-800"
       >
         + Tambah item KPI
       </button>

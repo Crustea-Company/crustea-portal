@@ -125,7 +125,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
           <Link
             key={s.type}
             href={href({ jenis: type === s.type ? null : s.type })}
-            className={`flex flex-col gap-0.5 rounded-2xl border bg-white p-3 shadow-sm hover:border-brand-300 ${
+            className={`card-hover flex flex-col gap-0.5 rounded-2xl border bg-white p-3 shadow-sm hover:border-brand-300 ${
               type === s.type ? "border-brand-600 ring-2 ring-brand-600/20" : "border-slate-200"
             }`}
           >
@@ -200,7 +200,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
                 <li key={p.id}>
                   <Link
                     href={`/projects/${p.id}`}
-                    className="flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm hover:border-brand-300 sm:flex-row sm:items-center sm:justify-between"
+                    className="card-hover flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm hover:border-brand-300 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">

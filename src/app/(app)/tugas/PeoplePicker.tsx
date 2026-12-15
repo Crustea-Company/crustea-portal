@@ -118,21 +118,25 @@ export default function PeoplePicker({
       <div className="max-h-60 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1">
         {tab === "own" ? (
           own.length ? (
-            <ul>{own.map(row)}</ul>
+            <ul key="own" className="anim-fade-in">
+              {own.map(row)}
+            </ul>
           ) : (
-            <p className="p-3 text-center text-xs text-slate-500">Tidak ada nama yang cocok.</p>
+            <p className="anim-fade-in p-3 text-center text-xs text-slate-500">Tidak ada nama yang cocok.</p>
           )
         ) : otherGroups.length ? (
-          otherGroups.map((g) => (
-            <div key={g.dept.code} className="mb-1">
-              <p className="sticky top-0 bg-slate-50 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                {g.dept.code} · {g.dept.name}
-              </p>
-              <ul>{g.people.map(row)}</ul>
-            </div>
-          ))
+          <div key="other" className="anim-fade-in">
+            {otherGroups.map((g) => (
+              <div key={g.dept.code} className="mb-1">
+                <p className="sticky top-0 bg-slate-50 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  {g.dept.code} · {g.dept.name}
+                </p>
+                <ul>{g.people.map(row)}</ul>
+              </div>
+            ))}
+          </div>
         ) : (
-          <p className="p-3 text-center text-xs text-slate-500">Tidak ada nama yang cocok.</p>
+          <p className="anim-fade-in p-3 text-center text-xs text-slate-500">Tidak ada nama yang cocok.</p>
         )}
       </div>
     </div>

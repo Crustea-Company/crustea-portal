@@ -102,9 +102,9 @@ export default function BulkBar({
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
+    <div className="anim-sheet-up fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
       {open && (
-        <div className="mx-auto max-h-[60vh] max-w-6xl overflow-y-auto border-b border-slate-100 px-4 py-3">
+        <div className="anim-page-in mx-auto max-h-[60vh] max-w-6xl overflow-y-auto border-b border-slate-100 px-4 py-3">
           <p className="mb-2 text-sm font-semibold text-slate-800">Ubah {count} tugas terpilih</p>
           <p className="mb-3 text-xs text-slate-500">Isi hanya yang ingin diubah. Kolom yang dibiarkan tidak akan berubah.</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -155,7 +155,7 @@ export default function BulkBar({
               </button>
             )}
             {pickPic && (
-              <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="anim-page-in mt-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
                 <PeoplePicker
                   employees={employees}
                   departments={departments}

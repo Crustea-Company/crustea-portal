@@ -24,6 +24,7 @@ const TITLES: [string, string][] = [
   ["/pengajuan/pengadaan", "Pengadaan"],
   ["/pengajuan/komisi", "Klaim Komisi"],
   ["/pengajuan", "Pengajuan"],
+  ["/penjualan", "Penjualan"],
   ["/prosedur", "Prosedur"],
   ["/produk", "Produk & Komisi"],
   ["/profil", "Profil saya"],
@@ -64,6 +65,16 @@ export default function AppShell({
 
   // Tutup laci menu di HP setiap pindah halaman.
   useEffect(() => setDrawerOpen(false), [pathname]);
+
+  // Tutup laci menu di HP saat tombol Escape ditekan.
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
 
   const title = pathname === "/" ? "Beranda" : (TITLES.find(([p]) => pathname.startsWith(p))?.[1] ?? "Crustea Portal");
 
@@ -115,9 +126,14 @@ export default function AppShell({
   return (
     <div className="min-h-screen lg:flex">
       {/* Sidebar layar lebar */}
-      {!collapsed && (
-        <aside className="sticky top-0 hidden h-screen w-64 shrink-0 border-r border-slate-200 lg:block">{sidebar}</aside>
-      )}
+      <aside
+        aria-hidden={collapsed}
+        className={`sticky top-0 hidden h-screen shrink-0 overflow-hidden transition-[width,opacity,visibility] duration-200 ease-out lg:block ${
+          collapsed ? "pointer-events-none invisible w-0 border-r-0 opacity-0" : "w-64 border-r border-slate-200 opacity-100"
+        }`}
+      >
+        <div className="h-full w-64">{sidebar}</div>
+      </aside>
 
       {/* Laci menu di HP */}
       {drawerOpen && (
@@ -126,9 +142,9 @@ export default function AppShell({
             type="button"
             aria-label="Tutup menu"
             onClick={() => setDrawerOpen(false)}
-            className="absolute inset-0 bg-slate-900/40"
+            className="anim-fade-in no-press absolute inset-0 bg-slate-900/40"
           />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85%] shadow-xl">{sidebar}</aside>
+          <aside className="anim-drawer-left absolute inset-y-0 left-0 w-72 max-w-[85%] shadow-xl">{sidebar}</aside>
         </div>
       )}
 
@@ -167,7 +183,9 @@ export default function AppShell({
             <NotificationBell pushKey={pushKey} />
           </div>
         </StickyHeader>
-        {children}
+        <div key={pathname} className="anim-page-in">
+          {children}
+        </div>
         <PushPrompt publicKey={pushKey} />
       </div>
     </div>

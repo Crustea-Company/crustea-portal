@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
 import {
@@ -95,8 +95,15 @@ export default function RabEditor({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+  const [lastAdded, setLastAdded] = useState<string | null>(null);
   const r = useMemo(() => computeRab(d), [d]);
   const ro = readOnly;
+
+  useEffect(() => {
+    if (!lastAdded) return;
+    const t = setTimeout(() => setLastAdded(null), 950);
+    return () => clearTimeout(t);
+  }, [lastAdded]);
 
   const patch = <K extends keyof RabData>(key: K, value: Partial<RabData[K]>) =>
     setD((x) => ({ ...x, [key]: { ...(x[key] as object), ...value } }));
@@ -104,7 +111,8 @@ export default function RabEditor({
     setD((x) => ({ ...x, [s]: (x[s] as RabData[S][number][]).map((l, j) => (j === i ? { ...l, ...value } : l)) }));
   const removeLine = (s: Section | "revenue", i: number) =>
     setD((x) => ({ ...x, [s]: (x[s] as unknown[]).filter((_, j) => j !== i) }));
-  const addLine = (s: Section | "revenue") =>
+  const addLine = (s: Section | "revenue") => {
+    setLastAdded(`${s}-${(d[s] as unknown[]).length}`);
     setD((x) => {
       const base: CostLine = { desc: "", qty: 1, uom: "", volume: 1, price: 0, note: "" };
       const line =
@@ -115,6 +123,7 @@ export default function RabEditor({
             : base;
       return { ...x, [s]: [...(x[s] as unknown[]), line] };
     });
+  };
 
   function useTemplate() {
     const empty = d.capex.length + d.workcap.length + d.opex.length + d.revenue.length === 0;
@@ -176,7 +185,7 @@ export default function RabEditor({
         ) : (
         <ol className="flex flex-col gap-2">
           {lines.map((l, i) => (
-            <li key={i} className="flex flex-col gap-2 rounded-xl bg-slate-50 p-3">
+            <li key={i} className={`flex flex-col gap-2 rounded-xl bg-slate-50 p-3 ${lastAdded === `${s}-${i}` ? "anim-page-in anim-flash" : ""}`}>
               <div className="flex items-start gap-2">
                 <span className="mt-2.5 w-6 shrink-0 text-xs font-semibold text-slate-500">{i + 1}.</span>
                 <input
@@ -361,7 +370,7 @@ export default function RabEditor({
         ) : (
         <ol className="flex flex-col gap-2">
           {d.revenue.map((l, i) => (
-            <li key={i} className="flex flex-col gap-2 rounded-xl bg-slate-50 p-3">
+            <li key={i} className={`flex flex-col gap-2 rounded-xl bg-slate-50 p-3 ${lastAdded === `revenue-${i}` ? "anim-page-in anim-flash" : ""}`}>
               <div className="flex items-start gap-2">
                 <span className="mt-2.5 w-6 shrink-0 text-xs font-semibold text-slate-500">{i + 1}.</span>
                 <input type="text" aria-label="Uraian pendapatan" placeholder="Uraian (mis. Panen parsial 1)" disabled={ro} value={l.desc} onChange={(e) => setLine("revenue", i, { desc: e.target.value })} className={inputClass} />
@@ -543,7 +552,7 @@ export default function RabEditor({
         {d.timeline.length === 0 && <p className="text-sm text-slate-500">Belum ada kegiatan.</p>}
         <ol className="flex flex-col gap-2">
           {d.timeline.map((t, i) => (
-            <li key={i} className="grid grid-cols-[1fr_9rem_auto] items-end gap-2">
+            <li key={i} className={`grid grid-cols-[1fr_9rem_auto] items-end gap-2 rounded-lg ${lastAdded === `timeline-${i}` ? "anim-page-in anim-flash p-1" : ""}`}>
               <label className={labelClass}>
                 Kegiatan
                 <input type="text" disabled={ro} value={t.activity} onChange={(e) => setD((x) => ({ ...x, timeline: x.timeline.map((y, j) => (j === i ? { ...y, activity: e.target.value } : y)) }))} className={inputClass} />
@@ -561,7 +570,14 @@ export default function RabEditor({
           ))}
         </ol>
         {!ro && (
-          <button type="button" onClick={() => setD((x) => ({ ...x, timeline: [...x.timeline, { activity: "", when: "" }] }))} className="self-start rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+          <button
+            type="button"
+            onClick={() => {
+              setLastAdded(`timeline-${d.timeline.length}`);
+              setD((x) => ({ ...x, timeline: [...x.timeline, { activity: "", when: "" }] }));
+            }}
+            className="self-start rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
             + Tambah kegiatan
           </button>
         )}
@@ -577,8 +593,8 @@ export default function RabEditor({
             Total modal <span className="font-bold tabular-nums text-brand-800">{rp(r.capital)}</span> · laba bersih/siklus{" "}
             <span className="font-semibold tabular-nums">{rp(r.netProfit)}</span> · ROI/tahun {pct(r.roiYear)}
           </p>
-          {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-          {saved && <p className="text-sm text-brand-800">{saved}</p>}
+          {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          {saved && <p className="anim-pop-in text-sm text-brand-800">{saved}</p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={pending} onClick={() => save(false)} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">
               {pending ? "Menyimpan..." : "Simpan draf"}

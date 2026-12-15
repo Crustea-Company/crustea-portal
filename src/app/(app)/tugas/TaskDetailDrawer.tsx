@@ -80,8 +80,15 @@ export default function TaskDetailDrawer({
   const [editNoteText, setEditNoteText] = useState("");
   const [pickedDelegate, setPickedDelegate] = useState<string | null>(null);
   const [remValue, setRemValue] = useState(reminder ? toWibInput(reminder) : tomorrowAt9(today));
+  const [flashNoteId, setFlashNoteId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
+
+  useEffect(() => {
+    if (!flashNoteId) return;
+    const t = setTimeout(() => setFlashNoteId(null), 950);
+    return () => clearTimeout(t);
+  }, [flashNoteId]);
 
   useEffect(() => {
     setSubPanel(null);
@@ -115,6 +122,7 @@ export default function TaskDetailDrawer({
       const res = await addNote(task.id, draftNote);
       if (!res.ok) return setErr(res.message);
       onNotesChange(task.id, [...notes, res.note]);
+      setFlashNoteId(res.note.id);
       setDraftNote("");
     });
 
@@ -169,11 +177,11 @@ export default function TaskDetailDrawer({
     });
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40" onClick={onClose}>
+    <div className="anim-fade-in fixed inset-0 z-50 flex justify-end bg-slate-900/40" onClick={onClose}>
       <aside
         onClick={(e) => e.stopPropagation()}
         aria-label={`Detail tugas ${task.code ?? task.title}`}
-        className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl"
+        className="anim-drawer-right flex h-full w-full max-w-xl flex-col bg-white shadow-2xl"
       >
         {/* Header panel */}
         <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5">
@@ -282,11 +290,11 @@ export default function TaskDetailDrawer({
             </div>
           </div>
 
-          {err && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{err}</p>}
+          {err && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{err}</p>}
 
           {/* Sub-panel Delegasi */}
           {subPanel === "delegate" && editable && (
-            <div className="flex flex-col gap-2 rounded-xl border border-brand-200 bg-brand-50/60 p-3 text-xs">
+            <div className="anim-page-in flex flex-col gap-2 rounded-xl border border-brand-200 bg-brand-50/60 p-3 text-xs">
               <p className="font-semibold text-slate-800">Delegasikan (tambah PIC baru)</p>
               <PeoplePicker
                 employees={employees}
@@ -321,7 +329,7 @@ export default function TaskDetailDrawer({
 
           {/* Sub-panel Pengingat pribadi */}
           {subPanel === "reminder" && (
-            <div className="flex flex-col gap-2 rounded-xl border border-violet-200 bg-violet-50 p-3 text-xs">
+            <div className="anim-page-in flex flex-col gap-2 rounded-xl border border-violet-200 bg-violet-50 p-3 text-xs">
               <label className="flex flex-col gap-1 font-semibold text-violet-900">
                 Pengingat pribadi (hanya untuk Anda)
                 <input
@@ -509,7 +517,12 @@ export default function TaskDetailDrawer({
             {notes.map((n) => {
               const mine = n.author_id === me.id;
               return (
-                <div key={n.id} className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-xs">
+                <div
+                  key={n.id}
+                  className={`rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 text-xs ${
+                    flashNoteId === n.id ? "anim-page-in anim-flash" : ""
+                  }`}
+                >
                   <p className="text-slate-500">
                     <span className="font-semibold text-slate-800">{nameOf(n.author_id)}</span> ·{" "}
                     {formatDateTime(n.created_at)}

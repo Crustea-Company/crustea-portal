@@ -199,24 +199,38 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       )}
 
       <ol className="flex gap-1 overflow-x-auto pb-1" aria-label="Tahap proyek">
-        {steps.map((s) => (
-          <li
-            key={s}
-            title={STAGE_LABEL[s]}
-            className={`h-2 min-w-6 flex-1 rounded-full ${p.stage !== "cancelled" && stageRank(s) <= rank ? "bg-brand-600" : "bg-slate-200"}`}
-          />
-        ))}
+        {steps.map((s, i) => {
+          const reached = p.stage !== "cancelled" && stageRank(s) <= rank;
+          return (
+            <li
+              key={s}
+              title={STAGE_LABEL[s]}
+              className={`h-2 min-w-6 flex-1 rounded-full ${reached ? "anim-bar-grow bg-brand-600" : "bg-slate-200"}`}
+              style={reached ? { animationDelay: `${i * 35}ms`, animationFillMode: "backwards" } : undefined}
+            />
+          );
+        })}
       </ol>
 
-      {editor && (
+      {(p.stage !== "cancelled" || editor) && (
         <div className="flex flex-wrap gap-2">
-          <Link
-            href={`/projects/${p.id}/ubah`}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Ubah data peluang
-          </Link>
-          {manager && p.stage === "opportunity" && !p.plan_id && <DeleteProjectButton id={p.id} />}
+          {p.stage !== "cancelled" && (
+            <Link
+              href={`/projects/dashboard?proyek=${p.id}`}
+              className="rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-800"
+            >
+              Buka dashboard realisasi →
+            </Link>
+          )}
+          {editor && (
+            <Link
+              href={`/projects/${p.id}/ubah`}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              Ubah data peluang
+            </Link>
+          )}
+          {editor && manager && p.stage === "opportunity" && !p.plan_id && <DeleteProjectButton id={p.id} />}
         </div>
       )}
 

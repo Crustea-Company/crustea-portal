@@ -1,7 +1,7 @@
 // Kerangka halaman yang langsung tampil saat pindah menu, sementara data dimuat dari database.
 export default function Loading() {
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6" aria-busy="true" aria-label="Memuat halaman">
+    <main className="anim-fade-in mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6" aria-busy="true" aria-label="Memuat halaman">
       <div className="flex flex-col gap-2">
         <div className="h-3 w-24 animate-pulse rounded bg-slate-200" />
         <div className="h-7 w-56 animate-pulse rounded bg-slate-200" />

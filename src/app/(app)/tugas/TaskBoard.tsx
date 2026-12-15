@@ -167,8 +167,15 @@ export default function TaskBoard(props: Props) {
   const [donePromptTask, setDonePromptTask] = useState<Task | null>(null);
   const [editing, setEditing] = useState<Task | "new" | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [flashTaskId, setFlashTaskId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!flashTaskId) return;
+    const t = setTimeout(() => setFlashTaskId(null), 950);
+    return () => clearTimeout(t);
+  }, [flashTaskId]);
 
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -236,6 +243,7 @@ export default function TaskBoard(props: Props) {
         setMessage({ ok: false, text: result.message });
         return;
       }
+      setFlashTaskId(task.id);
       // Tawaran ramah catat Log Kerja saat tugas ditandai Selesai.
       if (status === "done" && previous !== "done") {
         setDonePromptTask({ ...task, status: "done" });
@@ -391,6 +399,7 @@ export default function TaskBoard(props: Props) {
 
   const handleQuickLogSaved = (log: TaskWorkLog, msg: string) => {
     setWorkLogs((prev) => [log, ...prev]);
+    if (log.task_id) setFlashTaskId(log.task_id);
     setQuickLogTask(null);
     setDonePromptTask(null);
     setMessage({ ok: true, text: msg });
@@ -466,7 +475,7 @@ export default function TaskBoard(props: Props) {
       {props.guide && <div className="mb-3">{props.guide}</div>}
 
       {showExcel && (
-        <div className="mb-3 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-xs">
+        <div className="anim-page-in mb-3 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-xs">
           <div className="flex items-center justify-between">
             <p className="font-semibold text-slate-800">Ubah banyak tugas lewat Excel</p>
             <button type="button" onClick={() => setShowExcel(false)} className="text-xs text-slate-500 hover:text-slate-800">
@@ -624,7 +633,7 @@ export default function TaskBoard(props: Props) {
 
         {/* Panel filter lanjutan (buka-tutup) */}
         {showMoreFilters && (
-          <div className="grid grid-cols-1 gap-2 border-t border-slate-100 pt-2 sm:grid-cols-2 lg:grid-cols-6">
+          <div className="anim-page-in grid grid-cols-1 gap-2 border-t border-slate-100 pt-2 sm:grid-cols-2 lg:grid-cols-6">
             <select
               aria-label="PIC"
               value={filters.pic}
@@ -703,14 +712,14 @@ export default function TaskBoard(props: Props) {
       </div>
 
       {!covered && (
-        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <p className="anim-fade-in mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
           Memuat tugas untuk pilihan sprint ini…
         </p>
       )}
 
       {message && (
         <div
-          className={`mb-3 flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium ${
+          className={`anim-pop-in mb-3 flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium ${
             message.ok
               ? "border-brand-200 bg-brand-50 text-brand-800"
               : "border-red-200 bg-red-50 text-red-800"
@@ -725,11 +734,14 @@ export default function TaskBoard(props: Props) {
 
       {/* Konten Utama */}
       {visible.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+        <div
+          key={`${activeFocus}-${filters.view}-empty`}
+          className="anim-fade-in rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500"
+        >
           Tidak ada tugas yang cocok dengan filter ini.
         </div>
       ) : filters.view === "list" ? (
-        <div className="flex flex-col gap-5">
+        <div key={`${activeFocus}-list-${groupBy}`} className="anim-page-in flex flex-col gap-5">
           {listGroups.map((g) => (
             <section key={g.key}>
               {g.label && (
@@ -753,6 +765,7 @@ export default function TaskBoard(props: Props) {
                     nameOf={nameOf}
                     highlight={terms}
                     highlighted={highlightId === t.id}
+                    flashing={flashTaskId === t.id}
                     selectMode={selectMode}
                     selected={selected.has(t.id)}
                     onToggleSelect={() => toggleSelect(t.id)}
@@ -767,7 +780,10 @@ export default function TaskBoard(props: Props) {
         </div>
       ) : filters.view === "kanban" ? (
         /* Kanban Terpadu (4 kolom, tidak 7 papan bertumpuk) */
-        <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
+        <div
+          key={`${activeFocus}-kanban`}
+          className="anim-page-in -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0"
+        >
           {STATUS_ORDER.map((status) => {
             const col = visible.filter((t) => t.status === status);
             return (
@@ -792,6 +808,7 @@ export default function TaskBoard(props: Props) {
                       me={me}
                       nameOf={nameOf}
                       highlight={terms}
+                      flashing={flashTaskId === t.id}
                       selectMode={selectMode}
                       selected={selected.has(t.id)}
                       onToggleSelect={() => toggleSelect(t.id)}
@@ -812,30 +829,33 @@ export default function TaskBoard(props: Props) {
         </div>
       ) : (
         /* Tampilan Per PIC Terpadu */
-        <UnifiedPicColumns
-          tasks={visible}
-          onlyPic={filters.pic === "saya" ? me.id : filters.pic}
-          nameOf={nameOf}
-          logsByTask={logsByTask}
-          renderCard={(t) => (
-            <KanbanCard
-              key={t.id}
-              task={t}
-              notesCount={(notesByTask.get(t.id) ?? []).length}
-              logSummary={logsByTask.get(t.id)}
-              today={today}
-              me={me}
-              nameOf={nameOf}
-              highlight={terms}
-              selectMode={selectMode}
-              selected={selected.has(t.id)}
-              onToggleSelect={() => toggleSelect(t.id)}
-              onChangeStatus={(s) => changeStatus(t, s)}
-              onOpenDetail={() => setDetailTaskId(t.id)}
-              onOpenQuickLog={() => setQuickLogTask(t)}
-            />
-          )}
-        />
+        <div key={`${activeFocus}-pic`} className="anim-page-in">
+          <UnifiedPicColumns
+            tasks={visible}
+            onlyPic={filters.pic === "saya" ? me.id : filters.pic}
+            nameOf={nameOf}
+            logsByTask={logsByTask}
+            renderCard={(t) => (
+              <KanbanCard
+                key={t.id}
+                task={t}
+                notesCount={(notesByTask.get(t.id) ?? []).length}
+                logSummary={logsByTask.get(t.id)}
+                today={today}
+                me={me}
+                nameOf={nameOf}
+                highlight={terms}
+                flashing={flashTaskId === t.id}
+                selectMode={selectMode}
+                selected={selected.has(t.id)}
+                onToggleSelect={() => toggleSelect(t.id)}
+                onChangeStatus={(s) => changeStatus(t, s)}
+                onOpenDetail={() => setDetailTaskId(t.id)}
+                onOpenQuickLog={() => setQuickLogTask(t)}
+              />
+            )}
+          />
+        </div>
       )}
 
       {/* Panel Detail Samping (Slide-over) */}
@@ -895,6 +915,7 @@ export default function TaskBoard(props: Props) {
           onClose={() => setEditing(null)}
           onSaved={(task, isNew) => {
             setTasks((ts) => (isNew ? [task, ...ts] : ts.map((t) => (t.id === task.id ? task : t))));
+            setFlashTaskId(task.id);
             setEditing(null);
             setMessage({
               ok: true,
@@ -906,7 +927,7 @@ export default function TaskBoard(props: Props) {
 
       {/* Tawaran Catat Log Kerja saat tugas ditandai Selesai */}
       {donePromptTask && !quickLogTask && !selectMode && (
-        <div className="fixed bottom-4 right-4 z-40 max-w-sm rounded-2xl border border-brand-600 bg-white p-3.5 shadow-xl">
+        <div className="anim-pop-in fixed bottom-4 right-4 z-40 max-w-sm rounded-2xl border border-brand-600 bg-white p-3.5 shadow-xl">
           <p className="text-xs font-bold text-brand-800">Tugas ditandai Selesai!</p>
           <p className="mt-0.5 line-clamp-2 text-xs text-slate-700">
             Mau sekalian catat pekerjaan{" "}
@@ -975,6 +996,7 @@ function TaskListRow({
   nameOf,
   highlight,
   highlighted,
+  flashing,
   selectMode,
   selected,
   onToggleSelect,
@@ -991,6 +1013,7 @@ function TaskListRow({
   nameOf: (id: string) => string;
   highlight: string[];
   highlighted: boolean;
+  flashing: boolean;
   selectMode: boolean;
   selected: boolean;
   onToggleSelect: () => void;
@@ -1015,7 +1038,7 @@ function TaskListRow({
             : overdue
               ? "bg-red-50/20"
               : ""
-      }`}
+      } ${flashing ? "anim-flash" : ""}`}
     >
       {/* Bagian Kiri: Checkbox, Status, Kode, Judul, Badge */}
       <div className="flex min-w-0 flex-1 items-start gap-2.5 md:items-center">
@@ -1151,6 +1174,7 @@ function KanbanCard({
   me,
   nameOf,
   highlight,
+  flashing,
   selectMode,
   selected,
   onToggleSelect,
@@ -1165,6 +1189,7 @@ function KanbanCard({
   me: Pick<Employee, "id" | "app_role" | "dept_code">;
   nameOf: (id: string) => string;
   highlight: string[];
+  flashing: boolean;
   selectMode: boolean;
   selected: boolean;
   onToggleSelect: () => void;
@@ -1181,9 +1206,9 @@ function KanbanCard({
     <article
       id={`task-${task.id}`}
       onClick={onOpenDetail}
-      className={`cursor-pointer rounded-xl border bg-white p-2.5 text-xs shadow-2xs transition-colors hover:border-brand-500 ${
+      className={`card-hover cursor-pointer rounded-xl border bg-white p-2.5 text-xs shadow-2xs transition-colors hover:border-brand-500 ${
         selected ? "border-brand-600 bg-brand-50/40" : overdue ? "border-red-300" : "border-slate-200"
-      }`}
+      } ${flashing ? "anim-flash" : ""}`}
     >
       <div className="mb-1 flex flex-wrap items-center gap-1">
         {selectMode && editable && (

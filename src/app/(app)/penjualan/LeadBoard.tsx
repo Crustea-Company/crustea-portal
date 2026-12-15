@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import SalesPaymentPanel from "@/components/sales/SalesPaymentPanel";
 import { formatDate, formatNumber } from "@/lib/format";
 import { normalizeText, searchTerms } from "@/lib/search";
-import BulkLeadSheet from "./BulkLeadSheet";
 import {
   LEAD_SOURCES,
   LEAD_STAGES,
@@ -13,103 +14,445 @@ import {
   TECH_FAMILIES,
   WON_RANK,
   daysSince,
-  stageRank,
   itemLabel,
+  leadSlaStatus,
+  stageRank,
   techFamilies,
   techLabel,
   type Lead,
   type LeadStage,
   type TechFamily,
 } from "@/lib/sales";
+import {
+  SALES_WORKBENCH_TABS,
+  computeLeadPaymentProgress,
+  isStagePaid,
+  matchesSalesTab,
+  paymentBadgeInfo,
+  type LeadPayment,
+  type SalesWorkbenchTab,
+} from "@/lib/sales-payments";
+import BulkLeadSheet from "./BulkLeadSheet";
+import { markLeadPaidWithSync } from "./actions";
+import { StagePanel } from "./[id]/StagePanel";
 
-const rp = (n: number) => `Rp${formatNumber(n)}`;
+const rp = (n: number) => `Rp${formatNumber(Math.round(n))}`;
 
-export const LEAD_GROUPS = {
-  aktif: "Prospek aktif",
-  closing: "Closing & purna jual",
-  gagal: "Gagal",
-  semua: "Semua",
-} as const;
-export type LeadGroup = keyof typeof LEAD_GROUPS;
-
-function inGroup(l: Lead, g: LeadGroup): boolean {
-  if (g === "semua") return true;
-  if (g === "gagal") return l.stage === "lost";
-  if (l.stage === "lost") return false;
-  return g === "closing" ? stageRank(l.stage) >= WON_RANK : stageRank(l.stage) < WON_RANK;
-}
+type ViewMode = "table" | "cards";
+const VIEW_KEY = "crustea_sales_view";
 
 const SORTS = {
+  kerja: "Urutan kerja (bawaan)",
   terbaru: "Terbaru masuk",
-  az: "Customer A-Z",
-  za: "Customer Z-A",
+  sisa_tinggi: "Sisa tagihan terbesar",
   nilai_tinggi: "Nilai tertinggi",
   nilai_rendah: "Nilai terendah",
-  pic: "PIC A-Z",
-  tahap: "Tahap (awal → akhir)",
   lama: "Paling lama di tahap",
+  tahap: "Tahap (awal → akhir)",
+  az: "Customer A–Z",
+  za: "Customer Z–A",
+  pic: "PIC A–Z",
 } as const;
 type Sort = keyof typeof SORTS;
 
 const ALL_STAGES: LeadStage[] = [...LEAD_STAGES, "lost"];
 const STAGE_ORDER = (s: LeadStage) => (s === "lost" ? 99 : stageRank(s));
 
-export type BoardInitial = { group: LeadGroup; mine: boolean; q: string; stage: string; tech: string; pic: string; sort: string };
-
 const selectClass =
-  "min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-brand-600";
+  "w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
+
+export type BoardInitial = {
+  tab: SalesWorkbenchTab;
+  mine: boolean;
+  q: string;
+  stage: string;
+  tech: string;
+  pic: string;
+  sort: string;
+};
+
+function PaymentStatusBadge({ lead, payments }: { lead: Lead; payments: LeadPayment[] }) {
+  const info = paymentBadgeInfo(lead, payments);
+  if (info.state === "prospect") return null;
+  const style =
+    info.state === "paid"
+      ? "bg-emerald-100 text-emerald-900 border-emerald-200"
+      : info.state === "dp"
+        ? "bg-amber-100 text-amber-900 border-amber-300"
+        : info.state === "unpaid"
+          ? "bg-sky-100 text-sky-900 border-sky-200"
+          : "bg-red-100 text-red-800 border-red-200";
+  return (
+    <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold tracking-wide ${style}`}>
+      {info.label}
+    </span>
+  );
+}
+
+// Ringkasan tahap & progres pembayaran DP yang langsung terbaca di baris utama (tanpa mengulang nominal).
+function SalesProgressSummaryCell({ lead, payments }: { lead: Lead; payments: LeadPayment[] }) {
+  const prog = computeLeadPaymentProgress(lead, payments);
+  const showBar = lead.stage !== "lost" && (prog.state === "dp" || prog.state === "unpaid" || payments.length > 0);
+  const age = daysSince(lead.stage_since);
+  const quotationSla = leadSlaStatus(lead.stage, lead.stage_since);
+
+  return (
+    <div className="flex flex-col gap-1.5 text-xs md:text-sm">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <PaymentStatusBadge lead={lead} payments={payments} />
+        <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold md:text-xs ${STAGE_STYLE[lead.stage]}`}>
+          {STAGE_LABEL[lead.stage]}
+        </span>
+        {quotationSla ? (
+          <span
+            className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+              quotationSla.overdue ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"
+            }`}
+          >
+            {quotationSla.label}
+          </span>
+        ) : lead.paid_on && prog.state === "paid" ? (
+          <span className="font-medium text-emerald-800">{formatDate(lead.paid_on)}</span>
+        ) : (
+          lead.stage !== "lost" && (
+            <span className={age >= 14 ? "font-semibold text-amber-800" : "text-slate-500"}>{age} hari</span>
+          )
+        )}
+      </div>
+
+      {showBar && prog.state !== "paid" && (
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] md:text-xs">
+            <span className="font-semibold text-emerald-800">
+              {prog.paidAmount > 0 ? `Masuk ${rp(prog.paidAmount)} (${prog.pct}%)` : "Belum ada pembayaran"}
+            </span>
+            {lead.value > 0 && (
+              <span className="font-bold tabular-nums text-amber-800">Sisa {rp(prog.remainingAmount)}</span>
+            )}
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+            <div
+              className={`anim-bar-grow h-full rounded-full transition-[width,background-color] duration-300 ease-out ${prog.paidAmount > 0 ? "bg-amber-500" : "bg-slate-300"}`}
+              style={{ width: `${prog.pct}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {lead.stage === "lost" && lead.lost_reason && (
+        <p className="line-clamp-1 text-[11px] text-red-700 md:text-xs">Alasan: {lead.lost_reason}</p>
+      )}
+    </div>
+  );
+}
+
+// Isi lengkap saat baris dibuka: panel DP/pembayaran, info lead & produk, ubah tahap cepat, dan tautan detail.
+function ExpandedLeadBody({
+  lead: l,
+  payments,
+  names,
+  today,
+  meId,
+  manager,
+  canRecordPayment,
+  canMarkPaid,
+  isTechOps,
+  onCollapse,
+  onFeedback,
+}: {
+  lead: Lead;
+  payments: LeadPayment[];
+  names: Map<string, string>;
+  today: string;
+  meId: string;
+  manager: boolean;
+  canRecordPayment: boolean;
+  canMarkPaid: boolean;
+  isTechOps: boolean;
+  onCollapse: () => void;
+  onFeedback: (ok: boolean, text: string) => void;
+}) {
+  const closed = l.stage !== "lost" && stageRank(l.stage) >= WON_RANK;
+  const items = l.items.map((it) => ({ ...it, label: itemLabel(it, l.notes, names) }));
+  const prog = computeLeadPaymentProgress(l, payments);
+  const canEdit = manager || l.sales_id === meId || l.created_by === meId;
+  const own = l.sales_id === meId || manager;
+
+  return (
+    <div className="anim-page-in flex items-stretch gap-2.5 text-xs md:text-sm" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        onClick={onCollapse}
+        title="Tutup rincian"
+        aria-label={`Tutup rincian ${l.number}`}
+        className="group flex w-6 shrink-0 flex-col items-center pt-0.5 focus:outline-none"
+      >
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-slate-300 bg-white text-xs font-bold leading-none text-slate-600 group-hover:border-brand-600 group-hover:bg-brand-50 group-hover:text-brand-800">
+          −
+        </span>
+        <span className="mt-1 w-0.5 flex-1 rounded-full bg-slate-200 group-hover:bg-brand-600" />
+      </button>
+
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        {/* 1. Panel Progres Pembayaran DP & Pelunasan (langsung sinkron ke KPI) */}
+        <SalesPaymentPanel
+          leadId={l.id}
+          leadNumber={l.number}
+          customer={l.customer}
+          stage={l.stage}
+          totalValue={l.value}
+          paidOn={l.paid_on}
+          payments={payments}
+          today={today}
+          canRecord={canRecordPayment}
+          canMarkPaid={canMarkPaid}
+          onFeedback={onFeedback}
+        />
+
+        {/* 2. Info lengkap lead & tabel produk */}
+        <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
+          <dl className="grid grid-cols-2 gap-x-5 gap-y-2.5 text-xs sm:grid-cols-4 md:text-sm">
+            <InfoItem label="Sumber">
+              {LEAD_SOURCES[l.source]}
+              {l.referral_code ? ` · ${l.referral_code}` : ""}
+            </InfoItem>
+            <InfoItem label="PIC sales">{l.sales?.full_name ?? "-"}</InfoItem>
+            <InfoItem label="Lead masuk">{formatDate(l.lead_date)}</InfoItem>
+            <InfoItem label="Di tahap ini">{daysSince(l.stage_since)} hari</InfoItem>
+            <InfoItem label="Kontak">{l.contact || "-"}</InfoItem>
+            <InfoItem label="Lokasi">{l.location || "-"}</InfoItem>
+            {l.so_number && <InfoItem label="No. SO / Invoice">{l.so_number}</InfoItem>}
+            {l.closed_on && <InfoItem label="Tanggal closing">{formatDate(l.closed_on)}</InfoItem>}
+            {closed && (
+              <InfoItem label="Status bayar">
+                {l.paid_on
+                  ? `Lunas ${formatDate(l.paid_on)}`
+                  : prog.paidAmount > 0
+                    ? `Masuk ${rp(prog.paidAmount)} · Sisa ${rp(prog.remainingAmount)}`
+                    : "Belum ada pembayaran"}
+              </InfoItem>
+            )}
+            {l.installed_on && <InfoItem label="Instalasi & BAST">{formatDate(l.installed_on)}</InfoItem>}
+            {l.stage === "lost" && l.lost_reason && <InfoItem label="Alasan gagal">{l.lost_reason}</InfoItem>}
+          </dl>
+
+          <div className="overflow-x-auto border-t border-slate-100 pt-2">
+            <table className="w-full text-xs md:text-sm">
+              <thead>
+                <tr className="text-left text-slate-500">
+                  <th className="py-1.5 pr-2 font-semibold">Produk</th>
+                  <th className="py-1.5 pr-2 text-right font-semibold">Unit</th>
+                  <th className="py-1.5 text-right font-semibold">Nilai</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {items.map((it, i) => (
+                  <tr key={i}>
+                    <td className="py-1.5 pr-2 text-slate-900">{it.label}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums text-slate-700">{formatNumber(it.units)}</td>
+                    <td className="py-1.5 text-right font-medium tabular-nums text-slate-900">
+                      {it.value ? rp(it.value) : "-"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              {items.length > 1 && (
+                <tfoot>
+                  <tr className="border-t border-slate-200 font-bold text-slate-900">
+                    <td className="pt-1.5 pr-2">Total</td>
+                    <td className="pt-1.5 pr-2 text-right tabular-nums">{formatNumber(l.units)}</td>
+                    <td className="pt-1.5 text-right tabular-nums">{rp(l.value)}</td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
+
+          {l.notes && (
+            <p className="whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700 md:text-sm">{l.notes}</p>
+          )}
+        </div>
+
+        {/* 3. Ubah tahap cepat (persis ReviewPanel compact di Review Finance) */}
+        <StagePanel
+          key={`${l.id}-${l.stage}`}
+          id={l.id}
+          stage={l.stage}
+          stageSince={l.stage_since}
+          today={today}
+          own={own}
+          manager={manager}
+          finance={canMarkPaid}
+          techops={isTechOps}
+          paidAmount={prog.paidAmount}
+          remainingAmount={prog.remainingAmount}
+          compact
+          onDone={(text) => onFeedback(true, `${l.number} · ${text}`)}
+        />
+
+        {/* 4. Tautan aksi lanjutan */}
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <Link
+            href={`/penjualan/${l.id}`}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-brand-600 hover:text-brand-800 md:text-sm"
+          >
+            Lihat detail, pengiriman &amp; riwayat lengkap
+          </Link>
+          {canEdit && (
+            <Link
+              href={`/penjualan/${l.id}/ubah`}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-brand-600 hover:text-brand-800 md:text-sm"
+            >
+              Ubah data lead
+            </Link>
+          )}
+          <a
+            href={`/penjualan/${l.id}`}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-brand-600 hover:text-brand-800 md:text-sm"
+          >
+            Buka di tab baru ↗
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function LeadBoard({
   leads,
+  paymentsByLead,
   productNames,
   meId,
   manager,
+  canRecordPayment,
+  canMarkPaid,
+  isTechOps,
   employees,
   meName,
   today,
   initial,
 }: {
   leads: Lead[];
+  paymentsByLead: Record<string, LeadPayment[]>;
   productNames: Record<string, string>;
   meId: string;
-  manager: boolean; // head BDS, CEO, admin: boleh mengubah semua lead
-  employees: { id: string; full_name: string }[]; // untuk mencocokkan nama PIC sales di file Excel
+  manager: boolean;
+  canRecordPayment: boolean; // F&A, Admin, CEO
+  canMarkPaid: boolean; // F&A, Admin
+  isTechOps: boolean;
+  employees: { id: string; full_name: string }[];
   meName: string;
   today: string;
   initial: BoardInitial;
 }) {
+  const router = useRouter();
   const names = useMemo(() => new Map(Object.entries(productNames)), [productNames]);
-  const [group, setGroup] = useState<LeadGroup>(initial.group);
+  const [tab, setTab] = useState<SalesWorkbenchTab>(initial.tab);
   const [mine, setMine] = useState(initial.mine);
   const [q, setQ] = useState(initial.q);
   const [stage, setStage] = useState(ALL_STAGES.includes(initial.stage as LeadStage) ? initial.stage : "");
   const [tech, setTech] = useState(initial.tech in TECH_FAMILIES ? initial.tech : "");
   const [pic, setPic] = useState(initial.pic);
-  const [sort, setSort] = useState<Sort>(initial.sort in SORTS ? (initial.sort as Sort) : "terbaru");
-  const [open, setOpen] = useState<string | null>(null);
+  const [payFilter, setPayFilter] = useState<"" | "belum" | "dp" | "lunas">("");
+  const [sort, setSort] = useState<Sort>(initial.sort in SORTS ? (initial.sort as Sort) : "kerja");
+  const [view, setView] = useState<ViewMode>("table");
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [showBulk, setShowBulk] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!flashId) return;
+    const t = setTimeout(() => setFlashId(null), 950);
+    return () => clearTimeout(t);
+  }, [flashId]);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(VIEW_KEY);
+      if (saved === "table" || saved === "cards") setView(saved);
+      else if (window.innerWidth < 768) setView("cards");
+    } catch {
+      // Abaikan.
+    }
+  }, []);
 
   // Simpan pilihan di alamat halaman supaya tetap sama saat kembali dari halaman detail.
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     const set = (k: string, v: string | null) => (v ? p.set(k, v) : p.delete(k));
-    set("tab", group === "aktif" ? null : group);
+    set("tab", tab === "prospek" ? null : tab);
     set("saya", mine ? "1" : null);
     set("q", q.trim() || null);
     set("tahap", stage || null);
     set("tek", tech || null);
     set("pic", pic || null);
-    set("urut", sort === "terbaru" ? null : sort);
+    set("urut", sort === "kerja" ? null : sort);
     const qs = p.toString();
     window.history.replaceState(window.history.state, "", qs ? `?${qs}` : window.location.pathname);
-  }, [group, mine, q, stage, tech, pic, sort]);
+  }, [tab, mine, q, stage, tech, pic, sort]);
+
+  const chooseView = (next: ViewMode) => {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Abaikan.
+    }
+  };
+
+  const switchTab = (next: SalesWorkbenchTab) => {
+    setTab(next);
+    setStage("");
+    setPayFilter("");
+  };
+
+  const toggleRow = (id: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const openRow = (id: string) => {
+    setExpanded((prev) => new Set(prev).add(id));
+  };
+
+  const notify = (ok: boolean, text: string, leadId?: string) => {
+    setFeedback({ ok, text });
+    if (ok && leadId) setFlashId(leadId);
+  };
+
+  const quickMarkPaid = async (l: Lead) => {
+    setBusyId(l.id);
+    setFeedback(null);
+    const res = await markLeadPaidWithSync(l.id, today);
+    setBusyId(null);
+    if (!res.ok) return notify(false, res.message);
+    notify(
+      true,
+      res.autoSettledAmount > 0
+        ? `${l.number} ditandai LUNAS (${formatDate(today)}) & sisa ${rp(res.autoSettledAmount)} dicatat ke KPI.`
+        : `${l.number} ditandai LUNAS (${formatDate(today)}).`,
+      l.id,
+    );
+    router.refresh();
+  };
 
   const people = useMemo(
     () =>
-      [...new Map(leads.map((l) => [l.sales_id, l.sales?.full_name ?? "-"])).entries()].sort((a, b) => a[1].localeCompare(b[1])),
+      [...new Map(leads.map((l) => [l.sales_id, l.sales?.full_name ?? "-"])).entries()].sort((a, b) =>
+        a[1].localeCompare(b[1], "id"),
+      ),
     [leads],
   );
 
-  // Lead sebelum filter tahap (dipakai untuk jumlah per kelompok dan pilihan tahap).
+  // Filter bersama (sebelum tab & filter tahap) untuk angka pada 5 kartu tab.
   const base = useMemo(() => {
     const terms = searchTerms(q);
     return leads.filter((l) => {
@@ -117,19 +460,72 @@ export default function LeadBoard({
       if (tech && !techFamilies(l).includes(tech as TechFamily)) return false;
       if (pic && l.sales_id !== pic) return false;
       if (terms.length) {
+        const payText = (paymentsByLead[l.id] ?? []).map((p) => p.description).join(" ");
         const hay = normalizeText(
-          `${l.number} ${l.customer} ${l.location ?? ""} ${l.referral_code ?? ""} ${techLabel(l, names)} ${l.sales?.full_name ?? ""}`,
+          `${l.number} ${l.customer} ${l.location ?? ""} ${l.so_number ?? ""} ${l.referral_code ?? ""} ${techLabel(l, names)} ${l.sales?.full_name ?? ""} ${payText}`,
         );
         if (!terms.every((t) => hay.includes(t))) return false;
       }
       return true;
     });
-  }, [leads, mine, meId, tech, pic, q, names]);
+  }, [leads, paymentsByLead, mine, meId, tech, pic, q, names]);
+
+  const tabStats = useMemo(() => {
+    const out = {} as Record<SalesWorkbenchTab, { count: number; total: number }>;
+    for (const t of SALES_WORKBENCH_TABS) {
+      let count = 0;
+      let total = 0;
+      for (const l of base) {
+        const pays = paymentsByLead[l.id] ?? [];
+        if (matchesSalesTab(l, pays, t.key)) {
+          count += 1;
+          const prog = computeLeadPaymentProgress(l, pays);
+          // Di tab Menunggu Bayar / DP, tampilkan total SISA yang belum dibayar!
+          total += t.key === "tagihan" ? prog.remainingAmount : l.value;
+        }
+      }
+      out[t.key] = { count, total };
+    }
+    return out;
+  }, [base, paymentsByLead]);
 
   const list = useMemo(() => {
-    const rows = base.filter((l) => inGroup(l, group) && (!stage || l.stage === stage));
-    const by = (f: (a: Lead, b: Lead) => number) => rows.sort((a, b) => f(a, b) || b.created_at.localeCompare(a.created_at));
+    const rows = base.filter((l) => {
+      const pays = paymentsByLead[l.id] ?? [];
+      if (!matchesSalesTab(l, pays, tab)) return false;
+      if (stage && l.stage !== stage) return false;
+      if (payFilter) {
+        const prog = computeLeadPaymentProgress(l, pays);
+        if (payFilter === "lunas" && prog.state !== "paid") return false;
+        if (payFilter === "dp" && prog.state !== "dp") return false;
+        if (payFilter === "belum" && (prog.state === "paid" || prog.state === "dp" || l.stage === "lost")) return false;
+      }
+      return true;
+    });
+
+    const progOf = (l: Lead) => computeLeadPaymentProgress(l, paymentsByLead[l.id] ?? []);
+    const by = (f: (a: Lead, b: Lead) => number) =>
+      rows.sort((a, b) => f(a, b) || b.created_at.localeCompare(a.created_at));
+
     switch (sort) {
+      case "kerja":
+        if (tab === "tagihan") {
+          // Taruh yang sudah ada DP paling atas agar langsung dilanjutkan penagihan pelunasannya!
+          return by((a, b) => {
+            const pa = progOf(a);
+            const pb = progOf(b);
+            const dpA = pa.state === "dp" ? 0 : 1;
+            const dpB = pb.state === "dp" ? 0 : 1;
+            if (dpA !== dpB) return dpA - dpB;
+            return pb.remainingAmount - pa.remainingAmount;
+          });
+        }
+        if (tab === "purna_jual") {
+          return by((a, b) => (b.paid_on ?? b.stage_since).localeCompare(a.paid_on ?? a.stage_since));
+        }
+        return by((a, b) => STAGE_ORDER(b.stage) - STAGE_ORDER(a.stage) || b.lead_date.localeCompare(a.lead_date));
+      case "sisa_tinggi":
+        return by((a, b) => progOf(b).remainingAmount - progOf(a).remainingAmount);
       case "az":
         return by((a, b) => a.customer.localeCompare(b.customer, "id"));
       case "za":
@@ -147,272 +543,631 @@ export default function LeadBoard({
       default:
         return by((a, b) => b.lead_date.localeCompare(a.lead_date));
     }
-  }, [base, group, stage, sort]);
+  }, [base, paymentsByLead, tab, stage, payFilter, sort]);
 
-  const stageChoices = ALL_STAGES.filter((s) => base.some((l) => l.stage === s && inGroup(l, group)));
-  const filtered = Boolean(q.trim() || stage || tech || pic || mine);
-  const totalValue = list.reduce((s, l) => s + l.value, 0);
-  const totalUnits = list.reduce((s, l) => s + l.units, 0);
+  const stageChoices = ALL_STAGES.filter((s) =>
+    base.some((l) => l.stage === s && matchesSalesTab(l, paymentsByLead[l.id] ?? [], tab)),
+  );
+  const filtered = Boolean(q.trim() || stage || tech || pic || mine || payFilter);
+  const currentTabMeta = SALES_WORKBENCH_TABS.find((t) => t.key === tab)!;
+
+  const totals = useMemo(() => {
+    let units = 0;
+    let value = 0;
+    let paid = 0;
+    let remaining = 0;
+    for (const l of list) {
+      units += l.units;
+      value += l.value;
+      const prog = computeLeadPaymentProgress(l, paymentsByLead[l.id] ?? []);
+      if (l.stage !== "lost") {
+        paid += prog.paidAmount;
+        if (prog.state === "dp" || prog.state === "unpaid") {
+          remaining += prog.remainingAmount;
+        }
+      }
+    }
+    return { units, value, paid, remaining };
+  }, [list, paymentsByLead]);
+
+  const renderQuickActions = (l: Lead, payments: LeadPayment[]) => {
+    const busy = busyId === l.id;
+    const prog = computeLeadPaymentProgress(l, payments);
+    const stagePaid = isStagePaid(l.stage);
+    const hasPartialDp = prog.paidAmount > 0 && prog.remainingAmount > 0;
+    const readyForPayment = stageRank(l.stage) >= stageRank("contract") || payments.length > 0;
+
+    if (l.stage === "lost" || stagePaid) return null;
+
+    // Bila sudah ada DP sebagian, tampilkan satu tombol saja (sebelumnya "Edit DP / Bayar" dan "Lunasi sisa" melakukan aksi yang sama).
+    if (hasPartialDp && (canRecordPayment || canMarkPaid)) {
+      return (
+        <div className="flex flex-wrap justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            onClick={() => openRow(l.id)}
+            title="Buka panel pembayaran untuk mencatat termin atau melunasi sisa"
+            className="rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800 md:text-sm"
+          >
+            Bayar / Lunasi
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex flex-wrap justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+        {canRecordPayment && readyForPayment && (
+          <button
+            type="button"
+            onClick={() => openRow(l.id)}
+            title="Catat uang masuk DP / termin (otomatis masuk KPI)"
+            className="rounded-lg border border-amber-400 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 md:text-sm"
+          >
+            Catat DP
+          </button>
+        )}
+        {canMarkPaid && l.stage === "won" && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => quickMarkPaid(l)}
+            title={`Tandai seluruhnya lunas hari ini (${formatDate(today)})`}
+            className="rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-50 md:text-sm"
+          >
+            {busy ? "..." : "Lunas"}
+          </button>
+        )}
+      </div>
+    );
+  };
 
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-2">
-        {(Object.keys(LEAD_GROUPS) as LeadGroup[]).map((g) => (
-          <button
-            key={g}
-            type="button"
-            onClick={() => {
-              setGroup(g);
-              setStage("");
-            }}
-            className={`rounded-full px-3 py-1.5 text-sm font-medium ${
-              g === group ? "bg-brand-800 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            {LEAD_GROUPS[g]} ({base.filter((l) => inGroup(l, g)).length})
-          </button>
-        ))}
+    <section className="flex flex-col gap-3.5">
+      {/* 5 Kartu Tab Kerja Ringkas (pola Meja Kerja Finance /pengajuan/review) */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" role="tablist" aria-label="Kelompok pipeline penjualan">
+        {SALES_WORKBENCH_TABS.map((t) => {
+          const active = tab === t.key;
+          const st = tabStats[t.key];
+          const accent =
+            t.key === "tagihan" && st.count > 0
+              ? active
+                ? "border-amber-600 bg-amber-50/90 ring-2 ring-amber-500/30"
+                : "border-amber-300 bg-white hover:border-amber-500"
+              : active
+                ? "border-brand-700 bg-brand-50/80 ring-2 ring-brand-600/25"
+                : "border-slate-200 bg-white hover:border-brand-500/60";
+          return (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              title={t.hint}
+              onClick={() => switchTab(t.key)}
+              className={`card-hover flex flex-col items-start rounded-2xl border p-3 text-left transition-all ${accent}`}
+            >
+              <div className="flex w-full items-center justify-between gap-1">
+                <span className={`text-xs font-bold md:text-sm ${active ? "text-slate-900" : "text-slate-700"}`}>{t.label}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${
+                    active
+                      ? "bg-brand-700 text-white"
+                      : t.key === "tagihan" && st.count > 0
+                        ? "bg-amber-100 text-amber-900"
+                        : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  {formatNumber(st.count)}
+                </span>
+              </div>
+              <span className="mt-1.5 text-sm font-bold tabular-nums text-slate-900 md:text-base">{rp(st.total)}</span>
+              {t.key === "tagihan" && (
+                <span className="text-[11px] text-amber-800 md:text-xs">sisa belum dibayar</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Cari, filter, urutkan */}
-      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:grid-cols-3 lg:grid-cols-6">
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Cari customer, no. lead, lokasi…"
-          aria-label="Cari"
-          className={`${selectClass} col-span-2 sm:col-span-3 lg:col-span-2`}
-        />
-        <select value={stage} onChange={(e) => setStage(e.target.value)} aria-label="Tahap" className={selectClass}>
-          <option value="">Semua tahap</option>
-          {stageChoices.map((s) => (
-            <option key={s} value={s}>
-              {STAGE_LABEL[s]}
-            </option>
-          ))}
-        </select>
-        <select value={tech} onChange={(e) => setTech(e.target.value)} aria-label="Jenis teknologi" className={selectClass}>
-          <option value="">Semua teknologi</option>
-          {(Object.keys(TECH_FAMILIES) as TechFamily[]).map((t) => (
-            <option key={t} value={t}>
-              {TECH_FAMILIES[t]}
-            </option>
-          ))}
-        </select>
-        <select value={pic} onChange={(e) => setPic(e.target.value)} aria-label="PIC sales" className={selectClass}>
-          <option value="">Semua PIC</option>
-          {people.map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Urutkan" className={selectClass}>
-          {(Object.keys(SORTS) as Sort[]).map((s) => (
-            <option key={s} value={s}>
-              Urut: {SORTS[s]}
-            </option>
-          ))}
-        </select>
-        <div className="col-span-2 flex flex-wrap items-center gap-3 text-sm sm:col-span-3 lg:col-span-6">
-          <label className="flex items-center gap-1.5 text-slate-700">
-            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="h-4 w-4 accent-brand-700" />
-            Lead saya (PIC / referral)
-          </label>
-          {filtered && (
+      {/* Bilah Filter Ringkas */}
+      <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Cari customer, no. lead, SO, lokasi, produk..."
+            aria-label="Cari penjualan"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 lg:col-span-2"
+          />
+
+          <select value={stage} onChange={(e) => setStage(e.target.value)} aria-label="Filter tahap" className={selectClass}>
+            <option value="">Semua tahap</option>
+            {stageChoices.map((s) => (
+              <option key={s} value={s}>
+                {STAGE_LABEL[s]}
+              </option>
+            ))}
+          </select>
+
+          <select value={tech} onChange={(e) => setTech(e.target.value)} aria-label="Filter teknologi" className={selectClass}>
+            <option value="">Semua teknologi</option>
+            {(Object.keys(TECH_FAMILIES) as TechFamily[]).map((t) => (
+              <option key={t} value={t}>
+                {TECH_FAMILIES[t]}
+              </option>
+            ))}
+          </select>
+
+          <select value={pic} onChange={(e) => setPic(e.target.value)} aria-label="Filter PIC sales" className={selectClass}>
+            <option value="">Semua PIC sales</option>
+            {people.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <button
               type="button"
-              onClick={() => {
-                setQ("");
-                setStage("");
-                setTech("");
-                setPic("");
-                setMine(false);
-              }}
-              className="font-medium text-brand-700 hover:underline"
+              onClick={() => setMine((v) => !v)}
+              className={`rounded-full border px-2.5 py-1 font-semibold ${
+                mine
+                  ? "border-brand-700 bg-brand-700 text-white"
+                  : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
+              }`}
             >
-              Hapus filter
+              {mine ? "✓ Lead saya" : "Lead saya (PIC / referral)"}
             </button>
-          )}
-          <span className="ml-auto text-slate-600">
-            {formatNumber(list.length)} lead · {formatNumber(totalUnits)} unit ·{" "}
-            <span className="font-semibold text-slate-900">{rp(totalValue)}</span>
-          </span>
+
+            {(tab === "tagihan" || tab === "semua") && (
+              <>
+                <span className="ml-1 font-medium text-slate-500">Bayar:</span>
+                {(
+                  [
+                    ["", "Semua"],
+                    ["belum", "Belum bayar"],
+                    ["dp", "Ada DP"],
+                    ...(tab === "semua" ? ([["lunas", "Lunas"]] as const) : []),
+                  ] as const
+                ).map(([v, label]) => (
+                  <button
+                    key={v || "all-pay"}
+                    type="button"
+                    onClick={() => setPayFilter(v)}
+                    className={`rounded-full border px-2.5 py-1 font-semibold ${
+                      payFilter === v
+                        ? "border-brand-700 bg-brand-700 text-white"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </>
+            )}
+
+            {filtered && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQ("");
+                  setStage("");
+                  setTech("");
+                  setPic("");
+                  setMine(false);
+                  setPayFilter("");
+                }}
+                className="ml-1 font-semibold text-brand-700 hover:underline"
+              >
+                Reset filter
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+              aria-label="Urutkan daftar"
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
+            >
+              {(Object.keys(SORTS) as Sort[]).map((s) => (
+                <option key={s} value={s}>
+                  {SORTS[s]}
+                </option>
+              ))}
+            </select>
+
+            <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => chooseView("table")}
+                aria-pressed={view === "table"}
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  view === "table" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                Tabel
+              </button>
+              <button
+                type="button"
+                onClick={() => chooseView("cards")}
+                aria-pressed={view === "cards"}
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  view === "cards" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                Kartu
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowBulk((v) => !v)}
+              aria-expanded={showBulk}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                showBulk
+                  ? "border-brand-700 bg-brand-50 text-brand-900"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              Excel massal
+            </button>
+          </div>
         </div>
+
+        {showBulk && (
+          <div className="anim-page-in flex flex-col gap-2 border-t border-slate-100 pt-2.5">
+            <p className="text-xs text-slate-500">
+              Ekspor {formatNumber(list.length)} lead yang sedang tampil, ubah atau tambah di Excel, lalu impor kembali. Tahap lead tidak diubah lewat file.
+            </p>
+            <BulkLeadSheet
+              leads={list}
+              ctx={{ products: [...names].map(([code, name]) => ({ code, name })), employees }}
+              exportedBy={meName}
+              today={today}
+            />
+          </div>
+        )}
       </div>
 
-      <details className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-        <summary className="cursor-pointer font-medium text-slate-700">Ubah banyak lead lewat Excel</summary>
-        <div className="mt-2 flex flex-col gap-2">
-          <p className="text-xs text-slate-500">
-            Ekspor {formatNumber(list.length)} lead yang sedang tampil, ubah atau tambah di Excel, lalu impor kembali. Tahap lead tidak bisa diubah lewat file. Ada pratinjau dulu; belum ada yang tersimpan sebelum Anda menekan Terapkan.
-          </p>
-          <BulkLeadSheet
-            leads={list}
-            ctx={{ products: [...names].map(([code, name]) => ({ code, name })), employees }}
-            exportedBy={meName}
-            today={today}
-          />
+      {feedback && (
+        <div
+          className={`anim-pop-in flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium ${
+            feedback.ok
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : "border-red-200 bg-red-50 text-red-800"
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button type="button" onClick={() => setFeedback(null)} className="text-xs underline">
+            Tutup
+          </button>
         </div>
-      </details>
+      )}
 
-      {list.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-500">
-          Tidak ada lead yang cocok.
+      {/* Ringkasan singkat di atas daftar (di mode Tabel, nominal total tampil di footer tabel agar tidak dobel) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 md:text-sm">
+        <p>
+          <span className="font-semibold text-slate-900">{formatNumber(list.length)} lead</span> ·{" "}
+          {formatNumber(totals.units)} unit
+          {view === "cards" && (
+            <>
+              {" · nilai "}
+              <span className="font-bold tabular-nums text-brand-800">{rp(totals.value)}</span>
+              {totals.paid > 0 && (
+                <>
+                  {" · "}
+                  <span className="font-bold tabular-nums text-emerald-800">masuk {rp(totals.paid)}</span>
+                </>
+              )}
+              {totals.remaining > 0 && (
+                <>
+                  {" · "}
+                  <span className="font-bold tabular-nums text-amber-800">sisa {rp(totals.remaining)}</span>
+                </>
+              )}
+            </>
+          )}
         </p>
-      ) : (
-        <ul className="@container divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {list.map((l) => (
-            <LeadRow
-              key={l.id}
-              lead={l}
-              names={names}
-              open={open === l.id}
-              onToggle={() => setOpen((o) => (o === l.id ? null : l.id))}
-              canEdit={manager || l.sales_id === meId || l.created_by === meId}
-            />
-          ))}
+        <p className="text-slate-500">Klik baris untuk rincian, pembayaran, dan ubah tahap.</p>
+      </div>
+
+      {/* Konten Utama: Tabel 4 Kolom atau Kartu */}
+      {list.length === 0 ? (
+        <div key={`${tab}-empty`} className="anim-fade-in rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+          {q.trim()
+            ? `Tidak ada penjualan yang cocok dengan "${q.trim()}" di tab ${currentTabMeta.label}.`
+            : `Tidak ada data penjualan di tab ${currentTabMeta.label}.`}
+        </div>
+      ) : view === "cards" ? (
+        <ul key={`${tab}-cards`} className="anim-page-in grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {list.map((l) => {
+            const pays = paymentsByLead[l.id] ?? [];
+            const open = expanded.has(l.id);
+            const prog = computeLeadPaymentProgress(l, pays);
+            const items = l.items.map((it) => ({ ...it, label: itemLabel(it, l.notes, names) }));
+            return (
+              <li
+                key={l.id}
+                className={`flex flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition-colors ${
+                  flashId === l.id ? "anim-flash " : ""
+                }${
+                  open
+                    ? "border-brand-600 lg:col-span-2"
+                    : prog.state === "dp"
+                      ? "card-hover border-amber-300"
+                      : "card-hover border-slate-200 hover:border-slate-300"
+                }`}
+              >
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={open}
+                  onClick={() => toggleRow(l.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      toggleRow(l.id);
+                    }
+                  }}
+                  className="flex flex-1 cursor-pointer flex-col gap-2.5 p-4 text-left"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-start gap-2">
+                      <span
+                        className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[11px] font-bold leading-none ${
+                          open
+                            ? "border-brand-600 bg-brand-50 text-brand-800"
+                            : "border-slate-300 bg-slate-50 text-slate-500"
+                        }`}
+                        aria-hidden
+                      >
+                        {open ? "−" : "+"}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900 md:text-base">{l.customer}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="rounded-md bg-brand-50 px-1.5 py-0.5 font-semibold text-brand-800">
+                            {l.sales?.full_name ?? "-"}
+                          </span>
+                          {l.location && <span className="truncate text-slate-500">· {l.location}</span>}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      {l.value ? (
+                        <span className="block text-sm font-bold tabular-nums text-brand-800 md:text-base">
+                          {rp(l.value)}
+                        </span>
+                      ) : (
+                        <span className="block text-xs font-medium text-slate-400">Nilai belum diisi</span>
+                      )}
+                      <span className="text-[11px] text-slate-500 md:text-xs">{formatNumber(l.units)} unit</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pl-6">
+                    {items.slice(0, 2).map((it, i) => (
+                      <span
+                        key={i}
+                        className="max-w-full truncate rounded-md bg-logo-lime/25 px-2 py-0.5 text-xs font-medium text-slate-800"
+                      >
+                        {it.label} <span className="font-bold">×{formatNumber(it.units)}</span>
+                      </span>
+                    ))}
+                    {items.length > 2 && (
+                      <span className="text-xs font-semibold text-slate-500">+{items.length - 2} produk</span>
+                    )}
+                  </div>
+
+                  <div className="pl-6">
+                    <SalesProgressSummaryCell lead={l} payments={pays} />
+                  </div>
+
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                    <span className="truncate text-xs tabular-nums text-slate-400">
+                      {l.number}
+                      {l.so_number ? ` · SO ${l.so_number}` : ""} · {formatDate(l.lead_date)}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                      <Link
+                        href={`/penjualan/${l.id}`}
+                        className="text-xs font-medium text-slate-500 hover:text-brand-800 hover:underline md:text-sm"
+                      >
+                        Detail →
+                      </Link>
+                      {renderQuickActions(l, pays)}
+                    </div>
+                  </div>
+                </div>
+
+                {open && (
+                  <div className="border-t border-slate-200 bg-slate-50/70 p-4">
+                    <ExpandedLeadBody
+                      lead={l}
+                      payments={pays}
+                      names={names}
+                      today={today}
+                      meId={meId}
+                      manager={manager}
+                      canRecordPayment={canRecordPayment}
+                      canMarkPaid={canMarkPaid}
+                      isTechOps={isTechOps}
+                      onCollapse={() => toggleRow(l.id)}
+                      onFeedback={(ok, text) => notify(ok, text, l.id)}
+                    />
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
+      ) : (
+        /* Mode Tabel Ringkas & Bebas Clutter (4 Kolom Utama, persis /pengajuan/review) */
+        <div key={`${tab}-table`} className="anim-page-in overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <table className="w-full min-w-[880px] border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-xs text-slate-600 md:text-sm">
+                <th className="px-3.5 py-3 font-semibold">Customer &amp; Produk</th>
+                <th className="whitespace-nowrap px-3.5 py-3 font-semibold">Nilai</th>
+                <th className="px-3.5 py-3 font-semibold">Tahap &amp; Pembayaran</th>
+                <th className="whitespace-nowrap px-3.5 py-3 text-right font-semibold">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {list.map((l) => {
+                const pays = paymentsByLead[l.id] ?? [];
+                const open = expanded.has(l.id);
+                const prog = computeLeadPaymentProgress(l, pays);
+                const items = l.items.map((it) => ({ ...it, label: itemLabel(it, l.notes, names) }));
+                return (
+                  <Fragment key={l.id}>
+                    <tr
+                      onClick={() => toggleRow(l.id)}
+                      className={`cursor-pointer align-top transition-colors hover:bg-brand-50/40 ${
+                        flashId === l.id
+                          ? "anim-flash"
+                          : open
+                            ? "bg-brand-50/40"
+                            : prog.state === "dp"
+                              ? "bg-amber-50/20"
+                              : ""
+                      }`}
+                    >
+                      {/* 1. Customer, PIC, Produk, Kode */}
+                      <td className="max-w-[360px] px-3.5 py-3.5">
+                        <div className="flex items-start gap-2">
+                          <span
+                            className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border text-xs font-bold leading-none ${
+                              open
+                                ? "border-brand-600 bg-brand-50 text-brand-800"
+                                : "border-slate-300 bg-slate-50 text-slate-500"
+                            }`}
+                            aria-hidden
+                          >
+                            {open ? "−" : "+"}
+                          </span>
+                          <p className="min-w-0 text-sm font-bold text-slate-900 md:text-[15px]">{l.customer}</p>
+                        </div>
+
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-7 text-xs md:text-[13px]">
+                          <span className="rounded-md bg-brand-50 px-1.5 py-0.5 font-semibold text-brand-800">
+                            {l.sales?.full_name ?? "-"}
+                          </span>
+                          {l.location && <span className="text-slate-500">· {l.location}</span>}
+                        </div>
+
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-7">
+                          {items.slice(0, 2).map((it, i) => (
+                            <span
+                              key={i}
+                              className="max-w-full truncate rounded-md bg-logo-lime/25 px-2 py-0.5 text-xs font-medium text-slate-800"
+                            >
+                              {it.label} <span className="font-bold">×{formatNumber(it.units)}</span>
+                            </span>
+                          ))}
+                          {items.length > 2 && (
+                            <span className="text-xs font-semibold text-slate-500">+{items.length - 2} lagi</span>
+                          )}
+                        </div>
+
+                        <p
+                          className="mt-1 truncate pl-7 text-xs tabular-nums text-slate-400"
+                          title={`${l.number}${l.so_number ? ` · SO ${l.so_number}` : ""} · ${formatDate(l.lead_date)}`}
+                        >
+                          {l.number}
+                          {l.so_number ? ` · SO ${l.so_number}` : ""} · {formatDate(l.lead_date)}
+                        </p>
+                      </td>
+
+                      {/* 2. Nilai Deal */}
+                      <td className="whitespace-nowrap px-3.5 py-3.5 text-xs md:text-sm">
+                        <p className="text-sm font-bold tabular-nums text-brand-800 md:text-base">{l.value ? rp(l.value) : "-"}</p>
+                        <p className="mt-0.5 text-xs text-slate-500 md:text-[13px]">{formatNumber(l.units)} unit</p>
+                      </td>
+
+                      {/* 3. Tahap & Pembayaran */}
+                      <td className="min-w-[260px] max-w-[360px] px-3.5 py-3.5">
+                        <SalesProgressSummaryCell lead={l} payments={pays} />
+                      </td>
+
+                      {/* 4. Aksi */}
+                      <td className="whitespace-nowrap px-3.5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex flex-col items-end gap-1.5">
+                          {renderQuickActions(l, pays)}
+                          <Link
+                            href={`/penjualan/${l.id}`}
+                            className="text-xs font-medium text-slate-500 hover:text-brand-800 hover:underline md:text-[13px]"
+                          >
+                            Detail →
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+
+                    {open && (
+                      <tr className="bg-slate-50/80">
+                        <td colSpan={4} className="px-3.5 py-3.5">
+                          <ExpandedLeadBody
+                            lead={l}
+                            payments={pays}
+                            names={names}
+                            today={today}
+                            meId={meId}
+                            manager={manager}
+                            canRecordPayment={canRecordPayment}
+                            canMarkPaid={canMarkPaid}
+                            isTechOps={isTechOps}
+                            onCollapse={() => toggleRow(l.id)}
+                            onFeedback={(ok, text) => notify(ok, text, l.id)}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-900">
+                <td className="px-3.5 py-3 text-xs uppercase tracking-wide text-slate-600 md:text-sm">
+                  Total ({formatNumber(list.length)} lead · {formatNumber(totals.units)} unit)
+                </td>
+                <td className="whitespace-nowrap px-3.5 py-3 text-sm font-bold tabular-nums text-brand-800 md:text-base">
+                  {rp(totals.value)}
+                </td>
+                <td colSpan={2} className="px-3.5 py-3 text-xs md:text-sm">
+                  {totals.paid > 0 && (
+                    <span className="mr-3 font-semibold tabular-nums text-emerald-800">
+                      Masuk {rp(totals.paid)}
+                    </span>
+                  )}
+                  {totals.remaining > 0 && (
+                    <span className="font-semibold tabular-nums text-amber-800">
+                      Sisa {rp(totals.remaining)}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       )}
     </section>
   );
 }
 
-function LeadRow({
-  lead: l,
-  names,
-  open,
-  onToggle,
-  canEdit,
-}: {
-  lead: Lead;
-  names: Map<string, string>;
-  open: boolean;
-  onToggle: () => void;
-  canEdit: boolean;
-}) {
-  const closed = l.stage !== "lost" && stageRank(l.stage) >= WON_RANK;
-  const items = l.items.map((it) => ({ ...it, label: itemLabel(it, l.notes, names) }));
-  return (
-    <li className={open ? "bg-brand-50/40" : ""}>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className="grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 text-left hover:bg-slate-50 @3xl:grid-cols-[minmax(0,1fr)_13rem_10.5rem_7.5rem_8.5rem]"
-      >
-        <span className="col-start-1 row-start-1 min-w-0 @3xl:col-start-auto @3xl:row-start-auto">
-          <span className="flex items-center gap-1.5">
-            <svg
-              viewBox="0 0 24 24"
-              className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${open ? "rotate-90" : ""}`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2.4}
-              aria-hidden
-            >
-              <path d="m9 6 6 6-6 6" />
-            </svg>
-            <span className="truncate font-semibold text-slate-900">{l.customer}</span>
-          </span>
-          <span className="block truncate pl-5 text-xs text-slate-500">
-            <span className="font-mono">{l.number}</span>
-            {l.location ? ` · ${l.location}` : ""}
-          </span>
-        </span>
-
-        <span className="col-span-2 flex min-w-0 flex-wrap items-center gap-1 pl-5 @3xl:col-span-1 @3xl:pl-0">
-          {items.slice(0, 2).map((it, i) => (
-            <span key={i} className="max-w-full truncate rounded-md bg-logo-lime/25 px-2 py-0.5 text-xs font-medium text-slate-800">
-              {it.label} <span className="font-semibold">×{formatNumber(it.units)}</span>
-            </span>
-          ))}
-          {items.length > 2 && <span className="text-xs font-semibold text-slate-600">+{items.length - 2} produk</span>}
-        </span>
-
-        <span className="col-span-2 flex flex-wrap items-center gap-1 pl-5 @3xl:col-span-1 @3xl:pl-0">
-          <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${STAGE_STYLE[l.stage]}`}>
-            {STAGE_LABEL[l.stage]}
-          </span>
-          {closed && !l.paid_on && (
-            <span className="whitespace-nowrap rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-800">Belum lunas</span>
-          )}
-        </span>
-
-        <span className="hidden truncate text-sm text-slate-600 @3xl:block">{l.sales?.full_name ?? "-"}</span>
-
-        <span className="col-start-2 row-start-1 text-right @3xl:col-start-auto @3xl:row-start-auto">
-          <span className="block font-bold tabular-nums text-slate-900">{l.value ? rp(l.value) : "-"}</span>
-          <span className="block text-xs text-slate-500 @3xl:hidden">{l.sales?.full_name ?? "-"}</span>
-        </span>
-      </button>
-
-      {open && (
-        <div className="flex flex-col gap-3 border-t border-slate-100 px-3 pb-3 pt-2 sm:pl-8">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-slate-500">
-                <th className="py-1 pr-2 font-medium">Produk</th>
-                <th className="py-1 pr-2 text-right font-medium">Unit</th>
-                <th className="py-1 text-right font-medium">Nilai</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((it, i) => (
-                <tr key={i} className="border-t border-slate-100">
-                  <td className="py-1 pr-2 text-slate-900">{it.label}</td>
-                  <td className="py-1 pr-2 text-right tabular-nums">{formatNumber(it.units)}</td>
-                  <td className="py-1 text-right tabular-nums">{it.value ? rp(it.value) : "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
-            <Item label="Total nilai">{l.value ? rp(l.value) : "Belum diisi"}</Item>
-            <Item label="Total unit">{formatNumber(l.units)} unit</Item>
-            <Item label="Sumber">
-              {LEAD_SOURCES[l.source]}
-              {l.referral_code ? ` · ${l.referral_code}` : ""}
-            </Item>
-            <Item label="PIC sales">{l.sales?.full_name ?? "-"}</Item>
-            <Item label="Masuk">{formatDate(l.lead_date)}</Item>
-            <Item label="Di tahap ini">{daysSince(l.stage_since)} hari</Item>
-            <Item label="Kontak">{l.contact || "-"}</Item>
-            <Item label="Lokasi">{l.location || "-"}</Item>
-            {l.so_number && <Item label="No. SO">{l.so_number}</Item>}
-            {l.closed_on && <Item label="Closing">{formatDate(l.closed_on)}</Item>}
-            {closed && <Item label="Pelunasan">{l.paid_on ? `Lunas ${formatDate(l.paid_on)}` : "Belum lunas"}</Item>}
-            {l.stage === "lost" && l.lost_reason && <Item label="Alasan gagal">{l.lost_reason}</Item>}
-          </dl>
-          {l.notes && <p className="line-clamp-3 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">{l.notes}</p>}
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href={`/penjualan/${l.id}`}
-              className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800"
-            >
-              Detail & ubah tahap
-            </Link>
-            {canEdit && (
-              <Link
-                href={`/penjualan/${l.id}/ubah`}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Ubah data
-              </Link>
-            )}
-          </div>
-        </div>
-      )}
-    </li>
-  );
-}
-
-function Item({ label, children }: { label: string; children: React.ReactNode }) {
+function InfoItem({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="break-words text-slate-900">{children}</dd>
+      <dt className="font-semibold text-slate-500">{label}</dt>
+      <dd className="mt-0.5 break-words text-slate-900">{children}</dd>
     </div>
   );
 }

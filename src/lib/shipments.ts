@@ -51,6 +51,50 @@ export type ShipmentItem = {
   stock_move_id?: number | null; // mutasi stok yang sudah dibuat
 };
 
+export type PaidBy = "finance" | "employee" | "customer";
+
+export const PAID_BY_LABEL: Record<PaidBy, string> = {
+  finance: "Dibayar F&A langsung",
+  employee: "Ditalangi karyawan (reimburse)",
+  customer: "Ditanggung customer",
+};
+
+export function paidByText(paidBy: PaidBy | null | undefined, payerName?: string | null): string {
+  if (paidBy === "finance") return "F&A langsung";
+  if (paidBy === "employee") return payerName ? `Ditalangi ${payerName}` : "Ditalangi karyawan";
+  if (paidBy === "customer") return "Ditanggung customer";
+  return "-";
+}
+
+// Target SLA SOP pengiriman: pemesanan ekspedisi maks. 1×24 jam.
+export const SHIPMENT_BOOKING_SLA_HOURS = 24;
+
+export function shipmentSlaStatus(
+  stage: ShipmentStage,
+  stageSince: string | null | undefined,
+  nowMs = Date.now(),
+): { targetHours: number; elapsedMs: number; overdue: boolean; label: string } | null {
+  if ((stage !== "requested" && stage !== "approved") || !stageSince) return null;
+  const start = Date.parse(stageSince);
+  if (Number.isNaN(start)) return null;
+  const limitMs = SHIPMENT_BOOKING_SLA_HOURS * 3_600_000;
+  const elapsedMs = Math.max(0, nowMs - start);
+  const overdue = elapsedMs > limitMs;
+  const diffMin = Math.max(0, Math.floor(Math.abs(limitMs - elapsedMs) / 60_000));
+  const hrs = Math.floor(diffMin / 60);
+  const mins = diffMin % 60;
+  const dur =
+    hrs >= 24
+      ? `${Math.floor(hrs / 24)}h ${hrs % 24}j`
+      : hrs > 0
+        ? mins > 0
+          ? `${hrs}j ${mins}m`
+          : `${hrs} jam`
+        : `${mins} mnt`;
+  const label = overdue ? `Lewat SLA 1×24 jam (+${dur})` : `SLA booking 1×24 jam · sisa ${dur}`;
+  return { targetHours: SHIPMENT_BOOKING_SLA_HOURS, elapsedMs, overdue, label };
+}
+
 export type Shipment = {
   id: string;
   number: string;
@@ -79,7 +123,7 @@ export type Shipment = {
   shipping_cost: number | null;
   extra_cost: number | null;
   total_cost: number;
-  paid_by: "finance" | "employee" | null;
+  paid_by: PaidBy | null;
   payer_name: string | null;
   nota_url: string | null;
   handover_url: string | null;
@@ -128,7 +172,8 @@ export const canManageShipments = (me: Me) =>
 export const canApproveShipping = (me: Me) => me.dept_code === "FA" || me.app_role === "admin" || me.app_role === "ceo";
 
 // Nota belum lengkap: barang sudah diterima tetapi tahap Selesai (nota + pembayar) belum diisi.
-export const needsNota = (s: Pick<Shipment, "stage">) => s.stage === "received";
+export const needsNota = (s: Pick<Shipment, "stage"> & { paid_by?: PaidBy | null }) =>
+  s.stage === "received" && s.paid_by !== "customer";
 export const isOpen = (s: Pick<Shipment, "stage">) => !["received", "done", "cancelled"].includes(s.stage);
 
 export const SHIPMENT_TABS = {
@@ -142,7 +187,7 @@ export const SHIPMENT_TABS = {
 } as const;
 export type ShipmentTab = keyof typeof SHIPMENT_TABS;
 
-export function inShipmentTab(tab: ShipmentTab, s: Pick<Shipment, "stage">): boolean {
+export function inShipmentTab(tab: ShipmentTab, s: Pick<Shipment, "stage"> & { paid_by?: PaidBy | null }): boolean {
   switch (tab) {
     case "open":
       return isOpen(s);

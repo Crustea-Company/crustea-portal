@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLeadLocked, stockCondition } from "@/lib/sales";
+import { isLeadLocked, leadSlaStatus, stockCondition } from "@/lib/sales";
 
 // Audit S-15: kunci produk/nilai berlaku setelah closing, juga setelah Gagal lalu Buka lagi (closed_on tetap ada).
 describe("isLeadLocked", () => {
@@ -27,5 +27,22 @@ describe("stockCondition", () => {
       label: "Minus",
       attention: true,
     });
+  });
+});
+
+describe("leadSlaStatus (SLA 3 jam Quotation Finance)", () => {
+  const start = "2026-12-15T02:00:00Z";
+  it("masih di bawah 3 jam = belum overdue dan tampil sisa waktu", () => {
+    const s = leadSlaStatus("quotation", start, Date.parse("2026-12-15T03:30:00Z"));
+    expect(s?.overdue).toBe(false);
+    expect(s?.label).toBe("SLA 3 jam · sisa 1j 30m");
+  });
+  it("lewat 3 jam = overdue", () => {
+    const s = leadSlaStatus("quotation", start, Date.parse("2026-12-15T06:15:00Z"));
+    expect(s?.overdue).toBe(true);
+    expect(s?.label).toBe("Lewat SLA 3 jam (+1j 15m)");
+  });
+  it("tahap selain quotation = null", () => {
+    expect(leadSlaStatus("won", start, Date.parse("2026-12-15T10:00:00Z"))).toBeNull();
   });
 });

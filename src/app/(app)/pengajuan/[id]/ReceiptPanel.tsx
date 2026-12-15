@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { ReceivedItems } from "@/lib/requests";
@@ -77,6 +77,13 @@ export function ReceiptForm({
   const [receivedOn, setReceivedOn] = useState(today);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [lastAddedIdx, setLastAddedIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (lastAddedIdx === null) return;
+    const t = setTimeout(() => setLastAddedIdx(null), 950);
+    return () => clearTimeout(t);
+  }, [lastAddedIdx]);
   const total = lines.reduce((s, l) => s + (l.qty || 0), 0);
   const update = (i: number, patch: Partial<Line>) => setLines((list) => list.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
@@ -122,7 +129,12 @@ export function ReceiptForm({
       </div>
 
       {lines.map((l, i) => (
-        <fieldset key={i} className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3">
+        <fieldset
+          key={i}
+          className={`flex flex-col gap-2 rounded-xl border border-slate-200 p-3 ${
+            lastAddedIdx === i ? "anim-page-in anim-flash" : ""
+          }`}
+        >
           <legend className="sr-only">Baris {i + 1}</legend>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {TARGETS.map((t) => (
@@ -210,7 +222,7 @@ export function ReceiptForm({
             </label>
           </div>
           {l.target === "project_stock" && (
-            <label className={`${labelClass} sm:max-w-xs`}>
+            <label className={`anim-fade-in ${labelClass} sm:max-w-xs`}>
               <span>
                 Masuk stok proyek sebanyak ({projectStock.find((p) => p.id === l.project_item_id)?.unit ?? "satuan stok"})
               </span>
@@ -229,7 +241,7 @@ export function ReceiptForm({
             </label>
           )}
           {l.target === "asset" && (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="anim-fade-in grid grid-cols-1 gap-2 sm:grid-cols-3">
               <label className={labelClass}>
                 Kategori
                 <select value={l.category} onChange={(e) => update(i, { category: e.target.value })} className={inputClass}>
@@ -267,7 +279,11 @@ export function ReceiptForm({
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          onClick={() => setLines((list) => [...list, blank("asset", Math.max(0, quantity - total))])}
+          onClick={() => {
+            const nextIdx = lines.length;
+            setLines((list) => [...list, blank("asset", Math.max(0, quantity - total))]);
+            setLastAddedIdx(nextIdx);
+          }}
           className={`rounded-lg px-3 py-2 text-sm font-medium ${NEUTRAL}`}
         >
           + Bagi ke tujuan lain
@@ -282,7 +298,7 @@ export function ReceiptForm({
         <input type="date" max={today} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} className={inputClass} />
       </label>
 
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <button
         type="button"
         disabled={pending}

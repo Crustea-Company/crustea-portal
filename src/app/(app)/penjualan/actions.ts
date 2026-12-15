@@ -4,9 +4,16 @@ import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
+import { quarterOf } from "@/lib/kpi";
+import { canReviewRequests } from "@/lib/requests";
 import { LEAD_COLUMNS, LEAD_SOURCES, MAX_LEAD_ITEMS, isLeadLocked, toLead, type Lead, type LeadInput, type LeadStage } from "@/lib/sales";
+import {
+  canRecordSalesPayment,
+  formatLeadPaymentDescription,
+} from "@/lib/sales-payments";
 import { rowValues, sameValue, type ApplyResult, type RowValues } from "@/lib/bulk-sheet";
 import { LH, leadInputFromValues, leadSheetDef, type LeadSheetCtx, type LeadSheetOp } from "@/lib/bulk-leads";
+import { isIsoDate } from "@/lib/travel";
 
 type Result = { ok: true; id: string } | { ok: false; message: string };
 type SimpleResult = { ok: true } | { ok: false; message: string };
@@ -14,6 +21,9 @@ type SimpleResult = { ok: true } | { ok: false; message: string };
 function revalidateLead(id?: string) {
   revalidatePath("/penjualan");
   revalidatePath("/stok");
+  revalidatePath("/kpi/target");
+  revalidatePath("/kpi");
+  revalidatePath("/");
   if (id) revalidatePath(`/penjualan/${id}`);
 }
 
@@ -85,6 +95,331 @@ export async function addLeadNote(id: string, note: string, complaint: boolean):
   if (error) return { ok: false, message: error.message };
   revalidateLead(id);
   return { ok: true };
+}
+
+// ---------- Progres pembayaran (DP / termin / pelunasan) -> otomatis masuk KPI Target Kuartal ----------
+
+export type LeadPaymentDraft = {
+  id: string | null; // null = termin baru; string = ubah baris revenues milik lead ini
+  label: string;
+  amount: number;
+  status: "paid" | "unpaid";
+  revenue_date: string;
+};
+
+type SalesTargetSourceRow = {
+  alloc_label: string;
+  quarter_targets: { year: number; quarter: number } | { year: number; quarter: number }[] | null;
+};
+
+async function loadSalesAllocationResolver(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const { data } = await supabase
+    .from("target_sources")
+    .select("alloc_label, quarter_targets!inner(year, quarter)")
+    .eq("from_sales", true);
+  const rows = ((data ?? []) as unknown as SalesTargetSourceRow[])
+    .map((r) => {
+      const qt = Array.isArray(r.quarter_targets) ? r.quarter_targets[0] : r.quarter_targets;
+      return qt ? { year: qt.year, quarter: qt.quarter, alloc_label: r.alloc_label } : null;
+    })
+    .filter((x): x is { year: number; quarter: number; alloc_label: string } => x !== null)
+    .sort((a, b) => b.year - a.year || b.quarter - a.quarter);
+
+  const byKey = new Map(rows.map((r) => [`${r.year}-Q${r.quarter}`, r.alloc_label]));
+  const latest = rows[0]?.alloc_label ?? "Penjualan Teknologi";
+
+  return (isoDate: string): string => {
+    const q = quarterOf(isoDate);
+    return byKey.get(`${q.year}-Q${q.quarter}`) ?? latest;
+  };
+}
+
+const deniedMsg = (msg: string) => (msg.includes("row-level") ? "Anda tidak berhak mencatat pembayaran/pendapatan." : msg);
+
+// Simpan daftar pembayaran DP/termin lead ke tabel `revenues` + `revenue_leads` (langsung sinkron KPI).
+// Jika `markPaidOn` diisi (oleh F&A/Admin pada tahap Closing), sekaligus menandai lead Lunas dan otomatis
+// mencatat sisa pelunasan ke KPI bila sebelumnya sudah ada DP agar realisasi KPI tidak kurang.
+export async function saveLeadPayments(
+  leadId: string,
+  items: LeadPaymentDraft[],
+  markPaidOn: string | null = null,
+): Promise<{ ok: true; autoSettledAmount: number } | { ok: false; message: string }> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  if (!canRecordSalesPayment(me)) {
+    return { ok: false, message: "Hanya tim F&A, Admin, atau CEO yang boleh mencatat DP/pembayaran penjualan." };
+  }
+  if (items.length > 30) {
+    return { ok: false, message: "Maksimal 30 baris termin pembayaran per penjualan." };
+  }
+  const today = todayJakarta();
+  if (markPaidOn !== null) {
+    if (!canReviewRequests(me)) {
+      return { ok: false, message: "Hanya tim F&A atau Admin yang boleh menandai tahap penjualan menjadi Lunas." };
+    }
+    if (!isIsoDate(markPaidOn) || markPaidOn > today) {
+      return { ok: false, message: "Tanggal pelunasan tidak valid atau di masa depan." };
+    }
+  }
+
+  for (const [i, it] of items.entries()) {
+    const label = it.label.trim();
+    if (!label) return { ok: false, message: `Termin #${i + 1}: keterangan tidak boleh kosong.` };
+    if (label.length > 200) return { ok: false, message: `Termin #${i + 1}: keterangan maksimal 200 karakter.` };
+    if (!Number.isSafeInteger(it.amount) || it.amount <= 0) {
+      return { ok: false, message: `Termin #${i + 1}: nominal harus lebih dari Rp0.` };
+    }
+    if (it.status !== "paid" && it.status !== "unpaid") {
+      return { ok: false, message: `Termin #${i + 1}: status pembayaran tidak valid.` };
+    }
+    if (!isIsoDate(it.revenue_date)) {
+      return { ok: false, message: `Termin #${i + 1}: tanggal belum diisi.` };
+    }
+    if (it.status === "paid" && it.revenue_date > today) {
+      return { ok: false, message: `Termin #${i + 1}: tanggal uang masuk tidak boleh di masa depan.` };
+    }
+  }
+
+  const supabase = await createClient();
+  const [leadRes, linksRes, resolveAlloc] = await Promise.all([
+    supabase.from("sales_leads").select("id, number, customer, stage, value, paid_on").eq("id", leadId).maybeSingle(),
+    supabase
+      .from("revenue_leads")
+      .select("revenue_id, revenue:revenues(id, amount, status, project_tx_id)")
+      .eq("lead_id", leadId),
+    loadSalesAllocationResolver(supabase),
+  ]);
+
+  if (leadRes.error || !leadRes.data) {
+    return { ok: false, message: leadRes.error?.message ?? "Lead tidak ditemukan." };
+  }
+  const lead = leadRes.data as {
+    id: string;
+    number: string;
+    customer: string;
+    stage: LeadStage;
+    value: number;
+    paid_on: string | null;
+  };
+  if (lead.stage === "lost") {
+    return { ok: false, message: "Lead berstatus Gagal tidak bisa dicatat pembayarannya." };
+  }
+
+  type ExistingLink = {
+    revenue_id: string;
+    revenue: { id: string; amount: number; status: "paid" | "unpaid"; project_tx_id: string | null } | null;
+  };
+  const existingLinks = (linksRes.data ?? []) as unknown as ExistingLink[];
+  const existingRevIds = existingLinks.map((x) => x.revenue_id);
+
+  // Deteksi pembayaran gabungan (1 baris revenues tertaut ke >1 lead) agar tidak terubah/terhapus dari sini.
+  const sharedIds = new Set<string>();
+  if (existingRevIds.length > 0) {
+    const { data: multi } = await supabase.from("revenue_leads").select("revenue_id").in("revenue_id", existingRevIds);
+    const counts = new Map<string, number>();
+    for (const r of (multi ?? []) as { revenue_id: string }[]) {
+      counts.set(r.revenue_id, (counts.get(r.revenue_id) ?? 0) + 1);
+    }
+    for (const [revId, c] of counts) if (c > 1) sharedIds.add(revId);
+  }
+
+  const lockedIds = new Set<string>();
+  let lockedPaidAmount = 0;
+  let hasLockedPaid = false;
+  for (const row of existingLinks) {
+    if (!row.revenue) continue;
+    const isLocked = sharedIds.has(row.revenue_id) || Boolean(row.revenue.project_tx_id);
+    if (isLocked) {
+      lockedIds.add(row.revenue_id);
+      if (row.revenue.status === "paid") {
+        hasLockedPaid = true;
+        lockedPaidAmount += Number(row.revenue.amount) || 0;
+      }
+    }
+  }
+
+  const editableExistingIds = new Set(existingRevIds.filter((id) => !lockedIds.has(id)));
+  const incomingIds = new Set(items.flatMap((it) => (it.id ? [it.id] : [])));
+
+  // 1. Hapus baris yang dihapus pengguna (hanya yang milik lead ini & tidak terkunci).
+  const toDelete = [...editableExistingIds].filter((id) => !incomingIds.has(id));
+  if (toDelete.length > 0) {
+    const { error } = await supabase.from("revenues").delete().in("id", toDelete);
+    if (error) return { ok: false, message: `Gagal menghapus termin lama: ${deniedMsg(error.message)}` };
+  }
+
+  // 2. Perbarui baris lama & tambah baris baru.
+  let editablePaidAmount = 0;
+  let hasEditablePaid = false;
+
+  for (const it of items) {
+    const desc = formatLeadPaymentDescription(lead.customer, lead.number, it.label);
+    const alloc = resolveAlloc(it.revenue_date);
+    if (it.id && editableExistingIds.has(it.id)) {
+      const { error } = await supabase
+        .from("revenues")
+        .update({
+          revenue_date: it.revenue_date,
+          amount: it.amount,
+          status: it.status,
+          allocation: alloc,
+          description: desc,
+        })
+        .eq("id", it.id);
+      if (error) return { ok: false, message: `Gagal memperbarui termin: ${deniedMsg(error.message)}` };
+    } else if (!it.id) {
+      const { data: inserted, error: insErr } = await supabase
+        .from("revenues")
+        .insert({
+          revenue_date: it.revenue_date,
+          amount: it.amount,
+          status: it.status,
+          allocation: alloc,
+          description: desc,
+        })
+        .select("id")
+        .single();
+      if (insErr || !inserted) {
+        return { ok: false, message: `Gagal menyimpan pembayaran: ${deniedMsg(insErr?.message ?? "tidak diketahui")}` };
+      }
+      const { error: linkErr } = await supabase
+        .from("revenue_leads")
+        .insert({ revenue_id: inserted.id as string, lead_id: leadId });
+      if (linkErr) {
+        // Bersihkan baris pendapatan yatim bila tautan gagal.
+        await supabase.from("revenues").delete().eq("id", inserted.id as string);
+        return { ok: false, message: `Gagal menautkan pembayaran ke penjualan: ${deniedMsg(linkErr.message)}` };
+      }
+    }
+    if (it.status === "paid") {
+      hasEditablePaid = true;
+      editablePaidAmount += it.amount;
+    }
+  }
+
+  // 3. Jika diminta sekaligus menandai Lunas: pastikan sisa pelunasan juga tercatat di KPI jika sebelumnya sudah ada DP!
+  let autoSettledAmount = 0;
+  if (markPaidOn) {
+    const hasAnyPaid = hasLockedPaid || hasEditablePaid;
+    const totalPaidSoFar = lockedPaidAmount + editablePaidAmount;
+    const remaining = Math.max(0, Number(lead.value) - totalPaidSoFar);
+
+    if (hasAnyPaid && remaining > 0) {
+      const { data: inserted, error: insErr } = await supabase
+        .from("revenues")
+        .insert({
+          revenue_date: markPaidOn,
+          amount: remaining,
+          status: "paid",
+          allocation: resolveAlloc(markPaidOn),
+          description: formatLeadPaymentDescription(lead.customer, lead.number, "Pelunasan"),
+        })
+        .select("id")
+        .single();
+      if (insErr || !inserted) {
+        return { ok: false, message: `Gagal mencatat sisa pelunasan: ${deniedMsg(insErr?.message ?? "tidak diketahui")}` };
+      }
+      const { error: linkErr } = await supabase
+        .from("revenue_leads")
+        .insert({ revenue_id: inserted.id as string, lead_id: leadId });
+      if (linkErr) {
+        await supabase.from("revenues").delete().eq("id", inserted.id as string);
+        return { ok: false, message: `Gagal menautkan sisa pelunasan: ${deniedMsg(linkErr.message)}` };
+      }
+      autoSettledAmount = remaining;
+    }
+
+    if (lead.stage === "won") {
+      const note = autoSettledAmount > 0 ? "Pelunasan sisa otomatis dicatat ke pendapatan KPI." : null;
+      const { error: stageErr } = await supabase.rpc("change_lead_stage", {
+        p_id: leadId,
+        p_to: "paid",
+        p_note: note,
+        p_data: { paid_on: markPaidOn },
+      });
+      if (stageErr) return { ok: false, message: stageErr.message };
+    }
+  }
+
+  revalidateLead(leadId);
+  return { ok: true, autoSettledAmount };
+}
+
+// Tandai lead tahap Closing menjadi Lunas dengan aman: bila sebelumnya sudah ada DP di `revenues`,
+// sisa nilai deal otomatis dicatat sebagai baris Pelunasan agar total yang masuk KPI tetap 100%.
+export async function markLeadPaidWithSync(
+  leadId: string,
+  paidOn: string,
+  note = "",
+): Promise<{ ok: true; autoSettledAmount: number } | { ok: false; message: string }> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  if (!canReviewRequests(me)) {
+    return { ok: false, message: "Hanya tim F&A atau Admin yang boleh menandai penjualan Lunas." };
+  }
+  const today = todayJakarta();
+  if (!isIsoDate(paidOn) || paidOn > today) {
+    return { ok: false, message: "Tanggal pelunasan tidak valid atau di masa depan." };
+  }
+
+  const supabase = await createClient();
+  const [leadRes, linksRes, resolveAlloc] = await Promise.all([
+    supabase.from("sales_leads").select("id, number, customer, stage, value").eq("id", leadId).maybeSingle(),
+    supabase.from("revenue_leads").select("revenue:revenues(amount, status)").eq("lead_id", leadId),
+    loadSalesAllocationResolver(supabase),
+  ]);
+  if (leadRes.error || !leadRes.data) {
+    return { ok: false, message: leadRes.error?.message ?? "Lead tidak ditemukan." };
+  }
+  const lead = leadRes.data as { id: string; number: string; customer: string; stage: LeadStage; value: number };
+  if (lead.stage !== "won") {
+    return { ok: false, message: "Hanya penjualan di tahap Closing (Sales Order) yang bisa ditandai Lunas." };
+  }
+
+  const paidRows = ((linksRes.data ?? []) as unknown as { revenue: { amount: number; status: string } | null }[])
+    .map((x) => x.revenue)
+    .filter((r): r is { amount: number; status: string } => Boolean(r && r.status === "paid"));
+
+  let autoSettledAmount = 0;
+  if (paidRows.length > 0) {
+    const alreadyPaid = paidRows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+    const remaining = Math.max(0, Number(lead.value) - alreadyPaid);
+    if (remaining > 0) {
+      const { data: inserted, error: insErr } = await supabase
+        .from("revenues")
+        .insert({
+          revenue_date: paidOn,
+          amount: remaining,
+          status: "paid",
+          allocation: resolveAlloc(paidOn),
+          description: formatLeadPaymentDescription(lead.customer, lead.number, "Pelunasan"),
+        })
+        .select("id")
+        .single();
+      if (insErr || !inserted) {
+        return { ok: false, message: `Gagal mencatat sisa pelunasan ke KPI: ${deniedMsg(insErr?.message ?? "error")}` };
+      }
+      const { error: linkErr } = await supabase
+        .from("revenue_leads")
+        .insert({ revenue_id: inserted.id as string, lead_id: leadId });
+      if (linkErr) {
+        await supabase.from("revenues").delete().eq("id", inserted.id as string);
+        return { ok: false, message: `Gagal menautkan pelunasan: ${deniedMsg(linkErr.message)}` };
+      }
+      autoSettledAmount = remaining;
+    }
+  }
+
+  const { error: stageErr } = await supabase.rpc("change_lead_stage", {
+    p_id: leadId,
+    p_to: "paid",
+    p_note: note.trim() || (autoSettledAmount > 0 ? "Pelunasan sisa otomatis dicatat ke pendapatan KPI." : null),
+    p_data: { paid_on: paidOn },
+  });
+  if (stageErr) return { ok: false, message: stageErr.message };
+
+  revalidateLead(leadId);
+  return { ok: true, autoSettledAmount };
 }
 
 // ---------- Impor Excel: lead penjualan (ekspor-ubah-impor massal) ----------

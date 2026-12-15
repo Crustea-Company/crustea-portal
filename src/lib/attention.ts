@@ -3,7 +3,8 @@
 // langkah lead, dan dana masuk proyek. Fungsi murni (tanpa database) supaya bisa dites; AttentionPanel yang memuat datanya.
 // Seperti pengajuan, peran cadangan admin tidak dihitung supaya Beranda tidak ramai.
 import { CATEGORY_LABEL, type FeedbackCategory } from "@/lib/feedback";
-import { STAGE_LABEL as LEAD_STAGE_LABEL, type LeadStage } from "@/lib/sales";
+import { STAGE_LABEL as LEAD_STAGE_LABEL, leadSlaStatus, type LeadStage } from "@/lib/sales";
+import { shipmentSlaStatus, type PaidBy } from "@/lib/shipments";
 
 type Me = { id: string; dept_code: string | null; app_role: string };
 
@@ -35,18 +36,32 @@ export function queuesFor(me: Me) {
 }
 
 // ---------- Pengiriman: pilih opsi ongkir ----------
-export type ShipmentLite = { id: string; number: string; purpose: string | null; stage_since: string; receiver_name: string | null };
+export type ShipmentLite = {
+  id: string;
+  number: string;
+  purpose: string | null;
+  stage_since: string;
+  receiver_name: string | null;
+  paid_by?: PaidBy | null;
+};
 
-export function shipmentItems(me: Me, rows: ShipmentLite[]): AttentionItem[] {
+export function shipmentItems(me: Me, rows: ShipmentLite[], nowMs = Date.now()): AttentionItem[] {
   if (!queuesFor(me).shipments) return [];
-  return rows.map((s) => ({
-    key: `ship-${s.id}`,
-    href: `/pengiriman/${s.id}`,
-    title: s.receiver_name ? `Kirim ke ${s.receiver_name}` : s.purpose || s.number,
-    meta: `${s.number} · Pengiriman`,
-    badge: "Setujui ongkir",
-    since: s.stage_since,
-  }));
+  return rows
+    .filter((s) => s.paid_by !== "customer")
+    .map((s) => {
+      const sla = shipmentSlaStatus("requested", s.stage_since, nowMs);
+      const late = sla?.overdue === true;
+      return {
+        key: `ship-${s.id}`,
+        href: `/pengiriman/${s.id}`,
+        title: s.receiver_name ? `Kirim ke ${s.receiver_name}` : s.purpose || s.number,
+        meta: `${s.number} · Pengiriman`,
+        badge: late ? "Setujui ongkir · lewat SLA 24 jam" : "Setujui ongkir",
+        since: s.stage_since,
+        late,
+      };
+    });
 }
 
 // ---------- Aset: usul hapus butuh CEO dan Head F&A ----------
@@ -98,29 +113,41 @@ export function feedbackItems(me: Me, rows: FeedbackLite[]): AttentionItem[] {
 }
 
 // ---------- Lead penjualan: langkah yang dipegang orang lain, bukan pemilik lead ----------
-// Sama dengan change_lead_stage (migrasi 012): Quotation -> CMO, Closing -> Finance (lunas), Lunas/Work order -> TechOps.
+// Sama dengan change_lead_stage (migrasi 093): Quotation -> Finance (SLA 3 jam) & CMO (bila diskon/custom),
+// Closing -> Finance (invoice/lunas), Lunas/Work order -> TechOps.
 export function leadStagesFor(me: Me): LeadStage[] {
   return [
-    ...(isCmo(me) || isCeo(me) ? (["quotation"] as LeadStage[]) : []),
-    ...(isFa(me) ? (["won"] as LeadStage[]) : []),
-    ...(isTo(me) ? (["paid", "work_order"] as LeadStage[]) : []),
+    ...new Set<LeadStage>([
+      ...(isCmo(me) || isCeo(me) ? (["quotation"] as LeadStage[]) : []),
+      ...(isFa(me) ? (["quotation", "won"] as LeadStage[]) : []),
+      ...(isTo(me) ? (["paid", "work_order"] as LeadStage[]) : []),
+    ]),
   ];
 }
 
 export type LeadLite = { id: string; number: string; customer: string; stage: LeadStage; stage_since: string };
 
-const LEAD_ACTION: Partial<Record<LeadStage, string>> = {
-  quotation: "Setujui quotation (CMO)",
-  won: "Konfirmasi lunas (Finance)",
-  paid: "Buat work order",
-  work_order: "Instalasi & BAST",
-};
-
-export function leadItems(me: Me, rows: LeadLite[]): AttentionItem[] {
+export function leadItems(me: Me, rows: LeadLite[], nowMs = Date.now()): AttentionItem[] {
   const stages = leadStagesFor(me);
   return rows.flatMap((l) => {
-    const badge = LEAD_ACTION[l.stage];
-    if (!badge || !stages.includes(l.stage)) return [];
+    if (!stages.includes(l.stage)) return [];
+    const sla = leadSlaStatus(l.stage, l.stage_since, nowMs);
+    const late = l.stage === "quotation" && isFa(me) && sla?.overdue === true;
+    const badge =
+      l.stage === "quotation"
+        ? isFa(me)
+          ? late
+            ? "Buat quotation · lewat SLA 3 jam"
+            : "Buat quotation (SLA 3 jam)"
+          : "Setujui quotation (CMO)"
+        : l.stage === "won"
+          ? "Invoice & konfirmasi bayar (Finance)"
+          : l.stage === "paid"
+            ? "Buat work order"
+            : l.stage === "work_order"
+              ? "Instalasi & BAST"
+              : null;
+    if (!badge) return [];
     return [
       {
         key: `lead-${l.id}`,
@@ -129,6 +156,7 @@ export function leadItems(me: Me, rows: LeadLite[]): AttentionItem[] {
         meta: `${l.number} · ${LEAD_STAGE_LABEL[l.stage]}`,
         badge,
         since: l.stage_since,
+        late,
       },
     ];
   });

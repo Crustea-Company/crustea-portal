@@ -64,7 +64,7 @@ function SearchableTaskSelect({
       </span>
       <input type="hidden" name="task_id" value={selectedId} />
       {selected ? (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-brand-300 bg-brand-50 px-3 py-2 text-sm text-brand-900">
+        <div className="anim-fade-in flex items-center justify-between gap-2 rounded-lg border border-brand-300 bg-brand-50 px-3 py-2 text-sm text-brand-900">
           <span className="min-w-0 truncate font-medium">{selected.label}</span>
           <button
             type="button"
@@ -94,7 +94,7 @@ function SearchableTaskSelect({
             className={inputClass}
           />
           {open && (
-            <ul className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
+            <ul className="anim-pop-in absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
               <li>
                 <button
                   type="button"
@@ -279,7 +279,13 @@ export default function LogForm({ today, choices }: { today: string; choices?: L
       <LogFields today={today} choices={choices} resetSignal={resetSignal} />
 
       {state && (
-        <p className={`text-sm ${state.ok ? "text-brand-700" : "text-red-700"}`}>{state.message}</p>
+        <p
+          className={`anim-pop-in rounded-lg px-3 py-2 text-sm ${
+            state.ok ? "bg-brand-50 text-brand-800" : "bg-red-50 text-red-700"
+          }`}
+        >
+          {state.message}
+        </p>
       )}
 
       <button
@@ -302,6 +308,7 @@ export function EditLogForm({
   currentProject,
   adminMode,
   onDone,
+  onSaved,
 }: {
   id: string;
   today: string;
@@ -311,6 +318,7 @@ export function EditLogForm({
   currentProject?: Choice | null;
   adminMode: boolean; // koreksi admin: wajib alasan dan tercatat di audit_log
   onDone: () => void;
+  onSaved?: () => void;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(
     adminMode ? adminUpdateWorkLog : updateWorkLog,
@@ -318,11 +326,14 @@ export function EditLogForm({
   );
 
   useEffect(() => {
-    if (state?.ok) onDone();
-  }, [state, onDone]);
+    if (state?.ok) {
+      onSaved?.();
+      onDone();
+    }
+  }, [state, onDone, onSaved]);
 
   return (
-    <form action={formAction} className="flex flex-col gap-3">
+    <form action={formAction} className="anim-page-in flex flex-col gap-3">
       <input type="hidden" name="id" value={id} />
       <LogFields
         today={today}
@@ -340,7 +351,7 @@ export function EditLogForm({
         </label>
       )}
 
-      {state && !state.ok && <p className="text-sm text-red-700">{state.message}</p>}
+      {state && !state.ok && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{state.message}</p>}
 
       <div className="flex gap-2">
         <button

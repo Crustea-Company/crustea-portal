@@ -53,6 +53,7 @@ export default async function PengirimanUbahPage({ params }: { params: Promise<{
             receiver_address: v(s.receiver_address),
             options: s.options.map((o) => ({ courier: o.courier ?? "", service: o.service ?? "", price: Number(o.price) || 0, eta: o.eta ?? "", note: o.note ?? "" })),
             items: s.items.length ? s.items : [{ name: "", qty: 1, unit: "Unit", asset_id: null }],
+            paid_by: s.paid_by ?? "",
             notes: v(s.notes),
           }}
         />

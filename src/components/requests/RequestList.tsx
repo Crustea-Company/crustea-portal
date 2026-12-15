@@ -15,7 +15,7 @@ export default function RequestList({
 }) {
   if (rows.length === 0) {
     return (
-      <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+      <p className="anim-fade-in rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
         {empty}
       </p>
     );
@@ -26,7 +26,7 @@ export default function RequestList({
         <li key={r.id}>
           <Link
             href={`/pengajuan/${r.id}`}
-            className={`flex flex-col gap-1.5 rounded-2xl border bg-white p-4 shadow-sm hover:border-brand-600 ${
+            className={`card-hover flex flex-col gap-1.5 rounded-2xl border bg-white p-4 shadow-sm hover:border-brand-600 ${
               isOverdue(r) ? "border-red-300" : "border-slate-200"
             }`}
           >

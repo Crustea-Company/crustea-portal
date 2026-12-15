@@ -113,5 +113,11 @@ describe("shipmentInputFromValues", () => {
     expect(r.input.logistics?.paid_by).toBe("employee");
     expect(r.input.lead_id).toBe("");
     expect(r.input.items.every((i) => i.asset_id === null)).toBe(true);
+
+    const vc = rowValues(def, shipment);
+    vc[SH.paidBy] = "Ditanggung customer";
+    const rc = shipmentInputFromValues(vc, { ...ctx, current: null });
+    if (!("input" in rc)) throw new Error(rc.problems.join());
+    expect(rc.input.logistics?.paid_by).toBe("customer");
   });
 });

@@ -13,6 +13,8 @@ import {
   SHIPMENT_STAGE_STYLE,
   canApproveShipping,
   canManageShipments,
+  paidByText,
+  shipmentSlaStatus,
   toShipment,
   type ShipmentStage,
 } from "@/lib/shipments";
@@ -87,6 +89,7 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
   const chosen = s.chosen_option !== null ? s.options[s.chosen_option] : undefined;
   const showPanel =
     s.stage !== "done" && s.stage !== "cancelled" && (rights.own || rights.finance);
+  const bookingSla = shipmentSlaStatus(s.stage, s.stage_since);
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6">
@@ -123,9 +126,20 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
               {s.weight ? ` · ${formatNumber(s.weight)} ${s.weight_unit}` : ""}
             </p>
           </div>
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${SHIPMENT_STAGE_STYLE[s.stage]}`}>
-            {SHIPMENT_STAGE_LABEL[s.stage]}
-          </span>
+          <div className="flex flex-col items-end gap-1">
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${SHIPMENT_STAGE_STYLE[s.stage]}`}>
+              {SHIPMENT_STAGE_LABEL[s.stage]}
+            </span>
+            {bookingSla && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  bookingSla.overdue ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"
+                }`}
+              >
+                {bookingSla.label}
+              </span>
+            )}
+          </div>
         </div>
 
         {s.stage !== "cancelled" && (
@@ -148,7 +162,7 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
         )}
 
         <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-          <Party title="Pengirim" name={s.sender_name} phone={s.sender_phone} location={s.sender_location} address={s.sender_address} />
+          <Party title="Pengirim / titik jemput" name={s.sender_name} phone={s.sender_phone} location={s.sender_location} address={s.sender_address} />
           <Party title="Penerima" name={s.receiver_name} phone={s.receiver_phone} location={s.receiver_location} address={s.receiver_address} />
         </div>
 
@@ -162,7 +176,7 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
           </Field>
           <Field label="Kondisi">{s.condition ? CONDITION_LABEL[s.condition] : "-"}</Field>
           <Field label="Dibayar">
-            {s.paid_by === "finance" ? "F&A langsung" : s.paid_by === "employee" ? `Ditalangi ${s.payer_name ?? ""}` : "-"}
+            {paidByText(s.paid_by, s.payer_name)}
           </Field>
           {(s.paid_by === "employee" || claims.length > 0) && (
             <Field label="Reimburse ongkir">
@@ -182,7 +196,7 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
               {!canClaimShipment(s) && claims.length === 0 && "-"}
             </Field>
           )}
-          {s.project && (s.total_cost ?? 0) > 0 && (
+          {s.project && (s.total_cost ?? 0) > 0 && s.paid_by !== "customer" && (
             <Field label="Jurnal proyek">
               {journal ? (
                 <Link href={`/projects/dashboard?proyek=${s.project_id}&bagian=jurnal`} className="text-brand-700 hover:underline">

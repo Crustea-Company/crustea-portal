@@ -21,6 +21,7 @@ describe("canClaimShipment (sama dengan check_request_shipment)", () => {
     expect(canClaimShipment(base)).toBe(true);
     expect(canClaimShipment({ ...base, stage: "received" })).toBe(true);
     expect(canClaimShipment({ ...base, paid_by: "finance" })).toBe(false);
+    expect(canClaimShipment({ ...base, paid_by: "customer" })).toBe(false);
     expect(canClaimShipment({ ...base, paid_by: null })).toBe(false);
     expect(canClaimShipment({ ...base, total_cost: 0 })).toBe(false);
     expect(canClaimShipment({ ...base, stage: "cancelled" })).toBe(false);

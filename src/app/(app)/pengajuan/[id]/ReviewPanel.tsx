@@ -137,9 +137,11 @@ export function ReviewPanel({
   const [salesPaid, setSalesPaid] = useState(false); // klaim komisi: syarat diterima
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [savedMsg, setSavedMsg] = useState("");
 
   async function run(to: RequestStatus, needsNote?: boolean) {
     setError("");
+    setSavedMsg("");
     if (needsNote && !note.trim()) {
       setError("Tulis catatan/alasan dulu di kolom catatan.");
       return;
@@ -180,6 +182,7 @@ export function ReviewPanel({
 
   async function runDirectPay() {
     setError("");
+    setSavedMsg("");
     if (!paidOn) {
       setError("Tanggal transfer wajib diisi.");
       return;
@@ -200,11 +203,13 @@ export function ReviewPanel({
 
   async function noteOnly() {
     setError("");
+    setSavedMsg("");
     setPending(true);
     const res = await addRequestNote(id, note);
     setPending(false);
     if (!res.ok) return setError(res.message);
     setNote("");
+    setSavedMsg("Catatan berhasil dikirim.");
     router.refresh();
   }
 
@@ -299,7 +304,8 @@ export function ReviewPanel({
         </div>
       )}
 
-      {error && <p className={`rounded-lg bg-red-50 px-3 py-2 ${labelText} text-red-700`}>{error}</p>}
+      {error && <p className={`anim-pop-in rounded-lg bg-red-50 px-3 py-2 ${labelText} text-red-700`}>{error}</p>}
+      {savedMsg && <p className={`anim-pop-in rounded-lg bg-brand-50 px-3 py-2 ${labelText} text-brand-800`}>✓ {savedMsg}</p>}
 
       <div className="flex flex-wrap gap-2">
         {canDirectPay && (
@@ -358,14 +364,17 @@ export function NoteForm({ id }: { id: string }) {
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
 
   async function send() {
     setError("");
+    setSent(false);
     setPending(true);
     const res = await addRequestNote(id, note);
     setPending(false);
     if (!res.ok) return setError(res.message);
     setNote("");
+    setSent(true);
     router.refresh();
   }
 
@@ -379,7 +388,8 @@ export function NoteForm({ id }: { id: string }) {
         aria-label="Catatan"
         className={inputClass}
       />
-      {error && <p className="text-sm text-red-700">{error}</p>}
+      {error && <p className="anim-pop-in text-sm text-red-700">{error}</p>}
+      {sent && <p className="anim-pop-in text-sm text-brand-800">✓ Catatan berhasil dikirim.</p>}
       <button
         type="button"
         disabled={pending || !note.trim()}
@@ -480,8 +490,8 @@ export function TravelReportForm({
   return (
     <div className="flex flex-col gap-2">
       <FileOrLinkInput items={items} onChange={setItems} />
-      {error && <p className="text-sm text-red-700">{error}</p>}
-      {saved && <p className="text-sm text-brand-800">Tersimpan. F&A sudah diberi tahu.</p>}
+      {error && <p className="anim-pop-in text-sm text-red-700">{error}</p>}
+      {saved && <p className="anim-pop-in text-sm text-brand-800">Tersimpan. F&A sudah diberi tahu.</p>}
       <button
         type="button"
         disabled={pending}

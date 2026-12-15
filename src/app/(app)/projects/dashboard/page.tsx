@@ -25,7 +25,8 @@ import { investorPerformance, type PlanCommodity } from "@/lib/investor-performa
 import AutoRefresh from "@/components/project-dashboard/AutoRefresh";
 import ProfitCharts from "@/components/project-dashboard/Charts";
 import PerformanceSection from "@/components/project-dashboard/Performance";
-import { BudgetSection, ProfitSection, StockSection, SummaryCards, rp } from "@/components/project-dashboard/Views";
+import { BudgetSection, ProfitSection, StockSection, SummaryCards } from "@/components/project-dashboard/Views";
+import DashboardProjectList, { type DashboardListProject } from "./DashboardProjectList";
 import { AccessPanel, BudgetEditor, JournalEditor, ProjectPicker, StockEditor, type AccessCode } from "./Editors";
 
 export const metadata: Metadata = { title: "Dashboard realisasi - Crustea Portal" };
@@ -72,31 +73,17 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
       const m = t.kind === "income" ? income : t.kind === "expense" || t.kind === "capex" ? cost : null;
       m?.set(t.project_id, (m.get(t.project_id) ?? 0) + Number(t.amount));
     }
-    const active = list.filter((p) => withData.has(p.id));
-    const others = list.filter((p) => !withData.has(p.id));
-    const item = (p: ProjectRow) => (
-      <li key={p.id}>
-        <Link
-          href={`/projects/dashboard?proyek=${p.id}`}
-          className="flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm hover:border-brand-300 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-              <span className="font-mono font-semibold text-slate-700">{p.number}</span>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">{p.category || TYPE_LABEL[p.type]}</span>
-              <span className={`rounded-full px-2 py-0.5 ${STAGE_STYLE[p.stage]}`}>{STAGE_LABEL[p.stage]}</span>
-            </div>
-            <p className="mt-0.5 font-semibold text-slate-900">{p.name}</p>
-          </div>
-          {withData.has(p.id) && (
-            <p className="text-xs text-slate-500 sm:text-right">
-              Biaya <span className="font-semibold tabular-nums text-slate-800">{rp(cost.get(p.id) ?? 0)}</span>
-              <br className="hidden sm:block" /> · Pemasukan <span className="font-semibold tabular-nums text-brand-800">{rp(income.get(p.id) ?? 0)}</span>
-            </p>
-          )}
-        </Link>
-      </li>
-    );
+    const items: DashboardListProject[] = list.map((p) => ({
+      id: p.id,
+      number: p.number,
+      name: p.name,
+      type: p.type,
+      category: p.category,
+      stage: p.stage,
+      hasData: withData.has(p.id),
+      cost: cost.get(p.id) ?? 0,
+      income: income.get(p.id) ?? 0,
+    }));
     return (
       <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6">
         <div>
@@ -106,22 +93,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
             Anggaran vs realisasi, laba rugi, jurnal transaksi, dan stok per proyek. Pilih proyek untuk membuka dashboard-nya.
           </p>
         </div>
-        <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold text-slate-700">Sudah berjalan ({active.length})</h2>
-          {active.length ? (
-            <ul className="flex flex-col gap-2">{active.map(item)}</ul>
-          ) : (
-            <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-sm text-slate-500">
-              Belum ada proyek dengan anggaran atau jurnal. Pilih proyek di bawah untuk mulai mengisi.
-            </p>
-          )}
-        </section>
-        {others.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-semibold text-slate-700">Belum diisi ({others.length})</h2>
-            <ul className="flex flex-col gap-2">{others.map(item)}</ul>
-          </section>
-        )}
+        <DashboardProjectList projects={items} />
       </main>
     );
   }

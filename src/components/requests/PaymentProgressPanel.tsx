@@ -50,8 +50,15 @@ export default function PaymentProgressPanel({
   const [items, setItems] = useState<PaymentItem[]>(savedItems);
   const [faNote, setFaNote] = useState(initialFaNote ?? "");
   const [markPaidDate, setMarkPaidDate] = useState(today);
+  const [lastAddedId, setLastAddedId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
+
+  useEffect(() => {
+    if (!lastAddedId) return;
+    const t = setTimeout(() => setLastAddedId(null), 950);
+    return () => clearTimeout(t);
+  }, [lastAddedId]);
 
   useEffect(() => {
     setItems(normalizePaymentItems(initialItems));
@@ -76,10 +83,11 @@ export default function PaymentProgressPanel({
   };
 
   const addItem = () => {
+    const newId = `p-${Date.now()}-${items.length + 1}`;
     setItems((prev) => [
       ...prev,
       {
-        id: `p-${Date.now()}-${prev.length + 1}`,
+        id: newId,
         label: "",
         amount: 0,
         paid: false,
@@ -87,6 +95,7 @@ export default function PaymentProgressPanel({
         note: "",
       },
     ]);
+    setLastAddedId(newId);
   };
 
   const updateItem = (id: string, patch: Partial<PaymentItem>) => {
@@ -168,7 +177,7 @@ export default function PaymentProgressPanel({
 
         <div className="h-2 overflow-hidden rounded-full bg-slate-100">
           <div
-            className={`h-full rounded-full transition-all ${
+            className={`anim-bar-grow h-full rounded-full transition-[width,background-color] duration-300 ease-out ${
               progress.state === "paid" ? "bg-emerald-600" : "bg-amber-500"
             }`}
             style={{ width: `${progress.pct}%` }}
@@ -265,7 +274,7 @@ export default function PaymentProgressPanel({
         </div>
         <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
           <div
-            className={`h-full rounded-full transition-all ${
+            className={`anim-bar-grow h-full rounded-full transition-[width,background-color] duration-300 ease-out ${
               progress.state === "paid" || allChecked ? "bg-emerald-600" : "bg-amber-500"
             }`}
             style={{ width: `${progress.pct}%` }}
@@ -279,9 +288,9 @@ export default function PaymentProgressPanel({
           {items.map((it, idx) => (
             <div
               key={it.id}
-              className={`grid grid-cols-1 gap-2 rounded-lg border p-2 sm:grid-cols-[auto_1fr_115px_125px_145px_auto] sm:items-center ${
+              className={`grid grid-cols-1 gap-2 rounded-lg border p-2 transition-colors sm:grid-cols-[auto_1fr_115px_125px_145px_auto] sm:items-center ${
                 it.paid ? "border-emerald-200 bg-emerald-50/60" : "border-slate-200 bg-white"
-              }`}
+              } ${lastAddedId === it.id ? "anim-page-in anim-flash" : ""}`}
             >
               <label className="flex items-center gap-1.5 font-semibold text-slate-700">
                 <input
@@ -374,7 +383,7 @@ export default function PaymentProgressPanel({
       </label>
 
       {msg && (
-        <p className={`rounded-lg px-2.5 py-1.5 font-medium ${msg.ok ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-700"}`}>
+        <p className={`anim-pop-in rounded-lg px-2.5 py-1.5 font-medium ${msg.ok ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-700"}`}>
           {msg.text}
         </p>
       )}

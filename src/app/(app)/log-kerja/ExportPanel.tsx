@@ -70,7 +70,7 @@ export default function ExportPanel({
         </div>
 
         {mode === "periode" ? (
-          <select name="periode" defaultValue={defaultPeriod} aria-label="Periode" className={inputClass}>
+          <select key="periode" name="periode" defaultValue={defaultPeriod} aria-label="Periode" className={`anim-fade-in ${inputClass}`}>
             {periods.map((p) => (
               <option key={p.value} value={p.value}>
                 {p.label}
@@ -78,7 +78,7 @@ export default function ExportPanel({
             ))}
           </select>
         ) : (
-          <div className="grid grid-cols-2 gap-2">
+          <div key="rentang" className="anim-fade-in grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
               Dari
               <input type="date" name="dari" required max={today} className={inputClass} />

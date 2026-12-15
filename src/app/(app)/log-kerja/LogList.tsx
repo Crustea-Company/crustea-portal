@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { formatDate } from "@/lib/format";
 import { formatDuration, formatHours } from "@/lib/ats";
 import { adminDeleteWorkLog, deleteWorkLog } from "./actions";
@@ -43,6 +43,26 @@ export default function LogList({
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [flashId, setFlashId] = useState<{ id: string; isNew: boolean } | null>(null);
+  const seenIdsRef = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    if (!flashId) return;
+    const t = setTimeout(() => setFlashId(null), 950);
+    return () => clearTimeout(t);
+  }, [flashId]);
+
+  // Sorot singkat bila ada log baru yang baru saja disimpan di periode yang sama.
+  useEffect(() => {
+    const currentIds = new Set(logs.map((l) => l.id));
+    if (seenIdsRef.current !== null) {
+      const added = logs.find((l) => !seenIdsRef.current!.has(l.id));
+      if (added && logs.length === seenIdsRef.current.size + 1) {
+        setFlashId({ id: added.id, isNew: true });
+      }
+    }
+    seenIdsRef.current = currentIds;
+  }, [logs]);
 
   // Link dari riwayat perubahan (#log-<id>): gulir ke log itu dan sorot sebentar.
   useEffect(() => {
@@ -107,7 +127,7 @@ export default function LogList({
         </details>
       )}
       {message && (
-        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{message}</p>
+        <p className="anim-pop-in rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{message}</p>
       )}
       {logs.map((log) => (
         <article
@@ -115,7 +135,9 @@ export default function LogList({
           id={`log-${log.id}`}
           className={`scroll-mt-20 rounded-xl border p-3 text-sm transition-colors duration-700 ${
             highlightId === log.id ? "border-amber-400 bg-amber-50 ring-2 ring-amber-300" : "border-slate-200 bg-white"
-          } ${pendingId === log.id ? "opacity-50" : ""}`}
+          } ${pendingId === log.id ? "opacity-50" : ""} ${
+            flashId?.id === log.id ? (flashId.isNew ? "anim-page-in anim-flash" : "anim-flash") : ""
+          }`}
         >
           {editingId === log.id ? (
             <EditLogForm
@@ -127,6 +149,7 @@ export default function LogList({
               currentProject={log.project_id && log.project ? { id: log.project_id, label: `${log.project.number ? `${log.project.number} · ` : ""}${log.project.name}` } : null}
               adminMode={adminMode}
               onDone={closeEdit}
+              onSaved={() => setFlashId({ id: log.id, isNew: false })}
             />
           ) : (
           <div className="flex items-start justify-between gap-3">

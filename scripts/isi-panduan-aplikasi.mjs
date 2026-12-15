@@ -250,7 +250,7 @@ Bila Anda **menalangi ongkir** sebuah pengiriman alat (di kiriman, pembayarnya d
 - **"Pilih minimal satu kategori transaksi"**: centang setidaknya satu kategori.
 - **"Tempel link bukti nota"**: bukti wajib diisi berupa link.
 - **Perlu perbaikan**: buka pengajuan, tekan **Perbaiki & kirim ulang**, lalu **Simpan & kirim ulang**. Tidak jadi mengajukan: **Tarik pengajuan**.
-- **Tombol Ajukan reimburse ongkir tidak ada**: kiriman batal, ongkirnya belum diisi, ongkirnya dibayar F&A langsung, atau reimburse ongkir kiriman itu sudah ada.
+- **Tombol Ajukan reimburse ongkir tidak ada**: kiriman batal, ongkirnya belum diisi, ongkirnya dibayar F&A langsung atau ditanggung customer, atau reimburse ongkir kiriman itu sudah ada.
 
 Kata kunci: reimburse ongkir, reimburse, reimbursement, ganti uang, nota, kuitansi, bukti pembayaran, mission report, transfer`,
   },
@@ -461,6 +461,7 @@ Kata kunci: pengadaan, PR, purchase request, PO, purchase order, vendor, perband
 - **Paket kelayakan & RAB proyek** (nomor *RA-…*): tinjau di sini; setelah **Terima** selalu berlanjut ke CEO.
 - **Pembatalan PR**: Head F&A, admin, dan CEO bisa menekan **Batalkan PR** pada PR berstatus PO terbit atau Retur (alasan wajib; status akhir Ditolak).
 - **Dibebankan ke proyek**: saat Anda menandai dibayar/ditransfer, baris biaya otomatis masuk jurnal proyek (dinas: saat uang muka dicairkan atau dinas selesai).
+- **Penjualan & pengiriman**: F&A juga menangani pembuatan **Quotation penjualan (target SLA 3 jam)**, **Invoice & pencatatan DP/Pelunasan (target SLA 3 jam setelah bayar)** di menu **Penjualan**, serta **persetujuan ongkir pengiriman** (kecuali ongkir ditanggung customer) di menu **Pengiriman alat**. Semuanya muncul otomatis di **Beranda > Menunggu saya**.
 
 ### Langkah CEO
 
@@ -491,7 +492,7 @@ Kata kunci: review, review F&A, peninjau, finance, approval, persetujuan, CEO, m
 
 **Tujuan:** mencatat setiap lead penjualan teknologi (aerator, EBII, Smart Energy, panel surya) dan memantaunya sampai lunas, terpasang, dan mendapat feedback.
 
-**Siapa:** semua karyawan boleh mencatat lead (mis. dari referral). Sales (BDS) mengelola tahapnya; head BDS (CMO) menyetujui quotation; Finance menandai lunas; TechOps memasang.
+**Siapa:** semua karyawan boleh mencatat lead (mis. dari referral). Sales (BDS) mengelola prospek; **Finance** membuat quotation (target SLA 3 jam), menerbitkan invoice (target SLA 3 jam), dan mencatat DP/pelunasan; head BDS (CMO) menyetujui diskon/custom; TechOps memasang & membantu pengiriman.
 
 ### Mencatat lead
 
@@ -507,11 +508,12 @@ Buka lead, lalu gunakan panel **Ubah tahap**: pilih **Pindah ke tahap** lalu **S
 
 | Tahap | Siapa | Catatan |
 |---|---|---|
-| Lead masuk → Kontak awal → Site visit → Stok dicek → Quotation | PIC sales | Site visit report ≤ 2 hari kerja; cek stok ke TechOps ≤ 1 hari kerja |
-| Disetujui CMO | Head BDS | Bila ada diskon, quotation custom, atau nilai besar: **Setujui quotation (CMO)** |
+| Lead masuk → Kontak awal → Site visit → Stok dicek | PIC sales | Site visit report ≤ 2 hari kerja; cek stok ke TechOps ≤ 1 hari kerja |
+| Quotation (F&A) | PIC sales → Finance | Sales mengirim detail order ke Finance; Finance membuat quotation (**target SLA maks. 3 jam**). Centang *Perlu approval CMO* bila ada diskon, custom, atau nilai besar |
+| Quotation siap | Finance (atau Head BDS) | Finance menekan **Quotation siap (kirim ke Sales)** (boleh tempel link/no. quotation di catatan); CMO menyetujui bila diskon/custom. Sales otomatis dinotifikasi untuk mengirim ke customer |
 | Negosiasi → Kontrak | PIC sales | Follow-up ≤ 2×24 jam; kontrak lewat Corporate Affairs bila perlu |
-| Closing (Sales Order) | PIC sales | **Closing: buat Sales Order**: isi no. SO/invoice/kontrak + tanggal closing, lalu **Tandai closing** |
-| Lunas | Finance | **Tandai lunas** + tanggal pelunasan |
+| Closing (Sales Order) | PIC sales | **Closing: buat Sales Order**: isi no. SO/invoice/kontrak + tanggal closing, lalu **Tandai closing**. Customer dapat memilih **DP 50%** (atau DP 30%/termin) maupun **Lunas** |
+| Pembayaran DP & Lunas | Finance | Finance menerbitkan invoice (**target SLA maks. 3 jam** setelah bayar) dan mencatat DP/termin di panel **Progres Pembayaran (DP & Pelunasan)** (langsung masuk KPI). Pengiriman barang **boleh diproses sejak DP 50%**; setelah barang diterima customer, Sales menagih pelunasan lalu Finance menekan **Tandai lunas** |
 | Work order | PIC sales / TechOps | **Terbitkan work order instalasi** (stok keluar otomatis) |
 | Terpasang (BAST) | PIC sales / TechOps | **Tandai terpasang** + tanggal instalasi & BAST |
 | Feedback customer | PIC sales | Tulis hasil follow-up H+7 di catatan, lalu **Simpan feedback customer** |
@@ -527,16 +529,16 @@ Buka lead, lalu gunakan panel **Ubah tahap**: pilih **Pindah ke tahap** lalu **S
 
 - Pastikan produk, unit, nilai, dan kode referral sudah final sebelum closing: lead yang **pernah** closing terkunci untuk keempat isian itu, juga bila kemudian ditandai Gagal lalu dibuka lagi.
 - **Nama customer** otomatis dikelompokkan di **[Pelanggan](/pelanggan)** (lihat *Panduan: Pelanggan*): cukup ketik namanya; nama yang sama (huruf besar/kecil dan spasi tidak dibedakan) otomatis menjadi satu pelanggan.
-- Lead yang sudah closing punya bagian **Pengiriman alat** > **+ Buat pengiriman** (lihat *Panduan: Pengiriman alat*). Bila leadnya kemudian ditandai Gagal, TechOps, F&A, dan peminta mendapat notifikasi untuk setiap kiriman aktifnya.
+- Lead yang sudah closing punya bagian **Pengiriman alat** > **+ Buat pengiriman** (lihat *Panduan: Pengiriman alat*). Pengiriman **boleh diproses sejak DP 50% (belum Lunas penuh)**: begitu kiriman ditandai **Diterima**, PIC Sales otomatis mendapat notifikasi dan pengingat di halaman lead untuk menindaklanjuti pelunasan. Bila leadnya kemudian ditandai Gagal, TechOps, F&A, dan peminta mendapat notifikasi untuk setiap kiriman aktifnya.
 - **Tandai gagal** wajib alasan dan hanya bisa sebelum lunas. Head BDS/CEO/admin bisa **Buka lagi lead ini** atau memundurkan tahap (wajib alasan).
-- Penjualan lunas masuk realisasi **Target kuartal** dan bisa diklaim komisinya (lihat *Panduan: Klaim komisi*).
+- Uang masuk (DP maupun pelunasan yang dicentang masuk) langsung dihitung ke realisasi **Target kuartal**, dan penjualan yang sudah lunas penuh bisa diklaim komisinya (lihat *Panduan: Klaim komisi*).
 
 ### Kalau ada masalah
 
 - **"Kode tidak dikenal"**: periksa kode referral di halaman **Profil** pemiliknya, atau kosongkan.
 - **"Tahap tidak bisa diubah …"**: tahap itu bukan wewenang Anda (mis. Lunas hanya Finance) atau urutannya belum sampai.
 - **Produk/unit/nilai tidak bisa diubah**: lead sudah pernah closing (terkunci). Minta head BDS/admin bila ada kesalahan.
-- **Tugas Anda menunggu di Beranda**: langkah lead yang menunggu Anda (Quotation = CMO/CEO, Closing = F&A, Lunas/Work order = TechOps) muncul di **Beranda > Menunggu saya**.
+- **Tugas Anda menunggu di Beranda**: langkah lead yang menunggu Anda (Quotation = Finance dengan target SLA 3 jam & CMO/CEO bila diskon/custom, Closing = F&A untuk invoice & pembayaran, Lunas/Work order = TechOps) muncul di **Beranda > Menunggu saya**.
 
 Kata kunci: penjualan, sales, lead, pipeline, quotation, CMO, closing, sales order, SO, lunas, work order, instalasi, BAST, feedback, keluhan, referral`,
   },
@@ -830,10 +832,10 @@ Kata kunci: excel, ekspor, impor, unggah, unduh, ubah massal, bulk, xlsx, tugas,
 Di bagian **Perlu perhatian saya** ada tiga tab: **Tugas saya**, **Menunggu saya**, dan **Pengajuan saya** (di HP berupa tab). **Menunggu saya** menggabungkan semua antrian yang menunggu tindakan Anda:
 
 - pengajuan yang menunggu Anda (sesuai peran: peninjau, penugas, head, CEO, TechOps, dan sebagainya);
-- persetujuan ongkir pengiriman (F&A/CEO);
+- persetujuan ongkir pengiriman (F&A/CEO; kecuali ongkir ditanggung customer; lewat 24 jam bertanda lewat SLA);
 - usul penghapusan aset yang belum Anda setujui (CEO atau Head F&A);
 - masukan baru (Corporate Affairs; tanpa isi dan pengirim);
-- langkah lead penjualan (Quotation = CMO/CEO, Closing = F&A, Lunas/Work order = TechOps);
+- langkah lead penjualan (Quotation = F&A dengan target SLA 3 jam & CMO/CEO bila diskon/custom, Closing = F&A untuk invoice & konfirmasi bayar, Lunas/Work order = TechOps);
 - proyek yang sudah Eksekusi tetapi belum ada dana masuk (F&A).
 
 Admin tidak dihitung di antrian ini. Bila salah satu antrian gagal dimuat, Beranda memberi pesan, bukan menampilkannya sebagai kosong.
@@ -862,23 +864,23 @@ Kata kunci: reminder, morning brief, whatsapp, salin, tenggat, terlambat, hari i
     sort: 115,
     body: `> Buka menu **Penjualan & Aset > [Pengiriman alat](/pengiriman)** (menggantikan file Excel *Delivery Recap*).
 
-**Tujuan:** setiap alat yang dikirim (ke pelanggan, pameran, workshop, lokasi proyek) tercatat dari permintaan sampai diterima, ongkirnya disetujui F&A, dan nota serta bukti serah terimanya lengkap.
+**Tujuan:** setiap alat/produk yang dikirim (dari gudang Crustea maupun **workshop vendor** ke pelanggan, pameran, workshop, atau lokasi proyek) tercatat dari permintaan sampai diterima, jelas penanggung ongkirnya (F&A, karyawan, atau customer), dipesan dalam target **1×24 jam**, dan bukti serah terima serta notanya lengkap.
 
-**Siapa:** semua karyawan bisa melihat dan meminta pengiriman. TechOps (dan peminta) mengurus booking, pengiriman, dan penerimaan. **F&A** menyetujui ongkir dan melengkapi nota. Admin dan CEO bisa semuanya.
+**Siapa:** semua karyawan bisa melihat dan meminta pengiriman. Operasional / TechOps (dan peminta) mengurus koordinasi vendor, booking ekspedisi, pengiriman, dan penerimaan. **F&A** menyetujui dan membayar ongkir yang ditanggung perusahaan serta melengkapi nota. Admin dan CEO bisa semuanya.
 
 ### Langkah
 
 | Tahap | Siapa | Yang dilakukan |
 |---|---|---|
-| 1. Menunggu ongkir | Peminta / TechOps | **+ Minta pengiriman**: keperluan, alat & jumlah, berat, pengirim (titik jemput) dan penerima (nama, no. HP, lokasi, alamat), lalu **minimal 2 opsi ongkir**. Pakai kotak **Cek ongkir** di form: ketik kota tujuan, tekan **Pakai** pada tarif yang cocok |
-| 2. Ongkir disetujui | F&A | Pilih satu opsi, tekan **Setujui ongkir**. Bisa **Kembalikan: revisi ongkir** (wajib alasan) |
-| 3. Booking / Dalam perjalanan | Peminta / TechOps | Isi ekspedisi, no. resi, tanggal kirim, lalu **Tandai booking** atau **Sudah dikirim** |
-| 4. Diterima | Peminta / TechOps | Isi tanggal (& jam) terima, kondisi barang, link bukti serah terima, lalu **Tandai diterima** |
-| 5. Selesai | F&A / TechOps | Isi link nota, siapa yang membayar (F&A langsung / ditalangi karyawan + nama), ongkir akhir & biaya tambahan, lalu **Selesai: nota lengkap** |
+| 1. Permintaan kirim | Peminta / TechOps | **+ Minta pengiriman**: isi keperluan, alat & jumlah, berat, **pengirim / titik jemput** (gudang Crustea atau **workshop vendor**), penerima (nama, no. HP, lokasi, alamat), dan pilih **Penanggung ongkir** (*Dibayar F&A langsung*, *Ditalangi karyawan*, atau *Ditanggung customer*). Bila ditanggung perusahaan, ajukan opsi ongkir lewat kotak **Cek ongkir** ke F&A; bila ditanggung customer, info biaya ongkir ke Sales/customer lalu langsung ke Booking |
+| 2. Ongkir disetujui *(khusus ongkir perusahaan)* | F&A | Pilih satu opsi, tekan **Setujui ongkir**. Bisa **Kembalikan: revisi ongkir** (wajib alasan). *(Dilewati otomatis bila ongkir ditanggung customer)* |
+| 3. Booking / Dalam perjalanan | Peminta / TechOps | Target pemesanan ekspedisi **maks. 1×24 jam**. Isi ekspedisi, no. resi (berikan ke Sales → customer), tanggal kirim, lalu **Tandai booking** atau **Sudah dikirim** |
+| 4. Diterima | Peminta / TechOps | Isi tanggal (& jam) terima, kondisi barang, link bukti serah terima, lalu **Tandai diterima**. Bila terkait penjualan yang masih DP, Sales otomatis dinotifikasi untuk menagih pelunasan |
+| 5. Selesai | F&A / TechOps | Pastikan penanggung ongkir (**F&A langsung**, **Ditalangi karyawan + nama**, atau **Ditanggung customer**), ongkir akhir & biaya tambahan, serta link nota (**opsional bila ditanggung customer**), lalu tekan **Selesai** |
 
-- Dari halaman lead penjualan: bagian **Pengiriman alat > + Buat pengiriman** mengisi penerima dan alat dari lead. Di form, pilihan **Lead penjualan** hanya berisi lead yang sudah closing; memilihnya juga mengisi penerima dan alat. Bila lead belum Lunas, muncul peringatan.
+- Dari halaman lead penjualan: bagian **Pengiriman alat > + Buat pengiriman** mengisi penerima dan alat dari lead. Di form, pilihan **Lead penjualan** berisi lead yang sudah closing; pengiriman **boleh tetap diproses saat baru DP 50% (belum Lunas penuh)**, dan setelah barang diterima customer, Sales menindaklanjuti pelunasan.
 - Setiap alat punya **sumber**: **Barang stok**, **Aset Crustea**, atau **Lainnya**. Alat dari lead otomatis tertaut ke barang stok produknya.
-- Nama dan lokasi pengirim/penerima bisa dipilih dari **buku alamat** (terisi otomatis dari kiriman sebelumnya).
+- Nama dan lokasi pengirim/penerima (termasuk alamat **workshop vendor**) bisa dipilih dari **buku alamat** yang terisi otomatis dari kiriman sebelumnya.
 - **Cek ongkir** (tombol di halaman daftar): semua tarif tersimpan (saring per wilayah Jawa/Luar Jawa, kota asal, atau cari tujuan/ekspedisi), kalkulator **berat volume**, dan prosedur pengiriman.
 - **Kelola tarif** (TechOps, F&A, admin, CEO): di halaman Cek ongkir, **+ Tarif** untuk menambah; **Ubah** di setiap baris untuk mengubah harga, diskon (%), estimasi, kesimpulan (Rekomendasi/Termurah), tanggal dicek, atau **Hapus tarif**. Banyak tarif sekaligus: bagian **Ubah banyak tarif lewat Excel** (tulis HAPUS di kolom Hapus untuk menghapus).
 - **Urutkan** (kanan atas daftar): nomor terbaru/terlama, tanggal kirim, tanggal terima, ongkir terbesar/terkecil, atau tahap.
@@ -892,8 +894,9 @@ Kata kunci: reminder, morning brief, whatsapp, salin, tenggat, terlambat, hari i
 - Kiriman **bukan penjualan** (sampel, hibah, ganti unit): centang **Kurangi stok saat dikirim** pada barang stok. Stok berkurang sekali saat **Sudah dikirim**, dan mutasinya di halaman Stok bertuliskan nomor K-… yang bisa diklik. Jangan dicentang untuk pindah gudang atau pameran yang barangnya kembali.
 - Kondisi selain *Baik* (rusak ringan, rusak berat, kurang jumlah) wajib dijelaskan di catatan.
 - Ongkir yang ditalangi karyawan: di halaman kiriman tekan **Ajukan reimburse ongkir** (lihat *Panduan: Klaim reimburse*, bagian Reimburse ongkir kiriman). Satu kiriman satu reimburse aktif.
-- **Kiriman untuk proyek** (dipilih saat meminta): saat kiriman **Selesai** dan ongkirnya lebih dari 0, ongkir otomatis masuk jurnal proyek sebagai biaya *Ongkir pengiriman* (Lunas bila dibayar F&A langsung, atau bila reimburse ongkirnya sudah Ditransfer).
-- **Ongkir, biaya tambahan, pembayar, dan link nota** hanya bisa diisi TechOps, F&A, admin, dan CEO; isian peminta lain untuk kolom itu dikosongkan sistem. Ekspedisi, resi, dan serah terima boleh diisi peminta.
+- **Ongkir ditanggung customer**: tidak perlu menunggu persetujuan ongkir F&A (bisa langsung **Tandai booking** / **Sudah dikirim**), link nota saat Selesai bersifat opsional, tidak masuk tab *Nota belum lengkap*, tidak bisa diajukan reimburse, dan tidak dicatat sebagai biaya perusahaan di jurnal proyek.
+- **Kiriman untuk proyek** (dipilih saat meminta): saat kiriman **Selesai** dan ongkirnya ditanggung perusahaan (> Rp0), ongkir otomatis masuk jurnal proyek sebagai biaya *Ongkir pengiriman* (Lunas bila dibayar F&A langsung, atau bila reimburse ongkirnya sudah Ditransfer).
+- Peminta boleh memilih **Penanggung ongkir** saat permintaan dibuat (tahap *Menunggu ongkir*); namun **nominal ongkir akhir, biaya tambahan, nama penanggung talangan, dan link nota** tetap hanya bisa diisi TechOps, F&A, admin, dan CEO. Ekspedisi, resi, dan serah terima boleh diisi peminta.
 - Setelah stok sebuah alat **sudah dipotong** (kiriman berangkat), alat itu tidak bisa dihapus dari kiriman dan barang/jumlahnya terkunci; selisih dikoreksi TechOps/F&A lewat halaman Stok. Tanda **Kurangi stok** dan tautan ke aset hanya bisa diatur TechOps, F&A, dan admin.
 - Kiriman yang tertaut lead hanya boleh berangkat bila leadnya sudah **closing** dan tidak Gagal.
 - Kiriman yang punya tanggal kirim tetapi belum berangkat muncul di **Reminder** dan **Kalender** peminta.
@@ -901,11 +904,45 @@ Kata kunci: reminder, morning brief, whatsapp, salin, tenggat, terlambat, hari i
 
 ### Kalau ada masalah
 
-- **Tombol Setujui ongkir tidak ada**: hanya F&A, admin, dan CEO; pastikan sudah ada opsi ongkir.
+- **Tombol Setujui ongkir tidak ada**: hanya untuk F&A, admin, dan CEO pada kiriman yang ongkirnya ditanggung perusahaan (F&A/karyawan) dan sudah diisi opsi ongkir. Untuk kiriman dengan ongkir *Ditanggung customer*, langsung tekan **Tandai booking** atau **Sudah dikirim**.
 - **Tarif tujuan tidak ditemukan**: cek di rajaongkir.com / berdu.id / cek-ongkir.com, lalu isi lewat **+ Opsi manual**.
-- **Tab Nota belum lengkap**: kiriman yang sudah diterima tetapi notanya belum diisi F&A.
+- **Tab Nota belum lengkap**: kiriman yang sudah diterima dengan ongkir perusahaan tetapi notanya belum dilengkapi F&A (kiriman dengan ongkir *Ditanggung customer* tidak masuk tab ini).
 
-Kata kunci: pengiriman, kirim alat, delivery, ekspedisi, kargo, travel, ongkir, cek ongkir, resi, booking, serah terima, nota, reimburse ongkir, berat volume, volumetrik, J&T, JNE, Lion, buku alamat`,
+Kata kunci: pengiriman, kirim alat, delivery, ekspedisi, kargo, travel, ongkir, ongkir customer, vendor, workshop vendor, cek ongkir, resi, booking, serah terima, nota, reimburse ongkir, berat volume, volumetrik, J&T, JNE, Lion, buku alamat, SLA 24 jam`,
+  },
+  {
+    code: "SOP-PENGIRIMAN",
+    title: "SOP Proses Pengiriman Produk kepada Customer",
+    sort: 10,
+    body: `> Dijalankan di menu **[Pipeline penjualan](/penjualan)** (pesanan, quotation, pembayaran) dan **[Pengiriman alat](/pengiriman)** (ekspedisi, resi, serah terima).
+
+**Tujuan:** memastikan proses penjualan, pembayaran, dan pengiriman produk kepada customer berjalan tertib, tepat waktu, dan terdokumentasi di Crustea Portal.
+
+**Cakupan:** seluruh kegiatan mulai dari diterimanya pesanan (PO/konfirmasi) dari customer hingga produk diterima customer dan pelunasan selesai.
+
+**Departemen terkait:** Sales (BDS), Finance (F&A), dan Operasional / TechOps (TO).
+
+### Rincian Prosedur & Target SLA
+
+| No | Langkah | PIC | Pelaksanaan di Web & Target SLA |
+|---|---|---|---|
+| 1 | Terima PO / konfirmasi pesanan | Sales | Catat di **[Penjualan](/penjualan/baru)**: pastikan data lengkap (nama customer, alamat pengiriman, no. HP, nama produk, jumlah, harga, dan kesepakatan penanggung ongkir). |
+| 2 | Pembuatan Quotation | Finance | Sales memindahkan lead ke tahap **Quotation (F&A)** → Finance otomatis dinotifikasi dan membuat quotation (**target SLA maks. 3 jam**), lalu klik **Quotation siap (kirim ke Sales)**. *(Bila ada diskon/custom, centang approval CMO).* |
+| 3 | Pembayaran (DP 50% atau Lunas) | Sales & Finance | Sales mengirim quotation ke customer dan memindahkan lead ke **Closing (Sales Order)**. Customer memilih **DP 50%** atau **Lunas**. |
+| 4 | Pembuatan Invoice & catat bayar | Finance | Finance mengecek mutasi rekening, membuat invoice (**target SLA maks. 3 jam** dari pembayaran/pelunasan), lalu mencatat uang masuk di panel **Progres Pembayaran (DP & Pelunasan)** (otomatis masuk KPI Target Kuartal). |
+| 5 | Permintaan Pengiriman | Sales | Dari halaman detail lead (sudah boleh sejak **DP 50%**), klik **+ Buat pengiriman**: isi detail produk, alamat & kontak penerima, **pengirim / titik jemput** (gudang Crustea atau **workshop vendor**), serta pilihan **Penanggung ongkir** (*F&A langsung*, *Ditalangi karyawan*, atau *Ditanggung customer*). |
+| 6 | Persiapan Produk | Operasional / TechOps | Menghubungi vendor atau gudang, memastikan produk disiapkan sesuai pesanan, foto packing, dan konfirmasi siap kirim. |
+| 7 | Pemesanan Ekspedisi | Operasional / TechOps (& Finance) | Target pemesanan ekspedisi **maks. 1×24 jam**:<br>• **Ongkir ditanggung perusahaan (F&A / karyawan):** ajukan opsi ongkir di menu Pengiriman → F&A memilih & menyetujui ongkir → F&A membayar (atau karyawan menalangi lalu ajukan reimburse).<br>• **Ongkir ditanggung customer:** pilih *Ditanggung customer* (tanpa perlu approval F&A) → info biaya ongkir ke Sales → Sales info ke customer → langsung **Tandai booking**. |
+| 8 | Pengiriman Barang & Resi | Operasional / TechOps & Sales | Ekspedisi menjemput barang di workshop vendor / gudang dan mengirim ke alamat customer. Operasional mencatat ekspedisi, **nomor resi**, dan tanggal kirim (**Sudah dikirim**); Sales meneruskan nomor resi ke customer. |
+| 9 | Penerimaan & Pelunasan (untuk DP 50%) | Operasional / TechOps, Sales & Finance | Setelah barang sampai, tandai **Diterima** (+ kondisi barang & link bukti serah terima). Untuk pesanan **DP 50%**, Sales otomatis mendapat notifikasi untuk mengonfirmasi penerimaan dan meminta bukti pelunasan ke customer → Finance mencatat pelunasan & menandai **Lunas** → Operasional/F&A menutup kiriman (**Selesai**; link nota opsional bila ongkir ditanggung customer). |
+
+### Aturan penting
+
+- **Target SLA:** pembuatan Quotation **maks. 3 jam**, pembuatan Invoice **maks. 3 jam** setelah pembayaran masuk, dan pemesanan ekspedisi **maks. 1×24 jam**.
+- **Pengiriman saat DP 50%:** diperbolehkan setelah lead masuk tahap *Closing (Sales Order)*. Pastikan Sales menindaklanjuti pelunasan segera setelah barang diterima customer.
+- **Titik jemput vendor:** gunakan bagian *Pengirim / titik jemput* di form pengiriman untuk alamat workshop vendor (otomatis tersimpan di Buku Alamat untuk kiriman berikutnya).
+
+Kata kunci: SOP pengiriman, pengiriman produk, customer, quotation, finance, SLA 3 jam, SLA 24 jam, DP 50%, pelunasan, invoice, ongkir perusahaan, ongkir customer, workshop vendor, ekspedisi, resi`,
   },
   {
     code: "APP-16",
@@ -1253,13 +1290,15 @@ Nama yang sama (huruf besar/kecil dan spasi tidak dibedakan) otomatis menjadi sa
 
 ### Mencari dan membaca
 
-1. Ketik di kotak **Cari nama pelanggan…** untuk menyaring.
-2. Tanda **mirip** muncul bila dua pelanggan namanya sama setelah tanda baca dibuang (mis. *PT. Maju Jaya* dan *PT Maju Jaya*): kandidat untuk digabung.
-3. Tekan nama untuk membuka halaman pelanggan: riwayat lead, proyek, kiriman, dan aset. Di detail lead, proyek, kiriman, dan aset, nama pelanggan juga menjadi tautan ke halaman ini.
+1. Pilih kelompok di kartu atas: **Semua**, **Sudah beli** (punya pembelian sah yang sudah closing dan bukan gagal), **Prospek** (lead aktif masih berjalan, belum pernah closing), **Mitra proyek**, **Kiriman & aset**, atau **Gagal / Kosong** (hanya punya lead gagal atau belum ada riwayat aktif). Angka di kartu ikut menyesuaikan filter; lead berstatus **Gagal** tidak pernah dihitung ke nilai pembelian maupun prospek.
+2. Ketik di kotak **Cari** untuk menyaring nama, kontak, lokasi, nomor lead, proyek, kiriman, atau kode aset. Saring juga menurut **PIC sales**, **tahap lead**, dan **aktivitas terakhir** (mis. *Tidak aktif > 1 tahun* untuk pelanggan yang perlu disapa lagi). Tekan **Reset filter** untuk mengulang.
+3. Ganti urutan lewat kotak **Urut** (aktivitas terbaru, nama A–Z, nilai pembelian terbesar, nilai prospek terbesar, riwayat terbanyak, dll.), dan pilih tampilan **Tabel** atau **Kartu** (di HP otomatis Kartu).
+4. **Klik baris** pelanggan untuk membuka rinciannya langsung di daftar: kontak, lokasi, PIC sales, total pembelian, prospek berjalan, nama lain yang pernah dipakai, serta daftar lead aktif, proyek, kiriman, dan aset. Lead yang gagal/dibatalkan dipisahkan dalam bagian terlipat tersendiri (nominal dicoret) agar tidak tercampur dengan pembelian sah. Tekan **Buka semua rincian** untuk membuka semuanya sekaligus.
+5. Tanda **mirip** muncul bila dua pelanggan namanya sama setelah tanda baca dibuang (mis. *PT. Maju Jaya* dan *PT Maju Jaya*): kandidat untuk digabung. Yang berhak bisa menekan tombol **Nama mirip** untuk menampilkan hanya pelanggan tersebut.
 
 ### Mengganti nama atau menggabungkan (yang berhak)
 
-1. Buka halaman pelanggannya, bagian **Kelola pelanggan**. Ubah nama atau **Catatan** (mis. *tambak di Lamongan, kontak utama Pak …*), lalu **Simpan**. Nama lama tetap dikenali: bila seseorang masih mengetik nama lama, ia tetap masuk ke pelanggan ini.
+1. Buka rincian pelanggan lalu tekan **Kelola: ganti nama, catatan & gabungkan** (atau tautan **Kelola →** di ujung baris). Di bagian **Kelola pelanggan**, ubah nama atau **Catatan** (mis. *tambak di Lamongan, kontak utama Pak …*), lalu **Simpan**. Nama lama tetap dikenali: bila seseorang masih mengetik nama lama, ia tetap masuk ke pelanggan ini.
 2. **Gabungkan nama ganda:** di **Gabungkan ke pelanggan lain**, ketik lalu pilih pelanggan tujuan, tekan **Gabungkan**, dan setujui konfirmasi. Semua lead, proyek, kiriman, dan aset pindah ke pelanggan tujuan. Penggabungan **tidak bisa dibatalkan otomatis**.
 3. Setiap penggantian nama dan penggabungan tercatat di **Admin > Riwayat perubahan**.
 

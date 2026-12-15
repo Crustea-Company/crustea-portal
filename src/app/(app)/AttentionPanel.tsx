@@ -47,7 +47,7 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
       .order("deadline"),
     supabase.from("requests").select(REQUEST_COLUMNS).not("status", "in", "(draft,completed,rejected)").order("status_since"),
     q.shipments
-      ? supabase.from("shipments").select("id, number, purpose, stage_since, receiver_name").eq("stage", "requested").order("stage_since").limit(50)
+      ? supabase.from("shipments").select("id, number, purpose, stage_since, receiver_name, paid_by").eq("stage", "requested").order("stage_since").limit(50)
       : none,
     q.assets
       ? supabase.from("assets").select("id, code, name, status_since, disposal_ceo_at, disposal_fa_at").eq("status", "disposal_proposed").limit(50)
@@ -96,7 +96,7 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
       ...feedbackItems(me, (fb.data ?? []) as FeedbackLite[]),
       ...leadItems(me, (lead.data ?? []) as LeadLite[]),
       ...projectIncomeItems(me, (proj.data ?? []) as unknown as ProjectLite[]),
-    ]).map((i) => ({ ...i, late: false })),
+    ]).map((i) => ({ ...i, late: i.late === true })),
   ];
   const mine = requests
     .filter((r) => r.requester_id === me.id)

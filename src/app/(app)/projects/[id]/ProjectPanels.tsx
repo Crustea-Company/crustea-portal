@@ -106,7 +106,12 @@ export function StagePanel({
           <>
             <p className="text-xs text-slate-600">Daftar investor: modal dan persentase bagi hasil. Total persentase harus 100%.</p>
             {list.map((inv, i) => (
-              <div key={i} className="grid grid-cols-1 gap-2 rounded-lg bg-white p-2 sm:grid-cols-[1fr_12rem_7rem_auto]">
+              <div
+                key={i}
+                className={`grid grid-cols-1 gap-2 rounded-lg bg-white p-2 sm:grid-cols-[1fr_12rem_7rem_auto] ${
+                  i >= investors.length && list.length > 1 ? "anim-page-in" : ""
+                }`}
+              >
                 <input
                   type="text"
                   aria-label="Nama investor"
@@ -231,20 +236,32 @@ export function StagePanel({
   }
   if (backOptions.length > 0 && manager) {
     blocks.push(
-      <div key="back" className="flex flex-wrap items-end gap-2 rounded-xl bg-slate-50 p-3">
-        <label className={labelClass}>
+      <div key="back" className="flex flex-col gap-1.5 rounded-xl bg-slate-50 p-3">
+        <label htmlFor={`back-stage-${id}`} className="text-sm font-medium text-slate-700">
           Mundurkan ke tahap
-          <select value={back} onChange={(e) => setBack(e.target.value as AquaStage)} className={inputClass}>
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            id={`back-stage-${id}`}
+            value={back}
+            onChange={(e) => setBack(e.target.value as AquaStage)}
+            className="min-w-48 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
+          >
             {backOptions.map((s) => (
               <option key={s} value={s}>
                 {STAGE_LABEL[s]}
               </option>
             ))}
           </select>
-        </label>
-        <button type="button" disabled={pending || !back} onClick={() => back && run(back, null, true)} className={btn(NEUTRAL)}>
-          Mundurkan (tulis alasan)
-        </button>
+          <button
+            type="button"
+            disabled={pending || !back}
+            onClick={() => back && run(back, null, true)}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-60 ${NEUTRAL}`}
+          >
+            Mundurkan (tulis alasan)
+          </button>
+        </div>
       </div>,
     );
   }
@@ -268,7 +285,7 @@ export function StagePanel({
         <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
       </label>
       {blocks}
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {canCancel && (
         <button type="button" disabled={pending} onClick={() => run("cancelled", null, true)} className={btn(DANGER)}>
           Tandai batal (tulis alasan)
@@ -331,20 +348,32 @@ export function GrantStagePanel({
         </button>
       )}
       {backOptions.length > 0 && stage !== "cancelled" && (
-        <div className="flex flex-wrap items-end gap-2 rounded-xl bg-slate-50 p-3">
-          <label className={labelClass}>
+        <div className="flex flex-col gap-1.5 rounded-xl bg-slate-50 p-3">
+          <label htmlFor={`grant-back-stage-${id}`} className="text-sm font-medium text-slate-700">
             Mundurkan ke tahap
-            <select value={back} onChange={(e) => setBack(e.target.value as AquaStage)} className={inputClass}>
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              id={`grant-back-stage-${id}`}
+              value={back}
+              onChange={(e) => setBack(e.target.value as AquaStage)}
+              className="min-w-48 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
+            >
               {backOptions.map((s) => (
                 <option key={s} value={s}>
                   {STAGE_LABEL[s]}
                 </option>
               ))}
             </select>
-          </label>
-          <button type="button" disabled={pending || !back} onClick={() => back && run(back)} className={btn(NEUTRAL)}>
-            Mundurkan
-          </button>
+            <button
+              type="button"
+              disabled={pending || !back}
+              onClick={() => back && run(back)}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-60 ${NEUTRAL}`}
+            >
+              Mundurkan
+            </button>
+          </div>
         </div>
       )}
       {manager && stage === "cancelled" && (
@@ -352,7 +381,7 @@ export function GrantStagePanel({
           Buka lagi proyek ini
         </button>
       )}
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {canCancel && (
         <button type="button" disabled={pending} onClick={() => run("cancelled")} className={btn(DANGER)}>
           Tandai batal
@@ -395,7 +424,7 @@ export function NoteForm({ id, canReport, thisMonth }: { id: string; canReport: 
         </label>
       )}
       {report && (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[10rem_1fr]">
+        <div className="anim-page-in grid grid-cols-1 gap-2 sm:grid-cols-[10rem_1fr]">
           <label className={labelClass}>
             Bulan
             <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={inputClass} />

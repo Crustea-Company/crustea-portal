@@ -6,7 +6,7 @@ import RupiahInput from "@/components/requests/RupiahInput";
 import { createQuarter } from "../actions";
 
 const inputClass =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-colors focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
 
 // Buat target kuartal baru (admin, CEO). Sumber & strategi disalin dari kuartal terakhir.
 export default function NewQuarter({ defaultYear, defaultQuarter }: { defaultYear: number; defaultQuarter: number }) {
@@ -20,50 +20,89 @@ export default function NewQuarter({ defaultYear, defaultQuarter }: { defaultYea
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="rounded-full px-3 py-1.5 text-sm font-medium text-brand-700 ring-1 ring-brand-600 hover:bg-brand-50">
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="rounded-xl border border-brand-600 bg-white px-3.5 py-2 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50"
+      >
         + Kuartal baru
       </button>
     );
   }
 
   return (
-    <form
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setError("");
-        setPending(true);
-        const res = await createQuarter(year, quarter, total);
-        setPending(false);
-        if (!res.ok) return setError(res.message);
-        setOpen(false);
-        router.push(`/kpi/target?q=${res.id}`);
-        router.refresh();
-      }}
-      className="flex w-full flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
-    >
-      <p className="text-sm font-semibold text-slate-900">Target kuartal baru</p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Tahun" className={inputClass} />
-        <select value={quarter} onChange={(e) => setQuarter(Number(e.target.value))} aria-label="Kuartal" className={inputClass}>
-          <option value={1}>Q1 (Jan-Mar)</option>
-          <option value={2}>Q2 (Apr-Jun)</option>
-          <option value={3}>Q3 (Jul-Sep)</option>
-          <option value={4}>Q4 (Okt-Des)</option>
-        </select>
-        <div className="col-span-2 sm:col-span-1">
-          <RupiahInput value={total} onChange={setTotal} />
+    <div className="anim-fade-in fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setError("");
+          setPending(true);
+          const res = await createQuarter(year, quarter, total);
+          setPending(false);
+          if (!res.ok) return setError(res.message);
+          setOpen(false);
+          router.push(`/kpi/target?q=${res.id}`);
+          router.refresh();
+        }}
+        className="anim-modal flex w-full max-w-md flex-col gap-3.5 rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Buat target kuartal baru</h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Sumber, bobot, dan daftar strategi akan disalin otomatis dari kuartal terakhir.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
+            aria-label="Tutup"
+          >
+            ✕
+          </button>
         </div>
-      </div>
-      <p className="text-xs text-slate-500">Sumber, bobot, dan strategi disalin dari kuartal terakhir; proyeksi diisi ulang lewat &quot;Ubah target&quot;.</p>
-      {error && <p className="text-sm text-red-600">{error}</p>}
-      <div className="flex gap-2">
-        <button type="submit" disabled={pending} className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
-          {pending ? "Membuat..." : "Buat"}
-        </button>
-        <button type="button" onClick={() => setOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-100">
-          Batal
-        </button>
-      </div>
-    </form>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+            Tahun
+            <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className={inputClass} />
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+            Kuartal
+            <select value={quarter} onChange={(e) => setQuarter(Number(e.target.value))} className={inputClass}>
+              <option value={1}>Q1 (Jan–Mar)</option>
+              <option value={2}>Q2 (Apr–Jun)</option>
+              <option value={3}>Q3 (Jul–Sep)</option>
+              <option value={4}>Q4 (Okt–Des)</option>
+            </select>
+          </label>
+        </div>
+
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+          Target total kuartal (Rp)
+          <RupiahInput value={total} onChange={setTotal} />
+        </label>
+
+        {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+        <div className="flex gap-2 pt-1">
+          <button
+            type="submit"
+            disabled={pending}
+            className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-800 disabled:opacity-60"
+          >
+            {pending ? "Membuat..." : "Buat kuartal"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100"
+          >
+            Batal
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }

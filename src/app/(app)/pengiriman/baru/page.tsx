@@ -38,6 +38,7 @@ export default async function PengirimanBaruPage({ searchParams }: { searchParam
     receiver_address: "",
     options: [],
     items: lead?.items.length ? lead.items : [{ name: "", qty: 1, unit: "Unit", asset_id: null }],
+    paid_by: "finance",
     notes: "",
   };
 
@@ -47,8 +48,9 @@ export default async function PengirimanBaruPage({ searchParams }: { searchParam
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Pengiriman alat</p>
         <h1 className="text-2xl font-bold text-slate-900">Minta pengiriman</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Pastikan berat/volume dan alamat benar, minta foto packing dari pengirim, lalu ajukan minimal 2 opsi ongkir.
-          F&A memilih salah satunya.
+          Pastikan berat/volume dan alamat (termasuk alamat workshop vendor bila kirim langsung) benar, lalu pilih
+          penanggung ongkir. Bila ditanggung perusahaan, ajukan opsi ongkir ke F&amp;A; bila ditanggung customer, bisa
+          langsung booking (target SLA 1×24 jam).
         </p>
       </div>
       <GuideBox code="APP-15" />

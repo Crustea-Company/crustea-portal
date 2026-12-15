@@ -73,7 +73,7 @@ function Tooltip({ x, y, width, children }: { x: number; y: number; width: numbe
   const left = Math.min(Math.max(x, 8), Math.max(8, width - 188));
   return (
     <div
-      className="pointer-events-none absolute z-10 w-44 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs shadow-lg"
+      className="anim-pop-in pointer-events-none absolute z-10 w-44 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs shadow-lg transition-[left] duration-100 ease-out"
       style={{ left, top: Math.max(0, y) }}
     >
       {children}
@@ -113,9 +113,10 @@ function ColumnChart({ labels, series, ariaLabel }: { labels: string[]; series: 
           ))}
           {labels.map((label, i) => {
             const x0 = PAD.left + band * i + (band - groupW) / 2;
+            const dimmed = hover !== null && hover !== i;
             return (
               <g key={label}>
-                {hover === i && <rect x={PAD.left + band * i} y={PAD.top} width={band} height={innerH} className="fill-slate-100" />}
+                {hover === i && <rect x={PAD.left + band * i} y={PAD.top} width={band} height={innerH} className="anim-fade-in fill-slate-100" />}
                 {series.map((s, j) => {
                   const v = s.values[i] ?? 0;
                   const top = Math.min(y(v), y(0));
@@ -128,7 +129,14 @@ function ColumnChart({ labels, series, ariaLabel }: { labels: string[]; series: 
                       width={barW}
                       height={h}
                       rx={Math.min(3, barW / 2)}
-                      className={v < 0 && s.negativeFill ? s.negativeFill : s.fill}
+                      className={`anim-bar-rise transition-opacity duration-150 ${v < 0 && s.negativeFill ? s.negativeFill : s.fill} ${
+                        dimmed ? "opacity-55" : "opacity-100"
+                      }`}
+                      style={{
+                        transformOrigin: v < 0 ? "top center" : "bottom center",
+                        animationDelay: `${Math.min(i * 25 + j * 20, 220)}ms`,
+                        animationFillMode: "backwards",
+                      }}
                     />
                   );
                 })}
@@ -218,12 +226,12 @@ function CashLine({ points }: { points: { date: string; cash: number }[] }) {
               {formatDate(p.date)}
             </text>
           ))}
-          <path d={path} fill="none" strokeWidth={2} strokeLinejoin="round" className="stroke-brand-600" />
-          <circle cx={x(last.date)} cy={y(last.cash)} r={4} strokeWidth={2} className={`stroke-white ${last.cash < 0 ? "fill-red-600" : "fill-brand-600"}`} />
+          <path d={path} fill="none" strokeWidth={2} strokeLinejoin="round" className="anim-fade-in stroke-brand-600" />
+          <circle cx={x(last.date)} cy={y(last.cash)} r={4} strokeWidth={2} className={`anim-fade-in stroke-white ${last.cash < 0 ? "fill-red-600" : "fill-brand-600"}`} />
           {hover !== null && (
             <>
-              <line x1={x(points[hover].date)} x2={x(points[hover].date)} y1={PAD.top} y2={PAD.top + innerH} className="stroke-slate-300" strokeDasharray="3 3" />
-              <circle cx={x(points[hover].date)} cy={y(points[hover].cash)} r={5} strokeWidth={2} className="fill-brand-600 stroke-white" />
+              <line x1={x(points[hover].date)} x2={x(points[hover].date)} y1={PAD.top} y2={PAD.top + innerH} className="anim-fade-in stroke-slate-300" strokeDasharray="3 3" />
+              <circle cx={x(points[hover].date)} cy={y(points[hover].cash)} r={5} strokeWidth={2} className="fill-brand-600 stroke-white transition-all duration-100" />
             </>
           )}
           <rect x={PAD.left} y={PAD.top} width={innerW} height={innerH} fill="transparent" onMouseMove={onMove} onClick={onMove} />
@@ -247,7 +255,7 @@ function CategoryBars({ rows }: { rows: { category: string; amount: number }[] }
   const total = rows.reduce((s, r) => s + r.amount, 0);
   return (
     <ul className="flex flex-col gap-2">
-      {rows.map((r) => (
+      {rows.map((r, i) => (
         <li key={r.category} className="text-sm" title={`${r.category}: ${rp(r.amount)}`}>
           <div className="flex justify-between gap-2">
             <span className="text-slate-700">{r.category}</span>
@@ -255,8 +263,15 @@ function CategoryBars({ rows }: { rows: { category: string; amount: number }[] }
               {rp(r.amount)} <span className="text-xs text-slate-500">· {formatNumber(Math.round((r.amount / total) * 1000) / 10)}%</span>
             </span>
           </div>
-          <div className="mt-1 h-2.5 w-full rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-brand-600" style={{ width: `${(r.amount / max) * 100}%` }} />
+          <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="anim-bar-grow h-full rounded-full bg-brand-600 transition-[width] duration-300 ease-out"
+              style={{
+                width: `${(r.amount / max) * 100}%`,
+                animationDelay: `${Math.min(i * 30, 240)}ms`,
+                animationFillMode: "backwards",
+              }}
+            />
           </div>
         </li>
       ))}

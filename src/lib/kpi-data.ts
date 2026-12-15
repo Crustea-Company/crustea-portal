@@ -1,13 +1,20 @@
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { REVENUE_COLUMNS, countedFromRevenue, quarterMonths, realization, type QuarterTarget, type Revenue, type TargetSource } from "@/lib/kpi";
+import type { LeadItem } from "@/lib/sales";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 export type PaidLead = {
+  id: string;
   number: string;
   customer: string;
   value: number;
+  units: number;
+  product_code: string | null;
+  items: LeadItem[];
+  notes: string | null;
+  stage: string;
   closed_on: string | null;
   paid_on: string | null;
   linked: boolean; // punya pendapatan tertaut yang Lunas: dihitung dari pendapatannya, bukan dari value
@@ -38,7 +45,7 @@ export async function loadQuarterRows(supabase: Supabase, p: QuarterPeriod) {
     fetchAll(() =>
       supabase
         .from("sales_leads")
-        .select("number, customer, value, closed_on, paid_on, revenue_links:revenue_leads(revenue:revenues(status))")
+        .select("id, number, customer, value, units, product_code, items, notes, stage, closed_on, paid_on, revenue_links:revenue_leads(revenue:revenues(status))")
         .gte("paid_on", from).lt("paid_on", end).order("paid_on"),
     ),
   ]);

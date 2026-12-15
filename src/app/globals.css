@@ -7,6 +7,11 @@
    di src/lib/brand.ts (warna bilah atas HP) dan warna di public/offline.html.
    ===================================================================== */
 @theme {
+  /* Satu font seragam untuk seluruh laman & elemen (termasuk kode, nomor, dan tabel). */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-serif: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+
   --color-brand-50: #f0fdfa;
   --color-brand-100: #ccfbf1;
   --color-brand-200: #99f6e4;
@@ -27,6 +32,7 @@
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @theme inline {
@@ -34,8 +40,243 @@
   --color-foreground: var(--foreground);
 }
 
+@layer base {
+  html,
+  body,
+  button,
+  input,
+  select,
+  textarea,
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-sans);
+  }
+
+  /* Efek klik & transisi ringan untuk seluruh elemen interaktif di portal. */
+  button,
+  a[href],
+  summary,
+  [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: 150ms;
+    transition-timing-function: var(--ease-smooth);
+  }
+
+  input,
+  select,
+  textarea {
+    transition-property: border-color, box-shadow, background-color;
+    transition-duration: 150ms;
+    transition-timing-function: var(--ease-smooth);
+  }
+
+  /* Umpan balik "ditekan" ringan saat klik/sentuh (kecuali tombol nonaktif & latar penutup modal). */
+  button:not(:disabled):not(.no-press):not(.inset-0):active,
+  [role="button"]:not([aria-disabled="true"]):not(.no-press):not(.inset-0):active {
+    transform: scale(0.975);
+  }
+
+  a[href]:not(.no-press):active {
+    transform: scale(0.985);
+  }
+
+  /* Semua bagian buka-tutup (<details>) terbuka lembut tanpa perlu JavaScript tambahan. */
+  details[open] > :not(summary) {
+    animation: crustea-page-in 180ms var(--ease-smooth);
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+/* =====================================================================
+   ANIMASI RINGAN PORTAL (100% CSS bawaan browser, tanpa pustaka berat).
+   Dipakai bersama di Tahap 1 (global) sampai Tahap 4 (semua modul).
+   Catatan: fill-mode sengaja default (none) untuk animasi geser/masuk
+   agar elemen sticky/fixed di dalamnya tetap bekerja normal.
+   ===================================================================== */
+@keyframes crustea-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes crustea-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes crustea-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes crustea-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes crustea-slide-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes crustea-slide-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes crustea-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes crustea-bar-rise {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes crustea-flash {
+  from {
+    background-color: color-mix(in srgb, var(--color-brand-100) 85%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+.anim-fade-in {
+  animation: crustea-fade-in 160ms var(--ease-smooth);
+}
+
+.anim-page-in {
+  animation: crustea-page-in 190ms var(--ease-smooth);
+}
+
+.anim-pop-in {
+  animation: crustea-pop-in 180ms var(--ease-smooth);
+}
+
+.anim-sheet-up {
+  animation: crustea-sheet-up 210ms var(--ease-smooth);
+}
+
+/* Modal responsif: naik dari bawah di HP, pudar + sedikit membesar di layar lebar. */
+.anim-modal {
+  animation: crustea-sheet-up 210ms var(--ease-smooth);
+}
+
+@media (min-width: 640px) {
+  .anim-modal {
+    animation: crustea-pop-in 180ms var(--ease-smooth);
+  }
+}
+
+.anim-drawer-left {
+  animation: crustea-slide-left 220ms var(--ease-smooth);
+}
+
+.anim-drawer-right {
+  animation: crustea-slide-right 220ms var(--ease-smooth);
+}
+
+/* Bilah progres mendatar & batang grafik tegak (mendukung HTML maupun SVG <rect>). */
+.anim-bar-grow {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: crustea-bar-grow 420ms var(--ease-smooth);
+}
+
+.anim-bar-rise {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: crustea-bar-rise 380ms var(--ease-smooth);
+}
+
+/* Sorot singkat saat item baru ditambahkan/diperbarui. */
+.anim-flash {
+  animation: crustea-flash 900ms ease-out;
+}
+
+.anim-page-in.anim-flash {
+  animation:
+    crustea-page-in 190ms var(--ease-smooth),
+    crustea-flash 900ms ease-out;
+}
+
+/* Kartu interaktif: sedikit terangkat saat diarahkan kursor di desktop, lembut saat diklik. */
+.card-hover {
+  transition:
+    transform 150ms var(--ease-smooth),
+    box-shadow 150ms var(--ease-smooth),
+    border-color 150ms var(--ease-smooth),
+    background-color 150ms var(--ease-smooth);
+}
+
+@media (hover: hover) {
+  .card-hover:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px -2px rgb(15 23 42 / 0.08);
+  }
+}
+
+/* Hormati pengaturan perangkat pengguna ("kurangi gerakan") & jangan ganggu cetak/ekspor PDF. */
+@media (prefers-reduced-motion: reduce), print {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  button:active,
+  a[href]:active,
+  [role="button"]:active,
+  .card-hover:hover {
+    transform: none !important;
+  }
 }

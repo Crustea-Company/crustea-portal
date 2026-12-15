@@ -30,7 +30,7 @@ function RoiRing({ perf }: { perf: InvestorPerformance }) {
               strokeLinecap="round"
               strokeDasharray={`${C * ratio} ${C}`}
               transform="rotate(-90 65 65)"
-              className="stroke-brand-600"
+              className="anim-fade-in stroke-brand-600 transition-[stroke-dasharray] duration-500 ease-out"
             />
           )}
           <text x={65} y={62} textAnchor="middle" className={`text-[20px] font-bold ${negative ? "fill-red-700" : "fill-slate-900"}`}>
@@ -148,7 +148,15 @@ function TargetBars({ title, unit, s, higherIsBetter, fmt }: { title: string; un
                 <g key={p.cycle}>
                   {p.value !== null ? (
                     <>
-                      <rect x={cx - barW / 2} y={y(p.value)} width={barW} height={Math.max(1, y(0) - y(p.value))} rx={4} className={ok(p.value) ? "fill-brand-600" : "fill-amber-500"}>
+                      <rect
+                        x={cx - barW / 2}
+                        y={y(p.value)}
+                        width={barW}
+                        height={Math.max(1, y(0) - y(p.value))}
+                        rx={4}
+                        className={`anim-bar-rise ${ok(p.value) ? "fill-brand-600" : "fill-amber-500"}`}
+                        style={{ animationDelay: `${Math.min(i * 45, 225)}ms`, animationFillMode: "backwards" }}
+                      >
                         <title>{`Siklus ${p.cycle}: ${fmt(p.value)}${unit}`}</title>
                       </rect>
                       <text x={cx} y={y(p.value) - 5} textAnchor="middle" className="fill-slate-800 text-[11px] font-semibold">

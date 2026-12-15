@@ -42,14 +42,21 @@ export default function NotificationBell({ pushKey }: { pushKey: string | null }
     return () => clearInterval(timer);
   }, [refresh]);
 
-  // Tutup panel saat mengklik di luar.
+  // Tutup panel saat mengklik di luar atau menekan tombol Escape.
   useEffect(() => {
     if (!open) return;
     const onClick = (e: MouseEvent) => {
       if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
     document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [open]);
 
   async function openItem(n: NotificationItem) {
@@ -98,7 +105,7 @@ export default function NotificationBell({ pushKey }: { pushKey: string | null }
       </button>
 
       {open && (
-        <div className="fixed inset-x-2 top-16 z-40 max-h-[75vh] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96">
+        <div className="anim-pop-in fixed inset-x-2 top-16 z-40 max-h-[75vh] origin-top-right overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96">
           <div className="sticky top-0 flex items-center justify-between border-b border-slate-100 bg-white px-3 py-2">
             <p className="font-semibold text-slate-900">Notifikasi</p>
             {unread > 0 && (
