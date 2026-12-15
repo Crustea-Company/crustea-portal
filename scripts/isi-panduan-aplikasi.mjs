@@ -12,6 +12,7 @@ const PROCEDURES = [
     code: "APP-01",
     title: "Panduan: Log Kerja (ATS)",
     sort: 101,
+    dept: "CA",
     body: `> Buka menu **[Log Kerja](/log-kerja)**. Berlaku untuk semua karyawan yang wajib ATS.
 
 **Tujuan:** mencatat pekerjaan harian sebagai dasar ketercapaian jam kerja (ATS). Ketercapaian yang sudah dikunci dipakai sebagai dasar remunerasi.
@@ -29,15 +30,11 @@ const PROCEDURES = [
 2. Tekan **Simpan log**. Log langsung muncul di daftar **Log saya**. Kolom aktivitas, durasi, dan bukti dikosongkan lagi; tanggal tetap, jadi Anda bisa langsung mencatat pekerjaan berikutnya di hari yang sama.
 3. Satu hari boleh berisi beberapa log. Catat sebaiknya setiap hari, jangan ditumpuk di akhir periode.
 
-![Kotak Catat pekerjaan](/prosedur/gambar/app01-catat)
-
 ### Membaca kartu ringkasan
 
 - **Sisa jam minggu ini** = jam mingguan Anda dikurangi jam yang sudah dicatat minggu ini (Senin–Minggu). Bila sudah terpenuhi, kartu menampilkan **Target tercapai**.
 - **Ketercapaian periode berjalan** = total jam periode ini ÷ ekspektasi bulanan, lengkap dengan garis progres.
 - **Estimasi gaji periode ini** (hanya untuk Anda sendiri, muncul bila Anda wajib ATS dan sudah punya log di periode berjalan) = gaji Anda ÷ ekspektasi menit bulanan × menit yang sudah tercatat, paling banyak sebesar gaji penuh (tidak ada lembur). Ini perkiraan, **bukan slip gaji resmi**.
-
-![Kartu Sisa jam minggu ini dan Ketercapaian periode berjalan](/prosedur/gambar/app01-kartu)
 
 | Status kerja | Jam mingguan | Ekspektasi bulanan (× 4) |
 |---|---|---|
@@ -78,6 +75,7 @@ Kata kunci: ATS, log harian, jam kerja, timesheet, catat pekerjaan, ketercapaian
     code: "APP-02",
     title: "Panduan: Menambahkan & mengelola Tugas",
     sort: 102,
+    dept: "CA",
     replaces: "To-do list",
     body: `> Buka menu **[Tugas](/tugas)**. Semua karyawan bisa melihat semua tugas (transparansi lintas departemen).
 
@@ -100,8 +98,6 @@ Kata kunci: ATS, log harian, jam kerja, timesheet, catat pekerjaan, ketercapaian
 4. Bila perlu, isi **Program** (bila tugas bagian dari sebuah program; lihat *Panduan: Program & Prioritas*), **Workstream**, **Output** (hasil yang diharapkan), dan **Keterangan**.
 5. Tekan **Tambah tugas**. Kode tugas (mis. *CA-102*) dibuat otomatis. Tugas beserta PIC/support tersimpan **sekaligus**: bila ada yang gagal, seluruhnya dibatalkan, jadi tidak ada tugas setengah jadi.
 
-![Form Tambah tugas](/prosedur/gambar/app02-tambah)
-
 ### Mengelola tugas
 
 1. **Ubah status** lewat pilihan status di kartu: **Belum Mulai → Berjalan → Pending → Selesai**.
@@ -112,8 +108,6 @@ Kata kunci: ATS, log harian, jam kerja, timesheet, catat pekerjaan, ketercapaian
 6. **Pilih banyak**: centang beberapa tugas sekaligus untuk mengubah status, sprint, prioritas, deadline, atau menambah PIC, lalu **Terapkan ke … tugas** (maksimal 500 tugas sekali jalan; tugas yang bukan wewenang Anda dilewati dan dilaporkan).
 7. **Banyak tugas sekaligus lewat Excel**: bagian **Ubah banyak tugas lewat Excel** (lihat *Panduan: Ubah banyak data lewat Excel*).
 
-![Kartu tugas dengan tombol Catatan, Delegasikan, dan Ubah](/prosedur/gambar/app02-kartu)
-
 ### Mencari dan mengurutkan
 
 - **Cari tugas**: ketik di kotak pencarian; daftar langsung tersaring (judul, kode, output, catatan, nama PIC/support). Huruf besar/kecil diabaikan, semua kata harus ada, kata yang cocok diberi warna.
@@ -121,8 +115,6 @@ Kata kunci: ATS, log harian, jam kerja, timesheet, catat pekerjaan, ketercapaian
 - **Urutkan**: Deadline, Prioritas, Judul A-Z, atau **Terbaru dibuat**; pilih arahnya di sebelahnya.
 - **Tampilan**: Daftar, Grid, Kanban, atau Per PIC.
 - Bawaan halaman memuat sprint berjalan + mendatang; pilih sprint lain di filter **Sprint** bila perlu.
-
-![Baris filter dan pilihan Urutkan](/prosedur/gambar/app02-filter)
 
 ### Aturan penting
 
@@ -148,6 +140,7 @@ Kata kunci: to-do, todo list, tugas, sprint, kanban, PIC, support, delegasi, pen
     code: "APP-03",
     title: "Panduan: Pengajuan (cara kerja umum)",
     sort: 103,
+    dept: "CA",
     body: `> Buka menu **[Pengajuan](/pengajuan)**. Berlaku untuk reimburse, permintaan pembayaran, pengadaan, perjalanan dinas, dan klaim komisi.
 
 **Tujuan:** memahami cara mengajukan, memantau status, dan memperbaiki pengajuan, apa pun jenisnya.
@@ -159,8 +152,6 @@ Kata kunci: to-do, todo list, tugas, sprint, kanban, PIC, support, delegasi, pen
 1. Buka **Pengajuan**. Di bagian atas ada tombol untuk setiap jenis: **+ Ajukan reimburse**, **+ Permintaan pembayaran**, **+ Pengadaan barang/jasa**, **+ Perjalanan dinas**, **+ Klaim komisi**.
 2. Isi formnya (lihat panduan per jenis), lalu tekan tombol kirim di bagian bawah.
 3. Nomor pengajuan dibuat otomatis, mis. *RB-…* (reimburse), *PP-…* (pembayaran), *PD-…* (dinas). Peninjau langsung mendapat notifikasi.
-
-![Halaman Pengajuan](/prosedur/gambar/app03-daftar)
 
 ### Biaya proyek (opsional)
 
@@ -190,8 +181,6 @@ Bukti nota, invoice, dan dokumen lain **hanya berupa link** (mis. Google Drive).
 4. **Tarik pengajuan**: bila statusnya *Perlu perbaikan* dan Anda tidak jadi mengajukannya, tekan **Tarik pengajuan** dan tulis alasannya. Status menjadi **Ditolak** dan tidak bisa dikirim ulang.
 5. Selama berstatus *Belum di-review* atau sesudahnya, isi pengajuan tidak bisa diubah sendiri. Kirim catatan bila ada yang salah.
 
-![Rincian pengajuan: status, Batas SLA, riwayat, dan kolom catatan](/prosedur/gambar/app03-rincian)
-
 ### Aturan penting
 
 - Satu pengajuan = satu transaksi/kebutuhan.
@@ -210,6 +199,7 @@ Kata kunci: pengajuan, status, SLA, 2 hari kerja, perlu perbaikan, ditolak, cata
     code: "APP-04",
     title: "Panduan: Klaim reimburse",
     sort: 104,
+    dept: "CA",
     body: `> Ajukan lewat **[Pengajuan > + Ajukan reimburse](/pengajuan/reimburse/baru)**. Cara kerja umum: *Panduan: Pengajuan (cara kerja umum)*.
 
 **Tujuan:** mengganti uang pribadi yang Anda pakai untuk keperluan perusahaan.
@@ -230,10 +220,6 @@ Kata kunci: pengajuan, status, SLA, 2 hari kerja, perlu perbaikan, ditolak, cata
    - **Mission report**: isi **Kegiatan**, **Deskripsi kegiatan**, **Hasil kegiatan**, **Evaluasi dan rekomendasi**. Bila tidak ada, centang **Tidak ada mission report** dan isi **Alasan** (mis. *one-time purchase, pembelian meterai*).
 3. Tekan **Kirim pengajuan**.
 4. Pantau statusnya: **Belum di-review → Sedang di-review → Diterima → Ditransfer**. Saat ditransfer, F&A mencatat tanggal transfer (dan bisa melampirkan bukti transfer).
-
-![Form reimburse](/prosedur/gambar/app04-form)
-
-![Bagian Mission report](/prosedur/gambar/app04-mission)
 
 ### Aturan penting
 
@@ -258,6 +244,7 @@ Kata kunci: reimburse ongkir, reimburse, reimbursement, ganti uang, nota, kuitan
     code: "APP-05",
     title: "Panduan: Permintaan pembayaran",
     sort: 105,
+    dept: "CA",
     body: `> Ajukan lewat **[Pengajuan > + Permintaan pembayaran](/pengajuan/pembayaran/baru)**. Cara kerja umum: *Panduan: Pengajuan (cara kerja umum)*.
 
 **Tujuan:** meminta F&A membayar langsung ke vendor/pihak lain (bukan mengganti uang pribadi; untuk itu pakai reimburse).
@@ -279,8 +266,6 @@ Kata kunci: reimburse ongkir, reimburse, reimbursement, ganti uang, nota, kuitan
    - **Terkait kontrak**: *Sesuai kontrak yang sudah ada dengan vendor* dan/atau *Pembayaran sekali*.
    - **Dibebankan ke proyek** (opsional): isi bila ini biaya sebuah proyek (lihat *Panduan: Pengajuan*, bagian Biaya proyek).
 3. Tekan **Kirim permintaan**.
-
-![Form permintaan pembayaran](/prosedur/gambar/app05-form)
 
 ### Alur status
 
@@ -308,6 +293,7 @@ Kata kunci: permintaan pembayaran, bayar vendor, invoice, transfer, rekening, vi
     code: "APP-06",
     title: "Panduan: Perjalanan dinas",
     sort: 106,
+    dept: "CA",
     body: `> Ajukan lewat **[Pengajuan > + Perjalanan dinas](/pengajuan/dinas/baru)**. Tarif & aturan lengkap: prosedur *Penugasan perjalanan dinas*.
 
 **Tujuan:** mengajukan penugasan dinas, mendapat surat tugas, uang muka (bila perlu), dan menyelesaikan laporannya.
@@ -331,10 +317,6 @@ Kata kunci: permintaan pembayaran, bayar vendor, invoice, transfer, rekening, vi
 4. Bila kurang dari 3 hari kerja sebelum berangkat, tulis **alasan darurat**.
 5. Tekan **Kirim penugasan**.
 6. Setelah kembali, buka pengajuan dan tempel link FPTD & **laporan misi** di bagian **FPTD & laporan misi**, lalu tekan **Kirim FPTD & laporan misi**. Batasnya **3 hari kerja** setelah kembali (tertulis di rincian). Dinas baru dinyatakan selesai dan diperhitungkan (selisih dengan uang muka) setelah laporan misi masuk.
-
-![Form perjalanan dinas](/prosedur/gambar/app06-form)
-
-![Kotak Perhitungan estimasi](/prosedur/gambar/app06-hitung)
 
 ### Alur status
 
@@ -373,6 +355,7 @@ Kata kunci: dinas, perjalanan dinas, surat tugas, ST, uang muka, uang harian, ho
     code: "APP-07",
     title: "Panduan: Pengadaan barang & jasa",
     sort: 107,
+    dept: "TO",
     body: `> Ajukan lewat **[Pengajuan > + Pengadaan barang/jasa](/pengajuan/pengadaan/baru)**. Aturan lengkap: prosedur *Permohonan pengadaan*.
 
 **Tujuan:** setiap pembelian dibandingkan vendornya, disetujui sesuai wewenang, dan dibayar setelah barang/jasa diterima sesuai PO.
@@ -385,8 +368,6 @@ Kata kunci: dinas, perjalanan dinas, surat tugas, ST, uang muka, uang harian, ho
 2. Isi **Judul kebutuhan** (mis. *Laptop untuk staf Digital Marketing*), **Spesifikasi** (merek/tipe, ukuran, kapasitas, atau lingkup jasa), **Jumlah** + **Satuan**, **Estimasi harga total (Rp)**, **Sudah dianggarkan?**, **Tanggal dibutuhkan**, lampiran (link, boleh kosong), dan **Dibebankan ke proyek** (opsional; lihat *Panduan: Pengajuan*, bagian Biaya proyek).
 3. Tekan **Kirim permohonan**. Head departemen Anda meninjau maksimal 1×24 jam.
 4. Saat barang/jasa datang (status **PO terbit**), cek jumlah, spesifikasi, dan kondisi, lalu tekan **Diterima sesuai (GRN/BAST)**, atau **Retur ke vendor** (wajib catatan) bila tidak sesuai.
-
-![Form pengadaan](/prosedur/gambar/app07-form)
 
 ### Alur status & siapa yang menekan
 
@@ -403,8 +384,6 @@ Kata kunci: dinas, perjalanan dinas, surat tugas, ST, uang muka, uang harian, ho
 | 9 | Finance | **Tandai dibayar ke vendor** | Dibayar ke vendor |
 | 10 | TechOps / Finance | Setelah barang diterima: bagian **Catat barang ke Stok / Aset / Stok proyek**, pilih **Masuk stok**, **Stok proyek** (bahan baku proyek yang dibebankan), **Jadi aset**, atau **Jasa / habis pakai** (jumlah boleh dibagi, total harus sama dengan jumlah PR), lalu **Simpan** | Barang tercatat |
 | 11 | Finance / TechOps | **Selesai: aset/stok dicatat** (catatan wajib; tombol baru muncul setelah langkah 10) | Selesai |
-
-![Perbandingan vendor oleh TechOps](/prosedur/gambar/app07-vendor)
 
 ### Aturan penting
 
@@ -449,10 +428,6 @@ Kata kunci: pengadaan, PR, purchase request, PO, purchase order, vendor, perband
 5. Setelah uang dikirim, tekan **Tandai ditransfer** dan isi **Tanggal transfer** (bukti transfer boleh dilampirkan). **Kecuali klaim komisi**: komisi tidak ditransfer dari sini, tetapi dibayar lewat slip gaji (lihat di bawah).
 6. Antrian memuat **semua** pengajuan yang belum arsip. Tab arsip (Selesai, Ditolak, Ditransfer) hanya menampilkan 100 yang terbaru, tetapi jumlahnya tetap dihitung semua.
 
-![Halaman Review F&A](/prosedur/gambar/app08-antrian)
-
-![Panel Tindakan peninjau](/prosedur/gambar/app08-panel)
-
 ### Tahap khusus
 
 - **Perjalanan dinas**: **Verifikasi Finance** setelah surat tugas terbit → **Tandai uang muka dicairkan** (bila diminta) → **Tandai selesai** setelah FPTD & laporan misi masuk.
@@ -488,6 +463,7 @@ Kata kunci: review, review F&A, peninjau, finance, approval, persetujuan, CEO, m
     code: "APP-09",
     title: "Panduan: Pipeline penjualan (lead sampai purna jual)",
     sort: 109,
+    dept: "CA",
     body: `> Buka menu **Penjualan & Aset > [Pipeline penjualan](/penjualan)**. Aturan lengkap: prosedur *Stock, supply, & demand teknologi*.
 
 **Tujuan:** mencatat setiap lead penjualan teknologi (aerator, EBII, Smart Energy, panel surya) dan memantaunya sampai lunas, terpasang, dan mendapat feedback.
@@ -499,8 +475,6 @@ Kata kunci: review, review F&A, peninjau, finance, approval, persetujuan, CEO, m
 1. Tekan **+ Catat lead** (atau menu **Catat lead**). Catat paling lambat **1×24 jam** setelah lead masuk.
 2. Isi **Tanggal lead masuk**, **Sumber lead** (Digital marketing, Referral, Event, Kunjungan, Lainnya), **Kode referral** (format *CRU-NAMA*, boleh kosong; wajib untuk sumber Referral), **Nama customer**, kontak (no. HP/WA), lokasi (tambak/kota), **PIC sales**, dan catatan kebutuhan. Untuk barangnya, isi **Produk**, **Unit**, dan nilai (Rp, excl. VAT) per baris; tekan **+ Tambah produk** bila lead meminta lebih dari satu produk (maksimal 20). Total unit dan total nilai tampil di bawahnya.
 3. Tekan **Simpan lead**. Nomor lead dibuat otomatis.
-
-![Form Catat lead](/prosedur/gambar/app09-lead)
 
 ### Menggerakkan tahap
 
@@ -517,8 +491,6 @@ Buka lead, lalu gunakan panel **Ubah tahap**: pilih **Pindah ke tahap** lalu **S
 | Work order | PIC sales / TechOps | **Terbitkan work order instalasi** (stok keluar otomatis) |
 | Terpasang (BAST) | PIC sales / TechOps | **Tandai terpasang** + tanggal instalasi & BAST |
 | Feedback customer | PIC sales | Tulis hasil follow-up H+7 di catatan, lalu **Simpan feedback customer** |
-
-![Panel Ubah tahap di halaman lead](/prosedur/gambar/app09-tahap)
 
 ### Catatan & keluhan
 
@@ -546,6 +518,7 @@ Kata kunci: penjualan, sales, lead, pipeline, quotation, CMO, closing, sales ord
     code: "APP-10",
     title: "Panduan: Stok & Aset",
     sort: 110,
+    dept: "TO",
     body: `> Buka menu **Penjualan & Aset > [Stok](/stok)** dan **[Aset](/aset)**. Aturan lengkap: prosedur *Manajemen aset*.
 
 **Tujuan:** tahu stok yang tersedia dibanding kebutuhan penjualan, dan mencatat setiap aset dari serah terima sampai penghapusan.
@@ -563,8 +536,6 @@ Kata kunci: penjualan, sales, lead, pipeline, quotation, CMO, closing, sales ord
    - Catatan **Keluar** atau penyesuaian yang membuat stok tercatat **menjadi minus ditolak** oleh sistem. Bila fisik memang berbeda, catat **Stock opname**. Bila stok sebuah barang berubah dari nol/positif menjadi minus (mis. lewat potongan otomatis), TechOps dan F&A mendapat notifikasi *Aset & stok*.
 7. Koreksi dilakukan lewat **Stock opname** (penyesuaian), bukan menghapus mutasi. Riwayat semua barang ada di bagian **Riwayat mutasi semua barang**.
 
-![Halaman Stok](/prosedur/gambar/app10-stok)
-
 ### Aset
 
 Daftar aset dibagi per tab: **Semua aktif**, **Perlu tindakan** (belum diregistrasi, rusak, hilang, usul hapus), **Ditempatkan**, **Terdaftar, belum ditempatkan**, dan **Dihapus**. Saring dengan **kategori**, **lokasi**, **pemegang** (aset apa saja yang dipegang seseorang), atau pencarian (kode, nama, penerima, nomor PR), lalu tekan **Terapkan**. Aset yang Anda pegang juga tampil di **[Tanggung jawab](/tanggung-jawab)** > *Aset yang dipegang*. Nama penerima/customer di detail aset adalah tautan ke halaman **Pelanggan**.
@@ -575,8 +546,6 @@ Daftar aset dibagi per tab: **Semua aktif**, **Perlu tindakan** (belum diregistr
 4. **Pemeliharaan & stock opname:** catat di riwayat aset dengan **Jenis catatan** *Pemeliharaan* atau *Stock opname*, lalu **Simpan**.
 5. **Rusak/hilang (siapa saja, ≤ 1 hari kerja):** tulis keterangan, tekan **Lapor rusak** atau **Lapor hilang**. Setelah diperbaiki, TechOps menekan **Sudah beres, kembali terdaftar**.
 6. **Penghapusan:** tulis alasan, tekan **Usulkan penghapusan**. Aset baru *Dihapus* setelah **CEO dan Head F&A** sama-sama menekan **Setujui penghapusan**; salah satu boleh **Tolak penghapusan**.
-
-![Panel status di halaman aset](/prosedur/gambar/app10-aset)
 
 ### Aturan penting
 
@@ -634,8 +603,6 @@ Gunakan panel **Ubah tahap** di halaman proyek:
 5. Aquagrowth & Mini RAS: **Masuk tahap panen & penjualan hasil**.
 6. **Tandai selesai** (tulis ringkasan hasil di catatan).
 
-![Halaman proyek Aquaculture](/prosedur/gambar/app11-proyek)
-
 ### 4. Dana masuk (F&A / admin / CEO)
 
 Begitu proyek masuk **Eksekusi & monitoring**, F&A otomatis mendapat notifikasi yang langsung membuka bagian **Dana masuk**. Setelah kontrak ditandatangani, catat setiap uang yang sudah masuk rekening di **Catat dana masuk**: **Nominal**, **Tanggal diterima**, keterangan, lalu **Simpan dana masuk**.
@@ -674,6 +641,7 @@ Kata kunci: project management, proyek, aquaculture, akuakultur, grant, hibah, C
     code: "APP-12",
     title: "Panduan: Klaim komisi (cara klaim & cara hitung)",
     sort: 112,
+    dept: "CA",
     body: `> Ajukan lewat **[Pengajuan > + Klaim komisi](/pengajuan/komisi/baru)**. Master produk: **[Produk & Komisi](/produk)**. Kode referral Anda: **[Profil](/profil)**.
 
 **Tujuan:** mengklaim komisi atas penjualan yang sudah **lunas**, dengan perhitungan yang sama untuk semua orang.
@@ -692,8 +660,6 @@ Kata kunci: project management, proyek, aquaculture, akuakultur, grant, hibah, C
 3. **Penjualan di luar modul Penjualan**: tekan **+ Tambah baris penjualan**, isi **Nama customer**, **No. Invoice / PO / Kontrak**, **Tanggal closing**, **Produk**, **Jumlah unit**, total penjualan (Rp, excl. VAT), justifikasi (link bukti leads), dan kode referral.
 4. Satu klaim boleh berisi beberapa baris penjualan. Periksa **Total komisi (perkiraan)**, lalu tekan **Kirim klaim komisi**.
 5. Pantau statusnya: **Belum di-review → Sedang di-review → Diterima → Ditransfer**. Setelah **Diterima**, komisi **tidak ditransfer terpisah**: otomatis masuk **Admin > Rekap gaji** sebagai tambahan bernama "Komisi <nomor>" dan dibayar bersama gaji saat admin menerbitkan slip gaji. Statusnya menjadi **Ditransfer** (dengan tanggal terbit slip) saat slip diterbitkan; Anda juga diberi notifikasi.
-
-![Form klaim komisi](/prosedur/gambar/app12-form)
 
 ### Cara hitung (per baris)
 
@@ -729,6 +695,7 @@ Kata kunci: komisi, klaim komisi, referral, kode referral, CRU, HPP, profit, per
     code: "APP-13",
     title: "Panduan: Ubah banyak data lewat Excel (Tugas, KPI, Milestone, Lead, Produk, Aset, Stok, Pengiriman)",
     sort: 113,
+    dept: "CA",
     body: `> Tombolnya ada di bagian **"Ubah ... lewat Excel"** pada halaman **[Tugas](/tugas)**, **[Monitoring KPI](/kpi)**, **[Program](/program)** (dan detail program), **[Penjualan](/penjualan)**, **[Produk](/produk)**, **[Aset](/aset)**, **[Stok](/stok)**, dan **[Pengiriman alat](/pengiriman)**. Berlaku untuk semua karyawan, sesuai hak masing-masing.
 
 **Tujuan:** mengubah banyak data sekaligus (mis. mundurkan deadline puluhan tugas, isi realisasi KPI satu kuartal) tanpa mengetik satu per satu. Alurnya: **unduh ke Excel, ubah, impor kembali, periksa pratinjau, terapkan.**
@@ -795,6 +762,7 @@ Kata kunci: excel, ekspor, impor, unggah, unduh, ubah massal, bulk, xlsx, tugas,
     code: "APP-14",
     title: "Panduan: Beranda, Reminder & pencarian",
     sort: 114,
+    dept: "CA",
     body: `> Ada di bagian atas **[Beranda](/)**, dan versi penuhnya di **[Reminder](/reminder)**. Berlaku untuk semua karyawan; versi departemen dan seluruh perusahaan hanya untuk head, CEO, dan admin.
 
 **Tujuan:** melihat pekerjaan yang tenggatnya **paling lambat 3 hari lagi** (dan yang baru lewat), lalu, bagi pimpinan, menyalinnya sebagai **morning brief** ke WhatsApp.
@@ -862,6 +830,7 @@ Kata kunci: reminder, morning brief, whatsapp, salin, tenggat, terlambat, hari i
     code: "APP-15",
     title: "Panduan: Pengiriman alat (permintaan kirim, ongkir, serah terima)",
     sort: 115,
+    dept: "CA",
     body: `> Buka menu **Penjualan & Aset > [Pengiriman alat](/pengiriman)** (menggantikan file Excel *Delivery Recap*).
 
 **Tujuan:** setiap alat/produk yang dikirim (dari gudang Crustea maupun **workshop vendor** ke pelanggan, pameran, workshop, atau lokasi proyek) tercatat dari permintaan sampai diterima, jelas penanggung ongkirnya (F&A, karyawan, atau customer), dipesan dalam target **1×24 jam**, dan bukti serah terima serta notanya lengkap.
@@ -914,6 +883,7 @@ Kata kunci: pengiriman, kirim alat, delivery, ekspedisi, kargo, travel, ongkir, 
     code: "SOP-PENGIRIMAN",
     title: "SOP Proses Pengiriman Produk kepada Customer",
     sort: 10,
+    dept: "TO",
     body: `> Dijalankan di menu **[Pipeline penjualan](/penjualan)** (pesanan, quotation, pembayaran) dan **[Pengiriman alat](/pengiriman)** (ekspedisi, resi, serah terima).
 
 **Tujuan:** memastikan proses penjualan, pembayaran, dan pengiriman produk kepada customer berjalan tertib, tepat waktu, dan terdokumentasi di Crustea Portal.
@@ -948,6 +918,7 @@ Kata kunci: SOP pengiriman, pengiriman produk, customer, quotation, finance, SLA
     code: "APP-16",
     title: "Panduan: Kalender, acara, dan langganan Google Calendar",
     sort: 116,
+    dept: "CA",
     body: `> Buka menu **[Kalender](/kalender)**, atau **Lihat kalender** di kartu Reminder Beranda. Berlaku untuk semua karyawan.
 
 **Tujuan:** melihat semua tenggat dan jadwal di satu tempat (tugas, milestone, program, pengajuan, pengiriman, hari libur, dan acara), membuat acara sendiri, dan menampilkan jadwal pribadi di Google Calendar.
@@ -1004,6 +975,7 @@ Kata kunci: kalender, calendar, jadwal, agenda, acara, event, rapat, meeting, un
     code: "APP-17",
     title: "Panduan: Notifikasi di HP dan komputer",
     sort: 117,
+    dept: "CA",
     body: `> Buka **[Profil](/profil)** > **Notifikasi di HP / komputer**, atau tekan lonceng 🔔 di kanan atas. Berlaku untuk semua karyawan.
 
 **Tujuan:** pemberitahuan aplikasi (pengingat tugas, deadline H-3 sampai H-1, pengajuan, lewat SLA, delegasi, komentar, undangan dan pengingat acara, dll.) muncul di layar HP atau komputer **walau aplikasi tidak sedang dibuka**.
@@ -1064,6 +1036,7 @@ Kata kunci: notifikasi, notification, push, pemberitahuan, pengingat, reminder, 
     code: "APP-18",
     title: "Panduan: Monitoring KPI & Target kuartal",
     sort: 118,
+    dept: "CA",
     body: `> Buka menu **[Monitoring KPI](/kpi)** dan **[Target kuartal](/kpi/target)**. Semua karyawan bisa melihat; yang boleh mengisi mengikuti peran (lihat *Siapa*).
 
 **Tujuan:** memantau KPI tiap departemen (centang selesai, angka realisasi per kuartal) dan membandingkan target pendapatan kuartal dengan realisasinya per divisi.
@@ -1119,6 +1092,7 @@ Kata kunci: kpi, monitoring kpi, realisasi, capaian, objective, target kuartal, 
     code: "APP-19",
     title: "Panduan: Program & Prioritas",
     sort: 119,
+    dept: "CA",
     body: `> Buka menu **[Program](/program)**. Semua karyawan bisa melihat; yang boleh mengubah mengikuti peran (lihat *Siapa*).
 
 **Tujuan:** satu daftar program lintas departemen dengan urutan prioritas, anggota dan peran, milestone, serta laporan status, supaya pimpinan tahu mana yang berisiko dan permintaan pekerjaan tambahan masuk ke program yang tepat.
@@ -1171,6 +1145,7 @@ Kata kunci: program, prioritas, program & prioritas, milestone, laporan status, 
     code: "APP-20",
     title: "Panduan: Dashboard realisasi proyek & kode investor",
     sort: 120,
+    dept: "CA",
     body: `> Buka menu **Project Management > [Dashboard realisasi](/projects/dashboard)**, atau tekan **Buka halaman proyek** lalu dashboard dari proyeknya. Berlaku untuk semua proyek (Aquagrowth, Mini RAS, Workshop, Pelatihan, Grant, CSR, Proyek lain).
 
 **Tujuan:** satu tempat untuk anggaran, jurnal transaksi, stok, laba rugi, dan saldo kas setiap proyek, plus alamat khusus untuk investor memantau proyeknya tanpa login.
@@ -1234,6 +1209,7 @@ Kata kunci: dashboard realisasi, jurnal, laba rugi, saldo kas, anggaran, rab, st
     code: "APP-21",
     title: "Panduan: Produk & komisi (master produk)",
     sort: 121,
+    dept: "CA",
     body: `> Buka menu **Penjualan & Aset > [Produk](/produk)**. Semua karyawan bisa melihat; **admin dan Finance & Accounting** yang mengubah.
 
 **Tujuan:** satu daftar produk dengan harga jual acuan, HPP, persen komisi, dan diskon maksimal, yang dipakai Pipeline penjualan, klaim komisi, dan stok proyek. Versi harga disimpan berurutan, sehingga klaim lama tetap memakai harga yang berlaku saat closing.
@@ -1271,6 +1247,7 @@ Kata kunci: produk, master produk, harga, hpp, komisi, persen komisi, diskon mak
     code: "APP-22",
     title: "Panduan: Pelanggan (daftar & penggabungan nama ganda)",
     sort: 122,
+    dept: "CA",
     body: `> Buka menu **Penjualan & Aset > [Pelanggan](/pelanggan)**. Semua karyawan bisa melihat.
 
 **Tujuan:** satu daftar pelanggan dari seluruh modul, supaya nama yang diketik beda-beda tetap terhitung satu pelanggan dan riwayatnya (lead, proyek, kiriman, aset) mudah dilihat.
@@ -1319,6 +1296,7 @@ Kata kunci: pelanggan, customer, klien, nama ganda, gabung, gabungkan, mirip, du
     code: "APP-23",
     title: "Panduan: Masukan & Komunitas",
     sort: 123,
+    dept: "CA",
     body: `> Buka menu **[Komunitas](/komunitas)**: **Papan komunitas**, **Kirim masukan**, **Masukan saya**, dan (khusus Corporate Affairs dan admin) **Tinjauan CA**.
 
 **Tujuan:** tempat aman menyampaikan saran, keluhan, dan apresiasi kepada perusahaan, termasuk secara **anonim**, dan melihat bagaimana ditindaklanjuti.
@@ -1366,6 +1344,7 @@ Kata kunci: masukan, komunitas, saran, keluhan, apresiasi, anonim, papan komunit
     code: "APP-24",
     title: "Panduan: Struktur Organisasi",
     sort: 124,
+    dept: "CA",
     body: `> Buka menu **[Struktur Organisasi](/struktur-organisasi)**. Semua karyawan bisa melihat; **admin dan CEO** yang mengubah tampilan.
 
 **Tujuan:** bagan organisasi Crustea yang selalu mengikuti data karyawan, bisa diunduh sebagai gambar atau PDF satu halaman.
@@ -1403,6 +1382,7 @@ Kata kunci: struktur organisasi, bagan, org chart, kolom, pilar, kartu departeme
     code: "APP-25",
     title: "Panduan: Tanggung jawab & jobdesc",
     sort: 125,
+    dept: "CA",
     body: `> Buka menu **Tugas > [Tanggung jawab](/tanggung-jawab)**, atau tautan **Lihat tanggung jawab & jobdesc** di **[Profil](/profil)**.
 
 **Tujuan:** satu halaman per karyawan yang menggabungkan uraian jobdesc dengan semua yang sedang dipegangnya: program, proyek, KPI, aset, dan tugas.
