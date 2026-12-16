@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { pushConfigured, sendPush, type PushDevice } from "@/lib/push";
 import { planPushes, type PendingNotification } from "@/lib/push-plan";
+import { flushWhatsAppOutbox, type WaFlushSummary } from "@/lib/wa-flush";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,8 +49,31 @@ async function run(req: NextRequest) {
     return json({ error: `Gagal membuat notifikasi: ${sync.error.message}` }, 503);
   }
 
+  const runWa = async (): Promise<WaFlushSummary> => {
+    try {
+      return await flushWhatsAppOutbox(sb, now, { budgetMs: 18_000 });
+    } catch (e) {
+      console.error("flushWhatsAppOutbox:", (e as Error).message);
+      return {
+        configured: true,
+        batches: 0,
+        sentGroups: 0,
+        sentItems: 0,
+        failedGroups: 0,
+        deferredGroups: 0,
+        skippedItems: 0,
+        error: (e as Error).message,
+      };
+    }
+  };
+
   if (!pushConfigured()) {
-    return json({ created: sync.data ?? 0, push: "VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY belum diatur: notifikasi perangkat tidak dikirim." });
+    const whatsapp = await runWa();
+    return json({
+      created: sync.data ?? 0,
+      push: "VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY belum diatur: notifikasi perangkat tidak dikirim.",
+      whatsapp,
+    });
   }
 
   const pending = await sb
@@ -117,6 +141,8 @@ async function run(req: NextRequest) {
     gone.length ? sb.from("push_subscriptions").delete().in("id", gone) : null,
   ]);
 
+  const whatsapp = await runWa();
+
   return json({
     created: sync.data ?? 0,
     messages: plan.messages.length,
@@ -124,6 +150,7 @@ async function run(req: NextRequest) {
     failed: results.filter((r) => r.result === "error").length,
     removedDevices: gone.length,
     held: first.held.length,
+    whatsapp,
   });
 }
 

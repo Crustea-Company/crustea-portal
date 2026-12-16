@@ -11,8 +11,11 @@ import EmployeeManager, { type AdminEmployee } from "./EmployeeManager";
 import TravelRatesEditor from "./TravelRatesEditor";
 import SalaryEditor, { type SalaryRow } from "./SalaryEditor";
 import PayrollRecap from "./PayrollRecap";
+import WhatsAppManager, { type WaOutboxViewRow } from "./WhatsAppManager";
 import { loadTravelSetup } from "@/lib/travel-data";
 import { handoverSummary } from "@/lib/handover";
+import { getWahaStatus } from "@/lib/waha";
+import type { WaChannelRow } from "@/lib/wa-digest";
 
 export const metadata: Metadata = { title: "Admin - Crustea Portal" };
 
@@ -84,6 +87,7 @@ const TABS = [
   { key: "dinas", label: "Tarif dinas" },
   { key: "gaji", label: "Gaji" },
   { key: "rekap-gaji", label: "Rekap gaji" },
+  { key: "whatsapp", label: "Bot WA" },
   { key: "riwayat", label: "Riwayat perubahan" },
 ] as const;
 
@@ -106,7 +110,18 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   const today = todayJakarta();
   const currentPeriod = periodOf(today);
 
-  const [periodsRes, snapshotsRes, employeesRes, departmentsRes, travel, auditRes, salariesRes] = await Promise.all([
+  const [
+    periodsRes,
+    snapshotsRes,
+    employeesRes,
+    departmentsRes,
+    travel,
+    auditRes,
+    salariesRes,
+    waChannelsRes,
+    waOutboxRes,
+    wahaStatus,
+  ] = await Promise.all([
     supabase.from("periods").select("period_month, locked_at"),
     // Satu baris per karyawan per periode: lewat 1.000 baris setelah ~3 tahun, jadi ambil semua halaman (audit S-6).
     fetchAll(() => supabase.from("period_snapshots").select("period_month").order("period_month").order("employee_id")),
@@ -127,6 +142,18 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     tab === "gaji"
       ? supabase.from("employee_salaries").select("employee_id, monthly_salary")
       : Promise.resolve({ data: [], error: null }),
+    // Bot WA hanya dimuat di tab Bot WA agar tab Admin lain tidak melambat.
+    tab === "whatsapp"
+      ? supabase.from("wa_channels").select("dept_code, group_id, group_name, enabled, show_amount").order("dept_code")
+      : Promise.resolve({ data: [], error: null }),
+    tab === "whatsapp"
+      ? supabase
+          .from("wa_outbox")
+          .select("id, dept_code, module, title, actor_name, status, attempts, error, created_at, sent_at")
+          .order("created_at", { ascending: false })
+          .limit(30)
+      : Promise.resolve({ data: [], error: null }),
+    tab === "whatsapp" ? getWahaStatus() : Promise.resolve(null),
   ]);
 
   const error = periodsRes.error ?? snapshotsRes.error ?? employeesRes.error ?? departmentsRes.error ?? auditRes.error;
@@ -280,6 +307,39 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
             selected={recapPeriod}
             sort={typeof params.urut === "string" ? params.urut : "dept"}
           />
+        </section>
+      )}
+
+      {tab === "whatsapp" && (
+        <section>
+          <h2 className="mb-1 font-semibold text-slate-900">Bot WhatsApp Aktivitas Harian</h2>
+          <p className="mb-3 text-sm text-slate-600">
+            Mengirim ringkasan aktivitas harian per modul (perubahan tahap &amp; catatan/komentar) ke Grup WA
+            masing-masing divisi setiap 5 menit menggunakan 1 nomor bot WAHA.
+          </p>
+          {waChannelsRes.error || waOutboxRes.error ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              Pengaturan Bot WhatsApp belum bisa dimuat. Jalankan dulu migrasi{" "}
+              <code className="font-mono">095_bot_whatsapp_aktivitas.sql</code> di Supabase SQL Editor. (
+              {(waChannelsRes.error ?? waOutboxRes.error)?.message})
+            </p>
+          ) : (
+            <WhatsAppManager
+              departments={(departmentsRes.data ?? []) as { code: string; name: string }[]}
+              channels={(waChannelsRes.data ?? []) as WaChannelRow[]}
+              outbox={(waOutboxRes.data ?? []) as WaOutboxViewRow[]}
+              initialStatus={
+                wahaStatus ?? {
+                  configured: false,
+                  ok: false,
+                  session: "default",
+                  status: "NOT_CONFIGURED",
+                  phone: null,
+                  pushName: null,
+                }
+              }
+            />
+          )}
         </section>
       )}
 

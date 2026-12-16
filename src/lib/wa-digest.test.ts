@@ -1,0 +1,154 @@
+import { describe, expect, it } from "vitest";
+import { planWaBatches, WA_MAX_ITEMS_PER_MESSAGE, type WaChannelRow, type WaOutboxRow } from "./wa-digest";
+import { normalizeWahaGroups } from "./waha";
+
+const NOW = new Date("2026-12-16T07:35:00.000Z"); // 14.35 WIB
+
+function makeChannel(dept: string, overrides: Partial<WaChannelRow> = {}): WaChannelRow {
+  return {
+    dept_code: dept,
+    group_id: `120363000${dept}@g.us`,
+    group_name: `Grup ${dept}`,
+    enabled: true,
+    show_amount: dept === "FA" || dept === "MGT",
+    ...overrides,
+  };
+}
+
+function makeRow(id: number, overrides: Partial<WaOutboxRow> = {}): WaOutboxRow {
+  return {
+    id,
+    dept_code: "FA",
+    module: "pengajuan",
+    event_type: "status",
+    title: `PP-2026-00${id} · Pembelian Pompa — Belum di-review`,
+    actor_name: "Imam Bepe",
+    amount: 4_250_000,
+    note: "Mohon diproses sebelum Jumat",
+    link: `/pengajuan/req-${id}`,
+    attempts: 0,
+    created_at: "2026-12-16T07:32:00.000Z",
+    ...overrides,
+  };
+}
+
+describe("planWaBatches", () => {
+  const deptNames = new Map([
+    ["FA", "Finance & Accounting"],
+    ["TO", "TechOps"],
+    ["CA", "Corporate Affairs"],
+  ]);
+
+  it("menggabungkan beberapa aktivitas divisi sama menjadi satu pesan bernomor dan menampilkan rupiah di FA", () => {
+    const channels = new Map([["FA", makeChannel("FA")]]);
+    const rows = [
+      makeRow(1),
+      makeRow(2, {
+        module: "penjualan",
+        title: "LD-2026-014 · Tambak Rembang — Quotation (F&A)",
+        actor_name: "Dian Martha",
+        amount: 38_000_000,
+        note: null,
+        link: "/penjualan/lead-14",
+      }),
+    ];
+
+    const { batches, skipIds } = planWaBatches(rows, channels, deptNames, NOW, "https://internal.crustea.id");
+    expect(skipIds).toEqual([]);
+    expect(batches).toHaveLength(1);
+    expect(batches[0].deptCode).toBe("FA");
+    expect(batches[0].ids).toEqual([1, 2]);
+    expect(batches[0].text).toContain("Update Portal · Finance & Accounting");
+    expect(batches[0].text).toContain("1. *[Pengajuan]*");
+    expect(batches[0].text).toContain("Rp 4.250.000");
+    expect(batches[0].text).toContain("2. *[Penjualan]*");
+    expect(batches[0].text).toContain("Rp 38.000.000");
+    expect(batches[0].text).toContain("https://internal.crustea.id/pengajuan/req-1");
+  });
+
+  it("tidak pernah menampilkan nominal rupiah untuk divisi dengan show_amount = false (mis. TechOps)", () => {
+    const channels = new Map([["TO", makeChannel("TO", { show_amount: false })]]);
+    const rows = [
+      makeRow(10, {
+        dept_code: "TO",
+        module: "pengiriman",
+        title: "K-2026-089 · EBII ke Serang — Dalam perjalanan",
+        amount: 1_500_000,
+        link: "/pengiriman/ship-89",
+      }),
+    ];
+
+    const { batches } = planWaBatches(rows, channels, deptNames, NOW);
+    expect(batches).toHaveLength(1);
+    expect(batches[0].text).not.toContain("Rp");
+    expect(batches[0].text).not.toContain("1.500.000");
+    expect(batches[0].text).toContain("K-2026-089");
+  });
+
+  it("menyembunyikan catatan dan nama pelaku untuk modul masukan demi anonimitas", () => {
+    const channels = new Map([["CA", makeChannel("CA", { show_amount: false })]]);
+    const rows = [
+      makeRow(20, {
+        dept_code: "CA",
+        module: "masukan",
+        title: "Masukan baru masuk (MS-2026-009) — silakan tinjau di portal",
+        actor_name: "Nama Rahasia",
+        note: "Isi masukan rahasia",
+        link: "/komunitas/tinjau",
+      }),
+    ];
+
+    const { batches } = planWaBatches(rows, channels, deptNames, NOW);
+    expect(batches[0].text).toContain("MS-2026-009");
+    expect(batches[0].text).not.toContain("Nama Rahasia");
+    expect(batches[0].text).not.toContain("Isi masukan rahasia");
+  });
+
+  it("melewati antrean usang (> 24 jam) dan kanal yang mati atau tanpa ID grup", () => {
+    const channels = new Map([
+      ["FA", makeChannel("FA", { enabled: true })],
+      ["TO", makeChannel("TO", { enabled: false })],
+      ["CA", makeChannel("CA", { enabled: true, group_id: null })],
+    ]);
+    const rows = [
+      makeRow(1, { dept_code: "FA", created_at: "2026-12-15T07:00:00.000Z" }), // > 24 jam lalu
+      makeRow(2, { dept_code: "TO" }), // kanal mati
+      makeRow(3, { dept_code: "CA" }), // tanpa group_id
+      makeRow(4, { dept_code: "FA" }), // valid
+    ];
+
+    const { batches, skipIds } = planWaBatches(rows, channels, deptNames, NOW);
+    expect(skipIds).toEqual([1, 2, 3]);
+    expect(batches).toHaveLength(1);
+    expect(batches[0].ids).toEqual([4]);
+  });
+
+  it("merangkum kelebihan item bila lebih dari batas per pesan (anti-banjir)", () => {
+    const channels = new Map([["TO", makeChannel("TO")]]);
+    const rows = Array.from({ length: WA_MAX_ITEMS_PER_MESSAGE + 4 }, (_, i) =>
+      makeRow(i + 1, { dept_code: "TO", module: "tugas", title: `Tugas ke-${i + 1}`, note: null }),
+    );
+
+    const { batches } = planWaBatches(rows, channels, deptNames, NOW);
+    expect(batches[0].ids).toHaveLength(WA_MAX_ITEMS_PER_MESSAGE + 4);
+    expect(batches[0].text).toContain(`${WA_MAX_ITEMS_PER_MESSAGE}. *[Tugas]*`);
+    expect(batches[0].text).not.toContain(`${WA_MAX_ITEMS_PER_MESSAGE + 1}. *[Tugas]*`);
+    expect(batches[0].text).toContain("dan 4 aktivitas lainnya");
+  });
+});
+
+describe("normalizeWahaGroups", () => {
+  it("menormalkan bentuk respons NOWEB maupun WEBJS dan hanya mengambil grup (@g.us)", () => {
+    const groups = normalizeWahaGroups([
+      { id: "62812345678@c.us", name: "Chat Pribadi" },
+      { id: "120363002@g.us", subject: "TechOps Crustea" },
+      { id: { _serialized: "120363001@g.us" }, name: "Finance Crustea" },
+      { id: "120363002@g.us", subject: "Duplikat" },
+    ]);
+
+    expect(groups).toEqual([
+      { id: "120363001@g.us", name: "Finance Crustea" },
+      { id: "120363002@g.us", name: "TechOps Crustea" },
+    ]);
+  });
+});

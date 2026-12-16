@@ -41,6 +41,7 @@ Semua di bawah ini diberikan saat `docker run -e` (kecuali dua `NEXT_PUBLIC_*` =
 | `RESEND_API_KEY`, `EMAIL_FROM` | email ringkasan pagi (`Crustea Portal <info@crustea.id>`) |
 | `EMAIL_TEST_TO` | opsional, hanya untuk uji email |
 | `NEXT_PUBLIC_SITE_URL` | opsional; kosong = `https://internal.crustea.id` |
+| `WAHA_URL`, `WAHA_API_KEY`, `WAHA_SESSION` | opsional, Bot WhatsApp aktivitas harian (container `devlikeapro/waha:latest` engine `NOWEB`/Baileys di jaringan Docker internal; panduan lengkap di `docs/PANDUAN-BOT-WHATSAPP.md`). Kosong = bot dilewati rapi tanpa error |
 
 **Cloudflare:** alamat IP untuk batas percobaan kode (investor, verifikasi slip, langganan kalender) dibaca dari `CF-Connecting-IP`. Port aplikasi (3001) di server **harus tertutup selain dari Cloudflare**, kalau tidak IP bisa dipalsukan.
 
