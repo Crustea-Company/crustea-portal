@@ -261,6 +261,28 @@ export function isShippableAssetStatus(status: AssetStatus): boolean {
   return status !== "lost" && status !== "disposal_proposed" && status !== "disposed";
 }
 
+// Pengiriman terakhir yang benar-benar berjalan/diterima untuk sebuah aset (mengabaikan kiriman batal).
+// Diurutkan menurut tanggal terbaru (diterima -> kirim -> dibuat), lalu nomor kiriman.
+export function latestAssetShipment<
+  T extends {
+    number: string;
+    stage: ShipmentStage;
+    ship_date: string | null;
+    received_on: string | null;
+    created_at?: string | null;
+  },
+>(list: T[]): T | null {
+  const valid = list.filter((s) => s.stage !== "cancelled");
+  if (valid.length === 0) return null;
+  const dateKey = (s: T) => s.received_on || s.ship_date || (s.created_at ? s.created_at.slice(0, 10) : "");
+  return [...valid].sort(
+    (a, b) =>
+      dateKey(b).localeCompare(dateKey(a)) ||
+      (b.created_at ?? "").localeCompare(a.created_at ?? "") ||
+      numOf(b.number) - numOf(a.number),
+  )[0];
+}
+
 // Kekurangan stok bila jumlah yang akan dikirim melebihi stok tercatat saat ini.
 export function stockShortage(qty: number | null | undefined, onHand: number): number {
   const need = Math.round(Number(qty ?? 0));

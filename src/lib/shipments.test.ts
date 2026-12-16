@@ -5,6 +5,7 @@ import {
   isShippableAssetStatus,
   itemsFromLead,
   itemsLabel,
+  latestAssetShipment,
   leadRemainingToDeduct,
   paidByText,
   shipmentSlaStatus,
@@ -208,5 +209,27 @@ describe("penyelarasan stok & aset pengiriman (migrasi 094)", () => {
     expect(leadRemainingToDeduct(4, 4, 1)).toBe(0);
     // Kirim 5 unit padahal di lead 4 -> otomatis hanya potong 4.
     expect(leadRemainingToDeduct(4, 0, 5)).toBe(4);
+  });
+
+  it("latestAssetShipment memilih kiriman terbaru yang tidak batal", () => {
+    expect(latestAssetShipment([])).toBeNull();
+    expect(
+      latestAssetShipment([
+        { number: "K-010", stage: "cancelled", ship_date: "2026-12-10", received_on: null, created_at: "2026-12-10T01:00:00Z" },
+      ]),
+    ).toBeNull();
+
+    const list = [
+      { number: "K-010", stage: "done" as const, ship_date: "2026-12-01", received_on: "2026-12-03", created_at: "2026-12-01T01:00:00Z" },
+      { number: "K-012", stage: "cancelled" as const, ship_date: "2026-12-15", received_on: null, created_at: "2026-12-15T01:00:00Z" },
+      { number: "K-011", stage: "received" as const, ship_date: "2026-12-05", received_on: "2026-12-08", created_at: "2026-12-05T01:00:00Z" },
+    ];
+    expect(latestAssetShipment(list)?.number).toBe("K-011");
+
+    const withActive = [
+      ...list,
+      { number: "K-013", stage: "requested" as const, ship_date: null, received_on: null, created_at: "2026-12-16T01:00:00Z" },
+    ];
+    expect(latestAssetShipment(withActive)?.number).toBe("K-013");
   });
 });

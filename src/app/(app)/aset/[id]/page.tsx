@@ -19,10 +19,13 @@ import {
   type AssetEvent,
 } from "@/lib/sales";
 import {
+  CONDITION_LABEL,
   OPEN_SHIPMENT_STAGES,
   SHIPMENT_STAGE_LABEL,
   SHIPMENT_STAGE_STYLE,
   isShippableAssetStatus,
+  latestAssetShipment,
+  type Condition,
   type ShipmentStage,
 } from "@/lib/shipments";
 import { AssetLogForm, AssetPanel, EditAsset } from "./AssetPanel";
@@ -80,7 +83,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
     supabase
       .from("shipment_items")
       .select(
-        "id, shipment:shipments(id, number, purpose, stage, ship_date, received_on, receiver_name, receiver_location)",
+        "id, shipment:shipments(id, number, purpose, stage, ship_date, received_on, receiver_name, receiver_location, condition, created_at)",
       )
       .eq("asset_id", id)
       .order("id", { ascending: false }),
@@ -102,6 +105,8 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
     received_on: string | null;
     receiver_name: string | null;
     receiver_location: string | null;
+    condition: Condition | null;
+    created_at: string;
   };
   const seenShipments = new Set<string>();
   const assetShipments: AssetShipment[] = [];
@@ -112,6 +117,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
   }
   const activeShipment =
     assetShipments.find((s) => (OPEN_SHIPMENT_STAGES as readonly string[]).includes(s.stage)) ?? null;
+  const lastShipment = latestAssetShipment(assetShipments);
   const approvals = assetRes.data as unknown as { disposal_ceo_by?: string | null; disposal_fa_by?: string | null };
   const manage = canManageAssets(me);
   const book = bookValue(asset, today);
@@ -205,6 +211,21 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
               </Link>
             </Field>
           )}
+          {lastShipment && (
+            <Field label="Pengiriman terakhir">
+              <Link href={`/pengiriman/${lastShipment.id}`} className="font-mono font-semibold text-brand-700 hover:underline">
+                {lastShipment.number}
+              </Link>
+              {" · "}
+              {lastShipment.received_on
+                ? `Diterima ${formatDate(lastShipment.received_on)}`
+                : lastShipment.ship_date
+                  ? `${SHIPMENT_STAGE_LABEL[lastShipment.stage]} · kirim ${formatDate(lastShipment.ship_date)}`
+                  : SHIPMENT_STAGE_LABEL[lastShipment.stage]}
+              {lastShipment.receiver_location ? ` · ${lastShipment.receiver_location}` : ""}
+              {lastShipment.condition ? ` (${CONDITION_LABEL[lastShipment.condition]})` : ""}
+            </Field>
+          )}
         </dl>
         {asset.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{asset.notes}</p>}
       </section>
@@ -253,14 +274,21 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
                   </Link>
                   {" · "}
                   <span className="text-slate-800">{s.purpose}</span>
-                  {(s.receiver_location || s.receiver_name) && (
+                  {(s.receiver_location || s.receiver_name || s.received_on || s.ship_date || s.condition) && (
                     <span className="block text-xs text-slate-500">
-                      Tujuan: {[s.receiver_name, s.receiver_location].filter(Boolean).join(" · ")}
-                      {s.received_on
-                        ? ` · diterima ${formatDate(s.received_on)}`
-                        : s.ship_date
-                          ? ` · kirim ${formatDate(s.ship_date)}`
-                          : ""}
+                      {[
+                        s.receiver_name || s.receiver_location
+                          ? `Tujuan: ${[s.receiver_name, s.receiver_location].filter(Boolean).join(" · ")}`
+                          : null,
+                        s.received_on
+                          ? `diterima ${formatDate(s.received_on)}`
+                          : s.ship_date
+                            ? `kirim ${formatDate(s.ship_date)}`
+                            : null,
+                        s.condition ? `kondisi ${CONDITION_LABEL[s.condition].toLowerCase()}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   )}
                 </span>
