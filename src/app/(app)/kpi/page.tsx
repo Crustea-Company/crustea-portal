@@ -9,17 +9,20 @@ import {
   DEPT_ORDER,
   KPI_COLUMNS,
   autoRealization,
+  autoSalesUnitRealization,
   canManageKpi,
+  inferSalesUnitFamily,
   parseQuarter,
   quarterOf,
   quarterParam,
+  realization,
   shiftQuarter,
   type KpiItem,
   type KpiRealization,
   type QuarterTarget,
 } from "@/lib/kpi";
 import { buildKpiActivity, type KpiLinkedLog, type KpiLinkedTask } from "@/lib/kpi-activity";
-import { loadQuarter } from "@/lib/kpi-data";
+import { loadQuarterRows } from "@/lib/kpi-data";
 import { type KpiFormOptions } from "./KpiItemForm";
 import KpiTabs from "./KpiTabs";
 import KpiWorkspace from "./KpiWorkspace";
@@ -84,15 +87,17 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
   }
   const all = rows as unknown as KpiItem[];
 
-  // Realisasi otomatis dari target kuartal untuk item yang punya label alokasi (migrasi 087).
-  let autoSources: Awaited<ReturnType<typeof loadQuarter>> | null = null;
-  if (targetRow && all.some((k) => k.alloc_label)) {
+  // Realisasi otomatis dari target kuartal (Rp, migrasi 087) dan dari Pipeline Penjualan (unit Lunas/DP).
+  const needsQuarterData = all.some((k) => Boolean(k.alloc_label) || inferSalesUnitFamily(k) != null);
+  let qRows: Awaited<ReturnType<typeof loadQuarterRows>> | null = null;
+  if (needsQuarterData) {
     try {
-      autoSources = await loadQuarter(supabase, targetRow as QuarterTarget);
+      qRows = await loadQuarterRows(supabase, quarter);
     } catch {
-      autoSources = null;
+      qRows = null;
     }
   }
+  const targetReal = targetRow && qRows ? realization(targetRow as QuarterTarget, qRows.sources, qRows.revenues, qRows.leads) : null;
 
   const isQ = (r: KpiRealization) => r.year === quarter.year && r.quarter === quarter.quarter;
   const realNowById: Record<number, KpiRealization | null> = {};
@@ -103,7 +108,9 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
     const listR = realOf.get(k.id) ?? [];
     const manual = listR.find(isQ) ?? null;
     manualNowById[k.id] = manual;
-    realNowById[k.id] = manual ?? (autoSources ? autoRealization(k, quarter, autoSources.sources, autoSources.real) : null);
+    const autoTarget = qRows && targetReal ? autoRealization(k, quarter, qRows.sources, targetReal) : null;
+    const autoSales = qRows ? autoSalesUnitRealization(k, quarter, qRows.revenues, qRows.leads) : null;
+    realNowById[k.id] = manual ?? autoTarget ?? autoSales;
     historyById[k.id] = listR.filter((r) => !isQ(r));
   }
 

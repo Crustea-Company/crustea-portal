@@ -272,8 +272,11 @@ export default function KpiItemRow({
                       <span className="text-slate-500">
                         {" "}
                         · otomatis dari{" "}
-                        <Link href="/kpi/target" className="font-medium text-brand-700 hover:underline">
-                          Target kuartal
+                        <Link
+                          href={real.auto_source === "sales" ? "/penjualan" : "/kpi/target"}
+                          className="font-medium text-brand-700 hover:underline"
+                        >
+                          {real.auto_source === "sales" ? "Pipeline penjualan" : "Target kuartal"}
                         </Link>
                       </span>
                     )}
@@ -299,7 +302,9 @@ export default function KpiItemRow({
                     />
                   </div>
                 )}
-                {real?.note && !real.auto && <p className="text-xs text-slate-600">{real.note}</p>}
+                {real?.note && (!real.auto || real.auto_source === "sales") && (
+                  <p className={`text-xs ${real.auto ? "text-slate-500" : "text-slate-600"}`}>{real.note}</p>
+                )}
               </div>
             )}
 

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { allocationIssues, autoRealization, countedFromRevenue, isInvestorCapital, realization, type TargetSource } from "./kpi";
+import {
+  allocationIssues,
+  autoRealization,
+  autoSalesUnitRealization,
+  countedFromRevenue,
+  inferSalesUnitFamily,
+  isInvestorCapital,
+  realization,
+  type TargetSource,
+} from "./kpi";
 
 const t = { id: 1, year: 2026, quarter: 4, total: 1000, notes: null };
 const src = (o: Partial<TargetSource>): TargetSource => ({
@@ -83,5 +92,88 @@ describe("autoRealization (audit I-5)", () => {
 
   it("sumber cocok tanpa realisasi = 0", () => {
     expect(autoRealization({ id: 1, alloc_label: "Brush" }, q, sources, new Map())).toMatchObject({ value: 0 });
+  });
+});
+
+describe("autoSalesUnitRealization (unit otomatis dari Pipeline Penjualan)", () => {
+  const q = { year: 2026, quarter: 4 };
+
+  it("mendeteksi 5 kelompok produk teknologi untuk KPI satuan unit BDS", () => {
+    expect(inferSalesUnitFamily({ dept_code: "BDS", item: "Penjualan Panel Surya (PLTS)", target_unit: "unit" })).toBe("solar");
+    expect(inferSalesUnitFamily({ dept_code: "BDS", item: "Penjualan Brush Aerator", target_unit: "unit" })).toBe("brush");
+    expect(inferSalesUnitFamily({ dept_code: "BDS", item: "Penjualan Mini Aerator", target_unit: "unit" })).toBe("mini");
+    expect(inferSalesUnitFamily({ dept_code: "BDS", item: "Penjualan EBII System", target_unit: "unit" })).toBe("ebii");
+    expect(inferSalesUnitFamily({ dept_code: "BDS", item: "Penjualan Smart Energy", target_unit: "unit" })).toBe("smart_energy");
+    expect(inferSalesUnitFamily({ dept_code: "BDS", item: "Penjualan Krasty Food", target_unit: "toples" })).toBeNull();
+    expect(inferSalesUnitFamily({ dept_code: "TO", item: "Produksi Brush Aerator", target_unit: "unit" })).toBeNull();
+  });
+
+  it("menghitung unit lunas & DP tanpa hitung ganda dan mengecualikan lead Gagal", () => {
+    const kpiBrush = { id: 10, dept_code: "BDS", item: "Penjualan Brush Aerator", target_unit: "unit" };
+    const kpiSmart = { id: 11, dept_code: "BDS", item: "Penjualan Smart Energy", target_unit: "unit" };
+    const kpiSolar = { id: 12, dept_code: "BDS", item: "Penjualan Panel Surya (PLTS)", target_unit: "unit" };
+
+    const leadAzril = {
+      id: "l-1",
+      customer: "Mas Azril",
+      value: 16000000,
+      units: 4,
+      product_code: "aerator-brush-3f",
+      items: [
+        { product_code: "aerator-brush-3f", units: 2, value: 8000000 },
+        { product_code: "smart-energy", units: 2, value: 8000000 },
+      ],
+      notes: null,
+      stage: "feedback",
+      paid_on: "2026-12-14",
+    };
+    const leadDp = {
+      id: "l-2",
+      customer: "PT Tambak Jaya",
+      value: 20000000,
+      units: 3,
+      product_code: "aerator-brush-1f",
+      items: [{ product_code: "aerator-brush-1f", units: 3, value: 20000000 }],
+      notes: null,
+      stage: "won",
+      paid_on: null,
+    };
+    const leadLost = {
+      id: "l-3",
+      customer: "Batal",
+      value: 10000000,
+      units: 5,
+      product_code: "aerator-brush-1f",
+      items: [{ product_code: "aerator-brush-1f", units: 5, value: 10000000 }],
+      notes: null,
+      stage: "lost",
+      paid_on: "2026-11-10",
+    };
+
+    const revenues = [
+      { status: "paid" as const, lead_links: [{ lead: leadAzril }] },
+      { status: "paid" as const, lead_links: [{ lead: leadDp }] },
+      { status: "unpaid" as const, lead_links: [{ lead: { ...leadDp, id: "l-4", customer: "Belum Bayar" } }] },
+    ];
+
+    // leadAzril muncul di revenues DAN di leads -> harus dihitung sekali saja (2 lunas + 3 DP = 5).
+    expect(autoSalesUnitRealization(kpiBrush, q, revenues, [leadAzril, leadLost])).toMatchObject({
+      value: 5,
+      auto: true,
+      auto_source: "sales",
+      note: "2 unit lunas · 3 unit (DP) · Mas Azril, PT Tambak Jaya",
+    });
+    expect(autoSalesUnitRealization(kpiSmart, q, revenues, [leadAzril])).toMatchObject({
+      value: 2,
+      auto: true,
+      auto_source: "sales",
+      note: "2 unit lunas · Mas Azril",
+    });
+    expect(autoSalesUnitRealization(kpiSolar, q, revenues, [leadAzril])).toMatchObject({
+      value: 0,
+      auto: true,
+      auto_source: "sales",
+      note: "Belum ada penjualan lunas/DP di kuartal ini",
+    });
   });
 });

@@ -1,5 +1,7 @@
 // Monitoring KPI + target kuartal (migrasi 013). Lihat docs/fase-2-3/08-monitoring-kpi-target.md.
 
+import { techFamilies, type LeadItem, type TechFamily } from "./sales";
+
 export const DEPT_ORDER = ["MGT", "CA", "FA", "BDS", "DM", "AQ", "TO"];
 
 export type KpiItem = {
@@ -64,7 +66,15 @@ export const pct = (part: number, whole: number) => (whole > 0 ? Math.round((par
 
 // ---------- Realisasi angka per kuartal kalender (migrasi 027) ----------
 
-export type KpiRealization = { kpi_id: number; year: number; quarter: number; value: number; note: string | null; auto?: boolean };
+export type KpiRealization = {
+  kpi_id: number;
+  year: number;
+  quarter: number;
+  value: number;
+  note: string | null;
+  auto?: boolean;
+  auto_source?: "target" | "sales";
+};
 export type Quarter = { year: number; quarter: number };
 
 export const quarterOf = (isoDate: string): Quarter => ({
@@ -242,5 +252,125 @@ export function autoRealization(
   const src = sources.find((s) => allocationKey(s.alloc_label) === key);
   if (!src) return null;
   const value = (real.get(String(src.id)) ?? []).reduce((t, x) => t + x, 0);
-  return { kpi_id: k.id, year: q.year, quarter: q.quarter, value, note: "Otomatis dari realisasi target kuartal", auto: true };
+  return {
+    kpi_id: k.id,
+    year: q.year,
+    quarter: q.quarter,
+    value,
+    note: "Otomatis dari realisasi target kuartal",
+    auto: true,
+    auto_source: "target",
+  };
+}
+
+/**
+ * Mendeteksi apakah sebuah item KPI satuan `unit` terhubung ke kelompok produk teknologi di Pipeline Penjualan.
+ * Berlaku untuk KPI BDS (atau KPI lain yang eksplisit menyebut penjualan/terjual dengan satuan unit).
+ */
+export function inferSalesUnitFamily(
+  k: Pick<KpiItem, "dept_code" | "item" | "target_unit">,
+): TechFamily | null {
+  if ((k.target_unit ?? "").trim().toLowerCase() !== "unit") return null;
+  const text = k.item.trim().toLowerCase();
+  if (k.dept_code !== "BDS" && !/\b(penjualan|terjual)\b/i.test(text)) return null;
+  if (text.includes("panel surya") || text.includes("plts") || text.includes("solar")) return "solar";
+  if (text.includes("brush") || text.includes("paddle")) return "brush";
+  if (text.includes("mini aerator") || /\bmini\b/.test(text)) return "mini";
+  if (text.includes("ebii")) return "ebii";
+  if (text.includes("smart energy")) return "smart_energy";
+  if (text.includes("ecoaerator") || text.includes("full set")) return "bundle";
+  return null;
+}
+
+type SalesUnitLeadLite = {
+  id: string;
+  customer: string;
+  value: number;
+  units: number;
+  product_code: string | null;
+  items: LeadItem[];
+  notes: string | null;
+  stage: string;
+  paid_on: string | null;
+};
+
+type SalesUnitRevenueRow = {
+  status: "paid" | "unpaid";
+  lead_links?: { lead: SalesUnitLeadLite | null }[];
+};
+
+function matchedLeadUnitsForFamily(lead: SalesUnitLeadLite, family: TechFamily): number {
+  const rawItems = Array.isArray(lead.items) ? lead.items : [];
+  const items: LeadItem[] = rawItems.length
+    ? rawItems.map((it) => ({
+        product_code: it.product_code || null,
+        units: Math.max(0, Number(it.units) || 0),
+        value: Math.max(0, Number(it.value) || 0),
+      }))
+    : [{ product_code: lead.product_code || null, units: Math.max(0, Number(lead.units) || 0), value: Math.max(0, Number(lead.value) || 0) }];
+  return items.reduce((sum, it) => sum + (techFamilies({ items: [it], notes: lead.notes }).includes(family) ? it.units : 0), 0);
+}
+
+/**
+ * Realisasi otomatis satuan unit dari Pipeline Penjualan (/penjualan) dengan patokan Lunas / sudah DP:
+ * menghitung unit dari lead yang punya pembayaran lunas (DP/pelunasan di revenues) atau tanggal paid_on di kuartal
+ * berjalan, tanpa hitung ganda dan mengecualikan lead berstatus Gagal (`lost`).
+ */
+export function autoSalesUnitRealization(
+  k: Pick<KpiItem, "id" | "dept_code" | "item" | "target_unit">,
+  q: Quarter,
+  revenues: SalesUnitRevenueRow[],
+  leads: SalesUnitLeadLite[],
+): KpiRealization | null {
+  const family = inferSalesUnitFamily(k);
+  if (!family) return null;
+
+  const countedLeadIds = new Set<string>();
+  const customers = new Set<string>();
+  let paidUnits = 0;
+  let dpUnits = 0;
+
+  // 1. Lead yang punya catatan pendapatan berstatus Lunas di kuartal ini (DP, termin, atau pelunasan).
+  for (const r of revenues) {
+    if (r.status !== "paid") continue;
+    for (const link of r.lead_links ?? []) {
+      const lead = link.lead;
+      if (!lead || lead.stage === "lost" || countedLeadIds.has(lead.id)) continue;
+      const units = matchedLeadUnitsForFamily(lead, family);
+      if (units <= 0) continue;
+      countedLeadIds.add(lead.id);
+      if (lead.paid_on) paidUnits += units;
+      else dpUnits += units;
+      customers.add(lead.customer);
+    }
+  }
+
+  // 2. Lead yang lunas (paid_on) di kuartal ini dan belum terhitung dari pendapatan tertaut.
+  for (const lead of leads) {
+    if (!lead.paid_on || lead.stage === "lost" || countedLeadIds.has(lead.id)) continue;
+    const units = matchedLeadUnitsForFamily(lead, family);
+    if (units <= 0) continue;
+    countedLeadIds.add(lead.id);
+    paidUnits += units;
+    customers.add(lead.customer);
+  }
+
+  const value = paidUnits + dpUnits;
+  const parts: string[] = [];
+  if (paidUnits > 0) parts.push(`${paidUnits} unit lunas`);
+  if (dpUnits > 0) parts.push(`${dpUnits} unit (DP)`);
+  const custList = [...customers];
+  if (custList.length > 0) {
+    parts.push(custList.length <= 2 ? custList.join(", ") : `${custList.slice(0, 2).join(", ")} +${custList.length - 2}`);
+  }
+
+  return {
+    kpi_id: k.id,
+    year: q.year,
+    quarter: q.quarter,
+    value,
+    note: parts.length > 0 ? parts.join(" · ") : "Belum ada penjualan lunas/DP di kuartal ini",
+    auto: true,
+    auto_source: "sales",
+  };
 }
