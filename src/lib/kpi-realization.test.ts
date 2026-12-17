@@ -33,8 +33,8 @@ describe("lead lunas dengan pendapatan tertaut (audit P-15)", () => {
   });
 });
 
-describe("dana masuk Aquagrowth = modal investor (audit D-1)", () => {
-  it("tidak dihitung ke target; dana masuk proyek lain tetap dihitung", () => {
+describe("dana masuk Aquagrowth = modal investor (migrasi 099)", () => {
+  it("ikut dihitung ke realisasi target kuartal bersama dana proyek lain", () => {
     const aqua = [src({ id: 3, name: "Aquagrowth", division: "Aquaculture", alloc_label: "Aquagrowth" })];
     const revenues = [
       { revenue_date: "2026-10-03", amount: 500, allocation: "Aquagrowth", status: "paid" as const, project: { type: "aquagrowth" } },
@@ -44,7 +44,7 @@ describe("dana masuk Aquagrowth = modal investor (audit D-1)", () => {
     expect(isInvestorCapital(revenues[0])).toBe(true);
     expect(isInvestorCapital(revenues[1])).toBe(false);
     expect(isInvestorCapital({})).toBe(false);
-    expect(realization(t, aqua, revenues, []).get("3")).toEqual([300, 0, 0]);
+    expect(realization(t, aqua, revenues, []).get("3")).toEqual([800, 0, 0]);
   });
 });
 
@@ -59,6 +59,7 @@ describe("label alokasi yang tidak cocok (audit D-5)", () => {
       { amount: 999, allocation: "Salah", status: "paid" as const, project: { type: "aquagrowth" } },
     ];
     expect(allocationIssues(sources, revenues)).toEqual([
+      { label: "Salah", count: 1, amount: 999 },
       { label: "Aerater", count: 2, amount: 120 },
       { label: null, count: 1, amount: 30 },
     ]);

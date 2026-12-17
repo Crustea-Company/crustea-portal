@@ -11,6 +11,7 @@ import {
   type Sprint,
   type Task,
 } from "@/lib/tasks";
+import { groupKpiChoices, kpiChoiceLabel, type KpiChoice } from "@/lib/kpi-choices";
 import { createTask, updateTask, type TaskInput } from "./actions";
 import PeoplePicker from "./PeoplePicker";
 
@@ -25,6 +26,7 @@ export default function TaskForm({
   departments,
   sprints,
   programs = [],
+  kpis = [],
   defaultSprintId,
   onClose,
   onSaved,
@@ -35,6 +37,7 @@ export default function TaskForm({
   departments: { code: string; name: string }[];
   sprints: Sprint[];
   programs?: { id: string; name: string }[]; // program berjalan (Program & Prioritas)
+  kpis?: KpiChoice[];
   defaultSprintId: number | null;
   onClose: () => void;
   onSaved: (task: Task, isNew: boolean) => void;
@@ -53,6 +56,7 @@ export default function TaskForm({
     is_priority: task?.is_priority ?? false,
     sprint_id: task ? task.sprint_id : defaultSprintId,
     program_id: task?.program_id ?? null,
+    kpi_item_id: task?.kpi_item_id ?? null,
     notes: task?.notes ?? "",
     pics: task ? people("pic") : [me.id],
     supports: people("support"),
@@ -239,6 +243,43 @@ export default function TaskForm({
               Prioritas
             </label>
           </div>
+
+          {(kpis.length > 0 || input.kpi_item_id != null) && (
+            <div className="rounded-xl border border-brand-300 bg-brand-50/70 p-3">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-brand-900">KPI Terkait</span>
+                <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
+                  Disarankan · Opsional
+                </span>
+              </div>
+              <select
+                aria-label="KPI Terkait"
+                value={input.kpi_item_id ?? ""}
+                onChange={(e) => set("kpi_item_id", e.target.value ? Number(e.target.value) : null)}
+                className={`${inputClass} border-brand-300`}
+              >
+                <option value="">— Belum dihubungkan ke KPI —</option>
+                {input.kpi_item_id != null && !kpis.some((k) => k.id === input.kpi_item_id) && (
+                  <option value={input.kpi_item_id}>(KPI saat ini)</option>
+                )}
+                {groupKpiChoices(kpis, input.dept_code).map((g) => (
+                  <optgroup
+                    key={g.dept}
+                    label={g.isPrimary ? `KPI Departemen ${g.dept} (utama)` : `KPI Departemen ${g.dept}`}
+                  >
+                    {g.items.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {kpiChoiceLabel(k)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-brand-800/90">
+                Hubungkan tugas ini ke KPI agar progres tugas dan jam log kerja otomatis terpantau di halaman KPI.
+              </p>
+            </div>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <p className="font-medium text-slate-700">PIC (minimal satu)</p>

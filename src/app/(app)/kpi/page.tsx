@@ -18,6 +18,7 @@ import {
   type KpiRealization,
   type QuarterTarget,
 } from "@/lib/kpi";
+import { buildKpiActivity, type KpiLinkedLog, type KpiLinkedTask } from "@/lib/kpi-activity";
 import { loadQuarter } from "@/lib/kpi-data";
 import { type KpiFormOptions } from "./KpiItemForm";
 import KpiTabs from "./KpiTabs";
@@ -36,7 +37,8 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
   const status: Status =
     typeof sp.status === "string" && (STATUS_VALUES as readonly string[]).includes(sp.status) ? (sp.status as Status) : "semua";
   const pic = typeof sp.pic === "string" ? sp.pic : "";
-  const thisQuarter = quarterOf(todayJakarta());
+  const today = todayJakarta();
+  const thisQuarter = quarterOf(today);
   const quarter = parseQuarter(typeof sp.kuartal === "string" ? sp.kuartal : undefined, thisQuarter);
 
   const me = (await getCurrentEmployee())!;
@@ -44,20 +46,37 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
   const manageDepts = DEPT_ORDER.filter((d) => canManageKpi(me, d));
 
   // Semua query dijalankan bersamaan (Promise.all) demi kecepatan latensi Sydney.
-  const [{ data: rows }, { data: depts }, { data: people }, { data: reals }, { data: programs }, { data: labelRows }, { data: targetRow }] =
-    await Promise.all([
-      fetchAll(() => supabase.from("kpi_items").select(KPI_COLUMNS).order("objective_code").order("id")),
-      supabase.from("departments").select("code, name"),
-      manageDepts.length
-        ? supabase.from("employees").select("id, full_name, dept_code").eq("is_active", true).order("full_name")
-        : Promise.resolve({ data: [] }),
-      fetchAll<KpiRealization>(() => supabase.from("kpi_realizations").select("kpi_id, year, quarter, value, note")),
-      manageDepts.length
-        ? supabase.from("programs").select("id, name").not("status", "in", "(done,cancelled)").order("name")
-        : Promise.resolve({ data: [] }),
-      manageDepts.length ? supabase.from("target_sources").select("alloc_label") : Promise.resolve({ data: [] }),
-      supabase.from("quarter_targets").select("id, year, quarter, total, notes").eq("year", quarter.year).eq("quarter", quarter.quarter).maybeSingle(),
-    ]);
+  const [
+    { data: rows },
+    { data: depts },
+    { data: people },
+    { data: reals },
+    { data: programs },
+    { data: labelRows },
+    { data: targetRow },
+    { data: linkedTasks },
+    { data: linkedLogs },
+  ] = await Promise.all([
+    fetchAll(() => supabase.from("kpi_items").select(KPI_COLUMNS).order("objective_code").order("id")),
+    supabase.from("departments").select("code, name"),
+    manageDepts.length
+      ? supabase.from("employees").select("id, full_name, dept_code").eq("is_active", true).order("full_name")
+      : Promise.resolve({ data: [] }),
+    fetchAll<KpiRealization>(() => supabase.from("kpi_realizations").select("kpi_id, year, quarter, value, note")),
+    manageDepts.length
+      ? supabase.from("programs").select("id, name").not("status", "in", "(done,cancelled)").order("name")
+      : Promise.resolve({ data: [] }),
+    manageDepts.length ? supabase.from("target_sources").select("alloc_label") : Promise.resolve({ data: [] }),
+    supabase.from("quarter_targets").select("id, year, quarter, total, notes").eq("year", quarter.year).eq("quarter", quarter.quarter).maybeSingle(),
+    fetchAll<KpiLinkedTask>(() =>
+      supabase.from("tasks").select("id, code, title, status, deadline, dept_code, kpi_item_id").not("kpi_item_id", "is", null),
+    ),
+    fetchAll<KpiLinkedLog>(() =>
+      supabase.from("work_logs").select("id, task_id, kpi_item_id, minutes").or("kpi_item_id.not.is.null,task_id.not.is.null"),
+    ),
+  ]);
+
+  const activityById = buildKpiActivity(linkedTasks ?? [], linkedLogs ?? [], today);
 
   const realOf = new Map<number, KpiRealization[]>();
   for (const r of [...(reals ?? [])].sort((a, b) => b.year * 4 + b.quarter - (a.year * 4 + a.quarter))) {
@@ -170,9 +189,11 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
         allItems={all}
         deptNames={deptNames}
         quarter={quarter}
+        today={today}
         realNowById={realNowById}
         manualNowById={manualNowById}
         historyById={historyById}
+        activityById={activityById}
         formOptions={options}
         initialDept={dept}
         initialStatus={status}

@@ -52,6 +52,7 @@ export default function QuickTaskLogModal({
     start(async () => {
       const res = await quickAddTaskWorkLog({
         taskId: task.id,
+        kpiItemId: task.kpi_item_id ?? null,
         logDate,
         hours,
         minutes,

@@ -17,9 +17,11 @@ import {
   type TaskNote,
   type TaskStatus,
 } from "@/lib/tasks";
+import { groupKpiChoices, kpiChoiceLabel, type KpiChoice } from "@/lib/kpi-choices";
 import type { TaskLogSummary } from "@/lib/task-logs";
-import { addNote, clearReminder, delegateTask, deleteNote, setReminder, updateNote } from "./actions";
+import { addNote, clearReminder, delegateTask, deleteNote, setReminder, updateNote, updateTaskKpi } from "./actions";
 import PeoplePicker from "./PeoplePicker";
+import TaskChecklistPanel from "./TaskChecklistPanel";
 
 const isUrl = (s: string) => /^https?:\/\//i.test(s);
 
@@ -45,6 +47,8 @@ export default function TaskDetailDrawer({
   nameOf,
   sprintName,
   programName,
+  kpiInfo,
+  kpis = [],
   onClose,
   onChangeStatus,
   onTaskChange,
@@ -65,6 +69,8 @@ export default function TaskDetailDrawer({
   nameOf: (id: string) => string;
   sprintName: (id: number | null) => string | null;
   programName: (id: string | null | undefined) => string | null;
+  kpiInfo?: (id: number | null | undefined) => KpiChoice | null;
+  kpis?: KpiChoice[];
   onClose: () => void;
   onChangeStatus: (task: Task, status: TaskStatus) => void;
   onTaskChange: (task: Task) => void;
@@ -74,11 +80,12 @@ export default function TaskDetailDrawer({
   onDelete: (task: Task) => void;
   onOpenQuickLog: (task: Task) => void;
 }) {
-  const [subPanel, setSubPanel] = useState<null | "delegate" | "reminder">(null);
+  const [subPanel, setSubPanel] = useState<null | "delegate" | "reminder" | "kpi">(null);
   const [draftNote, setDraftNote] = useState("");
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [editNoteText, setEditNoteText] = useState("");
   const [pickedDelegate, setPickedDelegate] = useState<string | null>(null);
+  const [pickedKpiId, setPickedKpiId] = useState<string>(task.kpi_item_id != null ? String(task.kpi_item_id) : "");
   const [remValue, setRemValue] = useState(reminder ? toWibInput(reminder) : tomorrowAt9(today));
   const [flashNoteId, setFlashNoteId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -94,8 +101,9 @@ export default function TaskDetailDrawer({
     setSubPanel(null);
     setErr(null);
     setPickedDelegate(null);
+    setPickedKpiId(task.kpi_item_id != null ? String(task.kpi_item_id) : "");
     setRemValue(reminder ? toWibInput(reminder) : tomorrowAt9(today));
-  }, [task.id, reminder, today]);
+  }, [task.id, task.kpi_item_id, reminder, today]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -112,9 +120,20 @@ export default function TaskDetailDrawer({
   const supports = task.task_people.filter((p) => p.role === "support");
   const sprint = sprintName(task.sprint_id);
   const program = programName(task.program_id);
+  const kpi = kpiInfo ? kpiInfo(task.kpi_item_id) : null;
   const sops = task.sop_codes ?? [];
   const logs = logSummary?.logs ?? [];
   const totalMinutes = logSummary?.totalMinutes ?? 0;
+
+  const saveQuickKpi = () =>
+    start(async () => {
+      setErr(null);
+      const nextId = pickedKpiId ? Number(pickedKpiId) : null;
+      const res = await updateTaskKpi(task.id, nextId);
+      if (!res.ok) return setErr(res.message);
+      onTaskChange({ ...task, kpi_item_id: res.kpi_item_id });
+      setSubPanel(null);
+    });
 
   const submitNote = () =>
     start(async () => {
@@ -249,6 +268,18 @@ export default function TaskDetailDrawer({
               >
                 + Catat Log Kerja
               </button>
+              {editable && kpis.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPickedKpiId(task.kpi_item_id != null ? String(task.kpi_item_id) : "");
+                    setSubPanel((p) => (p === "kpi" ? null : "kpi"));
+                  }}
+                  className="rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800 hover:bg-brand-100"
+                >
+                  {kpi ? "Ubah KPI" : "+ Hubungkan KPI"}
+                </button>
+              )}
 
               {editable && (
                 <>
@@ -444,6 +475,104 @@ export default function TaskDetailDrawer({
               </div>
             )}
           </dl>
+
+          {/* Bagian Sub-tugas (Checklist) */}
+          <TaskChecklistPanel
+            task={task}
+            today={today}
+            editable={editable}
+            onSaved={(checklist) => onTaskChange({ ...task, checklist })}
+          />
+
+          {/* Bagian Shortcut KPI terkait tugas ini */}
+          <section className="flex flex-col gap-2.5 rounded-xl border border-brand-300/80 bg-brand-50/50 p-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900">KPI Terkait</h3>
+                  {!kpi && (
+                    <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-semibold text-brand-800">
+                      Disarankan
+                    </span>
+                  )}
+                </div>
+                {kpi ? (
+                  <p className="mt-0.5 text-xs font-medium text-brand-900">
+                    <Link href={`/kpi?dept=${kpi.dept_code}`} className="hover:underline">
+                      {kpiChoiceLabel(kpi)}
+                    </Link>
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-xs text-slate-600">Belum terhubung ke KPI.</p>
+                )}
+              </div>
+              {editable && kpis.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPickedKpiId(task.kpi_item_id != null ? String(task.kpi_item_id) : "");
+                    setSubPanel((p) => (p === "kpi" ? null : "kpi"));
+                  }}
+                  className={
+                    kpi
+                      ? "rounded-lg border border-brand-300 bg-white px-3 py-1.5 text-xs font-semibold text-brand-800 hover:bg-brand-100"
+                      : "rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800"
+                  }
+                >
+                  {subPanel === "kpi" ? "Tutup" : kpi ? "Ubah KPI" : "+ Hubungkan KPI"}
+                </button>
+              )}
+            </div>
+
+            {subPanel === "kpi" && editable && kpis.length > 0 && (
+              <div className="anim-page-in flex flex-col gap-2 rounded-lg border border-brand-200 bg-white p-2.5 text-xs">
+                <select
+                  aria-label="Pilih KPI Terkait"
+                  value={pickedKpiId}
+                  onChange={(e) => setPickedKpiId(e.target.value)}
+                  className="w-full rounded-lg border border-brand-300 bg-white px-2.5 py-2 text-xs text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
+                >
+                  <option value="">— Lepas / Tanpa KPI —</option>
+                  {groupKpiChoices(kpis, task.dept_code).map((g) => (
+                    <optgroup
+                      key={g.dept}
+                      label={g.isPrimary ? `KPI Departemen ${g.dept} (utama)` : `KPI Departemen ${g.dept}`}
+                    >
+                      {g.items.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {kpiChoiceLabel(item)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={pending}
+                    onClick={saveQuickKpi}
+                    className="rounded-lg bg-brand-700 px-3 py-1.5 font-semibold text-white hover:bg-brand-800 disabled:opacity-50"
+                  >
+                    {pending ? "Menyimpan..." : "Simpan KPI"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSubPanel(null)}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-50"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between text-[11px] text-slate-500">
+              <span>Progres tugas &amp; jam log kerja otomatis terhubung ke KPI ini.</span>
+              <Link href={`/kpi?dept=${kpi?.dept_code ?? task.dept_code}`} className="font-semibold text-brand-700 hover:underline">
+                Buka KPI →
+              </Link>
+            </div>
+          </section>
 
           {/* Bagian Log Kerja terkait tugas ini */}
           <section className="flex flex-col gap-2.5 rounded-xl border border-brand-200/80 bg-brand-50/30 p-3.5">

@@ -54,7 +54,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
       </div>
 
       <div className="flex flex-col gap-5 lg:col-start-2 lg:row-start-2">
-        <LogSection meId={employee.id} today={today} />
+        <LogSection meId={employee.id} deptCode={employee.dept_code} today={today} />
 
         <nav className="flex min-w-0 flex-col gap-2" aria-label="Pintasan">
           <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
@@ -103,11 +103,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
 }
 
 // Catat pekerjaan: satu baris "Hari ini: x jam"; formnya terbuka otomatis di layar lebar.
-async function LogSection({ meId, today }: { meId: string; today: string }) {
+async function LogSection({ meId, deptCode, today }: { meId: string; deptCode: string | null; today: string }) {
   const supabase = await createClient();
   const [{ data }, choices] = await Promise.all([
     supabase.from("work_logs").select("minutes").eq("employee_id", meId).eq("log_date", today),
-    loadLogChoices(supabase, meId).catch(() => EMPTY_CHOICES),
+    loadLogChoices(supabase, meId, deptCode).catch(() => EMPTY_CHOICES),
   ]);
   const minutes = (data ?? []).reduce((t, r) => t + (r.minutes as number), 0);
   return (

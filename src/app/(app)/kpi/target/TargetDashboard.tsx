@@ -166,7 +166,7 @@ export default function TargetDashboard({
   const knownLabels = useMemo(() => new Set(sources.map((s) => allocationKey(s.alloc_label))), [sources]);
   const isAllocationIssue = useCallback(
     (r: Revenue) =>
-      r.status === "paid" && !isInvestorCapital(r) && (!allocationKey(r.allocation) || !knownLabels.has(allocationKey(r.allocation))),
+      r.status === "paid" && (!allocationKey(r.allocation) || !knownLabels.has(allocationKey(r.allocation))),
     [knownLabels],
   );
 
@@ -970,8 +970,8 @@ export default function TargetDashboard({
                           <p className="mt-0.5 text-xs text-slate-500">Tersambung dari jurnal proyek (nilai & tanggal diubah di sana).</p>
                         )}
                         {investorCap && (
-                          <p className="mt-0.5 text-xs text-amber-700">
-                            Modal investor Aquagrowth (catatan lama): tidak dihitung ke realisasi target.
+                          <p className="mt-0.5 text-xs text-brand-700">
+                            Modal investor Aquagrowth · dihitung ke realisasi target.
                           </p>
                         )}
                       </div>

@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { rowValues, sameValue, type ApplyResult, type RowValues } from "@/lib/bulk-sheet";
-import { taskInputFromValues, taskSheetDef, type TaskSheetCtx, type TaskSheetOp } from "@/lib/bulk-tasks";
+import { H as TASK_H, taskInputFromValues, taskSheetDef, type TaskSheetCtx, type TaskSheetOp } from "@/lib/bulk-tasks";
+import type { TaskChecklistItem } from "@/lib/task-checklist";
 import {
   STATUS_ORDER,
   TASK_SELECT,
@@ -37,6 +38,54 @@ export async function updateTaskStatus(
 
   revalidatePath("/tugas");
   return { ok: true };
+}
+
+// ---------- Sub-tugas (Checklist, migrasi 097) ----------
+
+export async function saveTaskChecklist(
+  taskId: string,
+  items: { id: string; text: string; done: boolean; done_at: string | null }[],
+): Promise<{ ok: true; checklist: { id: string; text: string; done: boolean; done_at: string | null }[] } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+
+  const { normalizeChecklist } = await import("@/lib/task-checklist");
+  const clean = normalizeChecklist(items);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("save_task_checklist", {
+    p_task: taskId,
+    p_items: clean,
+  });
+  if (error) {
+    if (/Could not find the function.*save_task_checklist/i.test(error.message)) {
+      return fail("Fitur sub-tugas belum aktif di database. Jalankan migrasi 097 di Supabase terlebih dahulu.");
+    }
+    return rpcFail("Gagal menyimpan sub-tugas", error);
+  }
+  revalidatePath("/tugas");
+  return { ok: true, checklist: normalizeChecklist(data) };
+}
+
+export async function updateTaskKpi(
+  taskId: string,
+  kpiItemId: number | null,
+): Promise<{ ok: true; kpi_item_id: number | null } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({ kpi_item_id: kpiItemId })
+    .eq("id", taskId)
+    .select("id, kpi_item_id");
+  if (error) return fail(`Gagal menyimpan KPI tugas: ${error.message}`);
+  if (!data?.length) return fail("Anda tidak berhak mengubah KPI tugas ini.", true);
+
+  revalidatePath("/tugas");
+  revalidatePath("/kpi");
+  return { ok: true, kpi_item_id: (data[0].kpi_item_id as number | null) ?? null };
 }
 
 // ---------- Pengingat pribadi ----------
@@ -141,9 +190,11 @@ export type TaskInput = {
   is_priority: boolean;
   sprint_id: number | null;
   program_id: string | null;
+  kpi_item_id?: number | null;
   notes: string;
   pics: string[];
   supports: string[];
+  checklist?: TaskChecklistItem[];
 };
 
 function validate(input: TaskInput): string | null {
@@ -168,6 +219,7 @@ const toRow = (input: TaskInput) => ({
   is_priority: input.is_priority,
   sprint_id: input.sprint_id,
   program_id: input.program_id,
+  kpi_item_id: input.kpi_item_id ?? null,
   notes: input.notes.trim() || null,
 });
 
@@ -209,7 +261,12 @@ async function createTaskCore(me: Me, input: TaskInput): Promise<{ ok: true; id:
     p_supports: input.supports,
   });
   if (error) return rpcFail("Gagal menambah tugas", error);
-  return { ok: true, id: data as string };
+  const newId = data as string;
+  if (input.checklist && input.checklist.length > 0) {
+    const clRes = await supabase.rpc("save_task_checklist", { p_task: newId, p_items: input.checklist });
+    if (clRes.error) return rpcFail("Tugas ditambahkan, tetapi gagal menyimpan sub-tugas", clRes.error);
+  }
+  return { ok: true, id: newId };
 }
 
 export async function createTask(input: TaskInput): Promise<{ ok: true; task: Task } | Fail> {
@@ -238,6 +295,10 @@ async function updateTaskCore(taskId: string, input: TaskInput): Promise<{ ok: t
     p_supports: input.supports,
   });
   if (error) return rpcFail("Gagal menyimpan", error);
+  if (input.checklist !== undefined) {
+    const clRes = await supabase.rpc("save_task_checklist", { p_task: taskId, p_items: input.checklist });
+    if (clRes.error) return rpcFail("Gagal menyimpan sub-tugas", clRes.error);
+  }
   return { ok: true };
 }
 
@@ -362,15 +423,17 @@ export async function applyTaskSheet(ops: TaskSheetOp[]): Promise<{ ok: true; re
   if (ops.length > 25) return fail("Terlalu banyak sekaligus (maks. 25 per kiriman).");
 
   const supabase = await createClient();
-  const [emps, depts, sprints, programs] = await Promise.all([
+  const [emps, depts, sprints, programs, kpisRes] = await Promise.all([
     supabase.from("employees").select("id, full_name"),
     supabase.from("departments").select("code, name"),
     supabase.from("sprints").select("id, name"),
     supabase.from("programs").select("id, name"),
+    supabase.from("kpi_items").select("id, objective_code, item").order("dept_code").order("objective_code"),
   ]);
   const ctxError = emps.error ?? depts.error ?? sprints.error ?? programs.error;
   if (ctxError) return fail(`Gagal memuat data pendukung: ${ctxError.message}`);
-  const ctx: TaskSheetCtx = { employees: emps.data ?? [], departments: depts.data ?? [], sprints: sprints.data ?? [], programs: programs.data ?? [] };
+  const kpis = (kpisRes.data ?? []).map((k) => ({ id: k.id as number, name: `${k.objective_code} · ${k.item}` }));
+  const ctx: TaskSheetCtx = { employees: emps.data ?? [], departments: depts.data ?? [], sprints: sprints.data ?? [], programs: programs.data ?? [], kpis };
   const def = taskSheetDef(ctx);
   const kindOf = (col: string) => def.columns.find((c) => c.header === col)?.kind ?? "text";
 
@@ -381,35 +444,45 @@ export async function applyTaskSheet(ops: TaskSheetOp[]): Promise<{ ok: true; re
   const result = (op: TaskSheetOp, status: ApplyResult["status"], message: string): ApplyResult => ({ id: op.id, line: op.line, label: op.label, status, message });
   const rowOf = (t: Task) => rowValues(def, t);
 
-  const results = await Promise.all(
-    ops.map(async (op): Promise<ApplyResult | null> => {
-      try {
-        if (op.op === "delete") return null; // dikerjakan sekaligus di bawah
-        let values: RowValues;
-        if (op.op === "add") {
-          values = {};
-          for (const c of def.columns) values[c.header] = c.kind === "bool" ? "Tidak" : "";
-        } else {
-          const task = byId.get(op.id);
-          if (!task) return result(op, "skipped", "Tugas sudah tidak ada atau tidak bisa Anda lihat.");
-          values = rowOf(task);
-          for (const ch of op.changes) {
-            if (!sameValue(kindOf(ch.col), values[ch.col] ?? "", ch.from)) {
-              return result(op, "skipped", `Bentrok: kolom ${ch.col} sudah berubah di aplikasi sejak pratinjau.`);
-            }
+  const runOne = async (op: TaskSheetOp): Promise<ApplyResult> => {
+    try {
+      let values: RowValues;
+      if (op.op === "add") {
+        values = {};
+        for (const c of def.columns) values[c.header] = c.kind === "bool" ? "Tidak" : "";
+      } else {
+        const task = byId.get(op.id);
+        if (!task) return result(op, "skipped", "Tugas sudah tidak ada atau tidak bisa Anda lihat.");
+        values = rowOf(task);
+        for (const ch of op.changes) {
+          if (!sameValue(kindOf(ch.col), values[ch.col] ?? "", ch.from)) {
+            return result(op, "skipped", `Bentrok: kolom ${ch.col} sudah berubah di aplikasi sejak pratinjau.`);
           }
         }
-        for (const ch of op.changes) values[ch.col] = ch.to;
-        const parsed = taskInputFromValues(values, ctx);
-        if (!("input" in parsed)) return result(op, "failed", parsed.problems.join(" "));
-        const res = op.op === "add" ? await createTaskCore(me, parsed.input) : await updateTaskCore(op.id, parsed.input);
-        if (!res.ok) return result(op, res.denied ? "skipped" : "failed", res.message);
-        return result(op, "ok", op.op === "add" ? "Ditambahkan." : "Diubah.");
-      } catch (e) {
-        return result(op, "failed", e instanceof Error ? e.message : "Kesalahan tak terduga.");
       }
+      for (const ch of op.changes) values[ch.col] = ch.to;
+      const checklistTouched = op.changes.some((ch) => ch.col === TASK_H.checklist);
+      if (!checklistTouched) delete values[TASK_H.checklist];
+      const parsed = taskInputFromValues(values, ctx);
+      if (!("input" in parsed)) return result(op, "failed", parsed.problems.join(" "));
+      const res = op.op === "add" ? await createTaskCore(me, parsed.input) : await updateTaskCore(op.id, parsed.input);
+      if (!res.ok) return result(op, res.denied ? "skipped" : "failed", res.message);
+      return result(op, "ok", op.op === "add" ? "Ditambahkan." : "Diubah.");
+    } catch (e) {
+      return result(op, "failed", e instanceof Error ? e.message : "Kesalahan tak terduga.");
+    }
+  };
+
+  // Ubah berjalan bersamaan (cepat); Tambah berjalan berurutan agar kode tugas otomatis (mis. TO-96, TO-97) tidak bentrok.
+  const results: (ApplyResult | null)[] = new Array(ops.length).fill(null);
+  await Promise.all(
+    ops.map(async (op, i) => {
+      if (op.op === "update") results[i] = await runOne(op);
     }),
   );
+  for (let i = 0; i < ops.length; i++) {
+    if (ops[i].op === "add") results[i] = await runOne(ops[i]);
+  }
 
   // Hapus: periksa nilai terkini sama dengan saat ekspor (bila ada), lalu hapus sekaligus.
   const deletes = ops.map((op, i) => ({ op, i })).filter((x) => x.op.op === "delete");

@@ -58,8 +58,8 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
 
   // Dimulai bersamaan dengan permintaan log di bawah.
   const exportEmployeesPromise = exportableEmployees(me);
-  // Pilihan tugas/proyek untuk form (hanya untuk catatan sendiri); gagal = form tanpa pilihan.
-  const choicesPromise = viewingOther ? Promise.resolve(EMPTY_CHOICES) : loadLogChoices(supabase, me.id).catch(() => EMPTY_CHOICES);
+  // Pilihan tugas/KPI/proyek untuk form (hanya untuk catatan sendiri); gagal = form tanpa pilihan.
+  const choicesPromise = viewingOther ? Promise.resolve(EMPTY_CHOICES) : loadLogChoices(supabase, me.id, me.dept_code).catch(() => EMPTY_CHOICES);
 
   // Selalu batasi ke satu karyawan: admin, CEO, dan head juga boleh membaca log orang lain.
   const [periodRes, weekRes, listRes, monthsRes, lockedRes, snapshotRes, salaryRes, slipsRes] = await Promise.all([
@@ -72,7 +72,7 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
       .lte("log_date", week.end),
     supabase
       .from("work_logs")
-      .select("id, log_date, activity, minutes, proof, is_correction, task_id, project_id, task:tasks(code, title), project:aqua_projects(number, name)")
+      .select("id, log_date, activity, minutes, proof, is_correction, task_id, project_id, kpi_item_id, task:tasks(code, title), project:aqua_projects(number, name), kpi:kpi_items(dept_code, objective_code, item)")
       .eq("employee_id", viewed.id)
       .eq("period_month", selectedPeriod)
       .order("log_date", { ascending: false })

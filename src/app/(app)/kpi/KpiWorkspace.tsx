@@ -13,6 +13,7 @@ import {
   type KpiRealization,
   type Quarter,
 } from "@/lib/kpi";
+import type { KpiActivitySummary } from "@/lib/kpi-activity";
 import BulkKpiSheet from "./BulkKpiSheet";
 import KpiItemForm, { type KpiFormOptions } from "./KpiItemForm";
 import KpiItemRow from "./KpiItemRow";
@@ -25,12 +26,15 @@ type Props = {
   allItems: KpiItem[];
   deptNames: Record<string, string>;
   quarter: Quarter;
+  today: string;
   /** Realisasi kuartal berjalan (termasuk angka otomatis dari Target kuartal). */
   realNowById: Record<number, KpiRealization | null>;
   /** Realisasi manual kuartal berjalan (untuk ekspor Excel). */
   manualNowById: Record<number, KpiRealization | null>;
   /** Riwayat realisasi kuartal lain per item. */
   historyById: Record<number, KpiRealization[]>;
+  /** Ringkasan tugas terkait & total jam log kerja per item KPI. */
+  activityById?: Record<number, KpiActivitySummary>;
   formOptions: KpiFormOptions | null;
   initialDept: string;
   initialStatus: StatusFilter;
@@ -52,9 +56,11 @@ export default function KpiWorkspace({
   allItems,
   deptNames,
   quarter,
+  today,
   realNowById,
   manualNowById,
   historyById,
+  activityById,
   formOptions,
   initialDept,
   initialStatus,
@@ -157,13 +163,17 @@ export default function KpiWorkspace({
     });
   }, [allItems, dept, scope, pic, status, query, me, deptNames, needsFillItem]);
 
-  // Kelompokkan hasil filter per departemen -> objective
+  // Kelompokkan hasil filter per departemen -> pilar (nama objective), urut alami berdasarkan kode KPI
   const grouped = useMemo(() => {
+    const byCodeNum = (a: KpiItem, b: KpiItem) =>
+      a.objective_code.localeCompare(b.objective_code, "id", { numeric: true }) || a.id - b.id;
+
     return DEPT_ORDER.map((code) => {
-      const items = filtered.filter((k) => k.dept_code === code);
+      const items = [...filtered.filter((k) => k.dept_code === code)].sort(byCodeNum);
       const objMap = new Map<string, KpiItem[]>();
       for (const k of items) {
-        objMap.set(k.objective_code, [...(objMap.get(k.objective_code) ?? []), k]);
+        const key = (k.objective || k.objective_code).trim();
+        objMap.set(key, [...(objMap.get(key) ?? []), k]);
       }
       return {
         code,
@@ -575,14 +585,14 @@ export default function KpiWorkspace({
 
                 {/* Daftar Objective di dalam departemen */}
                 <div className="divide-y divide-slate-200/80">
-                  {d.objectives.map(([code, items]) => {
+                  {d.objectives.map(([pillarTitle, items]) => {
                     const od = items.filter((k) => k.is_done).length;
                     const objPct = pct(od, items.length);
                     const objAvg = calcAvgAchievement(items, realNowById);
                     const defaultOpen = expandMode === "all" ? true : expandMode === "none" ? false : od < items.length;
                     return (
-                      <details key={`${code}-${expandEpoch}`} open={defaultOpen} className="group">
-                        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                      <details key={`${d.code}-${pillarTitle}-${expandEpoch}`} open={defaultOpen} className="group">
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 [&::-webkit-details-marker]:hidden">
                           <div className="flex min-w-0 flex-1 items-start gap-2.5">
                             <svg
                               viewBox="0 0 16 16"
@@ -593,10 +603,7 @@ export default function KpiWorkspace({
                               <path d="M5.5 3.5l5 4.5-5 4.5V3.5z" />
                             </svg>
                             <div className="min-w-0 flex-1">
-                              <p className="text-sm font-semibold text-slate-900">
-                                <span className="mr-1.5 font-normal tabular-nums text-slate-500">{code}</span>
-                                {items[0].objective}
-                              </p>
+                              <p className="text-sm font-semibold text-slate-900">{pillarTitle}</p>
                             </div>
                           </div>
                           <div className="flex shrink-0 items-center gap-3 text-xs tabular-nums text-slate-600">
@@ -623,8 +630,10 @@ export default function KpiWorkspace({
                               deptName={deptNames[k.dept_code] ?? k.dept_code}
                               manage={formOptions && canManageKpi(me, k.dept_code) ? formOptions : null}
                               quarter={quarter}
+                              today={today}
                               real={realNowById[k.id] ?? null}
                               history={historyById[k.id] ?? []}
+                              activity={activityById?.[k.id]}
                             />
                           ))}
                         </ul>

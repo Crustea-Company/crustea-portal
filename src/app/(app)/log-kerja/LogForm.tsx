@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { addWorkLog, adminUpdateWorkLog, updateWorkLog, type FormState } from "./actions";
 import type { LogChoices, LogTaskChoice } from "@/lib/work-log-choices";
+import { groupKpiChoices, kpiChoiceLabel } from "@/lib/kpi-choices";
 import { normalizeText } from "@/lib/search";
 
 const inputClass =
@@ -18,6 +19,7 @@ type Defaults = {
   proof: string | null;
   task_id?: string | null;
   project_id?: string | null;
+  kpi_item_id?: number | null;
 };
 
 type Choice = { id: string; label: string; status?: string };
@@ -27,10 +29,12 @@ function SearchableTaskSelect({
   options,
   current,
   resetSignal,
+  onSelect,
 }: {
   options: LogTaskChoice[];
   current: Choice | null;
   resetSignal?: number;
+  onSelect?: (task: LogTaskChoice | null) => void;
 }) {
   const list = useMemo(
     () => (current && !options.some((o) => o.id === current.id) ? [current, ...options] : options),
@@ -72,6 +76,7 @@ function SearchableTaskSelect({
               setSelectedId("");
               setQuery("");
               setOpen(true);
+              onSelect?.(null);
             }}
             className="shrink-0 text-xs font-semibold text-brand-700 hover:underline"
           >
@@ -101,6 +106,7 @@ function SearchableTaskSelect({
                   onMouseDown={() => {
                     setSelectedId("");
                     setOpen(false);
+                    onSelect?.(null);
                   }}
                   className="w-full px-3 py-1.5 text-left text-xs text-slate-500 hover:bg-slate-50"
                 >
@@ -118,6 +124,7 @@ function SearchableTaskSelect({
                         setSelectedId(o.id);
                         setQuery("");
                         setOpen(false);
+                        onSelect?.(o);
                       }}
                       className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-slate-800 hover:bg-brand-50 hover:text-brand-900"
                     >
@@ -174,6 +181,26 @@ function LogFields({
   currentProject?: Choice | null;
   resetSignal?: number;
 }) {
+  const [kpiId, setKpiId] = useState<string>(defaults?.kpi_item_id != null ? String(defaults.kpi_item_id) : "");
+  const [kpiFromTask, setKpiFromTask] = useState(false);
+
+  useEffect(() => {
+    if (resetSignal) {
+      setKpiId("");
+      setKpiFromTask(false);
+    }
+  }, [resetSignal]);
+
+  const handleTaskSelect = (task: LogTaskChoice | null) => {
+    if (task?.kpi_item_id != null) {
+      setKpiId(String(task.kpi_item_id));
+      setKpiFromTask(true);
+    } else if (kpiFromTask) {
+      setKpiId("");
+      setKpiFromTask(false);
+    }
+  };
+
   return (
     <>
       {/* @container: susunan mengikuti lebar kotak form, bukan lebar layar. */}
@@ -238,7 +265,52 @@ function LogFields({
 
       {choices && (
         <>
-          <SearchableTaskSelect options={choices.tasks} current={currentTask ?? null} resetSignal={resetSignal} />
+          <SearchableTaskSelect
+            options={choices.tasks}
+            current={currentTask ?? null}
+            resetSignal={resetSignal}
+            onSelect={handleTaskSelect}
+          />
+          {(choices.kpis.length > 0 || kpiId) && (
+            <div className="rounded-xl border border-brand-300 bg-brand-50/70 p-3">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-brand-900">KPI Terkait</span>
+                <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
+                  {kpiFromTask ? "Otomatis dari Tugas" : "Disarankan · Opsional"}
+                </span>
+              </div>
+              <select
+                name="kpi_item_id"
+                aria-label="KPI Terkait"
+                value={kpiId}
+                onChange={(e) => {
+                  setKpiId(e.target.value);
+                  setKpiFromTask(false);
+                }}
+                className={`${inputClass} border-brand-300 text-sm`}
+              >
+                <option value="">— Belum dihubungkan ke KPI —</option>
+                {kpiId && !choices.kpis.some((k) => String(k.id) === kpiId) && (
+                  <option value={kpiId}>(KPI saat ini)</option>
+                )}
+                {groupKpiChoices(choices.kpis, choices.myDept).map((g) => (
+                  <optgroup
+                    key={g.dept}
+                    label={g.isPrimary ? `KPI Departemen Anda (${g.dept})` : `KPI Departemen ${g.dept}`}
+                  >
+                    {g.items.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {kpiChoiceLabel(k)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-brand-800/90">
+                Bila memilih Tugas yang sudah punya KPI, pilihan ini terisi otomatis. Anda juga bisa memilih KPI langsung.
+              </p>
+            </div>
+          )}
           <LinkSelect name="project_id" label="Proyek" options={choices.projects} current={currentProject ?? null} />
         </>
       )}

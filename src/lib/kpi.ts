@@ -197,7 +197,7 @@ export function realization(
   const salesSource = sources.find((s) => s.from_sales);
   for (const l of sales) if (l.paid_on && !l.linked) add(salesSource ? String(salesSource.id) : OTHER_KEY, l.paid_on, l.value);
   for (const r of revenues) {
-    if (r.status !== "paid" || isInvestorCapital(r)) continue;
+    if (r.status !== "paid") continue;
     add(byLabel.get(allocationKey(r.allocation)) ?? OTHER_KEY, r.revenue_date, r.amount);
   }
   return out;
@@ -216,7 +216,7 @@ export function allocationIssues(
   const known = new Set(sources.map((s) => allocationKey(s.alloc_label)));
   const out = new Map<string, AllocationIssue>();
   for (const r of revenues) {
-    if (r.status !== "paid" || isInvestorCapital(r)) continue;
+    if (r.status !== "paid") continue;
     const key = allocationKey(r.allocation);
     if (key && known.has(key)) continue;
     const row = out.get(key) ?? { label: key ? r.allocation!.trim() : null, count: 0, amount: 0 };

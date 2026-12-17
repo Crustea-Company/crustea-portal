@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { TASK_SELECT, type EmployeeLite, type Sprint, type Task, type TaskNote } from "@/lib/tasks";
+import type { KpiChoice } from "@/lib/kpi-choices";
 import type { TaskWorkLog } from "@/lib/task-logs";
 import TaskBoard, { type Filters } from "./TaskBoard";
 
@@ -43,7 +44,7 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
 
   // Semua query dijalankan bersamaan (Promise.all).
   // work_logs tunduk pada RLS: staf melihat log miliknya, head melihat departemennya, admin/CEO semua.
-  const [tasksRes, employeesRes, departmentsRes, sprintsRes, notesRes, remindersRes, programsRes, workLogsRes] =
+  const [tasksRes, employeesRes, departmentsRes, sprintsRes, notesRes, remindersRes, programsRes, kpisRes, workLogsRes] =
     await Promise.all([
       fetchAll<Task>(tasksQuery),
       supabase.from("employees").select("id, full_name, dept_code, is_active").order("full_name"),
@@ -58,6 +59,7 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
       ),
       supabase.from("task_reminders").select("task_id, remind_at"),
       supabase.from("programs").select("id, name").in("status", ["planned", "active", "on_hold"]).order("name"),
+      supabase.from("kpi_items").select("id, dept_code, objective_code, objective, item").order("dept_code").order("objective_code"),
       fetchAll<TaskWorkLog>(() =>
         supabase
           .from("work_logs")
@@ -122,6 +124,7 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
       departments={departmentsRes.data ?? []}
       sprints={(sprintsRes.data ?? []) as Sprint[]}
       programs={programsRes.data ?? []}
+      kpis={(kpisRes.data ?? []) as KpiChoice[]}
       scope={scope}
       notes={notesRes.data}
       reminders={remindersRes.data ?? []}

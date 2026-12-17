@@ -4,7 +4,7 @@
 // - Tautan disimpan rapi di kolom `note` memakai marker `[auto:...]` sehingga langsung bekerja tanpa migrasi SQL.
 
 import { PROJECT_TYPES, TYPE_LABEL, type ProjectType } from "./aquaculture";
-import { isInvestorCapital, type TargetSource, type TargetStrategy } from "./kpi";
+import type { TargetSource, TargetStrategy } from "./kpi";
 import { TECH_FAMILIES, techFamilies, type LeadItem, type TechFamily } from "./sales";
 
 export type StrategyLink =
@@ -274,7 +274,7 @@ export function computeStrategyRealization(
 
     // a) Dari pendapatan lunas (DP / termin / pelunasan) yang tertaut ke lead.
     for (const r of revenues) {
-      if (r.status !== "paid" || isInvestorCapital(r)) continue;
+      if (r.status !== "paid") continue;
       const linkedLeads = (r.lead_links ?? []).map((x) => x.lead).filter((l): l is StrategyLeadLite => Boolean(l));
       if (linkedLeads.length === 0) continue;
 
@@ -339,7 +339,7 @@ export function computeStrategyRealization(
   const projectNames = new Set<string>();
 
   for (const r of revenues) {
-    if (r.status !== "paid" || isInvestorCapital(r)) continue;
+    if (r.status !== "paid") continue;
     if (!r.aqua_project_id) continue;
     const match =
       effectiveLink.kind === "project"
@@ -355,8 +355,6 @@ export function computeStrategyRealization(
   if (totalAmount > 0) {
     const names = [...projectNames];
     autoSummary = `${txCount} pemasukan lunas${names.length ? ` · ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}` : ""}`;
-  } else if (effectiveLink.kind === "project_type" && effectiveLink.type === "aquagrowth") {
-    autoSummary = "Modal investor Aquagrowth tidak masuk target; hanya bagi hasil Crustea yang dihitung";
   } else {
     autoSummary = "Belum ada pemasukan lunas proyek ini di kuartal ini";
   }

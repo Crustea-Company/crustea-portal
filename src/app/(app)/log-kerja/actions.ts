@@ -16,6 +16,7 @@ export type QuickTaskLogResult =
 // Catat log kerja cepat langsung dari halaman Tugas (terhubung otomatis ke task_id).
 export async function quickAddTaskWorkLog(input: {
   taskId: string;
+  kpiItemId?: number | null;
   logDate: string;
   hours: number;
   minutes: number;
@@ -32,6 +33,7 @@ export async function quickAddTaskWorkLog(input: {
   fd.set("activity", input.activity);
   fd.set("proof", input.proof);
   fd.set("task_id", input.taskId);
+  if (input.kpiItemId != null) fd.set("kpi_item_id", String(input.kpiItemId));
 
   const parsed = parseLogForm(fd, todayJakarta());
   if ("error" in parsed) return { ok: false, message: parsed.error };
@@ -48,6 +50,7 @@ export async function quickAddTaskWorkLog(input: {
   revalidatePath("/log-kerja");
   revalidatePath("/dashboard");
   revalidatePath("/tugas");
+  revalidatePath("/kpi");
   revalidatePath("/");
 
   const log = data as unknown as TaskWorkLog;
@@ -79,6 +82,7 @@ export async function addWorkLog(_prev: FormState, formData: FormData): Promise<
 
   revalidatePath("/log-kerja");
   revalidatePath("/dashboard");
+  revalidatePath("/kpi");
   return {
     ok: true,
     message: data.is_correction
@@ -120,6 +124,7 @@ export async function updateWorkLog(_prev: FormState, formData: FormData): Promi
 
   revalidatePath("/log-kerja");
   revalidatePath("/dashboard");
+  revalidatePath("/kpi");
   return { ok: true, message: "Perubahan tersimpan." };
 }
 

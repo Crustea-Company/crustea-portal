@@ -3,8 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { formatDateTime, formatNumber } from "@/lib/format";
+import { formatHours } from "@/lib/ats";
+import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
 import { achievement, formatWeeks, type KpiItem, type KpiRealization, type Quarter } from "@/lib/kpi";
+import type { KpiActivitySummary } from "@/lib/kpi-activity";
+import { STATUS_LABEL, STATUS_STYLE } from "@/lib/tasks";
 import { setKpiRealization, updateKpiItem } from "./actions";
 import KpiItemForm, { type KpiFormOptions } from "./KpiItemForm";
 
@@ -33,8 +36,10 @@ export default function KpiItemRow({
   deptName,
   manage,
   quarter,
+  today,
   real,
   history,
+  activity,
 }: {
   item: KpiItem;
   isMine: boolean;
@@ -42,12 +47,15 @@ export default function KpiItemRow({
   deptName: string;
   manage: KpiFormOptions | null;
   quarter: Quarter;
+  today?: string;
   real: KpiRealization | null; // realisasi kuartal yang dilihat
   history: KpiRealization[]; // kuartal lain, terbaru dulu
+  activity?: KpiActivitySummary;
 }) {
   const router = useRouter();
   const [editItemOpen, setEditItemOpen] = useState(false);
   const [updateOpen, setUpdateOpen] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [flashing, setFlashing] = useState(false);
@@ -227,6 +235,9 @@ export default function KpiItemRow({
 
           <div className="min-w-0 flex-1">
             <p className={`text-sm font-medium leading-snug ${item.is_done ? "text-slate-500 line-through" : "text-slate-900"}`}>
+              <span className="mr-1.5 inline-block rounded bg-slate-100 px-1.5 py-0.5 align-baseline text-[11px] font-semibold tabular-nums text-slate-600 no-underline">
+                {item.objective_code}
+              </span>
               {item.item}
             </p>
 
@@ -289,6 +300,90 @@ export default function KpiItemRow({
                   </div>
                 )}
                 {real?.note && !real.auto && <p className="text-xs text-slate-600">{real.note}</p>}
+              </div>
+            )}
+
+            {/* Ringkasan Tugas Terkait & Total Jam Log Kerja (1 baris ringkas, tanpa kotak berlapis) */}
+            {activity && (activity.totalTasks > 0 || activity.totalMinutes > 0) && (
+              <div className="mt-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  {activity.totalTasks > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setTasksOpen((v) => !v)}
+                      aria-expanded={tasksOpen}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-medium tabular-nums transition-colors ${
+                        activity.doneTasks === activity.totalTasks
+                          ? "border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100/70"
+                          : "border-slate-200 bg-slate-50 text-slate-700 hover:border-brand-300 hover:bg-brand-50/50 hover:text-brand-800"
+                      }`}
+                    >
+                      <span>
+                        {activity.doneTasks}/{activity.totalTasks} tugas selesai
+                      </span>
+                      <svg
+                        viewBox="0 0 16 16"
+                        className={`h-3 w-3 text-slate-400 transition-transform duration-150 ${tasksOpen ? "rotate-180" : ""}`}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                        aria-hidden
+                      >
+                        <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </button>
+                  )}
+                  {activity.overdueTasks > 0 && (
+                    <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 font-medium tabular-nums text-rose-700">
+                      {activity.overdueTasks} terlambat
+                    </span>
+                  )}
+                  {activity.totalMinutes > 0 && (
+                    <span
+                      title="Total jam dihitung dari log kerja yang dapat Anda akses (tanpa hitung ganda)."
+                      className="inline-flex items-center rounded-full border border-brand-200/80 bg-brand-50/70 px-2.5 py-0.5 font-medium tabular-nums text-brand-800"
+                    >
+                      {formatHours(activity.totalMinutes)} jam kerja ({activity.logCount} log)
+                    </span>
+                  )}
+                </div>
+
+                {tasksOpen && activity.totalTasks > 0 && (
+                  <ul className="mt-2 space-y-1.5 border-l-2 border-brand-200 pl-3">
+                    {activity.tasks.map((t) => {
+                      const overdue = t.status !== "done" && Boolean(today && t.deadline && t.deadline < today);
+                      return (
+                        <li key={t.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+                          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                            <span
+                              className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${STATUS_STYLE[t.status]}`}
+                            >
+                              {STATUS_LABEL[t.status]}
+                            </span>
+                            <Link
+                              href={`/tugas?sprint=semua#task-${t.id}`}
+                              className="min-w-0 truncate font-medium text-slate-800 hover:text-brand-800 hover:underline"
+                              title={t.title}
+                            >
+                              {t.code ? <span className="mr-1 font-normal tabular-nums text-slate-500">{t.code}</span> : null}
+                              {t.title}
+                            </Link>
+                          </div>
+                          {t.deadline && (
+                            <span
+                              className={`shrink-0 tabular-nums text-[11px] ${
+                                overdue ? "font-semibold text-rose-600" : "text-slate-500"
+                              }`}
+                            >
+                              {overdue ? "Terlambat · " : ""}
+                              {formatDate(t.deadline)}
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
             )}
 

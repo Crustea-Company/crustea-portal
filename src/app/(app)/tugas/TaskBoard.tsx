@@ -1,6 +1,9 @@
 "use client";
 
+import { kpiChoiceLabel, type KpiChoice } from "@/lib/kpi-choices";
+
 import Link from "next/link";
+import { checklistProgress } from "@/lib/task-checklist";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Highlight from "@/components/Highlight";
@@ -71,6 +74,7 @@ type Props = {
   departments: { code: string; name: string }[];
   sprints: Sprint[];
   programs: { id: string; name: string }[];
+  kpis?: KpiChoice[];
   me: Pick<Employee, "id" | "app_role" | "dept_code">;
   today: string;
   scope: string;
@@ -125,7 +129,7 @@ function initials(full: string): string {
 }
 
 export default function TaskBoard(props: Props) {
-  const { departments, sprints, programs, me, today, employees } = props;
+  const { departments, sprints, programs, kpis = [], me, today, employees } = props;
   const router = useRouter();
 
   const [tasks, setTasks] = useState<Task[]>(props.tasks);
@@ -194,6 +198,11 @@ export default function TaskBoard(props: Props) {
     const map = new Map(programs.map((p) => [p.id, p.name]));
     return (id: string | null | undefined) => (id ? (map.get(id) ?? null) : null);
   }, [programs]);
+
+  const kpiInfo = useMemo(() => {
+    const map = new Map(kpis.map((k) => [k.id, k]));
+    return (id: number | null | undefined) => (id == null ? null : (map.get(id) ?? null));
+  }, [kpis]);
 
   const logsByTask = useMemo(() => groupLogsByTask(workLogs, me.id), [workLogs, me.id]);
 
@@ -492,6 +501,7 @@ export default function TaskBoard(props: Props) {
               departments,
               sprints: sprints.map((s) => ({ id: s.id, name: s.name })),
               programs,
+              kpis: kpis.map((k) => ({ id: k.id, name: kpiChoiceLabel(k) })),
             }}
             exportedBy={nameOf(me.id)}
             today={today}
@@ -872,6 +882,8 @@ export default function TaskBoard(props: Props) {
           nameOf={nameOf}
           sprintName={sprintName}
           programName={programName}
+          kpiInfo={kpiInfo}
+          kpis={kpis}
           onClose={() => setDetailTaskId(null)}
           onChangeStatus={changeStatus}
           onTaskChange={(updated) => setTasks((ts) => ts.map((t) => (t.id === updated.id ? updated : t)))}
@@ -909,6 +921,7 @@ export default function TaskBoard(props: Props) {
           departments={departments}
           sprints={sprints}
           programs={programs}
+          kpis={kpis}
           defaultSprintId={
             filters.sprint !== "semua" && filters.sprint !== "tanpa" ? Number(filters.sprint) : null
           }
@@ -1025,6 +1038,7 @@ function TaskListRow({
   const editable = canEditTask(task, me);
   const pics = task.task_people.filter((p) => p.role === "pic").map((p) => nameOf(p.employee_id));
   const loggedText = formatCompactMinutes(logSummary?.totalMinutes ?? 0);
+  const cl = checklistProgress(task.checklist);
 
   return (
     <div
@@ -1096,6 +1110,16 @@ function TaskListRow({
             {overdue && (
               <span className="rounded bg-red-100 px-1.5 py-0.2 text-[10px] font-bold text-red-700">
                 Terlambat
+              </span>
+            )}
+            {cl.total > 0 && (
+              <span
+                title={`Sub-tugas: ${cl.done} dari ${cl.total} selesai`}
+                className={`rounded px-1.5 py-0.2 text-[10px] font-semibold tabular-nums ${
+                  cl.done === cl.total ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-700"
+                }`}
+              >
+                ☑ {cl.done}/{cl.total}
               </span>
             )}
             {notesCount > 0 && (
@@ -1201,6 +1225,7 @@ function KanbanCard({
   const editable = canEditTask(task, me);
   const pics = task.task_people.filter((p) => p.role === "pic").map((p) => nameOf(p.employee_id));
   const loggedText = formatCompactMinutes(logSummary?.totalMinutes ?? 0);
+  const cl = checklistProgress(task.checklist);
 
   return (
     <article
@@ -1244,6 +1269,16 @@ function KanbanCard({
           {task.deadline ? formatDate(task.deadline) : "Tanpa deadline"}
         </span>
         {pics.length > 0 && <span className="truncate">· {pics.map(firstName).join(", ")}</span>}
+        {cl.total > 0 && (
+          <span
+            title={`Sub-tugas: ${cl.done} dari ${cl.total} selesai`}
+            className={`rounded px-1 font-semibold tabular-nums ${
+              cl.done === cl.total ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-700"
+            }`}
+          >
+            ☑ {cl.done}/{cl.total}
+          </span>
+        )}
         {notesCount > 0 && <span>· 💬 {notesCount}</span>}
         {loggedText && (
           <span className="rounded bg-brand-50 px-1 font-semibold text-brand-800">⏱ {loggedText}</span>

@@ -18,8 +18,10 @@ export type WorkLog = {
   is_correction: boolean;
   task_id?: string | null;
   project_id?: string | null;
+  kpi_item_id?: number | null;
   task?: { code: string | null; title: string } | null;
   project?: { number: string | null; name: string } | null;
+  kpi?: { dept_code: string; objective_code: string; item: string } | null;
 };
 
 const isUrl = (s: string) => /^https?:\/\//i.test(s);
@@ -115,7 +117,7 @@ export default function LogList({
       </p>
       {byLink.length > 0 && (
         <details className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-          <summary className="cursor-pointer font-medium text-slate-700">Jam per tugas/proyek di periode ini</summary>
+          <summary className="cursor-pointer font-medium text-slate-700">Jam per tugas / KPI / proyek di periode ini</summary>
           <ul className="mt-2 flex flex-col gap-1">
             {byLink.map((r) => (
               <li key={r.key} className="flex justify-between gap-3">
@@ -163,7 +165,7 @@ export default function LogList({
                 )}
               </p>
               <p className="mt-0.5 whitespace-pre-line text-slate-900">{log.activity}</p>
-              {(log.task || log.project) && (
+              {(log.task || log.kpi || log.project) && (
                 <p className="mt-1 flex flex-wrap gap-1 text-xs">
                   {log.task && (
                     log.task_id ? (
@@ -178,6 +180,14 @@ export default function LogList({
                         Tugas: {log.task.code ? `${log.task.code} ` : ""}{log.task.title}
                       </span>
                     )
+                  )}
+                  {log.kpi && (
+                    <Link
+                      href={`/kpi?dept=${log.kpi.dept_code}`}
+                      className="rounded border border-brand-200 bg-brand-50 px-1.5 py-0.5 font-medium text-brand-900 hover:bg-brand-100 hover:underline"
+                    >
+                      KPI: {log.kpi.objective_code} · {log.kpi.item}
+                    </Link>
                   )}
                   {log.project && (
                     <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-indigo-800">
