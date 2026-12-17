@@ -142,9 +142,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     tab === "gaji"
       ? supabase.from("employee_salaries").select("employee_id, monthly_salary")
       : Promise.resolve({ data: [], error: null }),
-    // Bot WA hanya dimuat di tab Bot WA agar tab Admin lain tidak melambat.
+    // Bot WA hanya dimuat di tab Bot WA agar tab Admin lain tidak melambat (select("*") agar aman sebelum migrasi 096).
     tab === "whatsapp"
-      ? supabase.from("wa_channels").select("dept_code, group_id, group_name, enabled, show_amount").order("dept_code")
+      ? supabase.from("wa_channels").select("*").order("dept_code")
       : Promise.resolve({ data: [], error: null }),
     tab === "whatsapp"
       ? supabase

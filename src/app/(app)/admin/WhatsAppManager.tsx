@@ -9,6 +9,7 @@ import {
   refreshWahaGroupsAction,
   retryFailedWaOutbox,
   saveWaChannel,
+  sendWaBriefTestAction,
   sendWaTestMessage,
 } from "./whatsapp-actions";
 
@@ -55,6 +56,7 @@ type RowDraft = {
   group_name: string;
   enabled: boolean;
   show_amount: boolean;
+  brief_enabled: boolean;
 };
 
 export default function WhatsAppManager({ departments, channels, outbox, initialStatus }: Props) {
@@ -75,6 +77,7 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
         group_name: ch?.group_name ?? "",
         enabled: ch?.enabled ?? false,
         show_amount: ch?.show_amount ?? (d.code === "FA" || d.code === "MGT"),
+        brief_enabled: ch?.brief_enabled ?? true,
       };
     }
     return map;
@@ -88,7 +91,10 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
   function patchDraft(code: string, patch: Partial<RowDraft>) {
     setDrafts((prev) => ({
       ...prev,
-      [code]: { ...(prev[code] ?? { group_id: "", group_name: "", enabled: false, show_amount: false }), ...patch },
+      [code]: {
+        ...(prev[code] ?? { group_id: "", group_name: "", enabled: false, show_amount: false, brief_enabled: true }),
+        ...patch,
+      },
     }));
   }
 
@@ -154,6 +160,15 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
     });
   }
 
+  function handleBriefTest(code: string, slot: "morning" | "afternoon") {
+    setBusyKey(`brief-${slot}-${code}`);
+    startTransition(async () => {
+      const res = await sendWaBriefTestAction(code, slot);
+      setRowMsg((prev) => ({ ...prev, [code]: { ok: res.ok, text: res.message } }));
+      setBusyKey(null);
+    });
+  }
+
   return (
     <div className="flex flex-col gap-5">
       {/* 1. Status Koneksi WAHA */}
@@ -211,8 +226,10 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
         )}
 
         <p className="mt-3 text-xs text-slate-500">
-          Antrean dikirim otomatis tiap 5 menit (24 jam, digabung jadi 1 pesan rapi per divisi). Log kerja ATS harian,
-          gaji, rekening karyawan, serta isi &amp; pengirim masukan anonim tidak pernah dikirim ke WhatsApp.
+          Log aktivitas dikirim otomatis tiap 5 menit (24 jam, digabung jadi 1 pesan rapi per divisi).{" "}
+          <strong>Morning Brief (08.00 WIB)</strong> &amp; <strong>Afternoon Brief (16.00 WIB)</strong> dikirim otomatis
+          di hari kerja (Senin–Jumat, lewati libur) jika divisi punya tanggungan/antrean. Log ATS harian, gaji,
+          rekening, serta isi &amp; pengirim masukan anonim tidak pernah dikirim.
         </p>
       </div>
 
@@ -227,7 +244,13 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
 
         <div className="flex flex-col gap-3">
           {departments.map((dept) => {
-            const d = drafts[dept.code] ?? { group_id: "", group_name: "", enabled: false, show_amount: false };
+            const d = drafts[dept.code] ?? {
+              group_id: "",
+              group_name: "",
+              enabled: false,
+              show_amount: false,
+              brief_enabled: true,
+            };
             const saved = savedByDept.get(dept.code);
             const msg = rowMsg[dept.code];
             const canTest = status.ok && Boolean(saved?.group_id?.trim());
@@ -316,25 +339,52 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
                     <label className="flex cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"
+                        checked={d.brief_enabled}
+                        onChange={(e) => patchDraft(dept.code, { brief_enabled: e.target.checked })}
+                        className="h-4 w-4 accent-brand-700"
+                      />
+                      <span>Brief 08.00 &amp; 16.00 WIB</span>
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
                         checked={d.show_amount}
                         onChange={(e) => patchDraft(dept.code, { show_amount: e.target.checked })}
                         className="h-4 w-4 accent-brand-700"
                       />
                       <span>
-                        Tampilkan nominal rupiah{" "}
+                        Nominal rupiah{" "}
                         {dept.code !== "FA" && dept.code !== "MGT" && (
-                          <span className="text-slate-400">(disarankan hanya FA &amp; MGT)</span>
+                          <span className="text-slate-400">(disarankan FA &amp; MGT)</span>
                         )}
                       </span>
                     </label>
                   </div>
 
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleBriefTest(dept.code, "morning")}
+                      disabled={isPending || !canTest}
+                      title={canTest ? "Kirim pratinjau Morning Brief divisi ini ke grup WA" : "Hubungkan WAHA & simpan ID grup dulu"}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                    >
+                      {busyKey === `brief-morning-${dept.code}` ? "Mengirim…" : "Tes Pagi"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBriefTest(dept.code, "afternoon")}
+                      disabled={isPending || !canTest}
+                      title={canTest ? "Kirim pratinjau Afternoon Brief divisi ini ke grup WA" : "Hubungkan WAHA & simpan ID grup dulu"}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                    >
+                      {busyKey === `brief-afternoon-${dept.code}` ? "Mengirim…" : "Tes Sore"}
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleTest(dept.code)}
                       disabled={isPending || !canTest}
-                      title={canTest ? "Kirim pesan uji ke grup tersimpan" : "Hubungkan WAHA & simpan ID grup dulu"}
+                      title={canTest ? "Kirim pesan uji koneksi ke grup tersimpan" : "Hubungkan WAHA & simpan ID grup dulu"}
                       className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
                     >
                       {busyKey === `test-${dept.code}` ? "Mengirim…" : "Kirim Tes"}

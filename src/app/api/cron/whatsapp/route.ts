@@ -2,6 +2,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { flushWhatsAppOutbox } from "@/lib/wa-flush";
+import { runWhatsAppBriefs } from "@/lib/wa-brief-runner";
+import type { WaBriefSlot } from "@/lib/wa-brief";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,9 +33,18 @@ async function run(req: NextRequest) {
   const sb = createServiceClient();
   if (!sb) return json({ error: "SUPABASE_SECRET_KEY belum diatur di server." }, 503);
 
-  const result = await flushWhatsAppOutbox(sb, new Date(), { budgetMs: 40_000 });
-  if (result.error) return json(result, 503);
-  return json(result);
+  const briefParam = new URL(req.url).searchParams.get("brief");
+  const forceSlot: WaBriefSlot | undefined =
+    briefParam === "morning" || briefParam === "afternoon" ? briefParam : undefined;
+
+  const now = new Date();
+  const [outbox, brief] = await Promise.all([
+    flushWhatsAppOutbox(sb, now, { budgetMs: 25_000 }),
+    runWhatsAppBriefs(sb, now, { forceSlot, budgetMs: 20_000 }),
+  ]);
+
+  if (outbox.error || brief.error) return json({ outbox, brief }, 503);
+  return json({ outbox, brief });
 }
 
 export async function GET(req: NextRequest) {

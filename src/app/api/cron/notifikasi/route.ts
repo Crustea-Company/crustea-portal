@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { pushConfigured, sendPush, type PushDevice } from "@/lib/push";
 import { planPushes, type PendingNotification } from "@/lib/push-plan";
 import { flushWhatsAppOutbox, type WaFlushSummary } from "@/lib/wa-flush";
+import { runWhatsAppBriefs, type WaBriefRunSummary } from "@/lib/wa-brief-runner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,12 +50,13 @@ async function run(req: NextRequest) {
     return json({ error: `Gagal membuat notifikasi: ${sync.error.message}` }, 503);
   }
 
-  const runWa = async (): Promise<WaFlushSummary> => {
+  const runWa = async (): Promise<{ outbox: WaFlushSummary; brief: WaBriefRunSummary }> => {
+    let outbox: WaFlushSummary;
     try {
-      return await flushWhatsAppOutbox(sb, now, { budgetMs: 18_000 });
+      outbox = await flushWhatsAppOutbox(sb, now, { budgetMs: 14_000 });
     } catch (e) {
       console.error("flushWhatsAppOutbox:", (e as Error).message);
-      return {
+      outbox = {
         configured: true,
         batches: 0,
         sentGroups: 0,
@@ -65,6 +67,24 @@ async function run(req: NextRequest) {
         error: (e as Error).message,
       };
     }
+
+    let brief: WaBriefRunSummary;
+    try {
+      brief = await runWhatsAppBriefs(sb, now, { budgetMs: 12_000 });
+    } catch (e) {
+      console.error("runWhatsAppBriefs:", (e as Error).message);
+      brief = {
+        configured: true,
+        slot: null,
+        sentGroups: 0,
+        emptyGroups: 0,
+        alreadySentGroups: 0,
+        failedGroups: 0,
+        error: (e as Error).message,
+      };
+    }
+
+    return { outbox, brief };
   };
 
   if (!pushConfigured()) {

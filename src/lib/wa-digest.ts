@@ -17,6 +17,7 @@ export type WaChannelRow = {
   group_name: string | null;
   enabled: boolean;
   show_amount: boolean;
+  brief_enabled?: boolean | null;
 };
 
 export type WaOutboxRow = {

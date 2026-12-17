@@ -14,6 +14,8 @@ import {
   type WahaSessionStatus,
 } from "@/lib/waha";
 import { flushWhatsAppOutbox } from "@/lib/wa-flush";
+import { runWhatsAppBriefs } from "@/lib/wa-brief-runner";
+import type { WaBriefSlot } from "@/lib/wa-brief";
 
 type ActionResult = { ok: boolean; message: string };
 
@@ -25,6 +27,7 @@ export type SaveWaChannelInput = {
   group_name: string;
   enabled: boolean;
   show_amount: boolean;
+  brief_enabled: boolean;
 };
 
 // Ambil status koneksi WAHA + daftar grup WA yang sudah diikuti nomor bot.
@@ -90,16 +93,27 @@ export async function saveWaChannel(input: SaveWaChannelInput): Promise<ActionRe
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.from("wa_channels").upsert(
-    {
+  const payload = {
+    dept_code: deptCode,
+    group_id: groupId || null,
+    group_name: groupName || null,
+    enabled: input.enabled,
+    show_amount: input.show_amount,
+    brief_enabled: input.brief_enabled,
+  };
+  let { error } = await supabase.from("wa_channels").upsert(payload, { onConflict: "dept_code" });
+  // Tetap bisa menyimpan meski migrasi 096 (kolom brief_enabled) belum dijalankan.
+  if (error && /brief_enabled/i.test(error.message)) {
+    const fallback = {
       dept_code: deptCode,
       group_id: groupId || null,
       group_name: groupName || null,
       enabled: input.enabled,
       show_amount: input.show_amount,
-    },
-    { onConflict: "dept_code" },
-  );
+    };
+    const retry = await supabase.from("wa_channels").upsert(fallback, { onConflict: "dept_code" });
+    error = retry.error;
+  }
   if (error) return { ok: false, message: `Gagal menyimpan pengaturan: ${error.message}` };
 
   revalidatePath("/admin");
@@ -137,6 +151,35 @@ export async function sendWaTestMessage(deptCode: string): Promise<ActionResult>
   if (!sent.ok) return { ok: false, message: `Gagal mengirim pesan uji: ${sent.error}` };
 
   return { ok: true, message: `Pesan uji berhasil dikirim ke grup ${chRes.data?.group_name || deptName}.` };
+}
+
+// Kirim pratinjau nyata Morning Brief / Afternoon Brief untuk 1 divisi (tidak mencatat ke log harian).
+export async function sendWaBriefTestAction(deptCode: string, slot: WaBriefSlot): Promise<ActionResult> {
+  const me = await getCurrentEmployee();
+  if (me?.app_role !== "admin") return { ok: false, message: "Hanya admin yang boleh melakukan ini." };
+  if (!wahaConfigured()) return { ok: false, message: "Server WAHA belum diatur di server (WAHA_URL kosong)." };
+
+  const sb = createServiceClient();
+  if (!sb) return { ok: false, message: "SUPABASE_SECRET_KEY belum diatur di server." };
+
+  const res = await runWhatsAppBriefs(sb, new Date(), {
+    forceSlot: slot,
+    onlyDept: deptCode,
+    skipLog: true,
+    budgetMs: 20_000,
+  });
+
+  const label = slot === "morning" ? "Morning Brief" : "Afternoon Brief";
+  if (res.error) return { ok: false, message: `Gagal mengirim ${label}: ${res.error}` };
+  if (res.sentGroups > 0) return { ok: true, message: `${label} divisi ${deptCode} berhasil dikirim ke grup WA.` };
+  if (res.emptyGroups > 0) {
+    return {
+      ok: true,
+      message: `Tidak dikirim: divisi ${deptCode} sedang tidak punya tanggungan, antrean, atau acara untuk ${label} saat ini.`,
+    };
+  }
+  if (res.failedGroups > 0) return { ok: false, message: `Gagal mengirim ${label} ke WAHA. Cek koneksi bot.` };
+  return { ok: false, message: res.skippedReason ?? `Simpan dulu ID grup WA divisi ${deptCode}.` };
 }
 
 // Kembalikan antrean yang gagal agar dikirim ulang (dan langsung proses bila WAHA siap).
