@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { planWaBatches, WA_MAX_ITEMS_PER_MESSAGE, type WaChannelRow, type WaOutboxRow } from "./wa-digest";
+import {
+  compactWaTitle,
+  planWaBatches,
+  WA_MAX_ITEMS_PER_MESSAGE,
+  type WaChannelRow,
+  type WaOutboxRow,
+} from "./wa-digest";
 import { normalizeWahaGroups } from "./waha";
 
 const NOW = new Date("2026-12-16T07:35:00.000Z"); // 14.35 WIB
@@ -32,6 +38,26 @@ function makeRow(id: number, overrides: Partial<WaOutboxRow> = {}): WaOutboxRow 
   };
 }
 
+describe("compactWaTitle", () => {
+  it("meringkas judul tugas panjang, memendekkan tanggal Indonesia, dan menghapus pengulangan kata", () => {
+    const out = compactWaTitle(
+      "tugas",
+      "Komentar tugas: CA-127 Pembuatan surat permohonan ke Rektor dan persiapan seremonial MoU MSTP UNDIP (18 Desember 2026)",
+    );
+    expect(out).toBe("Komentar: CA-127 Pembuatan surat permohonan ke ... (18-12-2026)");
+    expect(out.length).toBeLessThan(70);
+  });
+
+  it("mempertahankan status akhir setelah tanda pisah saat judul panjang dipotong", () => {
+    const out = compactWaTitle(
+      "pengajuan",
+      "PP-2026-042 · Pembelian Pompa Aerator dan Perlengkapan Tambak Skala Besar Jepara — Menunggu Review F&A",
+    );
+    expect(out).toContain("...");
+    expect(out.endsWith(" — Menunggu Review F&A")).toBe(true);
+  });
+});
+
 describe("planWaBatches", () => {
   const deptNames = new Map([
     ["FA", "Finance & Accounting"],
@@ -61,6 +87,8 @@ describe("planWaBatches", () => {
     expect(batches[0].text).toContain("Update Portal · Finance & Accounting");
     expect(batches[0].text).toContain("1. *[Pengajuan]*");
     expect(batches[0].text).toContain("Rp 4.250.000");
+    expect(batches[0].text).toContain("· _Imam Bepe_");
+    expect(batches[0].text).not.toContain("· oleh");
     expect(batches[0].text).toContain("2. *[Penjualan]*");
     expect(batches[0].text).toContain("Rp 38.000.000");
     expect(batches[0].text).toContain("https://internal.crustea.id/pengajuan/req-1");

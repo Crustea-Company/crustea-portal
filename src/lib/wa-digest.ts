@@ -7,6 +7,8 @@ import { formatDateTime, formatNumber } from "./format";
 export const WA_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const WA_MAX_ITEMS_PER_MESSAGE = 15;
 export const WA_MAX_ATTEMPTS = 3;
+export const WA_TITLE_BODY_MAX = 50;
+export const WA_NOTE_MAX = 120;
 export const DEFAULT_SITE_URL = "https://internal.crustea.id";
 
 export type WaChannelRow = {
@@ -62,6 +64,121 @@ export const WA_DEPT_FALLBACK: Record<string, string> = {
   MGT: "Management / Pimpinan",
 };
 
+const ID_MONTHS: Record<string, string> = {
+  januari: "01",
+  jan: "01",
+  februari: "02",
+  feb: "02",
+  maret: "03",
+  mar: "03",
+  april: "04",
+  apr: "04",
+  mei: "05",
+  juni: "06",
+  jun: "06",
+  juli: "07",
+  jul: "07",
+  agustus: "08",
+  agt: "08",
+  agu: "08",
+  september: "09",
+  sep: "09",
+  sept: "09",
+  oktober: "10",
+  okt: "10",
+  november: "11",
+  nov: "11",
+  desember: "12",
+  des: "12",
+};
+
+const ID_DATE_RE =
+  /\b(\d{1,2})\s+(januari|jan|februari|feb|maret|mar|april|apr|mei|juni|jun|juli|jul|agustus|agt|agu|september|sept|sep|oktober|okt|november|nov|desember|des)\s+(\d{4})\b/gi;
+
+// "18 Desember 2026" -> "18-12-2026" agar pesan lebih singkat di layar HP.
+export function compactIndonesianDates(text: string): string {
+  return text.replace(ID_DATE_RE, (_m, d: string, mon: string, y: string) => {
+    const mm = ID_MONTHS[mon.toLowerCase()];
+    if (!mm) return _m;
+    return `${d.padStart(2, "0")}-${mm}-${y}`;
+  });
+}
+
+// Hapus pengulangan nama modul yang sudah tertulis di awalan *[Modul]*.
+function stripRedundantPrefix(module: string, title: string): string {
+  const t = title.trim();
+  if (module === "tugas") {
+    return t
+      .replace(/^Komentar tugas:\s*/i, "Komentar: ")
+      .replace(/^Tugas baru:\s*/i, "Baru: ")
+      .replace(/^Tugas dihapus:\s*/i, "Dihapus: ");
+  }
+  if (module === "pengiriman") {
+    return t
+      .replace(/^Permintaan kiriman\s+/i, "Permintaan ")
+      .replace(/^Catatan kiriman\s+/i, "Catatan: ");
+  }
+  if (module === "aset") {
+    return t
+      .replace(/^Aset baru:\s*/i, "Baru: ")
+      .replace(/^Catatan aset\s+/i, "Catatan: ")
+      .replace(/^Perawatan aset\s+/i, "Perawatan: ")
+      .replace(/^Opname aset\s+/i, "Opname: ")
+      .replace(/^Aset\s+/i, "");
+  }
+  if (module === "penjualan") {
+    return t
+      .replace(/^Catatan lead\s+/i, "Catatan: ")
+      .replace(/^Lead baru\s+/i, "Baru: ");
+  }
+  if (module === "proyek") {
+    return t
+      .replace(/^Catatan proyek\s+/i, "Catatan: ")
+      .replace(/^Proyek baru\s+/i, "Baru: ");
+  }
+  if (module === "stok") {
+    return t.replace(/^Stok\s+/i, "");
+  }
+  if (module === "program") {
+    return t.replace(/^Laporan program\s+/i, "Laporan: ");
+  }
+  if (module === "kpi") {
+    return t.replace(/^Realisasi KPI\s+/i, "");
+  }
+  return t;
+}
+
+// Potong teks di batas kata agar tidak memotong tengah kata.
+function clipWords(text: string, max: number): string {
+  const s = text.trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max).trimEnd();
+  const lastSpace = cut.lastIndexOf(" ");
+  const clean = lastSpace >= Math.floor(max * 0.55) ? cut.slice(0, lastSpace) : cut;
+  return `${clean.replace(/[.,;:\-·]+$/, "").trimEnd()} ...`;
+}
+
+// Ringkas judul aktivitas: pertahankan akhiran penting (status "— ..." dan tanda kurung terakhir "(...)"),
+// potong bagian nama tengah yang terlalu panjang agar nyaman dibaca di WA HP.
+export function compactWaTitle(module: string, rawTitle: string, maxBody = WA_TITLE_BODY_MAX): string {
+  const normalized = compactIndonesianDates(stripRedundantPrefix(module, rawTitle));
+
+  // Pisahkan akhiran status " — ..." jika ada agar tahap/status tetap utuh.
+  const dashIdx = normalized.lastIndexOf(" — ");
+  let main = dashIdx > 0 ? normalized.slice(0, dashIdx).trim() : normalized;
+  const statusSuffix = dashIdx > 0 ? normalized.slice(dashIdx) : "";
+
+  // Pisahkan akhiran dalam kurung terakhir "(...)" jika pendek (mis. tanggal "(18-12-2026)" atau sisa stok).
+  let parenSuffix = "";
+  const parenMatch = main.match(/\s*(\([^()]{1,36}\))$/);
+  if (parenMatch) {
+    parenSuffix = ` ${parenMatch[1]}`;
+    main = main.slice(0, main.length - parenMatch[0].length).trim();
+  }
+
+  return `${clipWords(main, maxBody)}${parenSuffix}${statusSuffix}`;
+}
+
 function cleanSiteUrl(raw: string | null | undefined): string {
   const s = (raw ?? "").trim().replace(/\/+$/, "");
   return /^https?:\/\//i.test(s) ? s : DEFAULT_SITE_URL;
@@ -74,7 +191,8 @@ function fullLink(siteUrl: string, path: string): string {
 
 function formatItemLine(row: WaOutboxRow, idx: number, showAmount: boolean, siteUrl: string): string {
   const mod = WA_MODULE_LABEL[row.module] ?? row.module;
-  const parts: string[] = [`${idx}. *[${mod}]* ${row.title}`];
+  const title = compactWaTitle(row.module, row.title);
+  const parts: string[] = [`${idx}. *[${mod}]* ${title}`];
 
   // Perlindungan ganda: nominal rupiah hanya boleh tampil jika kanal mengizinkan (FA & MGT).
   if (showAmount && typeof row.amount === "number" && Number.isFinite(row.amount) && row.amount > 0) {
@@ -83,13 +201,13 @@ function formatItemLine(row: WaOutboxRow, idx: number, showAmount: boolean, site
 
   // Privasi mutlak: modul masukan tidak pernah menampilkan nama pelaku atau isi catatan.
   if (row.module !== "masukan" && row.actor_name?.trim()) {
-    parts.push(`· oleh _${row.actor_name.trim()}_`);
+    parts.push(`· _${row.actor_name.trim()}_`);
   }
 
   const lines = [parts.join(" ")];
-  const note = row.module === "masukan" ? "" : (row.note ?? "").trim();
-  if (note) {
-    lines.push(`   ↳ _"${note}"_`);
+  const rawNote = row.module === "masukan" ? "" : (row.note ?? "").trim();
+  if (rawNote) {
+    lines.push(`   ↳ _"${clipWords(compactIndonesianDates(rawNote), WA_NOTE_MAX)}"_`);
   }
   lines.push(`   🔗 ${fullLink(siteUrl, row.link)}`);
   return lines.join("\n");
