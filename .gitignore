@@ -59,3 +59,8 @@ scripts/sekali-jalan/2026-11-06-backup-kpi.json
 
 # Arsip chat WhatsApp lokal (sensitif, jangan pernah masuk GitHub publik)
 /WhatsApp chat update/
+
+# Folder kerja & ekspor lokal Athar (jangan pernah masuk GitHub publik)
+/Microsoft/
+/Tugas terlambat/
+/gemini export/
