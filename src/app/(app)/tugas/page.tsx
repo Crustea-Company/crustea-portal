@@ -96,15 +96,34 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
     );
   }
 
+  const departments = (departmentsRes.data ?? []) as { code: string; name: string }[];
   const rawView = param("tampilan");
   const initialView: Filters["view"] =
     rawView === "kanban" || rawView === "pic" || rawView === "workstream" ? rawView : "list";
 
+  // Buka /tugas tanpa filter di URL: otomatis tampilkan tugas berstatus Berjalan
+  // di periode saat ini sesuai departemen karyawan.
+  const isFreshVisit =
+    !param("sprint") &&
+    !param("dept") &&
+    !param("status") &&
+    !param("pic") &&
+    !param("workstream") &&
+    !param("program") &&
+    !param("terlambat") &&
+    !param("prioritas") &&
+    !param("cari");
+  const defaultDept =
+    isFreshVisit && me.dept_code && departments.some((d) => d.code === me.dept_code)
+      ? me.dept_code
+      : undefined;
+  const defaultStatus: Filters["status"] | undefined = isFreshVisit ? "on_going" : undefined;
+
   const initial: Partial<Filters> = {
-    dept: param("dept"),
+    dept: param("dept") ?? defaultDept,
     sprint: param("sprint"),
     pic: param("pic"),
-    status: param("status") as Filters["status"] | undefined,
+    status: (param("status") as Filters["status"] | undefined) ?? defaultStatus,
     workstream: param("workstream"),
     program: param("program"),
     overdue: param("terlambat") === "1",
