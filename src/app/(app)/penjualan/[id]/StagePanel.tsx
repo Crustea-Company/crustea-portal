@@ -3,9 +3,19 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import MentionTextarea from "@/components/MentionTextarea";
+import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
+import { deletePendingDriveUpload } from "@/lib/drive-client";
 import type { MentionPerson } from "@/lib/mentions";
 import { formatNumber } from "@/lib/format";
+import { formItemsToModuleAttachments } from "@/lib/module-attachments";
 import { LEAD_STAGES, STAGE_LABEL, WON_RANK, leadSlaStatus, stageRank, type LeadStage } from "@/lib/sales";
+import {
+  SALES_DOC_GROUPS,
+  SALES_DOC_GROUP_MAP,
+  buildLeadDriveSublabel,
+  salesDocGroupForStage,
+  type SalesDocGroupKey,
+} from "@/lib/sales-docs";
 import { canSettleLead } from "@/lib/sales-payments";
 import { addLeadNote, changeLeadStage, markLeadPaidWithSync } from "../actions";
 
@@ -22,6 +32,10 @@ const DANGER = "border border-red-300 bg-white text-red-700 hover:bg-red-50";
 // Tombol tahap mengikuti aturan change_lead_stage di database.
 export function StagePanel({
   id,
+  leadNumber = null,
+  customer = "",
+  employeeId,
+  canUploadDocs = false,
   stage,
   stageSince,
   today,
@@ -36,6 +50,10 @@ export function StagePanel({
   onDone,
 }: {
   id: string;
+  leadNumber?: string | null;
+  customer?: string;
+  employeeId?: string;
+  canUploadDocs?: boolean;
   stage: LeadStage;
   stageSince?: string;
   today: string;
@@ -56,37 +74,91 @@ export function StagePanel({
   const moves = preWon
     ? LEAD_STAGES.filter((s, i) => i < WON_RANK && s !== "quotation_approved" && i !== rank && (manager || (own && i > rank)))
     : [];
-  const [next, setNext] = useState<LeadStage | "">(moves.find((s) => stageRank(s) > rank) ?? "");
+  const defaultNext: LeadStage | "" = moves.find((s) => stageRank(s) > rank) ?? "";
+  const [next, setNext] = useState<LeadStage | "">(defaultNext);
   const [needCmo, setNeedCmo] = useState(false);
   const [note, setNote] = useState("");
   const [soNumber, setSoNumber] = useState("");
   const [date, setDate] = useState(today);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [warning, setWarning] = useState("");
+  const [showQuickUpload, setShowQuickUpload] = useState(false);
+  const [quickItems, setQuickItems] = useState<AttachmentItem[]>([]);
+  const [quickUploading, setQuickUploading] = useState(false);
+  const [quickGroupOverride, setQuickGroupOverride] = useState<SalesDocGroupKey | null>(null);
+
+  // Tentukan folder tahap bawaan untuk area unggah cepat berdasarkan aksi utama di tahap ini.
+  const suggestedGroup: SalesDocGroupKey = (() => {
+    if (stage === "quotation" && (finance || manager)) return "quotation";
+    if (moves.length > 0 && next) return salesDocGroupForStage(next);
+    if (stage === "won") return finance && canSettleLead({ stage, paid_on: paidOn }) ? "paid" : "work_order";
+    if (stage === "paid") return "work_order";
+    if (stage === "work_order") return "installed";
+    if (stage === "installed") return "feedback";
+    return salesDocGroupForStage(stage);
+  })();
+  const quickGroup: SalesDocGroupKey = quickGroupOverride ?? suggestedGroup;
+  const quickUploadEnabled = Boolean(canUploadDocs && employeeId && customer && stage !== "lost");
+  const leadSublabel = buildLeadDriveSublabel(leadNumber, customer);
+
+  function toggleQuickUpload() {
+    if (showQuickUpload && quickItems.length > 0) {
+      for (const item of quickItems) {
+        if (item.kind === "file" && !item.id && item.drive_upload_id) {
+          void deletePendingDriveUpload(item.drive_upload_id);
+        }
+      }
+      setQuickItems([]);
+    }
+    setShowQuickUpload((v) => !v);
+  }
 
   async function run(to: LeadStage, data: Record<string, unknown> | null = null, needsNote = false) {
     setError("");
+    setWarning("");
+    if (quickUploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
     if (needsNote && !note.trim()) return setError("Tulis keterangan/alasan dulu di kolom catatan.");
+    const attachments = quickUploadEnabled ? formItemsToModuleAttachments(quickItems) : [];
     setPending(true);
-    const res = await changeLeadStage(id, to, note, data);
+    const res = await changeLeadStage(id, to, note, data, attachments, quickGroup);
     setPending(false);
     if (!res.ok) return setError(res.message);
     setNote("");
-    onDone?.(`Tahap berhasil diubah ke ${STAGE_LABEL[to]}.`);
+    setQuickItems([]);
+    setShowQuickUpload(false);
+    setQuickGroupOverride(null);
+    if (res.docWarning) setWarning(res.docWarning);
+    onDone?.(
+      res.docWarning
+        ? `Tahap diubah ke ${STAGE_LABEL[to]}, tetapi lampiran belum tersimpan.`
+        : attachments.length > 0
+          ? `Tahap diubah ke ${STAGE_LABEL[to]} + ${attachments.length} dokumen tersimpan.`
+          : `Tahap berhasil diubah ke ${STAGE_LABEL[to]}.`,
+    );
     router.refresh();
   }
 
   async function runMarkPaid() {
     setError("");
+    setWarning("");
+    if (quickUploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
+    const attachments = quickUploadEnabled ? formItemsToModuleAttachments(quickItems) : [];
     setPending(true);
-    const res = await markLeadPaidWithSync(id, date, note);
+    const res = await markLeadPaidWithSync(id, date, note, attachments, quickGroup);
     setPending(false);
     if (!res.ok) return setError(res.message);
     setNote("");
+    setQuickItems([]);
+    setShowQuickUpload(false);
+    setQuickGroupOverride(null);
+    if (res.docWarning) setWarning(res.docWarning);
     onDone?.(
       res.autoSettledAmount > 0
         ? `Penjualan ditandai Lunas & sisa Rp${formatNumber(res.autoSettledAmount)} otomatis tercatat di KPI.`
-        : "Penjualan ditandai Lunas.",
+        : attachments.length > 0
+          ? `Penjualan ditandai Lunas + ${attachments.length} dokumen tersimpan.`
+          : "Penjualan ditandai Lunas.",
     );
     router.refresh();
   }
@@ -280,7 +352,73 @@ export function StagePanel({
         </span>
         <textarea rows={compact ? 1 : 2} value={note} onChange={(e) => setNote(e.target.value)} className={fieldCls} />
       </label>
+
+      {/* Area unggah cepat opsional saat memindahkan tahap */}
+      {quickUploadEnabled && employeeId && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={toggleQuickUpload}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-800 hover:underline"
+            >
+              <span aria-hidden>📎</span>
+              <span>
+                {showQuickUpload
+                  ? "Sembunyikan unggah dokumen cepat"
+                  : quickItems.length > 0
+                    ? `Lampiran siap disimpan (${quickItems.length} file/link)`
+                    : "Lampirkan dokumen tahap ini (opsional)"}
+              </span>
+            </button>
+            {!showQuickUpload && (
+              <span className="text-[11px] text-slate-500">
+                Folder: {SALES_DOC_GROUP_MAP[quickGroup].shortLabel}
+              </span>
+            )}
+          </div>
+          {showQuickUpload && (
+            <div className="mt-2.5 flex flex-col gap-2 border-t border-slate-200/80 pt-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-700">
+                  <span>Simpan ke kelompok:</span>
+                  <select
+                    value={quickGroup}
+                    disabled={quickItems.length > 0}
+                    onChange={(e) => setQuickGroupOverride(e.target.value as SalesDocGroupKey)}
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 outline-none focus:border-brand-600 disabled:bg-slate-100 disabled:text-slate-500"
+                  >
+                    {SALES_DOC_GROUPS.map((g) => (
+                      <option key={g.key} value={g.key}>
+                        {g.shortLabel}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <p className="text-[11px] text-slate-600">
+                Disarankan: {SALES_DOC_GROUP_MAP[quickGroup].recommendedDocs}
+              </p>
+              <FileOrLinkInput
+                compact
+                items={quickItems}
+                onChange={setQuickItems}
+                onUploadingChange={setQuickUploading}
+                uploadContext={{
+                  module: "sales_lead",
+                  purpose: quickGroup,
+                  sublabel: leadSublabel,
+                  recordId: id,
+                  employeeId,
+                }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
       {blocks}
+      {warning && <p className="anim-pop-in rounded-lg bg-amber-50 px-3 py-2 text-xs md:text-sm text-amber-900">{warning}</p>}
       {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-xs md:text-sm text-red-700">{error}</p>}
       {canLose && (
         <button type="button" disabled={pending} onClick={() => run("lost", null, true)}

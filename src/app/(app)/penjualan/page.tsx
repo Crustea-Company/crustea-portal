@@ -7,6 +7,7 @@ import { formatNumber, todayJakarta } from "@/lib/format";
 import { canReviewRequests, isTechOps } from "@/lib/requests";
 import { LEAD_COLUMNS, LEAD_COLUMNS_FULL, isSalesManager, toLead } from "@/lib/sales";
 import { loadLeadPaymentsMap } from "@/lib/sales-data";
+import { canUploadSalesDoc } from "@/lib/sales-docs";
 import {
   canRecordSalesPayment,
   computeMonthlyCashIn,
@@ -200,6 +201,7 @@ export default async function PenjualanPage({ searchParams }: { searchParams: Se
         canRecordPayment={canRecordSalesPayment(me)}
         canMarkPaid={canReviewRequests(me)}
         isTechOps={isTechOps(me)}
+        canUploadAnyDoc={canUploadSalesDoc(me, { sales_id: "" })}
         employees={employees ?? []}
         meName={me.full_name}
         today={today}

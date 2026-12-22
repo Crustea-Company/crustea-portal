@@ -67,6 +67,41 @@ describe("buildFolderSegments & buildDriveFileName", () => {
     expect(buildFolderSegments({ module: "work_log", dateYmd: "2026-01-05" })).toEqual(["Log Kerja", "2026", "01-Jan"]);
     expect(buildFolderSegments({ module: "asset", dateYmd: "2026-12-21" })).toEqual(["Aset", "2026"]);
     expect(buildFolderSegments({ module: "kpi", dateYmd: "2026-12-21" })).toEqual(["KPI", "2026"]);
+    expect(
+      buildFolderSegments({
+        module: "sales_lead",
+        dateYmd: "2026-12-22",
+        sublabel: "LD-2026-001 - Tambak Pak Budi",
+        purpose: "quotation",
+      }),
+    ).toEqual(["Penjualan", "2026", "LD-2026-001 - Tambak Pak Budi", "05-Quotation"]);
+    expect(
+      buildFolderSegments({
+        module: "sales_lead",
+        dateYmd: "2026-12-22",
+        sublabel: "LD-2026-002 - CV: Laut/Jaya?",
+        purpose: "installed",
+      }),
+    ).toEqual(["Penjualan", "2026", "LD-2026-002 - CV Laut Jaya", "12-Instalasi-BAST"]);
+    expect(
+      buildFolderSegments({
+        module: "template",
+        dateYmd: "2026-12-22",
+        sublabel: "legal_contract",
+      }),
+    ).toEqual(["Template", "Surat, Kontrak & Legal"]);
+    expect(
+      buildFolderSegments({
+        module: "template",
+        dateYmd: "2026-12-22",
+        sublabel: "pitch_compro",
+      }),
+    ).toEqual(["Template", "Pitch Deck & Company Profile"]);
+    expect(buildFolderSegments({ module: "dm_content", dateYmd: "2026-12-22" })).toEqual([
+      "Digital Marketing",
+      "2026",
+      "12-Des",
+    ]);
   });
 
   it("membersihkan nama file dan menambahkan awalan tanggal", () => {

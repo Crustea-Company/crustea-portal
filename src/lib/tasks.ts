@@ -61,6 +61,7 @@ export type Task = {
   sop_codes?: string[] | null;
   checklist?: TaskChecklistItem[] | null; // Sub-tugas / checklist (migrasi 097)
   created_at: string;
+  updated_at?: string;
   task_people: TaskPerson[];
 };
 
@@ -71,11 +72,12 @@ export type Sprint = {
   end_date: string | null;
 };
 
-export type TaskSort = "deadline" | "priority" | "title" | "newest";
+export type TaskSort = "deadline" | "updated" | "priority" | "title" | "newest";
 export type SortDir = "asc" | "desc";
 
 export const SORT_DIR_LABEL: Record<TaskSort, [string, string]> = {
   deadline: ["Terdekat dulu", "Terjauh dulu"],
+  updated: ["Terbaru dulu", "Terlama dulu"],
   priority: ["Prioritas di atas", "Prioritas di bawah"],
   title: ["A-Z", "Z-A"],
   newest: ["Terbaru dulu", "Terlama dulu"],
@@ -90,6 +92,11 @@ const byDeadline = (a: Task, b: Task, dir: 1 | -1) => {
 export function compareTasks(a: Task, b: Task, sort: TaskSort, dir: SortDir): number {
   const d = dir === "asc" ? 1 : -1;
   const byCode = (a.code ?? "").localeCompare(b.code ?? "", "id", { numeric: true });
+  if (sort === "updated") {
+    const ua = a.updated_at ?? a.created_at;
+    const ub = b.updated_at ?? b.created_at;
+    return d * ub.localeCompare(ua) || -d * byCode;
+  }
   if (sort === "newest") return d * b.created_at.localeCompare(a.created_at) || -d * byCode;
   if (sort === "title") return d * a.title.localeCompare(b.title, "id", { sensitivity: "base" }) || byCode;
   if (sort === "priority") {

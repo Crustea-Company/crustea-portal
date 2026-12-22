@@ -310,7 +310,7 @@ export type RequestSummary = {
   detailLines: { label: string; value: string }[]; // rincian terstruktur untuk panel buka-tutup & Excel
 };
 
-export type ReviewSortKey = "default" | "date" | "requester" | "amount" | "sla" | "kind";
+export type ReviewSortKey = "default" | "date" | "updated" | "requester" | "amount" | "sla" | "kind";
 export type ReviewSortDir = "asc" | "desc";
 
 export type ReviewExportMeta = {
@@ -690,6 +690,10 @@ export function filterAndSortReviewRows(
       const da = (a.submitted_at ?? a.created_at).slice(0, 19);
       const db = (b.submitted_at ?? b.created_at).slice(0, 19);
       cmp = da.localeCompare(db);
+    } else if (sortBy === "updated") {
+      const ua = (a.updated_at ?? a.status_since ?? a.created_at).slice(0, 19);
+      const ub = (b.updated_at ?? b.status_since ?? b.created_at).slice(0, 19);
+      cmp = ua.localeCompare(ub);
     } else if (sortBy === "requester") {
       cmp = (a.requester?.full_name ?? "").localeCompare(b.requester?.full_name ?? "", "id");
     } else if (sortBy === "amount") {

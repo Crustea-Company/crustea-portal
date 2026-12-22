@@ -25,32 +25,36 @@ export default async function PelangganPage({ searchParams }: { searchParams: Se
   const supabase = await createClient();
   // Semua riwayat diambil sekaligus (paralel) supaya rincian tiap pelanggan bisa dibuka langsung di daftar.
   const [custRes, leadRes, projectRes, shipRes, assetRes] = await Promise.all([
-    fetchAll(() => supabase.from("customers").select("id, name, note, created_at").order("name")),
+    fetchAll(() => supabase.from("customers").select("id, name, note, created_at, updated_at").order("name")),
     fetchAll(() =>
       supabase
         .from("sales_leads")
         .select(
-          "id, number, customer, customer_id, stage, lead_date, contact, location, value, closed_on, paid_on, lost_reason, sales_id, sales:employees!sales_leads_sales_id_fkey(full_name)",
+          "id, number, customer, customer_id, stage, lead_date, contact, location, value, closed_on, paid_on, lost_reason, sales_id, updated_at, sales:employees!sales_leads_sales_id_fkey(full_name)",
         )
         .not("customer_id", "is", null)
         .order("id"),
     ),
     fetchAll(() =>
-      supabase.from("aqua_projects").select("id, number, name, type, stage, partner, customer_id, created_at").not("customer_id", "is", null).order("id"),
-    ),
-    fetchAll(() =>
       supabase
-        .from("shipments")
-        .select("id, number, purpose, stage, ship_date, receiver_name, receiver_location, customer_id, created_at")
+        .from("aqua_projects")
+        .select("id, number, name, type, stage, partner, customer_id, created_at, updated_at")
         .not("customer_id", "is", null)
         .order("id"),
     ),
     fetchAll(() =>
-      supabase.from("assets").select("id, code, name, status, location, holder, customer_id, created_at").not("customer_id", "is", null).order("id"),
+      supabase
+        .from("shipments")
+        .select("id, number, purpose, stage, ship_date, receiver_name, receiver_location, customer_id, created_at, updated_at")
+        .not("customer_id", "is", null)
+        .order("id"),
+    ),
+    fetchAll(() =>
+      supabase.from("assets").select("id, code, name, status, location, holder, customer_id, created_at, updated_at").not("customer_id", "is", null).order("id"),
     ),
   ]);
 
-  const customers = custRes.data as unknown as { id: string; name: string; note: string | null; created_at: string }[];
+  const customers = custRes.data as unknown as { id: string; name: string; note: string | null; created_at: string; updated_at?: string }[];
   const leads: CustLead[] = (leadRes.data as unknown as Record<string, unknown>[]).map((r) => {
     const sales = (Array.isArray(r.sales) ? r.sales[0] : r.sales) as { full_name?: string } | null;
     return { ...(r as unknown as CustLead), value: Number(r.value) || 0, sales_name: sales?.full_name ?? null };

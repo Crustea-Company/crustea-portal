@@ -40,8 +40,11 @@ import {
   type TicketEventRow,
 } from "@/lib/after-sales";
 import { loadLeadClaims, loadLeadPayments } from "@/lib/sales-data";
+import { canUploadSalesDoc } from "@/lib/sales-docs";
 import { canRecordSalesPayment, computeLeadPaymentProgress } from "@/lib/sales-payments";
+import { loadModuleAttachments } from "@/lib/module-attachments-server";
 import AfterSalesPanel from "./AfterSalesPanel";
+import LeadDocumentsPanel from "./LeadDocumentsPanel";
 import OnboardingPanel from "./OnboardingPanel";
 import { LeadNoteForm, StagePanel } from "./StagePanel";
 import { SHIPMENT_STAGE_LABEL, SHIPMENT_STAGE_STYLE, type ShipmentStage } from "@/lib/shipments";
@@ -76,7 +79,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [leadRes, eventRes, productRes, payments, shipmentRes, customer, mentionPeople, ticketsRes, leadAssetsRes] = await Promise.all([
+  const [leadRes, eventRes, productRes, payments, shipmentRes, customer, mentionPeople, ticketsRes, leadAssetsRes, leadDocs] = await Promise.all([
     supabase.from("sales_leads").select(LEAD_COLUMNS_FULL).eq("id", id).maybeSingle(),
     supabase
       .from("sales_lead_events")
@@ -97,6 +100,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
       .eq("lead_id", id)
       .order("opened_at", { ascending: false }),
     supabase.from("assets").select("id, code, name").eq("lead_id", id).neq("status", "disposed").order("name"),
+    loadModuleAttachments(supabase, { module: "sales_lead", recordIds: [id] }),
   ]);
   const migration111Ready = !(ticketsRes.error && ticketsRes.error.code === "42P01");
   const unwrap = <T,>(v: unknown): T | null => (Array.isArray(v) ? ((v[0] as T) ?? null) : ((v as T) ?? null));
@@ -160,6 +164,8 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
 
   const manager = isSalesManager(me);
   const own = lead.sales_id === me.id || manager;
+  const canUploadDocs = canUploadSalesDoc(me, lead);
+  const uploaderNames = Object.fromEntries(mentionPeople.map((p) => [p.id, p.full_name]));
   const closed = lead.stage !== "lost" && stageRank(lead.stage) >= WON_RANK;
   const canClaim = closed && claims.length === 0 && commissionOwner(lead) === me.id;
   // Hanya tampilkan arsip keluhan lawas dari sebelum sistem Tiket After Sales (yang bukan diawali "[TK-").
@@ -467,9 +473,27 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
         </section>
       )}
 
+      <LeadDocumentsPanel
+        leadId={lead.id}
+        leadNumber={lead.number}
+        customer={lead.customer}
+        stage={lead.stage}
+        closedOn={lead.closed_on}
+        paidOn={lead.paid_on}
+        today={today}
+        me={me}
+        canUpload={canUploadDocs}
+        attachments={leadDocs}
+        uploaderNames={uploaderNames}
+      />
+
       <StagePanel
         key={`${lead.stage}-${lead.paid_on ?? ""}`}
         id={lead.id}
+        leadNumber={lead.number}
+        customer={lead.customer}
+        employeeId={me.id}
+        canUploadDocs={canUploadDocs}
         stage={lead.stage}
         stageSince={lead.stage_since}
         today={today}

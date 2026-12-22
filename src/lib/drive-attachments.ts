@@ -80,6 +80,10 @@ export async function groupAttachedUploadsIfMultiple(input: {
   sublabel?: string | null;
   folderTitle: string;
 }): Promise<void> {
+  // Dokumen pipeline penjualan sudah langsung ditempatkan di folder khusus
+  // "Penjualan / Tahun / [No. Lead - Customer] / [Tahap]", jadi tidak perlu sub-folder tambahan lagi.
+  if (input.module === "sales_lead") return;
+
   const svc = createServiceClient();
   if (!svc) return;
 

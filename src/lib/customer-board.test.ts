@@ -123,5 +123,10 @@ describe("tab, filter, urutan", () => {
     expect(sortCustomers(rows, "nilai")[0].id).toBe("1");
     expect(sortCustomers(rows, "pipeline")[0].id).toBe("2");
     expect(sortCustomers(rows, "lama")[0].id).toBe("2");
+    const withUpdated = rows.map((r) => ({
+      ...r,
+      lastUpdated: r.id === "3" ? "2026-12-22T11:00:00Z" : r.id === "1" ? "2026-12-21T09:00:00Z" : "2026-12-01T00:00:00Z",
+    }));
+    expect(sortCustomers(withUpdated, "diperbarui").slice(0, 2).map((c) => c.id)).toEqual(["3", "1"]);
   });
 });

@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { TASK_SELECT, type EmployeeLite, type Sprint, type Task, type TaskNote } from "@/lib/tasks";
+import type { TaskWorkstream } from "@/lib/task-workstreams";
 import type { KpiChoice } from "@/lib/kpi-choices";
 import type { TaskWorkLog } from "@/lib/task-logs";
 import { groupAttachmentsByRecord, loadModuleAttachments } from "@/lib/module-attachments-server";
@@ -45,7 +46,7 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
 
   // Semua query dijalankan bersamaan (Promise.all).
   // work_logs tunduk pada RLS: staf melihat log miliknya, head melihat departemennya, admin/CEO semua.
-  const [tasksRes, employeesRes, departmentsRes, sprintsRes, notesRes, remindersRes, programsRes, kpisRes, workLogsRes] =
+  const [tasksRes, employeesRes, departmentsRes, sprintsRes, notesRes, remindersRes, programsRes, kpisRes, workLogsRes, workstreamsRes] =
     await Promise.all([
       fetchAll<Task>(tasksQuery),
       supabase.from("employees").select("id, full_name, dept_code, is_active").order("full_name"),
@@ -70,6 +71,12 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
           .order("created_at", { ascending: false })
           .order("id"),
       ),
+      supabase
+        .from("task_workstreams")
+        .select("id, dept_code, name, color, description, sort_order, is_active")
+        .order("dept_code")
+        .order("sort_order")
+        .order("name"),
     ]);
 
   const error =
@@ -91,29 +98,36 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
 
   const rawView = param("tampilan");
   const initialView: Filters["view"] =
-    rawView === "kanban" || rawView === "pic" ? rawView : "list";
+    rawView === "kanban" || rawView === "pic" || rawView === "workstream" ? rawView : "list";
 
   const initial: Partial<Filters> = {
     dept: param("dept"),
     sprint: param("sprint"),
     pic: param("pic"),
     status: param("status") as Filters["status"] | undefined,
+    workstream: param("workstream"),
+    program: param("program"),
     overdue: param("terlambat") === "1",
     priorityOnly: param("prioritas") === "1",
     from: param("dari"),
     to: param("sampai"),
     sort:
-      param("urut") === "prioritas"
-        ? "priority"
-        : param("urut") === "judul"
-          ? "title"
-          : param("urut") === "terbaru"
-            ? "newest"
-            : "deadline",
+      param("urut") === "diperbarui"
+        ? "updated"
+        : param("urut") === "prioritas"
+          ? "priority"
+          : param("urut") === "judul"
+            ? "title"
+            : param("urut") === "terbaru"
+              ? "newest"
+              : "deadline",
     dir: param("arah") === "turun" ? "desc" : "asc",
     view: initialView,
     q: param("cari"),
   };
+
+  const workstreams = workstreamsRes.error ? [] : ((workstreamsRes.data ?? []) as TaskWorkstream[]);
+  const workstreamMigrationReady = !workstreamsRes.error;
 
   const workLogs = workLogsRes.error ? [] : workLogsRes.data;
   const workLogAttachments =
@@ -139,6 +153,8 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
       sprints={(sprintsRes.data ?? []) as Sprint[]}
       programs={programsRes.data ?? []}
       kpis={(kpisRes.data ?? []) as KpiChoice[]}
+      workstreams={workstreams}
+      workstreamMigrationReady={workstreamMigrationReady}
       scope={scope}
       notes={notesRes.data}
       reminders={remindersRes.data ?? []}

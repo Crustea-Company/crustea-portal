@@ -19,10 +19,11 @@ export type Product = {
   notes: string | null;
   valid_from: string;
   valid_to: string | null;
+  updated_at?: string;
 };
 
 export const PRODUCT_COLUMNS =
-  "id, code, name, type, price, hpp, commission_pct, max_discount, bundle_items, promo_price, notes, valid_from, valid_to";
+  "id, code, name, type, price, hpp, commission_pct, max_discount, bundle_items, promo_price, notes, valid_from, valid_to, updated_at";
 
 // Angka dari Supabase (numeric) bisa berupa string; disamakan jadi number.
 export function toProduct(row: Record<string, unknown>): Product {

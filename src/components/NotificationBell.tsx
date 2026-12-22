@@ -24,6 +24,7 @@ const LABEL_STYLE: Record<NotificationItem["kind"], string> = {
   event: "bg-emerald-100 text-emerald-800",
   leave: "bg-sky-100 text-sky-800",
   mention: "bg-brand-100 text-brand-900",
+  dm: "bg-sky-100 text-sky-900",
 };
 
 export default function NotificationBell({ pushKey }: { pushKey: string | null }) {

@@ -17,6 +17,7 @@ import {
   STATUS_LABEL,
   STATUS_ORDER,
   STATUS_STYLE,
+  canCreateInDept,
   canDeleteTask,
   canEditTask,
   compareTasks,
@@ -31,6 +32,16 @@ import {
   type TaskStatus,
 } from "@/lib/tasks";
 import {
+  canManageWorkstreams,
+  collectWorkstreamGroups,
+  findWorkstreamMeta,
+  workstreamColorStyle,
+  workstreamKey,
+  type TaskWorkstream,
+  type WorkstreamColor,
+} from "@/lib/task-workstreams";
+import { canManagePeriods } from "@/lib/task-periods";
+import {
   defaultTaskLogActivity,
   formatCompactMinutes,
   groupLogsByTask,
@@ -38,32 +49,47 @@ import {
   type TaskWorkLog,
 } from "@/lib/task-logs";
 import type { ModuleAttachmentRow } from "@/lib/module-attachments";
-import { deleteTask, updateTaskStatus } from "./actions";
+import { deleteTask, updateTaskStatus, updateTaskWorkstream } from "./actions";
 import BulkBar from "./BulkBar";
 import BulkTaskSheet from "./BulkTaskSheet";
+import PeriodManagerModal from "./PeriodManagerModal";
+import QuickAddCard from "./QuickAddCard";
 import QuickTaskLogModal from "./QuickTaskLogModal";
 import TaskDetailDrawer from "./TaskDetailDrawer";
 import TaskForm from "./TaskForm";
+import WorkstreamManagerModal from "./WorkstreamManagerModal";
 
 export type Filters = {
   dept: string;
   sprint: string;
   pic: string; // "" = semua, "saya" = saya (PIC/support), atau id karyawan
   status: "" | TaskStatus;
+  workstream: string; // "" = semua, "__tanpa__" = tanpa workstream, atau normalized key
+  program: string; // "" = semua, "__tanpa__" = tanpa program, atau program id
   overdue: boolean;
   priorityOnly: boolean;
   from: string;
   to: string;
   sort: TaskSort;
   dir: SortDir;
-  view: "list" | "kanban" | "pic";
+  view: "list" | "workstream" | "kanban" | "pic";
   q: string;
 };
 
-type GroupBy = "dept" | "status" | "none";
+type GroupBy = "workstream" | "dept" | "program" | "kpi" | "status" | "none";
+type KanbanSwimlane = "none" | "workstream" | "program" | "dept";
+
+type NewTaskPreset = {
+  isNew: true;
+  deptCode?: string;
+  status?: TaskStatus;
+  workstream?: string;
+  programId?: string | null;
+};
 
 const VIEWS: { key: Filters["view"]; label: string }[] = [
   { key: "list", label: "Daftar" },
+  { key: "workstream", label: "Workstream" },
   { key: "kanban", label: "Kanban" },
   { key: "pic", label: "Per PIC" },
 ];
@@ -79,6 +105,8 @@ type Props = {
   sprints: Sprint[];
   programs: { id: string; name: string }[];
   kpis?: KpiChoice[];
+  workstreams?: TaskWorkstream[];
+  workstreamMigrationReady?: boolean;
   me: Pick<Employee, "id" | "app_role" | "dept_code">;
   today: string;
   scope: string;
@@ -107,12 +135,17 @@ function toQuery(filters: Filters): URLSearchParams {
   qs.set("sprint", filters.sprint);
   if (filters.pic) qs.set("pic", filters.pic);
   if (filters.status) qs.set("status", filters.status);
+  if (filters.workstream) qs.set("workstream", filters.workstream);
+  if (filters.program) qs.set("program", filters.program);
   if (filters.overdue) qs.set("terlambat", "1");
   if (filters.priorityOnly) qs.set("prioritas", "1");
   if (filters.from) qs.set("dari", filters.from);
   if (filters.to) qs.set("sampai", filters.to);
   if (filters.sort !== "deadline") {
-    qs.set("urut", { priority: "prioritas", title: "judul", newest: "terbaru" }[filters.sort]);
+    qs.set(
+      "urut",
+      { updated: "diperbarui", priority: "prioritas", title: "judul", newest: "terbaru" }[filters.sort],
+    );
   }
   if (filters.dir === "desc") qs.set("arah", "turun");
   if (filters.view !== "list") qs.set("tampilan", filters.view);
@@ -133,10 +166,12 @@ function initials(full: string): string {
 }
 
 export default function TaskBoard(props: Props) {
-  const { departments, sprints, programs, kpis = [], me, today, employees } = props;
+  const { departments, programs, kpis = [], me, today, employees } = props;
   const router = useRouter();
 
   const [tasks, setTasks] = useState<Task[]>(props.tasks);
+  const [sprints, setSprints] = useState<Sprint[]>(props.sprints);
+  const [workstreams, setWorkstreams] = useState<TaskWorkstream[]>(() => props.workstreams ?? []);
   const [workLogs, setWorkLogs] = useState<TaskWorkLog[]>(props.workLogs);
   const [logAttachments, setLogAttachments] = useState<Record<string, ModuleAttachmentRow[]>>(
     () => props.workLogAttachments ?? {},
@@ -155,6 +190,8 @@ export default function TaskBoard(props: Props) {
     sprint: props.initial.sprint ?? String(defaultSprint(sprints, today)?.id ?? "semua"),
     pic: props.initial.pic ?? "",
     status: props.initial.status ?? "",
+    workstream: props.initial.workstream ?? "",
+    program: props.initial.program ?? "",
     overdue: props.initial.overdue ?? false,
     priorityOnly: props.initial.priorityOnly ?? false,
     from: props.initial.from ?? "",
@@ -167,16 +204,33 @@ export default function TaskBoard(props: Props) {
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
     setFilters((f) => ({ ...f, [key]: value }));
 
-  const [groupBy, setGroupBy] = useState<GroupBy>(() => (props.initial.pic === "saya" ? "none" : "dept"));
+  const [groupBy, setGroupBy] = useState<GroupBy>(() =>
+    props.initial.dept ? "workstream" : props.initial.pic === "saya" ? "none" : "dept",
+  );
+  const [kanbanSwimlane, setKanbanSwimlane] = useState<KanbanSwimlane>("none");
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [dragTaskId, setDragTaskId] = useState<string | null>(null);
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
+  const [showWorkstreamModal, setShowWorkstreamModal] = useState(false);
+  const [showPeriodModal, setShowPeriodModal] = useState(false);
+  const [hideEmptyWsCols, setHideEmptyWsCols] = useState(true);
+  const [showLegacyWsPills, setShowLegacyWsPills] = useState(false);
+
   const [showMoreFilters, setShowMoreFilters] = useState(
-    Boolean(props.initial.status || props.initial.from || props.initial.to || (props.initial.pic && props.initial.pic !== "saya")),
+    Boolean(
+      props.initial.status ||
+        props.initial.program ||
+        props.initial.from ||
+        props.initial.to ||
+        (props.initial.pic && props.initial.pic !== "saya"),
+    ),
   );
   const [showExcel, setShowExcel] = useState(false);
 
   const [detailTaskId, setDetailTaskId] = useState<string | null>(null);
   const [quickLogTask, setQuickLogTask] = useState<Task | null>(null);
   const [donePromptTask, setDonePromptTask] = useState<Task | null>(null);
-  const [editing, setEditing] = useState<Task | "new" | null>(null);
+  const [editing, setEditing] = useState<Task | NewTaskPreset | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [flashTaskId, setFlashTaskId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -267,6 +321,7 @@ export default function TaskBoard(props: Props) {
   }, [covered, filters.sprint]);
 
   const changeStatus = useCallback((task: Task, status: TaskStatus) => {
+    if (task.status === status) return;
     const previous = task.status;
     setMessage(null);
     setTasks((ts) => ts.map((t) => (t.id === task.id ? { ...t, status } : t)));
@@ -283,6 +338,29 @@ export default function TaskBoard(props: Props) {
         setDonePromptTask({ ...task, status: "done" });
       }
     });
+  }, []);
+
+  const changeWorkstream = useCallback((task: Task, nextWorkstream: string | null) => {
+    const clean = (nextWorkstream ?? "").trim() || null;
+    if (workstreamKey(task.workstream) === workstreamKey(clean)) return;
+    const previous = task.workstream;
+    setMessage(null);
+    setTasks((ts) => ts.map((t) => (t.id === task.id ? { ...t, workstream: clean } : t)));
+    startTransition(async () => {
+      const result = await updateTaskWorkstream(task.id, clean);
+      if (!result.ok) {
+        setTasks((ts) => ts.map((t) => (t.id === task.id ? { ...t, workstream: previous } : t)));
+        setMessage({ ok: false, text: result.message });
+        return;
+      }
+      setFlashTaskId(task.id);
+    });
+  }, []);
+
+  const handleQuickCreated = useCallback((task: Task) => {
+    setTasks((ts) => [task, ...ts]);
+    setFlashTaskId(task.id);
+    setMessage({ ok: true, text: `Tugas ${task.code ?? ""} "${task.title}" ditambahkan.` });
   }, []);
 
   const removeTask = useCallback((task: Task) => {
@@ -309,6 +387,28 @@ export default function TaskBoard(props: Props) {
     [tasks, filters.sprint],
   );
 
+  // Jumlah tugas per workstream untuk modal Arti Warna & Kelola Workstream.
+  const taskCountByWsKey = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const t of sprintTasks) {
+      const k = workstreamKey(t.workstream);
+      if (!k) continue;
+      const full = `${t.dept_code}::${k}`;
+      m.set(full, (m.get(full) ?? 0) + 1);
+    }
+    return m;
+  }, [sprintTasks]);
+
+  const wsGroupsInScope = useMemo(
+    () => collectWorkstreamGroups(workstreams, sprintTasks, filters.dept),
+    [workstreams, sprintTasks, filters.dept],
+  );
+
+  const wsMetaOf = useCallback(
+    (task: Pick<Task, "dept_code" | "workstream">) => findWorkstreamMeta(workstreams, task.dept_code, task.workstream),
+    [workstreams],
+  );
+
   const isMyTask = useCallback(
     (t: Task) => t.task_people.some((p) => p.employee_id === me.id),
     [me.id],
@@ -332,7 +432,8 @@ export default function TaskBoard(props: Props) {
   }, [tasks, employees]);
 
   const terms = useMemo(() => searchTerms(filters.q), [filters.q]);
-  const visible = useMemo(() => {
+  // Tugas yang lolos semua filter KECUALI filter workstream (dipakai untuk menghitung jumlah badge legenda warna).
+  const preWorkstreamVisible = useMemo(() => {
     const matches = (t: Task) => {
       if (terms.length === 0) return true;
       const people = t.task_people.map((p) => nameOf(p.employee_id)).join(" ");
@@ -350,12 +451,30 @@ export default function TaskBoard(props: Props) {
             : t.task_people.some((p) => p.role === "pic" && p.employee_id === filters.pic),
       )
       .filter((t) => !filters.status || t.status === filters.status)
+      .filter((t) =>
+        !filters.program
+          ? true
+          : filters.program === "__tanpa__"
+            ? !t.program_id
+            : t.program_id === filters.program,
+      )
       .filter((t) => !filters.overdue || isOverdue(t, today))
       .filter((t) => !filters.priorityOnly || t.is_priority)
       .filter((t) => !filters.from || (!!t.deadline && t.deadline >= filters.from))
-      .filter((t) => !filters.to || (!!t.deadline && t.deadline <= filters.to))
-      .sort((a, b) => compareTasks(a, b, filters.sort, filters.dir));
+      .filter((t) => !filters.to || (!!t.deadline && t.deadline <= filters.to));
   }, [sprintTasks, filters, me.id, today, terms, nameOf]);
+
+  const visible = useMemo(() => {
+    return preWorkstreamVisible
+      .filter((t) =>
+        !filters.workstream
+          ? true
+          : filters.workstream === "__tanpa__"
+            ? !workstreamKey(t.workstream)
+            : workstreamKey(t.workstream) === filters.workstream,
+      )
+      .sort((a, b) => compareTasks(a, b, filters.sort, filters.dir));
+  }, [preWorkstreamVisible, filters.workstream, filters.sort, filters.dir]);
 
   const overdueCount = visible.filter((t) => isOverdue(t, today)).length;
   const visibleLoggedMinutes = visible.reduce(
@@ -366,11 +485,38 @@ export default function TaskBoard(props: Props) {
   const extraFilterCount = [
     filters.pic && filters.pic !== "saya",
     filters.status,
+    filters.program,
     filters.from,
     filters.to,
-    filters.sort !== "deadline",
     filters.dir !== "asc",
   ].filter(Boolean).length;
+
+  const hasResettableFilters =
+    extraFilterCount > 0 ||
+    Boolean(filters.q.trim()) ||
+    Boolean(filters.dept) ||
+    Boolean(filters.workstream) ||
+    filters.overdue ||
+    filters.priorityOnly ||
+    filters.sort !== "deadline";
+
+  const resetFilters = () => {
+    setFilters((f) => ({
+      ...f,
+      q: "",
+      dept: "",
+      workstream: "",
+      pic: "",
+      status: "",
+      program: "",
+      overdue: false,
+      priorityOnly: false,
+      from: "",
+      to: "",
+      sort: "deadline",
+      dir: "asc",
+    }));
+  };
 
   const activeFocus: "mine" | "all" | "overdue" | "priority" = filters.overdue
     ? "overdue"
@@ -388,27 +534,317 @@ export default function TaskBoard(props: Props) {
       priorityOnly: mode === "priority",
     }));
     if (mode === "mine") setGroupBy("none");
-    else if (mode === "all") setGroupBy("dept");
+    else if (mode === "all") setGroupBy(filters.dept ? "workstream" : "dept");
   };
 
-  // Grouping untuk tampilan Daftar.
-  const listGroups = useMemo(() => {
+  const changeDept = (dept: string) => {
+    setFilters((f) => ({ ...f, dept, workstream: "" }));
+    if (dept && groupBy === "dept") setGroupBy("workstream");
+    else if (!dept && groupBy === "workstream" && filters.pic !== "saya") setGroupBy("dept");
+  };
+
+  const toggleCollapse = (key: string) =>
+    setCollapsed((cur) => {
+      const next = new Set(cur);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  // Grouping untuk tampilan Daftar (mendukung 6 mode + warna + tombol tambah cepat).
+  type TaskGroupSection = {
+    key: string;
+    label: string;
+    description?: string | null;
+    color?: WorkstreamColor | null;
+    tasks: Task[];
+    preset?: NewTaskPreset;
+  };
+
+  const defaultSprintId =
+    filters.sprint !== "semua" && filters.sprint !== "tanpa" ? Number(filters.sprint) : null;
+  const quickDeptCode =
+    filters.dept && canCreateInDept(filters.dept, me)
+      ? filters.dept
+      : (me.dept_code ?? departments[0]?.code ?? "TO");
+
+  const listGroups = useMemo<TaskGroupSection[]>(() => {
     if (groupBy === "none") return [{ key: "all", label: "", tasks: visible }];
     if (groupBy === "status") {
       return STATUS_ORDER.map((s) => ({
-        key: s,
+        key: `status:${s}`,
         label: STATUS_LABEL[s],
         tasks: visible.filter((t) => t.status === s),
+        preset: { isNew: true as const, deptCode: quickDeptCode, status: s },
       })).filter((g) => g.tasks.length > 0);
+    }
+    if (groupBy === "workstream") {
+      const byKey = new Map<string, Task[]>();
+      for (const t of visible) {
+        const k = workstreamKey(t.workstream);
+        byKey.set(k, [...(byKey.get(k) ?? []), t]);
+      }
+      const sections: TaskGroupSection[] = [];
+      for (const g of wsGroupsInScope) {
+        const list = byKey.get(g.key) ?? [];
+        if (list.length === 0) continue;
+        sections.push({
+          key: `ws:${g.key}`,
+          label: g.name,
+          description: g.description,
+          color: g.color,
+          tasks: list,
+          preset: {
+            isNew: true,
+            deptCode: g.dept_code && canCreateInDept(g.dept_code, me) ? g.dept_code : quickDeptCode,
+            workstream: g.name,
+          },
+        });
+      }
+      const ungrouped = byKey.get("") ?? [];
+      if (ungrouped.length > 0) {
+        sections.push({
+          key: "ws:__tanpa__",
+          label: "Tanpa workstream",
+          color: "slate",
+          tasks: ungrouped,
+          preset: { isNew: true, deptCode: quickDeptCode, workstream: "" },
+        });
+      }
+      return sections;
+    }
+    if (groupBy === "program") {
+      const sections: TaskGroupSection[] = programs
+        .map((p) => ({
+          key: `prog:${p.id}`,
+          label: p.name,
+          tasks: visible.filter((t) => t.program_id === p.id),
+          preset: { isNew: true as const, deptCode: quickDeptCode, programId: p.id },
+        }))
+        .filter((g) => g.tasks.length > 0);
+      const noProg = visible.filter((t) => !t.program_id);
+      if (noProg.length > 0) {
+        sections.push({
+          key: "prog:__tanpa__",
+          label: "Tanpa program",
+          tasks: noProg,
+          preset: { isNew: true, deptCode: quickDeptCode, programId: null },
+        });
+      }
+      return sections;
+    }
+    if (groupBy === "kpi") {
+      const sections: TaskGroupSection[] = kpis
+        .map((k) => ({
+          key: `kpi:${k.id}`,
+          label: kpiChoiceLabel(k),
+          tasks: visible.filter((t) => t.kpi_item_id === k.id),
+        }))
+        .filter((g) => g.tasks.length > 0);
+      const noKpi = visible.filter((t) => t.kpi_item_id == null);
+      if (noKpi.length > 0) {
+        sections.push({
+          key: "kpi:__tanpa__",
+          label: "Belum terhubung KPI",
+          tasks: noKpi,
+        });
+      }
+      return sections;
     }
     return departments
       .map((d) => ({
-        key: d.code,
+        key: `dept:${d.code}`,
         label: `${d.code} · ${d.name}`,
         tasks: visible.filter((t) => t.dept_code === d.code),
+        preset: canCreateInDept(d.code, me) ? { isNew: true as const, deptCode: d.code } : undefined,
       }))
       .filter((g) => g.tasks.length > 0);
-  }, [groupBy, visible, departments]);
+  }, [groupBy, visible, departments, wsGroupsInScope, programs, kpis, quickDeptCode, me]);
+
+  // Sekat (Swimlane) untuk tampilan Kanban.
+  const kanbanLanes = useMemo<TaskGroupSection[]>(() => {
+    if (kanbanSwimlane === "none") return [{ key: "all", label: "", tasks: visible }];
+    if (kanbanSwimlane === "workstream") {
+      const byKey = new Map<string, Task[]>();
+      for (const t of visible) {
+        const k = workstreamKey(t.workstream);
+        byKey.set(k, [...(byKey.get(k) ?? []), t]);
+      }
+      const lanes: TaskGroupSection[] = [];
+      for (const g of wsGroupsInScope) {
+        const list = byKey.get(g.key) ?? [];
+        if (list.length === 0) continue;
+        lanes.push({
+          key: `lane-ws:${g.key}`,
+          label: g.name,
+          description: g.description,
+          color: g.color,
+          tasks: list,
+          preset: {
+            isNew: true,
+            deptCode: g.dept_code && canCreateInDept(g.dept_code, me) ? g.dept_code : quickDeptCode,
+            workstream: g.name,
+          },
+        });
+      }
+      const ungrouped = byKey.get("") ?? [];
+      if (ungrouped.length > 0) {
+        lanes.push({
+          key: "lane-ws:__tanpa__",
+          label: "Tanpa workstream",
+          color: "slate",
+          tasks: ungrouped,
+          preset: { isNew: true, deptCode: quickDeptCode, workstream: "" },
+        });
+      }
+      return lanes;
+    }
+    if (kanbanSwimlane === "program") {
+      const lanes: TaskGroupSection[] = programs
+        .map((p) => ({
+          key: `lane-prog:${p.id}`,
+          label: p.name,
+          tasks: visible.filter((t) => t.program_id === p.id),
+          preset: { isNew: true as const, deptCode: quickDeptCode, programId: p.id },
+        }))
+        .filter((g) => g.tasks.length > 0);
+      const noProg = visible.filter((t) => !t.program_id);
+      if (noProg.length > 0) {
+        lanes.push({
+          key: "lane-prog:__tanpa__",
+          label: "Tanpa program",
+          tasks: noProg,
+          preset: { isNew: true, deptCode: quickDeptCode, programId: null },
+        });
+      }
+      return lanes;
+    }
+    return departments
+      .map((d) => ({
+        key: `lane-dept:${d.code}`,
+        label: `${d.code} · ${d.name}`,
+        tasks: visible.filter((t) => t.dept_code === d.code),
+        preset: canCreateInDept(d.code, me) ? { isNew: true as const, deptCode: d.code } : undefined,
+      }))
+      .filter((g) => g.tasks.length > 0);
+  }, [kanbanSwimlane, visible, wsGroupsInScope, programs, departments, quickDeptCode, me]);
+
+  // Kolom papan Per Workstream (ala Trello).
+  const allWorkstreamColumns = useMemo(() => {
+    const byKey = new Map<string, Task[]>();
+    for (const t of visible) {
+      const k = workstreamKey(t.workstream);
+      byKey.set(k, [...(byKey.get(k) ?? []), t]);
+    }
+    // Bila user sedang memfilter 1 workstream saja, tampilkan kolom yang dipilih saja.
+    const cols: {
+      key: string;
+      name: string;
+      workstreamValue: string | null;
+      color: WorkstreamColor;
+      description: string | null;
+      deptCode: string;
+      official: boolean;
+      tasks: Task[];
+    }[] = [];
+
+    for (const g of wsGroupsInScope) {
+      if (filters.workstream && filters.workstream !== g.key) continue;
+      // Saat "Semua departemen" dipilih, sembunyikan kolom kosong agar papan tidak melebar 35 kolom kosong.
+      const colTasks = byKey.get(g.key) ?? [];
+      if (!filters.dept && colTasks.length === 0) continue;
+      cols.push({
+        key: g.key,
+        name: filters.dept ? g.name : `${g.dept_code ?? ""} · ${g.name}`.replace(/^ · /, ""),
+        workstreamValue: g.name,
+        color: g.color,
+        description: g.description,
+        deptCode: g.dept_code && canCreateInDept(g.dept_code, me) ? g.dept_code : quickDeptCode,
+        official: g.official,
+        tasks: colTasks,
+      });
+    }
+
+    const ungrouped = byKey.get("") ?? [];
+    if ((!filters.workstream || filters.workstream === "__tanpa__") && (ungrouped.length > 0 || cols.length === 0)) {
+      cols.push({
+        key: "__tanpa__",
+        name: "Tanpa workstream",
+        workstreamValue: null,
+        color: "slate",
+        description: "Tugas yang belum masuk ke kategori workstream mana pun",
+        deptCode: quickDeptCode,
+        official: false,
+        tasks: ungrouped,
+      });
+    }
+    return cols;
+  }, [wsGroupsInScope, visible, filters.workstream, filters.dept, quickDeptCode, me]);
+
+  const emptyWsColCount = useMemo(
+    () => allWorkstreamColumns.filter((c) => c.tasks.length === 0).length,
+    [allWorkstreamColumns],
+  );
+  const nonEmptyWsColCount = allWorkstreamColumns.length - emptyWsColCount;
+
+  // Secara default sembunyikan kolom kosong bila sudah ada kolom terisi (dan tidak sedang drag kartu).
+  const workstreamColumns = useMemo(() => {
+    if (!hideEmptyWsCols || nonEmptyWsColCount === 0 || Boolean(filters.workstream)) {
+      return allWorkstreamColumns;
+    }
+    return allWorkstreamColumns.filter((c) => c.tasks.length > 0);
+  }, [allWorkstreamColumns, hideEmptyWsCols, nonEmptyWsColCount, filters.workstream]);
+
+  const handleDragStart = (task: Task, e: React.DragEvent) => {
+    if (!canEditTask(task, me)) return;
+    setDragTaskId(task.id);
+    e.dataTransfer.setData("text/plain", task.id);
+    e.dataTransfer.effectAllowed = "move";
+  };
+
+  const handleDragEnd = () => {
+    setDragTaskId(null);
+    setDragOverKey(null);
+  };
+
+  const handleDropStatus = (targetStatus: TaskStatus, e: React.DragEvent, targetWorkstream?: string | null) => {
+    e.preventDefault();
+    const id = dragTaskId || e.dataTransfer.getData("text/plain");
+    setDragTaskId(null);
+    setDragOverKey(null);
+    if (!id) return;
+    const task = tasks.find((t) => t.id === id);
+    if (!task || !canEditTask(task, me)) return;
+    if (task.status !== targetStatus) changeStatus(task, targetStatus);
+    if (targetWorkstream !== undefined && workstreamKey(task.workstream) !== workstreamKey(targetWorkstream)) {
+      changeWorkstream(task, targetWorkstream);
+    }
+  };
+
+  const handleDropWorkstream = (targetWorkstream: string | null, e: React.DragEvent) => {
+    e.preventDefault();
+    const id = dragTaskId || e.dataTransfer.getData("text/plain");
+    setDragTaskId(null);
+    setDragOverKey(null);
+    if (!id) return;
+    const task = tasks.find((t) => t.id === id);
+    if (!task || !canEditTask(task, me)) return;
+    changeWorkstream(task, targetWorkstream);
+  };
+
+  const activeCollapsibleKeys =
+    filters.view === "list" && groupBy !== "none"
+      ? listGroups.map((g) => g.key)
+      : filters.view === "kanban" && kanbanSwimlane !== "none"
+        ? kanbanLanes.map((g) => g.key)
+        : [];
+  const allCollapsed =
+    activeCollapsibleKeys.length > 0 && activeCollapsibleKeys.every((k) => collapsed.has(k));
+
+  const toggleAllCollapsed = () => {
+    if (allCollapsed) setCollapsed(new Set());
+    else setCollapsed(new Set(activeCollapsibleKeys));
+  };
 
   const toggleSelect = (id: string) =>
     setSelected((cur) => {
@@ -470,11 +906,32 @@ export default function TaskBoard(props: Props) {
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setEditing("new")}
+            onClick={() => setEditing({ isNew: true, deptCode: quickDeptCode })}
             className="rounded-lg bg-brand-700 px-3.5 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-800"
           >
             + Tambah tugas
           </button>
+          <button
+            type="button"
+            onClick={() => setShowWorkstreamModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <span className="inline-flex gap-0.5" aria-hidden="true">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span className="h-2 w-2 rounded-full bg-blue-500" />
+              <span className="h-2 w-2 rounded-full bg-rose-500" />
+            </span>
+            <span>{canManageWorkstreams(me, filters.dept || undefined) ? "Workstream" : "Arti warna"}</span>
+          </button>
+          {canManagePeriods(me) && (
+            <button
+              type="button"
+              onClick={() => setShowPeriodModal(true)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Periode
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -613,23 +1070,23 @@ export default function TaskBoard(props: Props) {
             className={`${control} min-w-[180px] flex-1`}
           />
           <select
-            aria-label="Sprint"
+            aria-label="Periode"
             value={filters.sprint}
             onChange={(e) => changeSprint(e.target.value)}
             className={`${control} max-w-[230px]`}
           >
-            <option value="semua">Semua sprint</option>
+            <option value="semua">Semua periode</option>
             {sprints.map((s) => (
               <option key={s.id} value={String(s.id)}>
                 {s.name}
               </option>
             ))}
-            <option value="tanpa">Tanpa sprint</option>
+            <option value="tanpa">Tanpa periode</option>
           </select>
           <select
             aria-label="Departemen"
             value={filters.dept}
-            onChange={(e) => set("dept", e.target.value)}
+            onChange={(e) => changeDept(e.target.value)}
             className={`${control} max-w-[190px]`}
           >
             <option value="">Semua departemen</option>
@@ -640,34 +1097,179 @@ export default function TaskBoard(props: Props) {
             ))}
           </select>
 
+          {wsGroupsInScope.length > 0 && (
+            <select
+              aria-label="Workstream"
+              value={filters.workstream}
+              onChange={(e) => set("workstream", e.target.value)}
+              className={`${control} max-w-[200px]`}
+            >
+              <option value="">Semua workstream</option>
+              {wsGroupsInScope.map((w) => (
+                <option key={w.key} value={w.key}>
+                  {filters.dept ? w.name : `${w.dept_code ?? ""} · ${w.name}`.replace(/^ · /, "")}
+                </option>
+              ))}
+              <option value="__tanpa__">Tanpa workstream</option>
+            </select>
+          )}
+
           {filters.view === "list" && (
             <select
               aria-label="Kelompokkan daftar"
               value={groupBy}
-              onChange={(e) => setGroupBy(e.target.value as GroupBy)}
+              onChange={(e) => {
+                setGroupBy(e.target.value as GroupBy);
+                setCollapsed(new Set());
+              }}
               className={control}
             >
+              <option value="workstream">Kelompok: Workstream</option>
               <option value="dept">Kelompok: Departemen</option>
+              <option value="program">Kelompok: Program</option>
+              <option value="kpi">Kelompok: KPI</option>
               <option value="status">Kelompok: Status</option>
               <option value="none">Tanpa kelompok</option>
             </select>
           )}
 
+          {filters.view === "kanban" && (
+            <select
+              aria-label="Sekat papan Kanban"
+              value={kanbanSwimlane}
+              onChange={(e) => {
+                setKanbanSwimlane(e.target.value as KanbanSwimlane);
+                setCollapsed(new Set());
+              }}
+              className={control}
+            >
+              <option value="none">Sekat: Tanpa sekat</option>
+              <option value="workstream">Sekat: Workstream</option>
+              <option value="program">Sekat: Program</option>
+              <option value="dept">Sekat: Departemen</option>
+            </select>
+          )}
+
+          {activeCollapsibleKeys.length > 1 && (
+            <button
+              type="button"
+              onClick={toggleAllCollapsed}
+              className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              {allCollapsed ? "Buka semua" : "Lipat semua"}
+            </button>
+          )}
+
+          <select
+            aria-label="Urutkan berdasarkan"
+            value={filters.sort}
+            onChange={(e) => set("sort", e.target.value as TaskSort)}
+            className={`${control} text-xs font-semibold text-slate-700`}
+          >
+            <option value="deadline">Urut: Deadline</option>
+            <option value="updated">Urut: Terakhir diperbarui</option>
+            <option value="priority">Urut: Prioritas</option>
+            <option value="title">Urut: Judul A-Z</option>
+            <option value="newest">Urut: Terbaru dibuat</option>
+          </select>
+
           <button
             type="button"
             onClick={() => setShowMoreFilters((v) => !v)}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+            aria-expanded={showMoreFilters}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
               showMoreFilters || extraFilterCount > 0
-                ? "border-brand-600 bg-brand-50 text-brand-800"
+                ? "border-brand-600 bg-brand-50 text-brand-900"
                 : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
             }`}
           >
-            <span>Filter lain</span>
-            {extraFilterCount > 0 && (
-              <span className="rounded-full bg-brand-700 px-1.5 text-[10px] text-white">{extraFilterCount}</span>
-            )}
+            <span aria-hidden>⛃</span>
+            <span>Filter{extraFilterCount > 0 ? ` (${extraFilterCount})` : ""}</span>
           </button>
+
+          {hasResettableFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+            >
+              Reset
+            </button>
+          )}
         </div>
+
+        {/* Strip Legenda & Filter Cepat Warna Workstream saat 1 departemen dipilih (ala Trello) */}
+        {filters.dept && wsGroupsInScope.length > 0 && (() => {
+          const officialWs = wsGroupsInScope.filter((w) => w.official);
+          const legacyWs = wsGroupsInScope.filter((w) => !w.official);
+          const selectedIsLegacy = legacyWs.some((w) => w.key === filters.workstream);
+          const shownWs = showLegacyWsPills || selectedIsLegacy || officialWs.length === 0 ? wsGroupsInScope : officialWs;
+          const noWsCount = preWorkstreamVisible.filter((t) => !workstreamKey(t.workstream)).length;
+          return (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
+              <span className="mr-0.5 text-[11px] font-semibold text-slate-500">Workstream {filters.dept}:</span>
+              <button
+                type="button"
+                onClick={() => set("workstream", "")}
+                className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                  !filters.workstream
+                    ? "border-brand-700 bg-brand-700 text-white"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                Semua ({formatNumber(preWorkstreamVisible.length)})
+              </button>
+              {shownWs.map((w) => {
+                const st = workstreamColorStyle(w.color);
+                const count = preWorkstreamVisible.filter((t) => workstreamKey(t.workstream) === w.key).length;
+                const active = filters.workstream === w.key;
+                return (
+                  <button
+                    key={w.key}
+                    type="button"
+                    title={w.description ?? w.name}
+                    onClick={() => set("workstream", active ? "" : w.key)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-all ${
+                      active
+                        ? `${st.badge} ring-2 ring-brand-600/40`
+                        : count === 0
+                          ? "border-slate-200 bg-white text-slate-500 opacity-65 hover:opacity-100"
+                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span className={`h-2 w-2 rounded-full ${st.dot}`} />
+                    <span>{w.name}</span>
+                    <span className="text-[10px] opacity-75 tabular-nums">({formatNumber(count)})</span>
+                  </button>
+                );
+              })}
+              {(noWsCount > 0 || filters.workstream === "__tanpa__") && (
+                <button
+                  type="button"
+                  onClick={() => set("workstream", filters.workstream === "__tanpa__" ? "" : "__tanpa__")}
+                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                    filters.workstream === "__tanpa__"
+                      ? "border-slate-700 bg-slate-800 text-white"
+                      : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                  }`}
+                >
+                  Tanpa workstream ({formatNumber(noWsCount)})
+                </button>
+              )}
+              {officialWs.length > 0 && legacyWs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowLegacyWsPills((v) => !v)}
+                  className="rounded-full border border-dashed border-slate-300 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  {showLegacyWsPills || selectedIsLegacy
+                    ? "Sembunyikan label lama"
+                    : `+ ${formatNumber(legacyWs.length)} label lama`}
+                </button>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Panel filter lanjutan (buka-tutup) */}
         {showMoreFilters && (
@@ -703,15 +1305,18 @@ export default function TaskBoard(props: Props) {
             </select>
 
             <select
-              aria-label="Urutkan berdasarkan"
-              value={filters.sort}
-              onChange={(e) => set("sort", e.target.value as TaskSort)}
+              aria-label="Program"
+              value={filters.program}
+              onChange={(e) => set("program", e.target.value)}
               className={control}
             >
-              <option value="deadline">Urut: Deadline</option>
-              <option value="priority">Urut: Prioritas</option>
-              <option value="title">Urut: Judul A-Z</option>
-              <option value="newest">Urut: Terbaru dibuat</option>
+              <option value="">Semua program</option>
+              {programs.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+              <option value="__tanpa__">Tanpa program</option>
             </select>
 
             <select
@@ -751,7 +1356,7 @@ export default function TaskBoard(props: Props) {
 
       {!covered && (
         <p className="anim-fade-in mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Memuat tugas untuk pilihan sprint ini…
+          Memuat tugas untuk pilihan periode ini…
         </p>
       )}
 
@@ -771,7 +1376,7 @@ export default function TaskBoard(props: Props) {
       )}
 
       {/* Konten Utama */}
-      {visible.length === 0 ? (
+      {visible.length === 0 && filters.view !== "workstream" && filters.view !== "kanban" ? (
         <div
           key={`${activeFocus}-${filters.view}-empty`}
           className="anim-fade-in rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500"
@@ -779,93 +1384,375 @@ export default function TaskBoard(props: Props) {
           Tidak ada tugas yang cocok dengan filter ini.
         </div>
       ) : filters.view === "list" ? (
-        <div key={`${activeFocus}-list-${groupBy}`} className="anim-page-in flex flex-col gap-5">
-          {listGroups.map((g) => (
-            <section key={g.key}>
-              {g.label && (
-                <h2 className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
-                  <span>{g.label}</span>
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold normal-case text-slate-600">
-                    {formatNumber(g.tasks.length)}
-                  </span>
-                </h2>
-              )}
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs divide-y divide-slate-100">
-                {g.tasks.map((t) => (
-                  <TaskListRow
-                    key={t.id}
-                    task={t}
-                    notesCount={(notesByTask.get(t.id) ?? []).length}
-                    hasReminder={reminders.has(t.id)}
-                    logSummary={logsByTask.get(t.id)}
-                    today={today}
-                    me={me}
-                    nameOf={nameOf}
-                    highlight={terms}
-                    highlighted={highlightId === t.id}
-                    flashing={flashTaskId === t.id}
-                    selectMode={selectMode}
-                    selected={selected.has(t.id)}
-                    onToggleSelect={() => toggleSelect(t.id)}
-                    onChangeStatus={(s) => changeStatus(t, s)}
-                    onOpenDetail={() => setDetailTaskId(t.id)}
-                    onOpenQuickLog={() => setQuickLogTask(t)}
-                    timerState={timerStateOf(t.id)}
-                    onTimerClick={() => handleTaskTimer(t)}
-                  />
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      ) : filters.view === "kanban" ? (
-        /* Kanban Terpadu (4 kolom, tidak 7 papan bertumpuk) */
-        <div
-          key={`${activeFocus}-kanban`}
-          className="anim-page-in -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0"
-        >
-          {STATUS_ORDER.map((status) => {
-            const col = visible.filter((t) => t.status === status);
+        <div key={`${activeFocus}-list-${groupBy}`} className="anim-page-in flex flex-col gap-4">
+          {listGroups.map((g) => {
+            const isCollapsed = Boolean(g.label) && collapsed.has(g.key);
+            const wsStyle = g.color ? workstreamColorStyle(g.color) : null;
             return (
-              <div
-                key={status}
-                className="flex w-[84%] shrink-0 snap-start flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50/90 p-2.5 sm:w-[46%] lg:w-auto"
-              >
-                <div className="flex items-center justify-between px-1">
-                  <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${STATUS_STYLE[status]}`}>
-                    {STATUS_LABEL[status]}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-500">{formatNumber(col.length)}</span>
-                </div>
-                <div className="flex flex-col gap-2">
-                  {col.map((t) => (
-                    <KanbanCard
-                      key={t.id}
-                      task={t}
-                      notesCount={(notesByTask.get(t.id) ?? []).length}
-                      logSummary={logsByTask.get(t.id)}
-                      today={today}
-                      me={me}
-                      nameOf={nameOf}
-                      highlight={terms}
-                      flashing={flashTaskId === t.id}
-                      selectMode={selectMode}
-                      selected={selected.has(t.id)}
-                      onToggleSelect={() => toggleSelect(t.id)}
-                      onChangeStatus={(s) => changeStatus(t, s)}
-                      onOpenDetail={() => setDetailTaskId(t.id)}
-                      onOpenQuickLog={() => setQuickLogTask(t)}
-                      timerState={timerStateOf(t.id)}
-                      onTimerClick={() => handleTaskTimer(t)}
+              <section key={g.key}>
+                {g.label && (
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleCollapse(g.key)}
+                      title={g.description ?? "Klik untuk lipat / buka kelompok"}
+                      className="flex min-w-0 items-center gap-2 text-left text-xs font-bold uppercase tracking-wider text-slate-600 hover:text-brand-800"
+                    >
+                      <span className="inline-block w-3 text-center text-[10px] text-slate-400">
+                        {isCollapsed ? "▸" : "▾"}
+                      </span>
+                      {wsStyle && (
+                        <span className={`h-2.5 w-6 shrink-0 rounded-full ${wsStyle.bar}`} aria-hidden="true" />
+                      )}
+                      <span className="truncate">{g.label}</span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold normal-case text-slate-600 tabular-nums">
+                        {formatNumber(g.tasks.length)}
+                      </span>
+                    </button>
+                    {g.preset && (
+                      <button
+                        type="button"
+                        onClick={() => setEditing(g.preset!)}
+                        className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-50"
+                      >
+                        + Tambah
+                      </button>
+                    )}
+                  </div>
+                )}
+                {!isCollapsed && (
+                  <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs divide-y divide-slate-100">
+                    {g.tasks.map((t) => (
+                      <TaskListRow
+                        key={t.id}
+                        task={t}
+                        wsMeta={wsMetaOf(t)}
+                        hideWorkstreamBadge={groupBy === "workstream"}
+                        notesCount={(notesByTask.get(t.id) ?? []).length}
+                        hasReminder={reminders.has(t.id)}
+                        logSummary={logsByTask.get(t.id)}
+                        today={today}
+                        me={me}
+                        nameOf={nameOf}
+                        highlight={terms}
+                        highlighted={highlightId === t.id}
+                        flashing={flashTaskId === t.id}
+                        selectMode={selectMode}
+                        selected={selected.has(t.id)}
+                        onToggleSelect={() => toggleSelect(t.id)}
+                        onChangeStatus={(s) => changeStatus(t, s)}
+                        onOpenDetail={() => setDetailTaskId(t.id)}
+                        onOpenQuickLog={() => setQuickLogTask(t)}
+                        timerState={timerStateOf(t.id)}
+                        onTimerClick={() => handleTaskTimer(t)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      ) : filters.view === "workstream" ? (
+        /* Papan Per Workstream (Kolom ke samping ala Trello + Drag-and-Drop + Quick Add) */
+        <div key={`${activeFocus}-workstream-${filters.dept}`} className="anim-page-in flex flex-col gap-3">
+          {!filters.dept ? (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2 text-xs text-slate-700">
+              <span className="font-semibold text-brand-900">Papan departemen:</span>
+              {departments.map((d) => (
+                <button
+                  key={d.code}
+                  type="button"
+                  onClick={() => changeDept(d.code)}
+                  className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
+                    d.code === me.dept_code
+                      ? "border-brand-600 bg-brand-700 text-white hover:bg-brand-800"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-brand-500 hover:text-brand-800"
+                  }`}
+                >
+                  {d.code}
+                  {d.code === me.dept_code ? " (Saya)" : ""}
+                </button>
+              ))}
+              <span className="ml-auto hidden text-[11px] text-slate-500 sm:inline">
+                Seret kartu antar kolom untuk memindahkan workstream
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-1.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-slate-700">
+                  Menampilkan {formatNumber(workstreamColumns.length)} kolom
+                  {hideEmptyWsCols && emptyWsColCount > 0 && nonEmptyWsColCount > 0 && !filters.workstream
+                    ? ` terisi`
+                    : ""}
+                </span>
+                {emptyWsColCount > 0 && nonEmptyWsColCount > 0 && !filters.workstream && (
+                  <button
+                    type="button"
+                    onClick={() => setHideEmptyWsCols((v) => !v)}
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                      hideEmptyWsCols
+                        ? "border-brand-600 bg-white text-brand-800 hover:bg-brand-50"
+                        : "border-brand-700 bg-brand-700 text-white hover:bg-brand-800"
+                    }`}
+                  >
+                    {hideEmptyWsCols
+                      ? `Tampilkan ${formatNumber(emptyWsColCount)} kolom kosong`
+                      : `Sembunyikan ${formatNumber(emptyWsColCount)} kolom kosong`}
+                  </button>
+                )}
+              </div>
+              <span className="hidden text-[11px] text-slate-500 sm:inline">
+                Seret kartu antar kolom untuk memindahkan workstream
+              </span>
+            </div>
+          )}
+
+          <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-3 md:mx-0 md:scroll-px-0 md:px-0">
+            {workstreamColumns.map((col) => {
+              const wsStyle = workstreamColorStyle(col.color);
+              const dropKey = `ws-col:${col.key}`;
+              const isDragOver = dragOverKey === dropKey;
+              return (
+                <div
+                  key={col.key}
+                  onDragOver={(e) => {
+                    if (!dragTaskId) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    if (dragOverKey !== dropKey) setDragOverKey(dropKey);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverKey === dropKey) setDragOverKey(null);
+                  }}
+                  onDrop={(e) => handleDropWorkstream(col.workstreamValue, e)}
+                  className={`flex w-[86%] shrink-0 snap-start flex-col gap-2 rounded-2xl border border-t-4 p-2.5 transition-colors sm:w-[48%] md:w-76 ${wsStyle.border} ${
+                    isDragOver
+                      ? "border-brand-500 bg-brand-50/70 ring-2 ring-brand-400/50"
+                      : "border-slate-200 bg-slate-50/90"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2 px-1">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${wsStyle.dot}`} />
+                        <h2 className="truncate text-sm font-bold text-slate-800" title={col.description ?? col.name}>
+                          {col.name}
+                        </h2>
+                      </div>
+                      {col.description && (
+                        <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">{col.description}</p>
+                      )}
+                    </div>
+                    <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-600 shadow-2xs tabular-nums">
+                      {formatNumber(col.tasks.length)}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    {col.tasks.map((t) => (
+                      <KanbanCard
+                        key={t.id}
+                        task={t}
+                        wsMeta={wsMetaOf(t)}
+                        hideWorkstreamBadge
+                        draggable={canEditTask(t, me)}
+                        dragging={dragTaskId === t.id}
+                        onDragStart={(e) => handleDragStart(t, e)}
+                        onDragEnd={handleDragEnd}
+                        notesCount={(notesByTask.get(t.id) ?? []).length}
+                        logSummary={logsByTask.get(t.id)}
+                        today={today}
+                        me={me}
+                        nameOf={nameOf}
+                        highlight={terms}
+                        flashing={flashTaskId === t.id}
+                        selectMode={selectMode}
+                        selected={selected.has(t.id)}
+                        onToggleSelect={() => toggleSelect(t.id)}
+                        onChangeStatus={(s) => changeStatus(t, s)}
+                        onOpenDetail={() => setDetailTaskId(t.id)}
+                        onOpenQuickLog={() => setQuickLogTask(t)}
+                        timerState={timerStateOf(t.id)}
+                        onTimerClick={() => handleTaskTimer(t)}
+                      />
+                    ))}
+                    {col.tasks.length === 0 && (
+                      <p className="rounded-xl border border-dashed border-slate-200 bg-white/50 p-3 text-center text-xs text-slate-400">
+                        Belum ada tugas
+                      </p>
+                    )}
+                  </div>
+
+                  {canCreateInDept(col.deptCode, me) && (
+                    <QuickAddCard
+                      deptCode={col.deptCode}
+                      status={filters.status || "not_started"}
+                      workstream={col.workstreamValue}
+                      sprintId={defaultSprintId}
+                      programId={filters.program && filters.program !== "__tanpa__" ? filters.program : null}
+                      isPriority={filters.priorityOnly}
+                      onCreated={handleQuickCreated}
+                      onOpenFullForm={() =>
+                        setEditing({
+                          isNew: true,
+                          deptCode: col.deptCode,
+                          status: filters.status || "not_started",
+                          workstream: col.workstreamValue ?? "",
+                          programId: filters.program && filters.program !== "__tanpa__" ? filters.program : null,
+                        })
+                      }
                     />
-                  ))}
-                  {col.length === 0 && (
-                    <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400">
-                      Kosong
-                    </p>
                   )}
                 </div>
-              </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : filters.view === "kanban" ? (
+        /* Kanban (4 kolom status + opsi Sekat/Swimlane + Drag-and-Drop + Quick Add ala Trello) */
+        <div key={`${activeFocus}-kanban-${kanbanSwimlane}`} className="anim-page-in flex flex-col gap-5">
+          {kanbanLanes.map((lane) => {
+            const isCollapsed = Boolean(lane.label) && collapsed.has(lane.key);
+            const laneWsStyle = lane.color ? workstreamColorStyle(lane.color) : null;
+            const laneWorkstream =
+              kanbanSwimlane === "workstream"
+                ? lane.key === "lane-ws:__tanpa__"
+                  ? null
+                  : lane.label
+                : undefined;
+            const laneDeptCode = lane.preset?.deptCode ?? quickDeptCode;
+            const laneProgramId =
+              kanbanSwimlane === "program"
+                ? lane.preset?.programId ?? null
+                : filters.program && filters.program !== "__tanpa__"
+                  ? filters.program
+                  : null;
+            const quickWsForLane =
+              laneWorkstream !== undefined
+                ? laneWorkstream
+                : filters.workstream && filters.workstream !== "__tanpa__"
+                  ? (wsGroupsInScope.find((w) => w.key === filters.workstream)?.name ?? null)
+                  : null;
+
+            return (
+              <section key={lane.key}>
+                {lane.label && (
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleCollapse(lane.key)}
+                      title={lane.description ?? "Klik untuk lipat / buka sekat"}
+                      className="flex min-w-0 items-center gap-2 text-left text-xs font-bold uppercase tracking-wider text-slate-700 hover:text-brand-800"
+                    >
+                      <span className="inline-block w-3 text-center text-[10px] text-slate-400">
+                        {isCollapsed ? "▸" : "▾"}
+                      </span>
+                      {laneWsStyle && (
+                        <span className={`h-2.5 w-6 shrink-0 rounded-full ${laneWsStyle.bar}`} aria-hidden="true" />
+                      )}
+                      <span className="truncate">{lane.label}</span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold normal-case text-slate-600 tabular-nums">
+                        {formatNumber(lane.tasks.length)}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                {!isCollapsed && (
+                  <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">
+                    {STATUS_ORDER.map((status) => {
+                      const col = lane.tasks.filter((t) => t.status === status);
+                      const dropKey = `kb:${lane.key}:${status}`;
+                      const isDragOver = dragOverKey === dropKey;
+                      return (
+                        <div
+                          key={status}
+                          onDragOver={(e) => {
+                            if (!dragTaskId) return;
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = "move";
+                            if (dragOverKey !== dropKey) setDragOverKey(dropKey);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverKey === dropKey) setDragOverKey(null);
+                          }}
+                          onDrop={(e) => handleDropStatus(status, e, laneWorkstream)}
+                          className={`flex w-[84%] shrink-0 snap-start flex-col gap-2 rounded-2xl border p-2.5 transition-colors sm:w-[46%] lg:w-auto ${
+                            isDragOver
+                              ? "border-brand-500 bg-brand-50/70 ring-2 ring-brand-400/50"
+                              : "border-slate-200 bg-slate-50/90"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between px-1">
+                            <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${STATUS_STYLE[status]}`}>
+                              {STATUS_LABEL[status]}
+                            </span>
+                            <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                              {formatNumber(col.length)}
+                            </span>
+                          </div>
+                          <div className="flex flex-col gap-2">
+                            {col.map((t) => (
+                              <KanbanCard
+                                key={t.id}
+                                task={t}
+                                wsMeta={wsMetaOf(t)}
+                                hideWorkstreamBadge={kanbanSwimlane === "workstream"}
+                                draggable={canEditTask(t, me)}
+                                dragging={dragTaskId === t.id}
+                                onDragStart={(e) => handleDragStart(t, e)}
+                                onDragEnd={handleDragEnd}
+                                notesCount={(notesByTask.get(t.id) ?? []).length}
+                                logSummary={logsByTask.get(t.id)}
+                                today={today}
+                                me={me}
+                                nameOf={nameOf}
+                                highlight={terms}
+                                flashing={flashTaskId === t.id}
+                                selectMode={selectMode}
+                                selected={selected.has(t.id)}
+                                onToggleSelect={() => toggleSelect(t.id)}
+                                onChangeStatus={(s) => changeStatus(t, s)}
+                                onOpenDetail={() => setDetailTaskId(t.id)}
+                                onOpenQuickLog={() => setQuickLogTask(t)}
+                                timerState={timerStateOf(t.id)}
+                                onTimerClick={() => handleTaskTimer(t)}
+                              />
+                            ))}
+                            {col.length === 0 && (
+                              <p className="rounded-xl border border-dashed border-slate-200 p-3 text-center text-xs text-slate-400">
+                                Kosong
+                              </p>
+                            )}
+                          </div>
+                          {canCreateInDept(laneDeptCode, me) && (
+                            <QuickAddCard
+                              deptCode={laneDeptCode}
+                              status={status}
+                              workstream={quickWsForLane}
+                              sprintId={defaultSprintId}
+                              programId={laneProgramId}
+                              isPriority={filters.priorityOnly}
+                              onCreated={handleQuickCreated}
+                              onOpenFullForm={() =>
+                                setEditing({
+                                  isNew: true,
+                                  deptCode: laneDeptCode,
+                                  status,
+                                  workstream: quickWsForLane ?? "",
+                                  programId: laneProgramId,
+                                })
+                              }
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             );
           })}
         </div>
@@ -881,6 +1768,7 @@ export default function TaskBoard(props: Props) {
               <KanbanCard
                 key={t.id}
                 task={t}
+                wsMeta={wsMetaOf(t)}
                 notesCount={(notesByTask.get(t.id) ?? []).length}
                 logSummary={logsByTask.get(t.id)}
                 today={today}
@@ -919,6 +1807,7 @@ export default function TaskBoard(props: Props) {
           programName={programName}
           kpiInfo={kpiInfo}
           kpis={kpis}
+          workstreams={workstreams}
           attachmentsByLog={logAttachments}
           onClose={() => setDetailTaskId(null)}
           onChangeStatus={changeStatus}
@@ -938,6 +1827,49 @@ export default function TaskBoard(props: Props) {
         />
       )}
 
+      {/* Modal Arti Warna & Kelola Workstream */}
+      {showWorkstreamModal && (
+        <WorkstreamManagerModal
+          workstreams={workstreams}
+          departments={departments}
+          taskCountByKey={taskCountByWsKey}
+          defaultDept={filters.dept || me.dept_code || departments[0]?.code || "TO"}
+          me={me}
+          migrationReady={props.workstreamMigrationReady ?? false}
+          onClose={() => setShowWorkstreamModal(false)}
+          onChanged={(next, renamed) => {
+            setWorkstreams(next);
+            if (renamed) {
+              setTasks((ts) =>
+                ts.map((t) =>
+                  t.dept_code === renamed.dept && workstreamKey(t.workstream) === workstreamKey(renamed.from)
+                    ? { ...t, workstream: renamed.to }
+                    : t,
+                ),
+              );
+              setMessage({
+                ok: true,
+                text: `Workstream "${renamed.from}" diubah menjadi "${renamed.to}" dan tugas terkait telah diselaraskan.`,
+              });
+            }
+          }}
+        />
+      )}
+
+      {/* Modal Kelola Periode Bi-weekly */}
+      {showPeriodModal && (
+        <PeriodManagerModal
+          periods={sprints}
+          today={today}
+          me={me}
+          onClose={() => setShowPeriodModal(false)}
+          onChanged={(next, msg) => {
+            setSprints(next);
+            if (msg) setMessage({ ok: true, text: msg });
+          }}
+        />
+      )}
+
       {/* Modal Catat Log Kerja Cepat */}
       {quickLogTask && (
         <QuickTaskLogModal
@@ -952,16 +1884,19 @@ export default function TaskBoard(props: Props) {
       {/* Modal Tambah / Ubah Tugas */}
       {editing && (
         <TaskForm
-          task={editing === "new" ? null : editing}
+          task={"isNew" in editing ? null : editing}
           me={me}
           employees={employees}
           departments={departments}
           sprints={sprints}
           programs={programs}
           kpis={kpis}
-          defaultSprintId={
-            filters.sprint !== "semua" && filters.sprint !== "tanpa" ? Number(filters.sprint) : null
-          }
+          workstreams={workstreams}
+          defaultSprintId={defaultSprintId}
+          defaultDeptCode={"isNew" in editing ? editing.deptCode : undefined}
+          defaultStatus={"isNew" in editing ? editing.status : undefined}
+          defaultWorkstream={"isNew" in editing ? editing.workstream : undefined}
+          defaultProgramId={"isNew" in editing ? editing.programId : undefined}
           onClose={() => setEditing(null)}
           onSaved={(task, isNew) => {
             setTasks((ts) => (isNew ? [task, ...ts] : ts.map((t) => (t.id === task.id ? task : t))));
@@ -1028,6 +1963,8 @@ export default function TaskBoard(props: Props) {
           employees={employees}
           departments={departments}
           sprints={sprints}
+          workstreams={workstreams}
+          activeDept={filters.dept}
         />
       )}
     </main>
@@ -1038,6 +1975,8 @@ export default function TaskBoard(props: Props) {
 
 function TaskListRow({
   task,
+  wsMeta,
+  hideWorkstreamBadge = false,
   notesCount,
   hasReminder,
   logSummary,
@@ -1057,6 +1996,8 @@ function TaskListRow({
   onTimerClick,
 }: {
   task: Task;
+  wsMeta?: TaskWorkstream | null;
+  hideWorkstreamBadge?: boolean;
   notesCount: number;
   hasReminder: boolean;
   logSummary?: TaskLogSummary;
@@ -1080,6 +2021,7 @@ function TaskListRow({
   const pics = task.task_people.filter((p) => p.role === "pic").map((p) => nameOf(p.employee_id));
   const loggedText = formatCompactMinutes(logSummary?.totalMinutes ?? 0);
   const cl = checklistProgress(task.checklist);
+  const wsStyle = task.workstream ? workstreamColorStyle(wsMeta?.color) : null;
 
   return (
     <div
@@ -1143,6 +2085,14 @@ function TaskListRow({
             >
               <Highlight text={task.title} terms={highlight} />
             </p>
+            {task.workstream && !hideWorkstreamBadge && wsStyle && (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.2 text-[10px] font-semibold ${wsStyle.badge}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${wsStyle.dot}`} />
+                <Highlight text={wsMeta?.name ?? task.workstream} terms={highlight} />
+              </span>
+            )}
             {task.is_priority && (
               <span className="rounded bg-amber-100 px-1.5 py-0.2 text-[10px] font-bold text-amber-900">
                 Prioritas
@@ -1256,6 +2206,12 @@ function TaskListRow({
 
 function KanbanCard({
   task,
+  wsMeta,
+  hideWorkstreamBadge = false,
+  draggable = false,
+  dragging = false,
+  onDragStart,
+  onDragEnd,
   notesCount,
   logSummary,
   today,
@@ -1273,6 +2229,12 @@ function KanbanCard({
   onTimerClick,
 }: {
   task: Task;
+  wsMeta?: TaskWorkstream | null;
+  hideWorkstreamBadge?: boolean;
+  draggable?: boolean;
+  dragging?: boolean;
+  onDragStart?: (e: React.DragEvent) => void;
+  onDragEnd?: () => void;
   notesCount: number;
   logSummary?: TaskLogSummary;
   today: string;
@@ -1294,15 +2256,33 @@ function KanbanCard({
   const pics = task.task_people.filter((p) => p.role === "pic").map((p) => nameOf(p.employee_id));
   const loggedText = formatCompactMinutes(logSummary?.totalMinutes ?? 0);
   const cl = checklistProgress(task.checklist);
+  const wsStyle = task.workstream ? workstreamColorStyle(wsMeta?.color) : null;
 
   return (
     <article
       id={`task-${task.id}`}
+      draggable={draggable && !selectMode}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       onClick={onOpenDetail}
-      className={`card-hover cursor-pointer rounded-xl border bg-white p-2.5 text-xs shadow-2xs transition-colors hover:border-brand-500 ${
+      className={`card-hover rounded-xl border bg-white p-2.5 text-xs shadow-2xs transition-all hover:border-brand-500 ${
+        draggable && !selectMode ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
+      } ${dragging ? "opacity-50 ring-2 ring-brand-400" : ""} ${
         selected ? "border-brand-600 bg-brand-50/40" : overdue ? "border-red-300" : "border-slate-200"
       } ${flashing ? "anim-flash" : ""}`}
     >
+      {/* Bar warna kategori di atas kartu (ala label warna Trello) */}
+      {task.workstream && wsStyle && (
+        <div className="mb-1.5 flex items-center gap-1.5">
+          <span className={`h-1.5 w-9 shrink-0 rounded-full ${wsStyle.bar}`} aria-hidden="true" />
+          {!hideWorkstreamBadge && (
+            <span className="truncate text-[10px] font-semibold text-slate-500">
+              <Highlight text={wsMeta?.name ?? task.workstream} terms={highlight} />
+            </span>
+          )}
+        </div>
+      )}
+
       <div className="mb-1 flex flex-wrap items-center gap-1">
         {selectMode && editable && (
           <input
@@ -1328,28 +2308,52 @@ function KanbanCard({
         )}
       </div>
 
-      <p className="font-medium leading-snug text-slate-900">
+      <p
+        className={`font-medium leading-snug ${
+          task.status === "done" ? "text-slate-500 line-through" : "text-slate-900"
+        }`}
+      >
         <Highlight text={task.title} terms={highlight} />
       </p>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
-        <span className={overdue ? "font-semibold text-red-700" : ""}>
-          {task.deadline ? formatDate(task.deadline) : "Tanpa deadline"}
-        </span>
-        {pics.length > 0 && <span className="truncate">· {pics.map(firstName).join(", ")}</span>}
-        {cl.total > 0 && (
-          <span
-            title={`Sub-tugas: ${cl.done} dari ${cl.total} selesai`}
-            className={`rounded px-1 font-semibold tabular-nums ${
-              cl.done === cl.total ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-700"
-            }`}
-          >
-            ☑ {cl.done}/{cl.total}
-          </span>
-        )}
-        {notesCount > 0 && <span>· 💬 {notesCount}</span>}
-        {loggedText && (
-          <span className="rounded bg-brand-50 px-1 font-semibold text-brand-800">⏱ {loggedText}</span>
+      <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {task.deadline && (
+            <span className={overdue ? "font-semibold text-red-700" : ""}>{formatDate(task.deadline)}</span>
+          )}
+          {cl.total > 0 && (
+            <span
+              title={`Sub-tugas: ${cl.done} dari ${cl.total} selesai`}
+              className={`rounded px-1 font-semibold tabular-nums ${
+                cl.done === cl.total ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-700"
+              }`}
+            >
+              ☑ {cl.done}/{cl.total}
+            </span>
+          )}
+          {notesCount > 0 && <span>💬 {notesCount}</span>}
+          {loggedText && (
+            <span className="rounded bg-brand-50 px-1 font-semibold text-brand-800">⏱ {loggedText}</span>
+          )}
+        </div>
+
+        {/* Bulatan inisial PIC di pojok kanan (ala kartu Trello) */}
+        {pics.length > 0 && (
+          <div className="flex shrink-0 -space-x-1" title={`PIC: ${pics.join(", ")}`}>
+            {pics.slice(0, 3).map((name, i) => (
+              <span
+                key={`${name}-${i}`}
+                className="flex h-5 w-5 items-center justify-center rounded-full border border-white bg-brand-700 text-[9px] font-bold text-white"
+              >
+                {initials(name)}
+              </span>
+            ))}
+            {pics.length > 3 && (
+              <span className="flex h-5 w-5 items-center justify-center rounded-full border border-white bg-slate-200 text-[9px] font-bold text-slate-700">
+                +{pics.length - 3}
+              </span>
+            )}
+          </div>
         )}
       </div>
 

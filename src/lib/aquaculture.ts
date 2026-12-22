@@ -136,11 +136,12 @@ export type AquaProject = {
   cancel_reason: string | null;
   category: string | null; // Proyek lain: Aquatour, Webinar, Smallholder, dll.
   created_at: string;
+  updated_at?: string;
   pic?: { full_name: string } | null;
 };
 
 export const PROJECT_COLUMNS =
-  "id, number, type, name, location, partner, contact, source, description, estimated_value, estimated_start, pic_id, stage, stage_since, plan_id, investors, contract_number, contract_signed_on, contract_value, cancel_reason, category, created_at, pic:employees!aqua_projects_pic_id_fkey(full_name)";
+  "id, number, type, name, location, partner, contact, source, description, estimated_value, estimated_start, pic_id, stage, stage_since, plan_id, investors, contract_number, contract_signed_on, contract_value, cancel_reason, category, created_at, updated_at, pic:employees!aqua_projects_pic_id_fkey(full_name)";
 
 // Sama dengan is_aqua_editor() di database: departemen AQ, admin, CEO.
 export function isAquaEditor(me: Me): boolean {

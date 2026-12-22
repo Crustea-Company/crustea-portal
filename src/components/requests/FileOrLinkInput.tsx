@@ -24,6 +24,7 @@ export type UploadContext = {
   module: DriveModule;
   purpose?: string;
   sublabel?: string | null;
+  recordId?: string | null;
   employeeId: string;
 };
 
@@ -139,6 +140,7 @@ export default function FileOrLinkInput({
         module: uploadContext.module,
         purpose: uploadContext.purpose,
         sublabel: uploadContext.sublabel,
+        recordId: uploadContext.recordId,
         onProgress: (percent) => {
           updateUploading((prev) => prev.map((u) => (u.key === rowKey ? { ...u, percent } : u)));
         },

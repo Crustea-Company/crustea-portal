@@ -21,6 +21,7 @@ export type CustLead = {
   lost_reason: string | null;
   sales_id: string | null;
   sales_name: string | null;
+  updated_at?: string;
 };
 export type CustProject = {
   id: string;
@@ -31,6 +32,7 @@ export type CustProject = {
   partner: string | null;
   customer_id: string;
   created_at: string;
+  updated_at?: string;
 };
 export type CustShipment = {
   id: string;
@@ -42,6 +44,7 @@ export type CustShipment = {
   receiver_location: string | null;
   customer_id: string;
   created_at: string;
+  updated_at?: string;
 };
 export type CustAsset = {
   id: string;
@@ -52,6 +55,7 @@ export type CustAsset = {
   holder: string | null;
   customer_id: string;
   created_at: string;
+  updated_at?: string;
 };
 
 export type CustomerRow = {
@@ -59,6 +63,8 @@ export type CustomerRow = {
   name: string;
   note: string | null;
   created_at: string;
+  updated_at?: string;
+  lastUpdated: string;
   leads: CustLead[]; // semua lead (terbaru dulu)
   activeLeads: CustLead[]; // lead bukan gagal (terbaru dulu)
   lostLeads: CustLead[]; // lead berstatus gagal / dibatalkan (terbaru dulu)
@@ -109,7 +115,7 @@ function groupBy<T extends { customer_id: string }>(rows: T[]) {
 }
 
 export function buildCustomerRows(
-  customers: { id: string; name: string; note: string | null; created_at: string }[],
+  customers: { id: string; name: string; note: string | null; created_at: string; updated_at?: string }[],
   leads: CustLead[],
   projects: CustProject[],
   shipments: CustShipment[],
@@ -139,6 +145,14 @@ export function buildCustomerRows(
     const fallbackDates = lostLeads.map((l) => l.lead_date).filter(Boolean);
     const dates = activeDates.length ? activeDates : fallbackDates;
     const lastActivity = dates.length ? dates.reduce((m, d) => (d > m ? d : m)) : c.created_at.slice(0, 10);
+    const updateStamps = [
+      c.updated_at ?? c.created_at,
+      ...ls.map((l) => l.updated_at ?? l.lead_date),
+      ...ps.map((p) => p.updated_at ?? p.created_at),
+      ...ss.map((s) => s.updated_at ?? s.created_at),
+      ...as.map((a) => a.updated_at ?? a.created_at),
+    ].filter(Boolean);
+    const lastUpdated = updateStamps.reduce((m, d) => (d > m ? d : m), c.updated_at ?? c.created_at);
 
     const own = c.name.trim().toLowerCase();
     const sales = new Map<string, string>();
@@ -151,6 +165,8 @@ export function buildCustomerRows(
       name: c.name,
       note: c.note,
       created_at: c.created_at,
+      updated_at: c.updated_at,
+      lastUpdated,
       leads: ls,
       activeLeads,
       lostLeads,
@@ -213,6 +229,7 @@ export function matchesCustomerTab(c: CustomerRow, tab: CustomerTab): boolean {
 
 export const CUSTOMER_SORTS = {
   aktif: "Aktivitas terbaru",
+  diperbarui: "Terakhir diperbarui",
   az: "Nama A–Z",
   za: "Nama Z–A",
   nilai: "Nilai pembelian terbesar",
@@ -227,6 +244,7 @@ export function sortCustomers(list: CustomerRow[], sort: CustomerSort): Customer
   const byName = (a: CustomerRow, b: CustomerRow) => a.name.localeCompare(b.name, "id");
   const f: Record<CustomerSort, (a: CustomerRow, b: CustomerRow) => number> = {
     aktif: (a, b) => b.lastActivity.localeCompare(a.lastActivity),
+    diperbarui: (a, b) => b.lastUpdated.localeCompare(a.lastUpdated),
     az: byName,
     za: (a, b) => -byName(a, b),
     nilai: (a, b) => b.dealValue - a.dealValue,

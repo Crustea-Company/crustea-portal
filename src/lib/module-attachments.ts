@@ -17,6 +17,7 @@ export type ModuleAttachmentRow = {
   name: string;
   mime_type: string | null;
   size_bytes: number | null;
+  uploaded_by?: string | null;
   created_at?: string;
 };
 

@@ -132,6 +132,7 @@ export type Shipment = {
   notes: string | null;
   requested_by: string | null;
   created_at: string;
+  updated_at?: string;
   items: ShipmentItem[];
   requester: { full_name: string } | null;
   lead: { number: string; customer: string } | null;
@@ -209,6 +210,7 @@ export function inShipmentTab(tab: ShipmentTab, s: Pick<Shipment, "stage"> & { p
 
 export const SHIPMENT_SORTS = {
   terbaru: "Nomor terbaru",
+  diperbarui: "Terakhir diperbarui",
   terlama: "Nomor terlama",
   kirim: "Tanggal kirim terbaru",
   terima: "Tanggal terima terbaru",
@@ -230,15 +232,20 @@ const STAGE_RANK: Record<ShipmentStage, number> = {
 };
 
 // Urutkan salinan daftar; yang tanggal/ongkirnya kosong ditaruh paling bawah, seri diurutkan nomor terbaru.
-export function sortShipments<T extends Pick<Shipment, "number" | "ship_date" | "received_on" | "total_cost" | "stage">>(
-  list: T[],
-  sort: ShipmentSort,
-): T[] {
+export function sortShipments<
+  T extends Pick<Shipment, "number" | "ship_date" | "received_on" | "total_cost" | "stage"> & {
+    updated_at?: string | null;
+    stage_since?: string | null;
+    created_at?: string | null;
+  },
+>(list: T[], sort: ShipmentSort): T[] {
   const newest = (a: T, b: T) => numOf(b.number) - numOf(a.number);
   const byDate = (k: "ship_date" | "received_on") => (a: T, b: T) =>
     (a[k] ? 0 : 1) - (b[k] ? 0 : 1) || (b[k] ?? "").localeCompare(a[k] ?? "") || newest(a, b);
+  const updatedKey = (s: T) => s.updated_at ?? s.stage_since ?? s.created_at ?? "";
   const cmp: Record<ShipmentSort, (a: T, b: T) => number> = {
     terbaru: newest,
+    diperbarui: (a, b) => updatedKey(b).localeCompare(updatedKey(a)) || newest(a, b),
     terlama: (a, b) => -newest(a, b),
     kirim: byDate("ship_date"),
     terima: byDate("received_on"),

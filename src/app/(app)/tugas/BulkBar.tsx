@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import type { Employee } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { STATUS_LABEL, STATUS_ORDER, type EmployeeLite, type Sprint, type Task, type TaskStatus } from "@/lib/tasks";
+import type { TaskWorkstream } from "@/lib/task-workstreams";
 import { bulkDeleteTasks, bulkUpdateTasks, type BulkPatch } from "./actions";
 import PeoplePicker from "./PeoplePicker";
 
@@ -26,6 +27,8 @@ export default function BulkBar({
   employees,
   departments,
   sprints,
+  workstreams = [],
+  activeDept = "",
 }: {
   selectedIds: string[];
   deletableIds: string[];
@@ -40,25 +43,33 @@ export default function BulkBar({
   employees: EmployeeLite[];
   departments: { code: string; name: string }[];
   sprints: Sprint[];
+  workstreams?: TaskWorkstream[];
+  activeDept?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<"" | TaskStatus>("");
   const [sprint, setSprint] = useState(""); // "" = tidak diubah, "tanpa", atau id
   const [deadline, setDeadline] = useState("");
   const [priority, setPriority] = useState(""); // "", "ya", "tidak"
+  const [workstream, setWorkstream] = useState(""); // "" = tidak diubah, "__clear__" = kosongkan, atau nama
   const [pic, setPic] = useState<string | null>(null);
   const [pickPic, setPickPic] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const count = selectedIds.length;
-  const nothingChosen = !status && !sprint && !deadline && !priority && !pic;
+  const nothingChosen = !status && !sprint && !deadline && !priority && !workstream && !pic;
   const picName = pic ? (employees.find((e) => e.id === pic)?.full_name ?? "?") : null;
+
+  const wsOptions = workstreams
+    .filter((w) => w.is_active && (!activeDept || w.dept_code === activeDept))
+    .sort((a, b) => a.dept_code.localeCompare(b.dept_code) || a.sort_order - b.sort_order || a.name.localeCompare(b.name, "id"));
 
   const reset = () => {
     setStatus("");
     setSprint("");
     setDeadline("");
     setPriority("");
+    setWorkstream("");
     setPic(null);
     setPickPic(false);
   };
@@ -70,6 +81,7 @@ export default function BulkBar({
     if (sprint) patch.sprint_id = sprint === "tanpa" ? null : Number(sprint);
     if (deadline) patch.deadline = deadline;
     if (priority) patch.is_priority = priority === "ya";
+    if (workstream) patch.workstream = workstream === "__clear__" ? null : workstream;
     if (pic) patch.addPic = pic;
     startTransition(async () => {
       const res = await bulkUpdateTasks(selectedIds, patch);
@@ -116,9 +128,9 @@ export default function BulkBar({
                 </option>
               ))}
             </select>
-            <select aria-label="Sprint baru" className={field} value={sprint} onChange={(e) => setSprint(e.target.value)}>
-              <option value="">Sprint: tidak diubah</option>
-              <option value="tanpa">Sprint: tanpa sprint</option>
+            <select aria-label="Periode baru" className={field} value={sprint} onChange={(e) => setSprint(e.target.value)}>
+              <option value="">Periode: tidak diubah</option>
+              <option value="tanpa">Periode: tanpa periode</option>
               {sprints.map((s) => (
                 <option key={s.id} value={String(s.id)}>
                   {s.name} ({formatDate(s.start_date)} - {formatDate(s.end_date)})
@@ -138,6 +150,20 @@ export default function BulkBar({
               <option value="">Prioritas: tidak diubah</option>
               <option value="ya">Prioritas: Ya</option>
               <option value="tidak">Prioritas: Tidak</option>
+            </select>
+            <select
+              aria-label="Workstream baru"
+              className={field}
+              value={workstream}
+              onChange={(e) => setWorkstream(e.target.value)}
+            >
+              <option value="">Workstream: tidak diubah</option>
+              <option value="__clear__">Workstream: kosongkan</option>
+              {wsOptions.map((w) => (
+                <option key={w.id} value={w.name}>
+                  {activeDept ? w.name : `${w.dept_code} · ${w.name}`}
+                </option>
+              ))}
             </select>
           </div>
 

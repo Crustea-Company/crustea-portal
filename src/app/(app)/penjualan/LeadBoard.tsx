@@ -44,6 +44,7 @@ const VIEW_KEY = "crustea_sales_view";
 
 const SORTS = {
   kerja: "Urutan kerja (bawaan)",
+  diperbarui: "Terakhir diperbarui",
   terbaru: "Terbaru masuk",
   sisa_tinggi: "Sisa tagihan terbesar",
   nilai_tinggi: "Nilai tertinggi",
@@ -165,6 +166,7 @@ function ExpandedLeadBody({
   canRecordPayment,
   canMarkPaid,
   isTechOps,
+  canUploadAnyDoc,
   onCollapse,
   onFeedback,
 }: {
@@ -177,6 +179,7 @@ function ExpandedLeadBody({
   canRecordPayment: boolean;
   canMarkPaid: boolean;
   isTechOps: boolean;
+  canUploadAnyDoc: boolean;
   onCollapse: () => void;
   onFeedback: (ok: boolean, text: string) => void;
 }) {
@@ -285,6 +288,10 @@ function ExpandedLeadBody({
         <StagePanel
           key={`${l.id}-${l.stage}-${l.paid_on ?? ""}`}
           id={l.id}
+          leadNumber={l.number}
+          customer={l.customer}
+          employeeId={meId}
+          canUploadDocs={canUploadAnyDoc || l.sales_id === meId}
           stage={l.stage}
           stageSince={l.stage_since}
           today={today}
@@ -305,7 +312,7 @@ function ExpandedLeadBody({
             href={`/penjualan/${l.id}`}
             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-brand-600 hover:text-brand-800 md:text-sm"
           >
-            Lihat detail, pengiriman &amp; riwayat lengkap
+            Lihat detail, dokumen &amp; riwayat lengkap
           </Link>
           {canEdit && (
             <Link
@@ -338,6 +345,7 @@ export default function LeadBoard({
   canRecordPayment,
   canMarkPaid,
   isTechOps,
+  canUploadAnyDoc,
   employees,
   meName,
   today,
@@ -351,6 +359,7 @@ export default function LeadBoard({
   canRecordPayment: boolean; // F&A, Admin, CEO
   canMarkPaid: boolean; // F&A, Admin
   isTechOps: boolean;
+  canUploadAnyDoc: boolean;
   employees: { id: string; full_name: string }[];
   meName: string;
   today: string;
@@ -547,6 +556,10 @@ export default function LeadBoard({
         return by((a, b) => (a.sales?.full_name ?? "").localeCompare(b.sales?.full_name ?? "", "id"));
       case "tahap":
         return by((a, b) => STAGE_ORDER(a.stage) - STAGE_ORDER(b.stage));
+      case "diperbarui":
+        return by((a, b) =>
+          (b.updated_at ?? b.stage_since ?? b.created_at).localeCompare(a.updated_at ?? a.stage_since ?? a.created_at),
+        );
       case "lama":
         return by((a, b) => a.stage_since.localeCompare(b.stage_since));
       default:
@@ -1008,6 +1021,7 @@ export default function LeadBoard({
                       canRecordPayment={canRecordPayment}
                       canMarkPaid={canMarkPaid}
                       isTechOps={isTechOps}
+                      canUploadAnyDoc={canUploadAnyDoc}
                       onCollapse={() => toggleRow(l.id)}
                       onFeedback={(ok, text) => notify(ok, text, l.id)}
                     />
@@ -1133,6 +1147,7 @@ export default function LeadBoard({
                             canRecordPayment={canRecordPayment}
                             canMarkPaid={canMarkPaid}
                             isTechOps={isTechOps}
+                            canUploadAnyDoc={canUploadAnyDoc}
                             onCollapse={() => toggleRow(l.id)}
                             onFeedback={(ok, text) => notify(ok, text, l.id)}
                           />

@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import Highlight from "@/components/Highlight";
 import { formatDate, formatNumber } from "@/lib/format";
-import { normalizeText, searchTerms } from "@/lib/search";
+import { STOCK_SORTS, sortStockRows, type StockSort } from "@/lib/list-sort";
 import { STOCK_MOVE_LABEL, stockCondition, type StockMoveKind, type StockRow } from "@/lib/sales";
+import { normalizeText, searchTerms } from "@/lib/search";
 import { SHIPMENT_STAGE_LABEL, SHIPMENT_STAGE_STYLE, type ShipmentStage } from "@/lib/shipments";
 import { StockItemForm, StockMoveForm } from "./StockForms";
 
@@ -39,19 +40,20 @@ export type StockMoveRow = {
   shipment_id?: string | null; // pengiriman alat (migrasi 037)
   note: string | null;
   actor: { full_name: string } | null;
+  created_at?: string;
 };
 
-type Filter = "all" | "attention" | "product" | "component" | "inactive";
+type KindFilter = "" | "product" | "component";
+type CondFilter = "" | "attention" | "short" | "low" | "ok";
+type StatusFilter = "active" | "inactive";
 
-const CHIP = "rounded-full px-3 py-1.5 text-sm font-medium";
-const CHIP_ON = "bg-brand-800 text-white";
-const CHIP_OFF = "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50";
 const SMALL_BTN = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100";
 
 export default function StockList({
   rows,
   moves,
   activeShipments = [],
+  movesThisMonth = 0,
   products,
   canEdit,
   today,
@@ -59,79 +61,268 @@ export default function StockList({
   rows: StockRow[];
   moves: StockMoveRow[];
   activeShipments?: ActiveStockShipment[];
+  movesThisMonth?: number;
   products: { code: string; name: string }[];
   canEdit: boolean;
   today: string;
 }) {
-  const [filter, setFilter] = useState<Filter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
+  const [kindFilter, setKindFilter] = useState<KindFilter>("");
+  const [condFilter, setCondFilter] = useState<CondFilter>("");
+  const [onlyActiveShip, setOnlyActiveShip] = useState(false);
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<StockSort>("kritis");
+  const [filterOpen, setFilterOpen] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  const terms = searchTerms(query);
+
+  const terms = useMemo(() => searchTerms(query), [query]);
   const productName = useMemo(() => new Map(products.map((p) => [p.code, p.name])), [products]);
+
   const movesByItem = useMemo(() => {
     const m = new Map<string, StockMoveRow[]>();
     for (const mv of moves) m.set(mv.item_id, [...(m.get(mv.item_id) ?? []), mv]);
     return m;
   }, [moves]);
+
   const shipmentsByItem = useMemo(() => {
     const m = new Map<string, ActiveStockShipment[]>();
     for (const sh of activeShipments) m.set(sh.stock_item_id, [...(m.get(sh.stock_item_id) ?? []), sh]);
     return m;
   }, [activeShipments]);
 
-  const active = rows.filter((r) => r.item.is_active);
-  const count = {
-    all: active.length,
-    attention: active.filter((r) => stockCondition(r).attention).length,
-    product: active.filter((r) => r.item.product_code).length,
-    component: active.filter((r) => !r.item.product_code).length,
-    inactive: rows.length - active.length,
-  };
-  const shown = rows.filter((r) => {
-    const ok =
-      filter === "inactive"
-        ? !r.item.is_active
-        : r.item.is_active &&
-          (filter === "all" ||
-            (filter === "attention" && stockCondition(r).attention) ||
-            (filter === "product" && !!r.item.product_code) ||
-            (filter === "component" && !r.item.product_code));
-    if (!ok) return false;
-    if (!terms.length) return true;
-    const hay = normalizeText(`${r.item.code} ${r.item.name} ${productName.get(r.item.product_code ?? "") ?? ""}`);
-    return terms.every((t) => hay.includes(t));
-  });
+  // Waktu pembaruan terakhir tiap barang = yang paling baru antara ubah data barang dan mutasi terakhir.
+  const lastUpdatedByItem = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of rows) {
+      let best = r.item.updated_at ?? "";
+      for (const mv of movesByItem.get(r.item.id) ?? []) {
+        const ts = mv.created_at ?? mv.moved_on;
+        if (ts > best) best = ts;
+      }
+      if (best) m.set(r.item.id, best);
+    }
+    return m;
+  }, [rows, movesByItem]);
 
-  const chips: [Filter, string][] = [
-    ["all", `Semua (${count.all})`],
-    ["attention", `Perlu perhatian (${count.attention})`],
-    ["product", `Produk jual (${count.product})`],
-    ["component", `Komponen (${count.component})`],
-  ];
-  if (count.inactive) chips.push(["inactive", `Tidak dipakai (${count.inactive})`]);
+  const active = useMemo(() => rows.filter((r) => r.item.is_active), [rows]);
+  const inactiveCount = rows.length - active.length;
+  const attentionRows = useMemo(() => active.filter((r) => stockCondition(r).attention), [active]);
+  const shortCount = useMemo(
+    () => attentionRows.filter((r) => r.onHand < 0 || r.onHand < r.demand).length,
+    [attentionRows],
+  );
+  const lowCount = attentionRows.length - shortCount;
+
+  const shown = useMemo(() => {
+    const filtered = rows.filter((r) => {
+      if (statusFilter === "active" ? !r.item.is_active : r.item.is_active) return false;
+      if (kindFilter === "product" && !r.item.product_code) return false;
+      if (kindFilter === "component" && r.item.product_code) return false;
+      if (condFilter) {
+        const c = stockCondition(r);
+        const isShort = r.onHand < 0 || r.onHand < r.demand;
+        if (condFilter === "attention" && !c.attention) return false;
+        if (condFilter === "short" && !isShort) return false;
+        if (condFilter === "low" && (!c.attention || isShort)) return false;
+        if (condFilter === "ok" && c.attention) return false;
+      }
+      if (onlyActiveShip && !(shipmentsByItem.get(r.item.id)?.length)) return false;
+      if (!terms.length) return true;
+      const hay = normalizeText(
+        `${r.item.code} ${r.item.name} ${productName.get(r.item.product_code ?? "") ?? ""} ${r.item.notes ?? ""}`,
+      );
+      return terms.every((t) => hay.includes(t));
+    });
+    return sortStockRows(filtered, sort, lastUpdatedByItem);
+  }, [rows, statusFilter, kindFilter, condFilter, onlyActiveShip, shipmentsByItem, terms, productName, sort, lastUpdatedByItem]);
+
+  const activeFilterCount =
+    (kindFilter ? 1 : 0) +
+    (condFilter ? 1 : 0) +
+    (onlyActiveShip ? 1 : 0) +
+    (statusFilter === "inactive" ? 1 : 0);
+  const hasChanges = activeFilterCount > 0 || Boolean(query.trim()) || sort !== "kritis";
+
+  function resetFilters() {
+    setQuery("");
+    setKindFilter("");
+    setCondFilter("");
+    setOnlyActiveShip(false);
+    setStatusFilter("active");
+    setSort("kritis");
+  }
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        {chips.map(([f, label]) => (
-          <button key={f} type="button" onClick={() => setFilter(f)} className={`${CHIP} ${filter === f ? CHIP_ON : CHIP_OFF}`}>
-            {label}
-          </button>
-        ))}
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cari kode atau nama barang"
-          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-brand-600 sm:ml-auto sm:w-56"
+      {/* 4 Kartu Ringkasan Interaktif */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <StatButton
+          label="Barang aktif"
+          value={active.length}
+          active={statusFilter === "active" && !condFilter && sort !== "diperbarui"}
+          onClick={() => {
+            setStatusFilter("active");
+            setCondFilter("");
+          }}
+        />
+        <StatButton
+          label="Kurang untuk pipeline"
+          value={shortCount}
+          tone={shortCount ? "red" : undefined}
+          active={statusFilter === "active" && condFilter === "short"}
+          onClick={() => {
+            setStatusFilter("active");
+            setCondFilter((prev) => (prev === "short" ? "" : "short"));
+            setSort("kritis");
+          }}
+        />
+        <StatButton
+          label="Menipis / habis"
+          value={lowCount}
+          tone={lowCount ? "orange" : undefined}
+          active={statusFilter === "active" && condFilter === "low"}
+          onClick={() => {
+            setStatusFilter("active");
+            setCondFilter((prev) => (prev === "low" ? "" : "low"));
+            setSort("kritis");
+          }}
+        />
+        <StatButton
+          label="Mutasi bulan ini"
+          value={movesThisMonth}
+          hint="Klik urut terakhir diperbarui"
+          active={sort === "diperbarui"}
+          onClick={() => {
+            setStatusFilter("active");
+            setSort("diperbarui");
+          }}
         />
       </div>
+
+      {/* Toolbar Pencarian, Urutkan & Filter */}
+      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari kode, nama barang, produk terkait, atau catatan…"
+              aria-label="Cari barang stok"
+              className="w-full rounded-xl border border-slate-300 bg-slate-50/70 px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as StockSort)}
+              aria-label="Urutkan stok"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
+            >
+              {(Object.entries(STOCK_SORTS) as [StockSort, string][]).map(([k, lbl]) => (
+                <option key={k} value={k}>
+                  Urut: {lbl}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() => setFilterOpen((v) => !v)}
+              aria-expanded={filterOpen}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                filterOpen || activeFilterCount > 0
+                  ? "border-brand-600 bg-brand-50 text-brand-900"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <span aria-hidden>⛃</span>
+              <span>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
+            </button>
+
+            {hasChanges && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+
+        {filterOpen && (
+          <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+              <span>Jenis barang</span>
+              <select
+                value={kindFilter}
+                onChange={(e) => setKindFilter(e.target.value as KindFilter)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
+              >
+                <option value="">Semua jenis</option>
+                <option value="product">Produk jual</option>
+                <option value="component">Komponen</option>
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+              <span>Kondisi stok</span>
+              <select
+                value={condFilter}
+                onChange={(e) => setCondFilter(e.target.value as CondFilter)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
+              >
+                <option value="">Semua kondisi</option>
+                <option value="attention">Perlu perhatian ({attentionRows.length})</option>
+                <option value="short">Kurang untuk pipeline / minus ({shortCount})</option>
+                <option value="low">Menipis / habis ({lowCount})</option>
+                <option value="ok">Cukup</option>
+              </select>
+            </label>
+
+            {inactiveCount > 0 && (
+              <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+                <span>Status barang</span>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
+                >
+                  <option value="active">Aktif ({active.length})</option>
+                  <option value="inactive">Tidak dipakai ({inactiveCount})</option>
+                </select>
+              </label>
+            )}
+
+            <label className="flex cursor-pointer items-center gap-2 self-end rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={onlyActiveShip}
+                onChange={(e) => setOnlyActiveShip(e.target.checked)}
+                className="h-4 w-4 accent-brand-700"
+              />
+              <span>Sedang dalam kiriman aktif</span>
+            </label>
+          </div>
+        )}
+
+        <p className="text-xs text-slate-500">
+          Menampilkan <strong className="tabular-nums text-slate-700">{formatNumber(shown.length)}</strong> dari{" "}
+          <span className="tabular-nums">
+            {formatNumber(statusFilter === "active" ? active.length : inactiveCount)}
+          </span>{" "}
+          barang {statusFilter === "active" ? "aktif" : "tidak dipakai"}.
+        </p>
+      </section>
 
       {shown.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-500">
           {rows.length === 0
             ? `Belum ada barang stok.${canEdit ? " Tambahkan lewat tombol + Barang stok." : ""}`
-            : "Tidak ada barang yang cocok."}
+            : "Tidak ada barang yang cocok dengan filter saat ini."}
         </p>
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -203,6 +394,43 @@ export default function StockList({
         </div>
       )}
     </div>
+  );
+}
+
+function StatButton({
+  label,
+  value,
+  tone,
+  active,
+  hint,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  tone?: "red" | "orange";
+  active?: boolean;
+  hint?: string;
+  onClick: () => void;
+}) {
+  const box =
+    tone === "red"
+      ? "border-red-200 bg-red-50 hover:border-red-300"
+      : tone === "orange"
+        ? "border-orange-200 bg-orange-50 hover:border-orange-300"
+        : "border-slate-200 bg-white hover:border-brand-300";
+  const text = tone === "red" ? "text-red-800" : tone === "orange" ? "text-orange-800" : "text-slate-900";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`card-hover flex h-full flex-col items-start rounded-xl border p-3 text-left shadow-sm transition-colors ${box} ${
+        active ? "border-brand-600 ring-2 ring-brand-600/20" : ""
+      }`}
+    >
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className={`text-lg font-bold tabular-nums ${text}`}>{formatNumber(value)}</p>
+      {hint && <p className="text-xs text-slate-500">{hint}</p>}
+    </button>
   );
 }
 

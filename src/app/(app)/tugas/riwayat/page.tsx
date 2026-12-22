@@ -29,7 +29,7 @@ const FIELD_LABEL: Record<string, string> = {
   deadline: "Deadline",
   start_date: "Mulai",
   is_priority: "Prioritas",
-  sprint_id: "Sprint",
+  sprint_id: "Periode",
   workstream: "Workstream",
   output: "Output",
   notes: "Keterangan",

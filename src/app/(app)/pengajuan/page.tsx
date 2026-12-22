@@ -1,19 +1,12 @@
 import type { Metadata } from "next";
-import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
+import GuideBox from "@/components/GuideBox";
 import { getCurrentEmployee } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
 import { REQUEST_COLUMNS, canSeeAllRequests, isFaHead, isTechOps, type RequestRow } from "@/lib/requests";
-import RequestList from "@/components/requests/RequestList";
+import { createClient } from "@/lib/supabase/server";
+import MyRequestsBrowser from "./MyRequestsBrowser";
 
 export const metadata: Metadata = { title: "Pengajuan - Crustea Portal" };
-
-// Selesai: ditolak, selesai, atau ditransfer (dinas & pengadaan masih berlanjut setelah dibayar).
-const isFinished = (r: RequestRow) =>
-  r.status === "rejected" ||
-  r.status === "completed" ||
-  (r.status === "paid" && r.kind !== "travel" && r.kind !== "procurement") ||
-  (r.status === "approved" && r.kind === "aqua_plan");
 
 export default async function PengajuanPage() {
   const me = (await getCurrentEmployee())!;
@@ -50,8 +43,6 @@ export default async function PengajuanPage() {
   ]);
   const rows = (data ?? []) as unknown as RequestRow[];
   const waiting = [...(todo ?? []), ...(procTodo ?? [])] as unknown as RequestRow[];
-  const active = rows.filter((r) => !isFinished(r));
-  const done = rows.filter(isFinished);
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6">
@@ -66,7 +57,7 @@ export default async function PengajuanPage() {
               href="/pengajuan/review"
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
             >
-              Review F&A
+              Review F&amp;A
             </Link>
           )}
           <Link
@@ -110,24 +101,7 @@ export default async function PengajuanPage() {
         </p>
       )}
 
-      {waiting.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="font-semibold text-slate-900">Perlu tindakan Anda</h2>
-          <RequestList rows={waiting} showRequester empty="" />
-        </section>
-      )}
-
-      <section className="flex flex-col gap-2">
-        <h2 className="font-semibold text-slate-900">Sedang berjalan</h2>
-        <RequestList rows={active} empty="Belum ada pengajuan yang sedang berjalan." />
-      </section>
-
-      {done.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h2 className="font-semibold text-slate-900">Selesai</h2>
-          <RequestList rows={done} empty="" />
-        </section>
-      )}
+      <MyRequestsBrowser rows={rows} waiting={waiting} />
     </main>
   );
 }

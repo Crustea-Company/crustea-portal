@@ -27,7 +27,7 @@ export const H = {
   start: "Mulai",
   deadline: "Deadline",
   priority: "Prioritas",
-  sprint: "Sprint",
+  sprint: "Periode",
   program: "Program",
   kpi: "KPI",
   pic: "PIC",
@@ -55,7 +55,7 @@ export function taskSheetDef(ctx: TaskSheetCtx): SheetDef<Task> {
     instructions: [
       "Kolom Departemen: kode departemen (mis. CA, TO). Hanya admin dan CEO yang boleh memindahkan tugas ke departemen lain.",
       "Kolom Status: Belum Mulai, Berjalan, Pending, atau Selesai. Prioritas: Ya / Tidak.",
-      "Kolom Sprint dan Program: pilih dari daftar (dropdown); kosongkan bila tidak ada.",
+      "Kolom Periode dan Program: pilih dari daftar (dropdown); kosongkan bila tidak ada.",
       "PIC wajib ada minimal satu orang. Support boleh kosong. Pisahkan beberapa nama dengan titik koma (;).",
       "Kolom Sub-tugas: pisahkan tiap poin dengan titik koma (;), awali [v] jika selesai atau [ ] jika belum (mis. [v] Buat TOR; [ ] Kirim ke vendor).",
       "Hak mengubah/menghapus tetap mengikuti aturan aplikasi: baris yang tidak boleh Anda ubah akan dilewati saat impor.",

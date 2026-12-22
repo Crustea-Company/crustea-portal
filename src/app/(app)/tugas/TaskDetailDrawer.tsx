@@ -26,7 +26,13 @@ import {
   type TaskStatus,
 } from "@/lib/tasks";
 import { groupKpiChoices, kpiChoiceLabel, type KpiChoice } from "@/lib/kpi-choices";
-import { addNote, clearReminder, delegateTask, deleteNote, setReminder, updateNote, updateTaskKpi } from "./actions";
+import {
+  findWorkstreamMeta,
+  workstreamColorStyle,
+  workstreamKey,
+  type TaskWorkstream,
+} from "@/lib/task-workstreams";
+import { addNote, clearReminder, delegateTask, deleteNote, setReminder, updateNote, updateTaskKpi, updateTaskWorkstream } from "./actions";
 import PeoplePicker from "./PeoplePicker";
 import TaskChecklistPanel from "./TaskChecklistPanel";
 
@@ -56,6 +62,7 @@ export default function TaskDetailDrawer({
   programName,
   kpiInfo,
   kpis = [],
+  workstreams = [],
   attachmentsByLog = {},
   onClose,
   onChangeStatus,
@@ -79,6 +86,7 @@ export default function TaskDetailDrawer({
   programName: (id: string | null | undefined) => string | null;
   kpiInfo?: (id: number | null | undefined) => KpiChoice | null;
   kpis?: KpiChoice[];
+  workstreams?: TaskWorkstream[];
   attachmentsByLog?: Record<string, ModuleAttachmentRow[]>;
   onClose: () => void;
   onChangeStatus: (task: Task, status: TaskStatus) => void;
@@ -158,9 +166,22 @@ export default function TaskDetailDrawer({
   const sprint = sprintName(task.sprint_id);
   const program = programName(task.program_id);
   const kpi = kpiInfo ? kpiInfo(task.kpi_item_id) : null;
+  const wsMeta = findWorkstreamMeta(workstreams, task.dept_code, task.workstream);
+  const wsStyle = workstreamColorStyle(wsMeta?.color);
+  const deptWorkstreams = workstreams
+    .filter((w) => w.is_active && w.dept_code === task.dept_code)
+    .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "id"));
   const sops = task.sop_codes ?? [];
   const logs = logSummary?.logs ?? [];
   const totalMinutes = logSummary?.totalMinutes ?? 0;
+
+  const changeWorkstreamQuick = (nextWs: string) =>
+    start(async () => {
+      setErr(null);
+      const res = await updateTaskWorkstream(task.id, nextWs || null);
+      if (!res.ok) return setErr(res.message);
+      onTaskChange({ ...task, workstream: res.workstream });
+    });
 
   const saveQuickKpi = () =>
     start(async () => {
@@ -262,6 +283,12 @@ export default function TaskDetailDrawer({
           {/* Judul & Status & Aksi */}
           <div>
             <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              {task.workstream && (
+                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${wsStyle.badge}`}>
+                  <span className={`h-2 w-2 rounded-full ${wsStyle.dot}`} />
+                  {wsMeta?.name ?? task.workstream}
+                </span>
+              )}
               {task.is_priority && (
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
                   Prioritas
@@ -490,10 +517,36 @@ export default function TaskDetailDrawer({
                 </dd>
               </div>
             )}
-            {task.workstream && (
+            {(task.workstream || (editable && deptWorkstreams.length > 0)) && (
               <div className="col-span-2">
                 <dt className="text-slate-500">Workstream</dt>
-                <dd className="mt-0.5 text-slate-800">{task.workstream}</dd>
+                <dd className="mt-1">
+                  {editable && deptWorkstreams.length > 0 ? (
+                    <select
+                      aria-label="Ubah workstream tugas"
+                      disabled={pending}
+                      value={
+                        wsMeta && deptWorkstreams.some((w) => w.id === wsMeta.id)
+                          ? wsMeta.name
+                          : (task.workstream ?? "")
+                      }
+                      onChange={(e) => changeWorkstreamQuick(e.target.value)}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900 outline-none focus:border-brand-600"
+                    >
+                      <option value="">— Tanpa workstream —</option>
+                      {task.workstream && !deptWorkstreams.some((w) => workstreamKey(w.name) === workstreamKey(task.workstream)) && (
+                        <option value={task.workstream}>{task.workstream} (teks lama)</option>
+                      )}
+                      {deptWorkstreams.map((w) => (
+                        <option key={w.id} value={w.name}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="text-slate-800">{task.workstream ?? "–"}</span>
+                  )}
+                </dd>
               </div>
             )}
             {task.output && (

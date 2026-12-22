@@ -8,7 +8,11 @@ import {
   isDriveModule,
   validateDriveFile,
 } from "@/lib/gdrive-rules";
+import { canUploadSalesDoc } from "@/lib/sales-docs";
+import { canManageTemplates } from "@/lib/templates";
 import { createServiceClient } from "@/lib/supabase/service";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -38,6 +42,7 @@ export async function POST(request: NextRequest) {
   const rawModule = String(formData.get("module") ?? "").trim();
   const purpose = String(formData.get("purpose") ?? "proof").trim() || "proof";
   const sublabel = String(formData.get("sublabel") ?? "").trim() || null;
+  const recordId = String(formData.get("recordId") ?? "").trim() || null;
 
   if (!(file instanceof File)) {
     return NextResponse.json({ ok: false, message: "Pilih file yang ingin diunggah terlebih dahulu." }, { status: 400 });
@@ -56,6 +61,38 @@ export async function POST(request: NextRequest) {
         { status: 403 },
       );
     }
+  }
+
+  // Penjagaan khusus dokumen pipeline penjualan: Order Owner, BDS/CMO, FA, TO, CA, Admin, CEO.
+  if (rawModule === "sales_lead") {
+    if (!recordId || !UUID_RE.test(recordId)) {
+      return NextResponse.json({ ok: false, message: "ID lead tidak valid untuk unggah dokumen." }, { status: 400 });
+    }
+    const { data: leadRow } = await svc.from("sales_leads").select("id, sales_id").eq("id", recordId).maybeSingle();
+    if (!leadRow) {
+      return NextResponse.json({ ok: false, message: "Lead penjualan tidak ditemukan." }, { status: 404 });
+    }
+    if (!canUploadSalesDoc(me, { sales_id: leadRow.sales_id as string })) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message:
+            "Hanya Order Owner, tim BDS/CMO, Finance, TechOps, Corporate Affairs, Admin, atau CEO yang boleh mengunggah dokumen penjualan ini.",
+        },
+        { status: 403 },
+      );
+    }
+  }
+
+  // Penjagaan khusus perpustakaan template: Admin, CEO, Kepala Departemen, tim CA, dan tim DM.
+  if (rawModule === "template" && !canManageTemplates(me)) {
+    return NextResponse.json(
+      {
+        ok: false,
+        message: "Hanya Admin, CEO, Kepala Departemen, tim CA, atau tim DM yang boleh mengunggah file template.",
+      },
+      { status: 403 },
+    );
   }
 
   const check = validateDriveFile({ name: file.name, size: file.size, type: file.type });
@@ -98,10 +135,21 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error || !data) {
-      return NextResponse.json(
-        { ok: false, message: `File terunggah ke Drive tetapi gagal dicatat di database: ${error?.message ?? "error"}` },
-        { status: 500 },
-      );
+      let migrationHint = `File terunggah ke Drive tetapi gagal dicatat di database: ${error?.message ?? "error"}`;
+      if (rawModule === "sales_lead" && error?.message.includes("drive_uploads_module_check")) {
+        migrationHint =
+          "Fitur dokumen pipeline penjualan memerlukan migrasi database 113. Jalankan migrasi 113 di Supabase terlebih dahulu.";
+      } else if (rawModule === "template" && error?.message.includes("drive_uploads_module_check")) {
+        migrationHint =
+          "Fitur unggah file template memerlukan migrasi database 114. Jalankan migrasi 114 di Supabase terlebih dahulu.";
+      } else if (rawModule === "dm_content" && error?.message.includes("drive_uploads_module_check")) {
+        migrationHint =
+          "Fitur unggah bahan konten memerlukan migrasi database 115. Jalankan migrasi 115 di Supabase terlebih dahulu.";
+      } else if (rawModule === "field_survey" && error?.message.includes("drive_uploads_module_check")) {
+        migrationHint =
+          "Fitur unggah foto survei lapangan memerlukan migrasi database 117. Jalankan migrasi 117 di Supabase terlebih dahulu.";
+      }
+      return NextResponse.json({ ok: false, message: migrationHint }, { status: 500 });
     }
 
     return NextResponse.json({

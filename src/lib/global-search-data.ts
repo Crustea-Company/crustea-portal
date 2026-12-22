@@ -67,6 +67,21 @@ const MODULES: ModuleDef[] = [
     columns: ["sop_code", "title"],
     hit: (r) => ({ key: r.id!, title: `${r.sop_code ?? ""} ${r.title ?? ""}`.trim(), sub: "Prosedur", href: r.sop_code ? `/prosedur?sop=${encodeURIComponent(r.sop_code)}` : "/prosedur" }),
   },
+  {
+    id: "template", label: "Template & Materi", table: "company_templates", select: "id, title, sub_label, dept_code",
+    columns: ["title", "sub_label", "description"], order: "last_updated_on",
+    hit: (r) => ({ key: r.id!, title: r.title ?? "", sub: sub("Template & Materi", r.sub_label, r.dept_code), href: `/template?q=${encodeURIComponent(r.title ?? "")}` }),
+  },
+  {
+    id: "dm_content", label: "Content Planning (DM)", table: "dm_content_items", select: "id, title, content_kind, status",
+    columns: ["title", "hook", "notes"], order: "publish_date",
+    hit: (r) => ({ key: r.id!, title: r.title ?? "", sub: r.content_kind === "article" ? "Artikel Website" : "Content Planning", href: `/digital-marketing?item=${r.id}` }),
+  },
+  {
+    id: "field_survey", label: "Survei & Lapangan", table: "field_survey_locations", select: "id, name, province, regency, primary_commodity",
+    columns: ["name", "owner_name", "province", "regency", "primary_commodity", "notes"], order: "updated_at",
+    hit: (r) => ({ key: r.id!, title: r.name ?? "", sub: sub("Survei Lapangan", r.regency, r.province, r.primary_commodity), href: `/survei?lokasi=${r.id}` }),
+  },
 ];
 
 /** Cari kata kunci (sudah dibersihkan `cleanQuery`) di semua modul, bersamaan; hak akses dari RLS. */

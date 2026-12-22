@@ -1,30 +1,29 @@
 import type { Metadata } from "next";
 import GuideBox from "@/components/GuideBox";
 import { getCurrentEmployee } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-import { formatNumber, todayJakarta } from "@/lib/format";
-import { canManageStock, stockCondition, type StockItem, type StockRow } from "@/lib/sales";
-import { OPEN_SHIPMENT_STAGES, type ShipmentStage } from "@/lib/shipments";
+import { todayJakarta } from "@/lib/format";
+import { canManageStock, type StockItem, type StockRow } from "@/lib/sales";
 import { loadLeadFormProps } from "@/lib/sales-data";
-import { StockItemForm, StockMoveForm } from "./StockForms";
+import { OPEN_SHIPMENT_STAGES, type ShipmentStage } from "@/lib/shipments";
+import { createClient } from "@/lib/supabase/server";
 import BulkStockSheet from "./BulkStockSheet";
+import { StockItemForm, StockMoveForm } from "./StockForms";
 import StockList, { MoveLine, type ActiveStockShipment, type StockMoveRow } from "./StockList";
 
 export const metadata: Metadata = { title: "Stok - Crustea Portal" };
 
 export default async function StokPage() {
-  const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const canEdit = canManageStock(me);
   const today = todayJakarta();
   const monthStart = `${today.slice(0, 7)}-01`;
   const MOVE_COLUMNS = "*, actor:employees!stock_moves_actor_fkey(full_name), lead:sales_leads(number)";
-  const [itemRes, overviewRes, moveRes, monthRes, activeShipRes, { products }] = await Promise.all([
+  const [me, itemRes, overviewRes, moveRes, monthRes, activeShipRes, { products }] = await Promise.all([
+    getCurrentEmployee(),
     // Tiap barang membawa 5 mutasi terakhirnya sendiri (audit S-19: dulu diambil dari 500 mutasi terbaru semua
     // barang, sehingga barang yang jarang bergerak tampil "Belum ada mutasi").
     supabase
       .from("stock_items")
-      .select(`id, code, name, product_code, unit, min_qty, notes, is_active, stock_moves(${MOVE_COLUMNS})`)
+      .select(`id, code, name, product_code, unit, min_qty, notes, is_active, updated_at, stock_moves(${MOVE_COLUMNS})`)
       .order("code")
       .order("created_at", { referencedTable: "stock_moves", ascending: false })
       .limit(5, { referencedTable: "stock_moves" }),
@@ -41,6 +40,7 @@ export default async function StokPage() {
       .in("shipment.stage", [...OPEN_SHIPMENT_STAGES]),
     loadLeadFormProps(supabase),
   ]);
+  const canEdit = canManageStock(me!);
   // Gagal memuat = pesan, bukan stok 0 (audit S-19).
   const loadError = itemRes.error ?? overviewRes.error ?? moveRes.error ?? monthRes.error;
   if (loadError) {
@@ -100,8 +100,6 @@ export default async function StokPage() {
   const moves = ((moveRes.data ?? []) as unknown as StockMoveRow[]).map(toMove);
   const rows: StockRow[] = items.map((item) => ({ item, ...(overview.get(item.id) ?? { onHand: 0, demand: 0 }) }));
   const active = rows.filter((r) => r.item.is_active);
-  const attention = active.filter((r) => stockCondition(r).attention);
-  const short = attention.filter((r) => r.onHand < 0 || r.onHand < r.demand).length;
   const movesThisMonth = monthRes.count ?? 0;
   const itemById = new Map(items.map((i) => [i.id, i]));
 
@@ -109,7 +107,7 @@ export default async function StokPage() {
     <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 flex-1 basis-64">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Penjualan & Aset</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Penjualan &amp; Aset</p>
           <h1 className="text-2xl font-bold text-slate-900">Stok</h1>
           <p className="mt-1 text-sm text-slate-600">
             Klik barang untuk melihat mutasinya, pengiriman aktif, dan mencatat masuk, keluar, atau stock opname.
@@ -121,17 +119,12 @@ export default async function StokPage() {
       </div>
 
       <GuideBox code="APP-10" section="Stok" title="Cara memakai Stok" />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Barang aktif" value={active.length} />
-        <Stat label="Kurang untuk pipeline" value={short} tone={short ? "red" : undefined} />
-        <Stat label="Menipis / habis" value={attention.length - short} tone={attention.length - short ? "orange" : undefined} />
-        <Stat label="Mutasi bulan ini" value={movesThisMonth} />
-      </div>
 
       <StockList
         rows={rows}
         moves={itemMoves}
         activeShipments={activeShipments}
+        movesThisMonth={movesThisMonth}
         products={products}
         canEdit={canEdit}
         today={today}
@@ -152,13 +145,17 @@ export default async function StokPage() {
 
       {canEdit && (
         <details className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm">
-          <summary className="cursor-pointer font-semibold text-slate-900">Ubah barang & stok opname lewat Excel</summary>
+          <summary className="cursor-pointer font-semibold text-slate-900">Ubah barang &amp; stok opname lewat Excel</summary>
           <div className="mt-2 flex flex-col gap-2">
-            <p className="text-xs text-slate-500">Ekspor semua barang beserta stok tercatat. Ubah data barang, tambah barang baru, atau isi kolom Hitung fisik untuk stok opname (selisihnya dicatat otomatis sebagai penyesuaian). Ada pratinjau dulu; belum ada yang tersimpan sebelum Anda menekan Terapkan.</p>
+            <p className="text-xs text-slate-500">
+              Ekspor semua barang beserta stok tercatat. Ubah data barang, tambah barang baru, atau isi kolom Hitung fisik
+              untuk stok opname (selisihnya dicatat otomatis sebagai penyesuaian). Ada pratinjau dulu; belum ada yang
+              tersimpan sebelum Anda menekan Terapkan.
+            </p>
             <BulkStockSheet
               rows={items.map((i) => ({ item: i, onHand: overview.get(i.id)?.onHand ?? 0 }))}
               ctx={{ products }}
-              exportedBy={me.full_name}
+              exportedBy={me!.full_name}
               today={today}
             />
           </div>
@@ -179,17 +176,5 @@ export default async function StokPage() {
         )}
       </details>
     </main>
-  );
-}
-
-function Stat({ label, value, tone }: { label: string; value: number; tone?: "red" | "orange" }) {
-  const box =
-    tone === "red" ? "border-red-200 bg-red-50" : tone === "orange" ? "border-orange-200 bg-orange-50" : "border-slate-200 bg-white";
-  const text = tone === "red" ? "text-red-800" : tone === "orange" ? "text-orange-800" : "text-slate-900";
-  return (
-    <div className={`rounded-xl border p-3 shadow-sm ${box}`}>
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className={`text-lg font-bold tabular-nums ${text}`}>{formatNumber(value)}</p>
-    </div>
   );
 }

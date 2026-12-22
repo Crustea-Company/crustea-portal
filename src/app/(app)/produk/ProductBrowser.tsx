@@ -10,8 +10,9 @@ const rp = (n: number) => `${n < 0 ? "-" : ""}Rp${formatNumber(Math.abs(n))}`;
 type View = "grid" | "table";
 type Item = { p: Product; m: ProductMetrics };
 
-const SORTS: { key: string; label: string; value: (i: Item) => number | string }[] = [
+const SORTS: { key: string; label: string; value: (i: Item) => number | string; desc?: boolean }[] = [
   { key: "name", label: "Nama (A-Z)", value: (i) => i.p.name.toLowerCase() },
+  { key: "updated", label: "Terakhir diperbarui", value: (i) => i.p.updated_at ?? i.p.valid_from, desc: true },
   { key: "price", label: "Harga jual tertinggi", value: (i) => -i.p.price },
   { key: "price_asc", label: "Harga jual terendah", value: (i) => i.p.price },
   { key: "commission", label: "Komisi/unit tertinggi", value: (i) => -i.m.commission },
@@ -158,7 +159,9 @@ export default function ProductBrowser({
       .sort((a, b) => {
         const x = by.value(a);
         const y = by.value(b);
-        return x < y ? -1 : x > y ? 1 : a.p.name.localeCompare(b.p.name);
+        if (x === y) return a.p.name.localeCompare(b.p.name);
+        const cmp = x < y ? -1 : 1;
+        return by.desc ? -cmp : cmp;
       });
 
   const section = (items: Item[], isCurrent: boolean) =>

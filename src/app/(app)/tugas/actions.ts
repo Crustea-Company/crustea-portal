@@ -14,6 +14,14 @@ import {
   type TaskNote,
   type TaskStatus,
 } from "@/lib/tasks";
+import {
+  WORKSTREAM_COLOR_KEYS,
+  canManageWorkstreams,
+  type TaskWorkstream,
+  type WorkstreamColor,
+} from "@/lib/task-workstreams";
+import { canManagePeriods } from "@/lib/task-periods";
+import type { Sprint } from "@/lib/tasks";
 
 type Fail = { ok: false; message: string; denied?: true };
 // denied = ditolak karena hak akses (dipakai impor Excel untuk menandai "Dilewati", bukan "Gagal").
@@ -86,6 +94,247 @@ export async function updateTaskKpi(
   revalidatePath("/tugas");
   revalidatePath("/kpi");
   return { ok: true, kpi_item_id: (data[0].kpi_item_id as number | null) ?? null };
+}
+
+export async function updateTaskWorkstream(
+  taskId: string,
+  workstream: string | null,
+): Promise<{ ok: true; workstream: string | null } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+
+  const clean = (workstream ?? "").trim() || null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({ workstream: clean })
+    .eq("id", taskId)
+    .select("id, workstream");
+  if (error) return fail(`Gagal menyimpan workstream tugas: ${error.message}`);
+  if (!data?.length) return fail("Anda tidak berhak mengubah workstream tugas ini.", true);
+
+  revalidatePath("/tugas");
+  return { ok: true, workstream: (data[0].workstream as string | null) ?? null };
+}
+
+// Tambah tugas cepat 1-baris (ala "+ Add a card" di Trello): cukup judul, PIC otomatis pembuat tugas.
+export async function quickCreateTask(input: {
+  dept_code: string;
+  title: string;
+  status?: TaskStatus;
+  workstream?: string | null;
+  sprint_id?: number | null;
+  program_id?: string | null;
+  is_priority?: boolean;
+}): Promise<{ ok: true; task: Task } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+
+  const dept = input.dept_code || me.dept_code || "";
+  const full: TaskInput = {
+    dept_code: dept,
+    title: input.title,
+    workstream: (input.workstream ?? "").trim(),
+    output: "",
+    status: input.status ?? "not_started",
+    start_date: "",
+    deadline: "",
+    is_priority: Boolean(input.is_priority),
+    sprint_id: input.sprint_id ?? null,
+    program_id: input.program_id ?? null,
+    kpi_item_id: null,
+    notes: "",
+    pics: [me.id],
+    supports: [],
+  };
+
+  const res = await createTaskCore(me, full);
+  if (!res.ok) return res;
+  const task = await reloadTask(res.id);
+  revalidatePath("/tugas");
+  if (!task) return fail("Tugas tersimpan, tetapi gagal dimuat ulang. Muat ulang halaman.");
+  return { ok: true, task };
+}
+
+// ---------- Kelola Workstream resmi per departemen (migrasi 116) ----------
+
+export async function saveTaskWorkstream(input: {
+  id?: string | null;
+  dept_code: string;
+  name: string;
+  color: WorkstreamColor;
+  description?: string | null;
+  sort_order?: number;
+  is_active?: boolean;
+  sync_tasks?: boolean;
+}): Promise<{ ok: true; workstream: TaskWorkstream } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+
+  const name = input.name.trim();
+  if (!name) return fail("Nama workstream wajib diisi.");
+  if (name.length > 100) return fail("Nama workstream maksimal 100 karakter.");
+  if (!input.dept_code) return fail("Departemen wajib dipilih.");
+  if (!WORKSTREAM_COLOR_KEYS.includes(input.color)) return fail("Warna workstream tidak dikenal.");
+  if (!canManageWorkstreams(me, input.dept_code)) {
+    return fail("Hanya Admin, CEO, atau Head departemen yang boleh mengelola workstream ini.", true);
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("save_task_workstream", {
+    p_id: input.id ?? null,
+    p_dept_code: input.dept_code,
+    p_name: name,
+    p_color: input.color,
+    p_description: input.description?.trim() || null,
+    p_sort_order: Number.isFinite(input.sort_order) ? input.sort_order : 0,
+    p_is_active: input.is_active ?? true,
+    p_sync_tasks: input.sync_tasks ?? true,
+  });
+
+  if (error) {
+    if (/Could not find the function.*save_task_workstream/i.test(error.message)) {
+      return fail("Fitur kelola workstream belum aktif di database. Jalankan migrasi 116 di Supabase terlebih dahulu.");
+    }
+    if (error.code === "23505") {
+      return fail(`Workstream "${name}" sudah ada di departemen ${input.dept_code}.`);
+    }
+    return rpcFail("Gagal menyimpan workstream", error);
+  }
+
+  revalidatePath("/tugas");
+  return { ok: true, workstream: data as TaskWorkstream };
+}
+
+export async function deleteTaskWorkstream(id: string): Promise<{ ok: true } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("task_workstreams").delete().eq("id", id).select("id");
+  if (error) {
+    if (/relation .*task_workstreams.* does not exist/i.test(error.message)) {
+      return fail("Tabel workstream belum tersedia. Jalankan migrasi 116 di Supabase terlebih dahulu.");
+    }
+    return fail(`Gagal menghapus workstream: ${error.message}`);
+  }
+  if (!data?.length) {
+    return fail("Anda tidak berhak menghapus workstream ini.", true);
+  }
+
+  revalidatePath("/tugas");
+  return { ok: true };
+}
+
+// ---------- Kelola Periode Bi-weekly (tabel sprints) ----------
+
+export async function saveTaskPeriod(input: {
+  id?: number | null;
+  name: string;
+  start_date: string;
+  end_date: string;
+}): Promise<{ ok: true; period: Sprint } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+  if (!canManagePeriods(me)) {
+    return fail("Hanya Admin atau CEO yang boleh mengelola daftar periode.", true);
+  }
+
+  const name = input.name.trim();
+  const start_date = input.start_date.trim() || null;
+  const end_date = input.end_date.trim() || null;
+  if (!name) return fail("Nama periode wajib diisi.");
+  if (name.length > 80) return fail("Nama periode maksimal 80 karakter.");
+  if (start_date && end_date && start_date > end_date) {
+    return fail("Tanggal mulai tidak boleh setelah tanggal selesai.");
+  }
+
+  const supabase = await createClient();
+  if (input.id != null) {
+    const { data, error } = await supabase
+      .from("sprints")
+      .update({ name, start_date, end_date })
+      .eq("id", input.id)
+      .select("id, name, start_date, end_date");
+    if (error) return fail(`Gagal menyimpan periode: ${error.message}`);
+    if (!data?.length) return fail("Periode tidak ditemukan atau Anda tidak berhak mengubahnya.", true);
+    revalidatePath("/tugas");
+    return { ok: true, period: data[0] as Sprint };
+  }
+
+  // Tabel sprints memakai int primary key tanpa sequence otomatis -> ambil id tertinggi + 1.
+  const maxRes = await supabase.from("sprints").select("id").order("id", { ascending: false }).limit(1);
+  if (maxRes.error) return fail(`Gagal menyiapkan ID periode baru: ${maxRes.error.message}`);
+  const nextId = ((maxRes.data?.[0]?.id as number | undefined) ?? 0) + 1;
+
+  const { data, error } = await supabase
+    .from("sprints")
+    .insert({ id: nextId, name, start_date, end_date })
+    .select("id, name, start_date, end_date")
+    .single();
+  if (error) return fail(`Gagal menambah periode: ${error.message}`);
+
+  revalidatePath("/tugas");
+  return { ok: true, period: data as Sprint };
+}
+
+export async function renameTaskPeriodsBulk(
+  updates: { id: number; name: string }[],
+): Promise<{ ok: true; updated: Sprint[] } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+  if (!canManagePeriods(me)) {
+    return fail("Hanya Admin atau CEO yang boleh mengubah nama periode.", true);
+  }
+  const clean = updates
+    .map((u) => ({ id: u.id, name: u.name.trim() }))
+    .filter((u) => Number.isInteger(u.id) && u.name.length > 0 && u.name.length <= 80);
+  if (clean.length === 0) return fail("Tidak ada perubahan nama periode.");
+
+  const supabase = await createClient();
+  const results = await Promise.all(
+    clean.map((u) =>
+      supabase
+        .from("sprints")
+        .update({ name: u.name })
+        .eq("id", u.id)
+        .select("id, name, start_date, end_date")
+        .maybeSingle(),
+    ),
+  );
+  const firstErr = results.find((r) => r.error)?.error;
+  if (firstErr) return fail(`Gagal mengubah nama periode: ${firstErr.message}`);
+
+  const updated = results.map((r) => r.data as Sprint | null).filter((x): x is Sprint => Boolean(x));
+  if (updated.length === 0) {
+    return fail("Anda tidak berhak mengubah daftar periode (jika CEO, jalankan migrasi 117 dulu).", true);
+  }
+  revalidatePath("/tugas");
+  return { ok: true, updated };
+}
+
+export async function deleteTaskPeriod(id: number): Promise<{ ok: true } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+  if (!canManagePeriods(me)) {
+    return fail("Hanya Admin atau CEO yang boleh menghapus periode.", true);
+  }
+
+  const supabase = await createClient();
+  const usage = await supabase.from("tasks").select("id", { count: "exact", head: true }).eq("sprint_id", id);
+  if (usage.error) return fail(`Gagal memeriksa pemakaian periode: ${usage.error.message}`);
+  if ((usage.count ?? 0) > 0) {
+    return fail(
+      `Periode ini masih dipakai oleh ${usage.count} tugas. Pindahkan tugasnya dulu sebelum menghapus periode.`,
+    );
+  }
+
+  const { data, error } = await supabase.from("sprints").delete().eq("id", id).select("id");
+  if (error) return fail(`Gagal menghapus periode: ${error.message}`);
+  if (!data?.length) return fail("Periode tidak ditemukan atau Anda tidak berhak menghapusnya.", true);
+
+  revalidatePath("/tugas");
+  return { ok: true };
 }
 
 // ---------- Pengingat pribadi ----------
@@ -356,6 +605,7 @@ export type BulkPatch = {
   sprint_id?: number | null; // null = tanpa sprint
   deadline?: string;
   is_priority?: boolean;
+  workstream?: string | null; // null = kosongkan workstream
   addPic?: string; // id karyawan yang ditambahkan sebagai PIC
 };
 
@@ -379,6 +629,7 @@ export async function bulkUpdateTasks(
   if (patch.sprint_id !== undefined) fields.sprint_id = patch.sprint_id;
   if (patch.deadline) fields.deadline = patch.deadline;
   if (patch.is_priority !== undefined) fields.is_priority = patch.is_priority;
+  if (patch.workstream !== undefined) fields.workstream = patch.workstream ?? "";
   if (Object.keys(fields).length === 0 && !patch.addPic) return fail("Pilih minimal satu perubahan.");
 
   const unique = [...new Set(ids)];

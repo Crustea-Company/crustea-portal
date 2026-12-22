@@ -6,7 +6,18 @@ import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
 import { quarterOf } from "@/lib/kpi";
 import { canReviewRequests } from "@/lib/requests";
+import { trashDriveUploadsByIds } from "@/lib/drive-attachments";
+import type { ModuleAttachmentInput } from "@/lib/module-attachments";
+import { precheckModuleAttachments, syncModuleAttachments } from "@/lib/module-attachments-server";
 import { LEAD_COLUMNS, LEAD_SOURCES, MAX_LEAD_ITEMS, isLeadLocked, toLead, type Lead, type LeadInput, type LeadStage } from "@/lib/sales";
+import {
+  buildLeadDriveSublabel,
+  canDeleteSalesDoc,
+  canUploadSalesDoc,
+  isSalesDocGroupKey,
+  salesDocGroupForStage,
+  type SalesDocGroupKey,
+} from "@/lib/sales-docs";
 import {
   hasPondSpecs,
   isDataConsentStatus,
@@ -35,7 +46,17 @@ function revalidateLead(id?: string) {
   revalidatePath("/kpi/target");
   revalidatePath("/kpi");
   revalidatePath("/");
-  if (id) revalidatePath(`/penjualan/${id}`);
+  if (id) {
+    revalidatePath(`/penjualan/${id}`);
+    revalidatePath(`/penjualan/${id}/lampiran`);
+  }
+}
+
+function friendlySalesDocError(msg: string): string {
+  if (msg.includes("module_attachments_module_check") || msg.includes("drive_uploads_module_check")) {
+    return "Fitur dokumen pipeline penjualan memerlukan migrasi database 113. Jalankan migrasi 113 di Supabase terlebih dahulu.";
+  }
+  return msg;
 }
 
 // Simpan lead baru (id = null) atau ubah data lead. Tahap tidak diubah di sini.
@@ -161,8 +182,27 @@ export async function changeLeadStage(
   to: LeadStage,
   note: string,
   data: Record<string, unknown> | null,
-): Promise<SimpleResult> {
+  attachments: ModuleAttachmentInput[] = [],
+  docGroup?: SalesDocGroupKey,
+): Promise<{ ok: true; docWarning?: string } | { ok: false; message: string }> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
   const supabase = await createClient();
+
+  let leadMeta: { number: string | null; customer: string; sales_id: string } | null = null;
+  if (attachments.length > 0) {
+    const [pre, leadRes] = await Promise.all([
+      precheckModuleAttachments(attachments, me.id),
+      supabase.from("sales_leads").select("number, customer, sales_id").eq("id", id).maybeSingle(),
+    ]);
+    if (!pre.ok) return pre;
+    if (!leadRes.data) return { ok: false, message: "Lead tidak ditemukan." };
+    leadMeta = leadRes.data as { number: string | null; customer: string; sales_id: string };
+    if (!canUploadSalesDoc(me, leadMeta)) {
+      return { ok: false, message: "Anda tidak berhak menambahkan dokumen pada penjualan ini." };
+    }
+  }
+
   const { error } = await supabase.rpc("change_lead_stage", {
     p_id: id,
     p_to: to,
@@ -170,7 +210,120 @@ export async function changeLeadStage(
     p_data: data,
   });
   if (error) return { ok: false, message: error.message };
+
+  let docWarning: string | undefined;
+  if (attachments.length > 0 && leadMeta) {
+    const targetGroup: SalesDocGroupKey = docGroup && isSalesDocGroupKey(docGroup) ? docGroup : salesDocGroupForStage(to);
+    const sublabel = buildLeadDriveSublabel(leadMeta.number, leadMeta.customer);
+    const syncRes = await syncModuleAttachments(supabase, {
+      employeeId: me.id,
+      module: "sales_lead",
+      recordId: id,
+      purpose: targetGroup,
+      list: attachments,
+      replace: false,
+      sublabel,
+      folderTitle: sublabel,
+    });
+    if (!syncRes.ok) {
+      docWarning = `Tahap berhasil diperbarui, namun lampiran gagal disimpan: ${friendlySalesDocError(syncRes.message)}`;
+    }
+  }
+
   revalidateLead(id);
+  return docWarning ? { ok: true, docWarning } : { ok: true };
+}
+
+// Tambah dokumen/link ke salah satu tahap pipeline penjualan (bisa kapan saja, termasuk menyusul).
+export async function addSalesLeadDocuments(
+  leadId: string,
+  group: SalesDocGroupKey,
+  items: ModuleAttachmentInput[],
+): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  if (!isSalesDocGroupKey(group)) return { ok: false, message: "Kelompok dokumen tahap tidak valid." };
+  if (items.length === 0) return { ok: false, message: "Unggah file atau tambahkan minimal satu link terlebih dahulu." };
+
+  const supabase = await createClient();
+  const [pre, leadRes] = await Promise.all([
+    precheckModuleAttachments(items, me.id),
+    supabase.from("sales_leads").select("id, number, customer, sales_id").eq("id", leadId).maybeSingle(),
+  ]);
+  if (!pre.ok) return pre;
+  if (leadRes.error || !leadRes.data) return { ok: false, message: "Lead penjualan tidak ditemukan." };
+
+  const lead = leadRes.data as { id: string; number: string | null; customer: string; sales_id: string };
+  if (!canUploadSalesDoc(me, lead)) {
+    return {
+      ok: false,
+      message:
+        "Hanya Order Owner, tim BDS/CMO, Finance, TechOps, Corporate Affairs, Admin, atau CEO yang boleh menambahkan dokumen penjualan ini.",
+    };
+  }
+
+  const sublabel = buildLeadDriveSublabel(lead.number, lead.customer);
+  const res = await syncModuleAttachments(supabase, {
+    employeeId: me.id,
+    module: "sales_lead",
+    recordId: leadId,
+    purpose: group,
+    list: items,
+    replace: false,
+    sublabel,
+    folderTitle: sublabel,
+  });
+  if (!res.ok) return { ok: false, message: friendlySalesDocError(res.message) };
+
+  revalidateLead(leadId);
+  return { ok: true };
+}
+
+// Hapus satu dokumen/link pada pipeline penjualan (pengunggah sendiri, CMO / Head BDS, Admin, atau CEO).
+export async function deleteSalesLeadDocument(leadId: string, attachmentId: string): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+
+  const supabase = await createClient();
+  const { data: row, error: readErr } = await supabase
+    .from("module_attachments")
+    .select("id, kind, drive_upload_id, uploaded_by")
+    .eq("id", attachmentId)
+    .eq("module", "sales_lead")
+    .eq("record_id", leadId)
+    .maybeSingle();
+
+  if (readErr) return { ok: false, message: readErr.message };
+  if (!row) return { ok: false, message: "Dokumen tidak ditemukan atau sudah dihapus." };
+
+  if (!canDeleteSalesDoc(me, row.uploaded_by as string | null)) {
+    return {
+      ok: false,
+      message: "Hanya pengunggah dokumen ini, CMO (Head BDS), CEO, atau Admin yang berhak menghapusnya.",
+    };
+  }
+
+  const { error: delErr } = await supabase
+    .from("module_attachments")
+    .delete()
+    .eq("id", attachmentId)
+    .eq("module", "sales_lead")
+    .eq("record_id", leadId);
+
+  if (delErr) {
+    return {
+      ok: false,
+      message: delErr.message.includes("row-level")
+        ? "Anda tidak berhak menghapus dokumen ini."
+        : delErr.message,
+    };
+  }
+
+  if (row.kind === "gdrive" && row.drive_upload_id) {
+    await trashDriveUploadsByIds([row.drive_upload_id as string]);
+  }
+
+  revalidateLead(leadId);
   return { ok: true };
 }
 
@@ -458,7 +611,9 @@ export async function markLeadPaidWithSync(
   leadId: string,
   paidOn: string,
   note = "",
-): Promise<{ ok: true; autoSettledAmount: number } | { ok: false; message: string }> {
+  attachments: ModuleAttachmentInput[] = [],
+  docGroup: SalesDocGroupKey = "paid",
+): Promise<{ ok: true; autoSettledAmount: number; docWarning?: string } | { ok: false; message: string }> {
   const me = await getCurrentEmployee();
   if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
   if (!canReviewRequests(me)) {
@@ -467,6 +622,11 @@ export async function markLeadPaidWithSync(
   const today = todayJakarta();
   if (!isIsoDate(paidOn) || paidOn > today) {
     return { ok: false, message: "Tanggal pelunasan tidak valid atau di masa depan." };
+  }
+
+  if (attachments.length > 0) {
+    const pre = await precheckModuleAttachments(attachments, me.id);
+    if (!pre.ok) return pre;
   }
 
   const supabase = await createClient();
@@ -532,8 +692,27 @@ export async function markLeadPaidWithSync(
   });
   if (stageErr) return { ok: false, message: stageErr.message };
 
+  let docWarning: string | undefined;
+  if (attachments.length > 0) {
+    const sublabel = buildLeadDriveSublabel(lead.number, lead.customer);
+    const targetGroup: SalesDocGroupKey = isSalesDocGroupKey(docGroup) ? docGroup : "paid";
+    const syncRes = await syncModuleAttachments(supabase, {
+      employeeId: me.id,
+      module: "sales_lead",
+      recordId: leadId,
+      purpose: targetGroup,
+      list: attachments,
+      replace: false,
+      sublabel,
+      folderTitle: sublabel,
+    });
+    if (!syncRes.ok) {
+      docWarning = `Status Lunas berhasil disimpan, namun lampiran gagal disimpan: ${friendlySalesDocError(syncRes.message)}`;
+    }
+  }
+
   revalidateLead(leadId);
-  return { ok: true, autoSettledAmount };
+  return docWarning ? { ok: true, autoSettledAmount, docWarning } : { ok: true, autoSettledAmount };
 }
 
 // ---------- Impor Excel: lead penjualan (ekspor-ubah-impor massal) ----------

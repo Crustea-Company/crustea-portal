@@ -148,6 +148,7 @@ export type RequestRow = {
   assigner_id: string | null;
   st_number: string | null;
   created_at: string;
+  updated_at?: string;
   data: Record<string, unknown>;
   requester?: { full_name: string } | null;
   // Progres pembayaran per poin & catatan progres F&A (migrasi 092; opsional agar aman sebelum migrasi jalan).
@@ -174,7 +175,7 @@ export const OPEN_PAID_OR = `status.neq.paid,kind.in.(${OPEN_AFTER_PAID.join(","
 
 // Kolom yang diambil untuk daftar & detail. sla_due dihitung database (2 hari kerja).
 export const REQUEST_COLUMNS =
-  "id, kind, number, requester_id, dept_code, title, amount, status, status_since, sla_due, submitted_at, paid_on, assigner_id, st_number, created_at, data, requester:employees!requests_requester_id_fkey(full_name)";
+  "id, kind, number, requester_id, dept_code, title, amount, status, status_since, sla_due, submitted_at, paid_on, assigner_id, st_number, created_at, updated_at, data, requester:employees!requests_requester_id_fkey(full_name)";
 
 export function isOverdue(r: { sla_due: string | null }): boolean {
   return r.sla_due !== null && Date.parse(r.sla_due) < Date.now();

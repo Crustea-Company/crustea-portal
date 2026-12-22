@@ -147,6 +147,7 @@ export type Lead = {
   installed_on: string | null;
   created_by: string | null;
   created_at: string;
+  updated_at?: string;
   sales: { full_name: string } | null;
   referral: { full_name: string } | null;
   // Paket A (migrasi 110): jalur order, proyek tertaut, data teknis tambak, UU PDP, onboarding.
@@ -161,7 +162,7 @@ export type Lead = {
 };
 
 export const LEAD_COLUMNS =
-  "id, number, lead_date, source, referral_code, referral_id, customer, contact, location, product_code, units, value, items, sales_id, notes, stage, stage_since, lost_reason, so_number, closed_on, paid_on, installed_on, created_by, created_at, sales:employees!sales_leads_sales_id_fkey(full_name), referral:employees!sales_leads_referral_id_fkey(full_name)";
+  "id, number, lead_date, source, referral_code, referral_id, customer, contact, location, product_code, units, value, items, sales_id, notes, stage, stage_since, lost_reason, so_number, closed_on, paid_on, installed_on, created_by, created_at, updated_at, sales:employees!sales_leads_sales_id_fkey(full_name), referral:employees!sales_leads_referral_id_fkey(full_name)";
 
 export const LEAD_EXTRA_COLUMNS =
   "order_channel, project_id, pond_specs, data_consent_status, data_consent_at, data_consent_note, onboarding_checks, project:aqua_projects!sales_leads_project_id_fkey(id, number, name, type)";
@@ -312,6 +313,7 @@ export type StockItem = {
   min_qty: number;
   notes: string | null;
   is_active: boolean;
+  updated_at?: string;
 };
 
 export const STOCK_MOVE_LABEL = { in: "Masuk", out: "Keluar", adjust: "Penyesuaian (opname)" } as const;
@@ -387,6 +389,7 @@ export type Asset = {
   disposal_ceo_at: string | null;
   disposal_fa_at: string | null;
   created_at: string;
+  updated_at?: string;
   request_id?: string | null; // pengadaan asal (migrasi 034)
   // Paket C (migrasi 111): pelacakan perangkat IoT, kartu SIM/kuota, & kepemilikan perangkat.
   device_uid?: string | null;

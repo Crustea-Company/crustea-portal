@@ -9,7 +9,7 @@ const ctx: TaskSheetCtx = {
     { id: "e2", full_name: "Siti Aminah" },
   ],
   departments: [{ code: "CA", name: "Corporate Affairs" }, { code: "TO", name: "TechOps" }],
-  sprints: [{ id: 7, name: "Sprint 7" }],
+  sprints: [{ id: 7, name: "Des 26 · W1–W2" }],
   programs: [{ id: "pg1", name: "Program A" }],
 };
 const task: Task = {
@@ -32,8 +32,8 @@ describe("file Excel Tugas", () => {
     expect(res).toMatchObject({ input: { dept_code: "CA", status: "on_going", sprint_id: 7, program_id: "pg1", pics: ["e1"], supports: ["e2"], deadline: "2026-12-01", is_priority: false } });
   });
 
-  it("nama sprint / PIC tak dikenal -> masalah, tidak menebak", () => {
-    const v = { ...rowValues(def, task), Sprint: "Sprint 99", PIC: "Orang Asing" };
+  it("nama periode / PIC tak dikenal -> masalah, tidak menebak", () => {
+    const v = { ...rowValues(def, task), Periode: "Periode 99", PIC: "Orang Asing" };
     const res = taskInputFromValues(v, ctx);
     expect("problems" in res && res.problems.length).toBe(2);
   });

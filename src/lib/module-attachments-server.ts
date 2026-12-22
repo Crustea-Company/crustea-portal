@@ -20,7 +20,7 @@ import {
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 export const MODULE_ATTACHMENT_COLUMNS =
-  "id, module, record_id, purpose, kind, drive_upload_id, url, name, mime_type, size_bytes, created_at";
+  "id, module, record_id, purpose, kind, drive_upload_id, url, name, mime_type, size_bytes, uploaded_by, created_at";
 
 // Muat lampiran dari module_attachments untuk satu atau banyak record_id (otomatis di-chunk per 150 id).
 export async function loadModuleAttachments(

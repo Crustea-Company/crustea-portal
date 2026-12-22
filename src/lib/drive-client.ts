@@ -33,6 +33,7 @@ export async function uploadFileToDriveClient(
     module: DriveModule;
     purpose?: string;
     sublabel?: string | null;
+    recordId?: string | null;
     onProgress?: (percent: number) => void;
   },
 ): Promise<DriveUploadResult> {
@@ -46,6 +47,7 @@ export async function uploadFileToDriveClient(
   form.append("module", opts.module);
   if (opts.purpose) form.append("purpose", opts.purpose);
   if (opts.sublabel) form.append("sublabel", opts.sublabel);
+  if (opts.recordId) form.append("recordId", opts.recordId);
 
   return new Promise<DriveUploadResult>((resolve) => {
     const xhr = new XMLHttpRequest();

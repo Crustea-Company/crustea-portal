@@ -66,6 +66,7 @@ type SortChoice = { value: string; label: string; by: ReviewSortKey; dir: Review
 
 const SORT_CHOICES: SortChoice[] = [
   { value: "default", label: "Urutan kerja (bawaan)", by: "default", dir: "asc" },
+  { value: "updated:desc", label: "Terakhir diperbarui", by: "updated", dir: "desc" },
   { value: "date:desc", label: "Tanggal terbaru", by: "date", dir: "desc" },
   { value: "date:asc", label: "Tanggal terlama", by: "date", dir: "asc" },
   { value: "amount:desc", label: "Nominal terbesar", by: "amount", dir: "desc" },

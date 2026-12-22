@@ -14,6 +14,10 @@ export const DRIVE_MODULES = [
   "asset",
   "kpi",
   "leave",
+  "sales_lead",
+  "template",
+  "dm_content",
+  "field_survey",
 ] as const;
 
 export type DriveModule = (typeof DRIVE_MODULES)[number];
@@ -27,6 +31,36 @@ export const DRIVE_MODULE_FOLDER: Record<DriveModule, string> = {
   asset: "Aset",
   kpi: "KPI",
   leave: "Cuti & Izin",
+  sales_lead: "Penjualan",
+  template: "Template",
+  dm_content: "Digital Marketing",
+  field_survey: "Survei Lapangan",
+};
+
+// Nama sub-folder kategori di bawah "Crustea Portal / Template / ..."
+export const TEMPLATE_CATEGORY_FOLDER: Record<string, string> = {
+  template_form: "Template & Form Kerja",
+  legal_contract: "Surat, Kontrak & Legal",
+  pitch_compro: "Pitch Deck & Company Profile",
+  presentation: "Presentasi Program & Proyek",
+  catalog_brochure: "Katalog & Brosur",
+  branding_print: "Materi Cetak & Branding",
+  social_poster: "Konten Medsos & Poster",
+  report_strategy: "Laporan & Dokumen Strategi",
+  other_verify: "Lainnya",
+};
+
+// Nama sub-folder per tahap pipeline di dalam "Penjualan / Tahun / [No. Lead - Nama Customer] / ..."
+// Angka awal mengikuti urutan tahap pipeline agar rapi & kronologis di Google Drive.
+export const SALES_DOC_FOLDER: Record<string, string> = {
+  site_visit: "03-Site-Visit",
+  quotation: "05-Quotation",
+  contract: "08-Kontrak-Legal",
+  won: "09-Closing-SO-PO",
+  paid: "10-Pembayaran-Invoice",
+  work_order: "11-Work-Order",
+  installed: "12-Instalasi-BAST",
+  feedback: "13-Feedback-Lainnya",
 };
 
 export const REQUEST_KIND_FOLDER: Record<string, string> = {
@@ -207,12 +241,32 @@ export function buildFolderSegments(input: {
     const cat = REQUEST_KIND_FOLDER[key] ?? (input.sublabel ? sanitizeSegment(input.sublabel) : "Umum");
     return [root, year, cat];
   }
-  if (input.module === "shipment" || input.module === "work_log" || input.module === "leave") {
+  if (
+    input.module === "shipment" ||
+    input.module === "work_log" ||
+    input.module === "leave" ||
+    input.module === "dm_content" ||
+    input.module === "field_survey"
+  ) {
     return [root, year, monthLabel];
   }
   if (input.module === "project_journal" || input.module === "project_report") {
     const projectFolder = input.sublabel ? sanitizeSegment(input.sublabel, "Proyek", 50) : monthLabel;
     return [root, year, projectFolder];
+  }
+  if (input.module === "sales_lead") {
+    const leadFolder = input.sublabel ? sanitizeSegment(input.sublabel, "Lead", 70) : monthLabel;
+    const purposeKey = (input.purpose ?? "").trim().toLowerCase();
+    const stageFolder =
+      SALES_DOC_FOLDER[purposeKey] ??
+      (purposeKey ? sanitizeSegment(purposeKey, "13-Feedback-Lainnya", 40) : "13-Feedback-Lainnya");
+    return [root, year, leadFolder, stageFolder];
+  }
+  if (input.module === "template") {
+    const key = (input.sublabel ?? "").trim().toLowerCase();
+    const catFolder =
+      TEMPLATE_CATEGORY_FOLDER[key] ?? (input.sublabel ? sanitizeSegment(input.sublabel, "Umum", 50) : "Umum");
+    return [root, catFolder];
   }
   return [root, year];
 }
