@@ -31,6 +31,13 @@ import {
 } from "@/lib/requests";
 import { chargeRow, type ChargeInput, type ChargeRow } from "@/lib/project-charge";
 import { parseDetailsTextToItems, type PaymentItem } from "@/lib/payment-progress";
+import {
+  extractDriveUploadIdFromUrl,
+  groupAttachedUploadsIfMultiple,
+  markDriveUploadsAttached,
+  trashDriveUploadsByIds,
+  verifyOwnedDriveUploads,
+} from "@/lib/drive-attachments";
 
 type Result = { ok: true; id: string } | { ok: false; message: string };
 type SimpleResult = { ok: true } | { ok: false; message: string };
@@ -56,6 +63,7 @@ function checkAttachments(list: AttachmentInput[], employeeId: string): string |
 // Menyamakan lampiran di database dengan daftar dari form: hapus yang dibuang, tambah yang baru.
 async function syncAttachments(
   supabase: Supabase,
+  employeeId: string,
   requestId: string,
   purpose: "proof" | "transfer" | "report" | "document",
   list: AttachmentInput[],
@@ -63,28 +71,70 @@ async function syncAttachments(
 ): Promise<string | null> {
   const { data: existing, error: readErr } = await supabase
     .from("request_files")
-    .select("id, kind, path, url")
+    .select("id, kind, path, url, drive_upload_id")
     .eq("request_id", requestId)
     .eq("purpose", purpose);
   if (readErr) return readErr.message;
 
   // Lampiran yang sama (link/path) tidak disimpan dua kali bila tombol diklik ulang (audit S-11).
   const plan = planAttachmentSync(existing ?? [], list, replace);
+
+  const newDriveIds = plan.add
+    .filter((a): a is Extract<AttachmentInput, { kind: "file" }> => a.kind === "file" && Boolean(a.drive_upload_id))
+    .map((a) => a.drive_upload_id as string);
+  if (newDriveIds.length) {
+    const own = await verifyOwnedDriveUploads(newDriveIds, employeeId);
+    if (!own.ok) return own.message;
+  }
+
   if (plan.removeIds.length) {
     const { error } = await supabase.from("request_files").delete().in("id", plan.removeIds);
     if (error) return error.message;
     if (plan.removePaths.length) await supabase.storage.from(BUCKET).remove(plan.removePaths);
+    if (plan.removeDriveUploadIds.length) await trashDriveUploadsByIds(plan.removeDriveUploadIds);
   }
 
   if (plan.add.length) {
     const { error } = await supabase.from("request_files").insert(
       plan.add.map((a) =>
         a.kind === "file"
-          ? { request_id: requestId, purpose, kind: "file", path: a.path, name: a.name, size_bytes: a.size_bytes }
+          ? {
+              request_id: requestId,
+              purpose,
+              kind: "file",
+              path: a.path,
+              name: a.name,
+              size_bytes: a.size_bytes,
+              ...(a.drive_upload_id ? { drive_upload_id: a.drive_upload_id } : {}),
+            }
           : { request_id: requestId, purpose, kind: "link", url: a.url.trim(), name: a.name.trim() || a.url.trim() },
       ),
     );
     if (error) return error.message;
+    if (newDriveIds.length) {
+      await markDriveUploadsAttached({
+        uploadIds: newDriveIds,
+        module: "request",
+        recordId: requestId,
+        purpose,
+      });
+      // Jika > 1 file Google Drive pada pengajuan & bagian ini, kelompokkan otomatis ke 1 sub-folder di Drive.
+      const { data: reqMeta } = await supabase
+        .from("requests")
+        .select("kind, number, title")
+        .eq("id", requestId)
+        .maybeSingle();
+      if (reqMeta) {
+        const folderTitle = [reqMeta.number, reqMeta.title].filter(Boolean).join(" - ") || requestId;
+        await groupAttachedUploadsIfMultiple({
+          module: "request",
+          recordId: requestId,
+          purpose,
+          sublabel: String(reqMeta.kind ?? ""),
+          folderTitle,
+        });
+      }
+    }
   }
   return null;
 }
@@ -194,7 +244,7 @@ async function saveAndSubmit(
     requestId = res.data.id as string;
   }
 
-  const fileErr = await syncAttachments(supabase, requestId, "proof", attachments);
+  const fileErr = await syncAttachments(supabase, me.id, requestId, "proof", attachments);
   if (fileErr) {
     // Pengajuan baru yang gagal dibatalkan supaya tidak ada draf setengah jadi.
     // (File di Storage dibiarkan; form memakainya lagi saat dikirim ulang.)
@@ -286,7 +336,7 @@ export async function submitPayment(
   if ("error" in parsed) return { ok: false, message: parsed.error };
   const ch = chargeRow(charge);
   if ("error" in ch) return { ok: false, message: ch.error };
-  return saveAndSubmit("payment", { ...parsed, ...ch }, attachments, id, "Lampirkan link invoice atau dokumen pendukung.");
+  return saveAndSubmit("payment", { ...parsed, ...ch }, attachments, id, "Unggah file atau tempel link invoice / dokumen pendukung.");
 }
 
 // Penugasan perjalanan dinas: biaya dihitung ulang di server dengan tarif golongan pemohon.
@@ -408,17 +458,33 @@ export async function submitProcurement(
 
 // Klaim komisi: HPP, % komisi, profit, dan komisi dihitung database dari master produk (migrasi 011);
 // baris dari penjualan (lead_id) diisi database dari lead (migrasi 012).
-export async function submitCommission(lines: CommissionLineInput[], id: string | null): Promise<Result> {
+export async function submitCommission(
+  lines: CommissionLineInput[],
+  id: string | null,
+  attachments: AttachmentInput[] = [],
+): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
   if (lines.length === 0) return { ok: false, message: "Isi minimal satu baris penjualan." };
   if (lines.length > MAX_COMMISSION_LINES) return { ok: false, message: `Maksimal ${MAX_COMMISSION_LINES} baris penjualan.` };
   const today = todayJakarta();
+  const siteBase = (process.env.NEXT_PUBLIC_SITE_URL || "https://internal.crustea.id").replace(/\/+$/, "");
   const clean: CommissionLineInput[] = [];
+  const lineDriveUploadIds: string[] = [];
+
   for (const [i, l] of lines.entries()) {
     const n = i + 1;
     // Baris dari penjualan: database mengisi ulang semua kolom dari lead dan memeriksa hak klaimnya.
     if (l.lead_id) {
       clean.push({ ...l, justification: l.justification.trim(), lead_id: l.lead_id });
       continue;
+    }
+    let justification = l.justification.trim();
+    const driveId = extractDriveUploadIdFromUrl(justification);
+    if (driveId) {
+      // Pastikan format diawali https:// agar lolos pengecekan database (migrasi 052).
+      justification = `${siteBase}/api/drive/file/${driveId}`;
+      lineDriveUploadIds.push(driveId);
     }
     const line = {
       customer: l.customer.trim(),
@@ -427,7 +493,7 @@ export async function submitCommission(lines: CommissionLineInput[], id: string 
       product_code: l.product_code,
       units: l.units,
       sales_total: l.sales_total,
-      justification: l.justification.trim(),
+      justification,
       referral_code: l.referral_code.trim().toUpperCase(),
     };
     if (!line.customer) return { ok: false, message: `Baris ${n}: nama customer belum diisi.` };
@@ -440,13 +506,41 @@ export async function submitCommission(lines: CommissionLineInput[], id: string 
       return { ok: false, message: `Baris ${n}: total penjualan belum diisi.` };
     }
     if (!/^https?:\/\/\S+$/i.test(line.justification)) {
-      return { ok: false, message: `Baris ${n}: justifikasi harus berupa link (diawali https://).` };
+      return { ok: false, message: `Baris ${n}: unggah file bukti atau tempel link justifikasi (diawali https://).` };
     }
     clean.push(line);
   }
+  if (lineDriveUploadIds.length) {
+    const own = await verifyOwnedDriveUploads(lineDriveUploadIds, me.id);
+    if (!own.ok) return own;
+  }
+
   const first = clean[0].customer;
   const title = `Komisi ${first}${clean.length > 1 ? ` + ${clean.length - 1} penjualan lain` : ""}`.slice(0, 200);
-  return saveAndSubmit("commission", { title, amount: 0, data: { lines: clean } }, [], id, null);
+  const res = await saveAndSubmit("commission", { title, amount: 0, data: { lines: clean } }, attachments, id, null);
+  if (res.ok && lineDriveUploadIds.length) {
+    await markDriveUploadsAttached({
+      uploadIds: lineDriveUploadIds,
+      module: "request",
+      recordId: res.id,
+      purpose: "proof",
+    });
+    const supabase = await createClient();
+    const { data: reqMeta } = await supabase
+      .from("requests")
+      .select("number, title")
+      .eq("id", res.id)
+      .maybeSingle();
+    const folderTitle = [reqMeta?.number, reqMeta?.title ?? title].filter(Boolean).join(" - ");
+    await groupAttachedUploadsIfMultiple({
+      module: "request",
+      recordId: res.id,
+      purpose: "proof",
+      sublabel: "commission",
+      folderTitle,
+    });
+  }
+  return res;
 }
 
 // F&A menerima klaim komisi. Baris manual wajib dicentang lunas; baris dari penjualan diperiksa database
@@ -551,12 +645,12 @@ async function runStatus(
 export async function submitTravelReport(id: string, attachments: AttachmentInput[]): Promise<SimpleResult> {
   const me = await getCurrentEmployee();
   if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
-  if (attachments.length === 0) return { ok: false, message: "Tempel link FPTD dan laporan misi." };
+  if (attachments.length === 0) return { ok: false, message: "Unggah file atau tempel link FPTD dan laporan misi." };
   const bad = checkAttachments(attachments, me.id);
   if (bad) return { ok: false, message: bad };
 
   const supabase = await createClient();
-  const err = await syncAttachments(supabase, id, "report", attachments);
+  const err = await syncAttachments(supabase, me.id, id, "report", attachments);
   if (err) return { ok: false, message: `Gagal menyimpan: ${err}` };
   // Catatan ini yang memberi tahu F&A; bila gagal, jangan dilaporkan berhasil (audit S-11).
   const { error: noteErr } = await supabase.rpc("add_request_note", {
@@ -591,7 +685,7 @@ export async function changeRequestStatus(
     if (transferFiles.length) {
       const bad = checkAttachments(transferFiles, me.id);
       if (bad) return { ok: false, message: bad };
-      const err = await syncAttachments(supabase, id, "transfer", transferFiles);
+      const err = await syncAttachments(supabase, me.id, id, "transfer", transferFiles);
       if (err) return { ok: false, message: `Gagal menyimpan bukti transfer: ${err}` };
     }
   }
@@ -600,7 +694,7 @@ export async function changeRequestStatus(
     const bad = checkAttachments(documents, me.id);
     if (bad) return { ok: false, message: bad };
     // Hanya menambah; dokumen yang sama dari klik sebelumnya (mis. status gagal lalu diulang) tidak dobel.
-    const err = await syncAttachments(supabase, id, "document", documents, false);
+    const err = await syncAttachments(supabase, me.id, id, "document", documents, false);
     if (err) return { ok: false, message: `Gagal menyimpan dokumen: ${err}` };
   }
 
@@ -609,9 +703,45 @@ export async function changeRequestStatus(
 
 export async function addRequestNote(id: string, note: string): Promise<SimpleResult> {
   if (!note.trim()) return { ok: false, message: "Catatan belum diisi." };
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("add_request_note", { p_id: id, p_note: note.trim() });
   if (error) return { ok: false, message: error.message };
+
+  if (note.includes("@")) {
+    const [{ allowedRequestMentionPeople }, { loadActiveMentionPeople, dispatchCommentMentions }, reqRes] =
+      await Promise.all([
+        import("@/lib/mentions"),
+        import("@/lib/mentions-server"),
+        supabase
+          .from("requests")
+          .select("number, kind, requester_id, dept_code, assigner_id")
+          .eq("id", id)
+          .maybeSingle(),
+      ]);
+    const req = reqRes.data as {
+      number: string;
+      kind: RequestKind;
+      requester_id: string;
+      dept_code: string | null;
+      assigner_id: string | null;
+    } | null;
+    if (req) {
+      const allPeople = await loadActiveMentionPeople(supabase);
+      const allowed = allowedRequestMentionPeople(req, allPeople);
+      await dispatchCommentMentions(supabase, {
+        text: note.trim(),
+        allowedPeople: allowed,
+        actorId: me.id,
+        module: "pengajuan",
+        recordTitle: req.number,
+        link: `/pengajuan/${id}`,
+        isPrivate: true,
+      });
+    }
+  }
+
   revalidateRequests(id);
   return { ok: true };
 }
@@ -627,15 +757,24 @@ export async function cancelRequest(id: string, reason: string): Promise<SimpleR
   return { ok: true };
 }
 
-// Hapus draf yang belum pernah dikirim (beserta lampirannya di Storage).
+// Hapus draf yang belum pernah dikirim (beserta lampirannya di Google Drive / Storage).
 export async function deleteDraft(id: string): Promise<SimpleResult> {
   const supabase = await createClient();
-  const { data: files } = await supabase.from("request_files").select("kind, path").eq("request_id", id);
+  const { data: files } = await supabase
+    .from("request_files")
+    .select("kind, path, drive_upload_id")
+    .eq("request_id", id);
   const { data, error } = await supabase.from("requests").delete().eq("id", id).select("id");
   if (error) return { ok: false, message: error.message };
   if (!data?.length) return { ok: false, message: "Hanya draf yang belum dikirim yang bisa dihapus." };
-  const paths = (files ?? []).filter((f) => f.kind === "file" && f.path).map((f) => f.path as string);
+  const paths = (files ?? [])
+    .filter((f) => f.kind === "file" && f.path && !f.drive_upload_id)
+    .map((f) => f.path as string);
   if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
+  const driveIds = (files ?? [])
+    .filter((f) => Boolean(f.drive_upload_id))
+    .map((f) => f.drive_upload_id as string);
+  if (driveIds.length) await trashDriveUploadsByIds(driveIds);
   revalidateRequests();
   return { ok: true };
 }
@@ -666,7 +805,7 @@ export async function approveAndPayRequest(
   if (transferFiles.length) {
     const bad = checkAttachments(transferFiles, me.id);
     if (bad) return { ok: false, message: bad };
-    const err = await syncAttachments(supabase, id, "transfer", transferFiles);
+    const err = await syncAttachments(supabase, me.id, id, "transfer", transferFiles);
     if (err) return { ok: false, message: `Gagal menyimpan bukti transfer: ${err}` };
   }
 

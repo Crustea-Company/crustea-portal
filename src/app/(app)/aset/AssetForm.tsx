@@ -2,8 +2,23 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
+import {
+  formItemsToModuleAttachments,
+  moduleAttachmentsToFormItems,
+  type ModuleAttachmentRow,
+} from "@/lib/module-attachments";
 import { ASSET_CATEGORIES, type Asset, type AssetCategory } from "@/lib/sales";
+import {
+  CONNECTION_TYPES,
+  DATA_PLAN_PAYERS,
+  OWNERSHIP_TYPES,
+  hasAssetIotInfo,
+  type ConnectionType,
+  type DataPlanPayer,
+  type OwnershipType,
+} from "@/lib/asset-iot";
 import { saveAsset, type AssetInput } from "./actions";
 
 const inputClass =
@@ -15,12 +30,16 @@ const hintClass = "font-normal text-slate-500";
 // Serah terima aset baru (BAST) atau ubah data aset.
 export default function AssetForm({
   today,
+  employeeId,
   asset,
+  initialAttachments = [],
   people = [],
   onDone,
 }: {
   today: string;
+  employeeId: string;
   asset?: Asset;
+  initialAttachments?: ModuleAttachmentRow[];
   people?: { id: string; full_name: string }[];
   onDone?: () => void;
 }) {
@@ -36,16 +55,28 @@ export default function AssetForm({
     useful_life_months: asset?.useful_life_months ?? 0,
     reference: asset?.reference ?? "",
     notes: asset?.notes ?? "",
+    device_uid: asset?.device_uid ?? "",
+    connection_type: asset?.connection_type ?? "",
+    sim_number: asset?.sim_number ?? "",
+    sim_operator: asset?.sim_operator ?? "",
+    data_plan_expires_on: asset?.data_plan_expires_on ?? "",
+    data_plan_payer: asset?.data_plan_payer ?? "",
+    ownership_type: asset?.ownership_type ?? "",
   });
+  const [attachments, setAttachments] = useState<AttachmentItem[]>(() =>
+    moduleAttachmentsToFormItems(initialAttachments, employeeId),
+  );
+  const [uploading, setUploading] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const set = (patch: Partial<AssetInput>) => setForm((f) => ({ ...f, ...patch }));
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
     setError("");
     setPending(true);
-    const res = await saveAsset(form, asset?.id ?? null);
+    const res = await saveAsset(form, asset?.id ?? null, formItemsToModuleAttachments(attachments));
     setPending(false);
     if (!res.ok) return setError(res.message);
     if (asset) {
@@ -138,14 +169,126 @@ export default function AssetForm({
         </span>
         <input type="text" value={form.reference} onChange={(e) => set({ reference: e.target.value })} className={inputClass} />
       </label>
+
+      {/* Paket C (SOP Hal. 5, 7–8): Tracker perangkat IoT, kartu SIM/kuota, & kepemilikan */}
+      <details
+        open={form.category === "ebii" || form.category === "smart_energy" || hasAssetIotInfo(asset ?? {})}
+        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-slate-800 [&::-webkit-details-marker]:hidden">
+          <span>📡 Konektivitas IoT, Kartu SIM, &amp; Kepemilikan (opsional)</span>
+          <span className="text-xs font-normal text-brand-700">Buka / tutup ▾</span>
+        </summary>
+        <p className="mt-1 text-xs text-slate-600">
+          Isi untuk perangkat EBII / Smart Energy agar sistem otomatis memberi pengingat perpanjangan paket data di H-7 dan H-2.
+        </p>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className={labelClass}>
+            ID perangkat / Dashboard EBII
+            <input
+              type="text"
+              value={form.device_uid ?? ""}
+              onChange={(e) => set({ device_uid: e.target.value })}
+              placeholder="mis. EBII-SRG-01"
+              className={inputClass}
+            />
+          </label>
+          <label className={labelClass}>
+            Status kepemilikan perangkat
+            <select
+              value={form.ownership_type ?? ""}
+              onChange={(e) => set({ ownership_type: e.target.value as OwnershipType | "" })}
+              className={selectClass}
+            >
+              <option value="">Belum dipilih</option>
+              {(Object.entries(OWNERSHIP_TYPES) as [OwnershipType, string][]).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={labelClass}>
+            Jenis koneksi
+            <select
+              value={form.connection_type ?? ""}
+              onChange={(e) => set({ connection_type: e.target.value as ConnectionType | "" })}
+              className={selectClass}
+            >
+              <option value="">Belum dipilih</option>
+              {(Object.entries(CONNECTION_TYPES) as [ConnectionType, string][]).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={labelClass}>
+            Operator SIM
+            <input
+              type="text"
+              value={form.sim_operator ?? ""}
+              onChange={(e) => set({ sim_operator: e.target.value })}
+              placeholder="mis. Telkomsel, XL, Indosat"
+              className={inputClass}
+            />
+          </label>
+          <label className={labelClass}>
+            Nomor SIM / ICCID
+            <input
+              type="text"
+              value={form.sim_number ?? ""}
+              onChange={(e) => set({ sim_number: e.target.value })}
+              placeholder="mis. 0812-xxxx-xxxx"
+              className={inputClass}
+            />
+          </label>
+          <label className={labelClass}>
+            Masa aktif paket data s.d.
+            <input
+              type="date"
+              value={form.data_plan_expires_on ?? ""}
+              onChange={(e) => set({ data_plan_expires_on: e.target.value })}
+              className={selectClass}
+            />
+          </label>
+          <label className={`${labelClass} sm:col-span-2`}>
+            Penanggung biaya paket data
+            <select
+              value={form.data_plan_payer ?? ""}
+              onChange={(e) => set({ data_plan_payer: e.target.value as DataPlanPayer | "" })}
+              className={selectClass}
+            >
+              <option value="">Belum dipilih</option>
+              {(Object.entries(DATA_PLAN_PAYERS) as [DataPlanPayer, string][]).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </details>
+      <div className={labelClass}>
+        <span>
+          Foto &amp; dokumen aset <span className={hintClass}>(opsional · foto unit, BAST, garansi, manual di Drive atau link)</span>
+        </span>
+        <FileOrLinkInput
+          compact
+          items={attachments}
+          onChange={setAttachments}
+          onUploadingChange={setUploading}
+          uploadContext={{ module: "asset", purpose: "proof", employeeId }}
+        />
+      </div>
       <label className={labelClass}>
         Catatan
         <textarea rows={2} value={form.notes} onChange={(e) => set({ notes: e.target.value })} className={inputClass} />
       </label>
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <div className="flex gap-2">
-        <button type="submit" disabled={pending} className="rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
-          {pending ? "Menyimpan..." : asset ? "Simpan perubahan" : "Simpan serah terima"}
+        <button type="submit" disabled={pending || uploading} className="rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
+          {pending ? "Menyimpan..." : uploading ? "Menunggu unggahan..." : asset ? "Simpan perubahan" : "Simpan serah terima"}
         </button>
         {asset && (
           <button type="button" onClick={onDone} className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-700">

@@ -173,4 +173,67 @@ describe("buildDeptWaBrief", () => {
     expect(brief!.text).toContain("K-099");
     expect(brief!.text).not.toContain("Rp");
   });
+
+  it("tidak pernah menampilkan item pengajuan pada Brief WA divisi selain Finance (FA)", () => {
+    const inputs = emptyInputs();
+    inputs.flashRows.requests = [
+      {
+        id: "req-1",
+        number: "RB-2026-0029",
+        kind: "reimburse",
+        title: "Penginapan Banjarnegara",
+        status: "submitted",
+        dept_code: "TO",
+        requester_id: "emp-to",
+        amount: 450_000,
+        sla_due: "2026-12-17",
+        status_since: "2026-12-16T08:00:00.000Z",
+        submitted_at: "2026-12-16T08:00:00.000Z",
+        paid_on: null,
+        assigner_id: null,
+        st_number: null,
+        created_at: "2026-12-16T08:00:00.000Z",
+        data: {},
+      },
+      {
+        id: "req-2",
+        number: "PR-2026-0010",
+        kind: "procurement",
+        title: "Pengadaan sensor kualitas air",
+        status: "head_approved",
+        dept_code: "TO",
+        requester_id: "emp-to",
+        amount: 2_000_000,
+        sla_due: "2026-12-17",
+        status_since: "2026-12-16T08:00:00.000Z",
+        submitted_at: "2026-12-16T08:00:00.000Z",
+        paid_on: null,
+        assigner_id: null,
+        st_number: null,
+        created_at: "2026-12-16T08:00:00.000Z",
+        data: {},
+      },
+    ];
+
+    const toBrief = buildDeptWaBrief({
+      deptCode: "TO",
+      deptName: "TechOps",
+      slot: "morning",
+      today: TODAY,
+      now: NOW_MORNING,
+      inputs,
+    });
+    expect(toBrief).toBeNull();
+
+    const faBrief = buildDeptWaBrief({
+      deptCode: "FA",
+      deptName: "Finance & Accounting",
+      slot: "morning",
+      today: TODAY,
+      now: NOW_MORNING,
+      inputs,
+    });
+    expect(faBrief).not.toBeNull();
+    expect(faBrief!.text).toContain("RB-2026-0029");
+  });
 });

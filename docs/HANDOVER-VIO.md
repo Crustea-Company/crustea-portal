@@ -37,11 +37,12 @@ Semua di bawah ini diberikan saat `docker run -e` (kecuali dua `NEXT_PUBLIC_*` =
 | Nama | Catatan |
 |---|---|
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | notifikasi HP/komputer (web push). Jangan diganti: perangkat yang sudah aktif harus mendaftar ulang |
-| `CRON_SECRET` | rahasia pemanggil `/api/cron/*` (notifikasi tiap 5 menit, email pagi). **Harus sama persis** dengan rahasia Vault Supabase `crustea_cron_secret` |
+| `CRON_SECRET` | rahasia pemanggil `/api/cron/*` (notifikasi tiap 5 menit, email pagi, pembersihan file sementara Google Drive `/api/cron/bersih-drive`). **Harus sama persis** dengan rahasia Vault Supabase `crustea_cron_secret` |
 | `RESEND_API_KEY`, `EMAIL_FROM` | email ringkasan pagi (`Crustea Portal <info@crustea.id>`) |
 | `EMAIL_TEST_TO` | opsional, hanya untuk uji email |
 | `NEXT_PUBLIC_SITE_URL` | opsional; kosong = `https://internal.crustea.id` |
 | `WAHA_URL`, `WAHA_API_KEY`, `WAHA_SESSION` | opsional, Bot WhatsApp aktivitas harian (container `devlikeapro/waha:latest` engine `NOWEB`/Baileys di jaringan Docker internal; panduan lengkap di `docs/PANDUAN-BOT-WHATSAPP.md`). Kosong = bot dilewati rapi tanpa error |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DRIVE_TOKEN_SECRET` | unggah lampiran ke Google Drive perusahaan (migrasi `104_lampiran_google_drive.sql`; OAuth scope `drive.file`, kunci enkripsi refresh token min. 32 karakter). **Wajib** ditambahkan ke Redirect URI Google Cloud Console: `https://internal.crustea.id/api/admin/drive/callback`. Kosong = tombol unggah file nonaktif (hanya link yang berjalan) |
 
 **Cloudflare:** alamat IP untuk batas percobaan kode (investor, verifikasi slip, langganan kalender) dibaca dari `CF-Connecting-IP`. Port aplikasi (3001) di server **harus tertutup selain dari Cloudflare**, kalau tidak IP bisa dipalsukan.
 

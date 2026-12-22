@@ -12,9 +12,11 @@ import TravelRatesEditor from "./TravelRatesEditor";
 import SalaryEditor, { type SalaryRow } from "./SalaryEditor";
 import PayrollRecap from "./PayrollRecap";
 import WhatsAppManager, { type WaOutboxViewRow } from "./WhatsAppManager";
+import DriveManager from "./DriveManager";
 import { loadTravelSetup } from "@/lib/travel-data";
 import { handoverSummary } from "@/lib/handover";
 import { getWahaStatus } from "@/lib/waha";
+import { getDriveStatus } from "@/lib/gdrive";
 import type { WaChannelRow } from "@/lib/wa-digest";
 
 export const metadata: Metadata = { title: "Admin - Crustea Portal" };
@@ -88,6 +90,7 @@ const TABS = [
   { key: "gaji", label: "Gaji" },
   { key: "rekap-gaji", label: "Rekap gaji" },
   { key: "whatsapp", label: "Bot WA" },
+  { key: "drive", label: "Google Drive" },
   { key: "riwayat", label: "Riwayat perubahan" },
 ] as const;
 
@@ -121,6 +124,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     waChannelsRes,
     waOutboxRes,
     wahaStatus,
+    driveStatus,
   ] = await Promise.all([
     supabase.from("periods").select("period_month, locked_at"),
     // Satu baris per karyawan per periode: lewat 1.000 baris setelah ~3 tahun, jadi ambil semua halaman (audit S-6).
@@ -154,6 +158,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
           .limit(30)
       : Promise.resolve({ data: [], error: null }),
     tab === "whatsapp" ? getWahaStatus() : Promise.resolve(null),
+    tab === "drive" ? getDriveStatus(false) : Promise.resolve(null),
   ]);
 
   const error = periodsRes.error ?? snapshotsRes.error ?? employeesRes.error ?? departmentsRes.error ?? auditRes.error;
@@ -340,6 +345,43 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
               }
             />
           )}
+        </section>
+      )}
+
+      {tab === "drive" && (
+        <section>
+          <h2 className="mb-1 font-semibold text-slate-900">Penyimpanan Lampiran Google Drive</h2>
+          <p className="mb-3 text-sm text-slate-600">
+            Menyimpan foto, dokumen kerja, dan video pendek dari 6 modul portal secara privat di 1 akun Gmail pusat
+            perusahaan (folder <span className="font-medium text-slate-800">Crustea Portal</span>).
+          </p>
+          <DriveManager
+            initialStatus={
+              driveStatus ?? {
+                envConfigured: false,
+                missingEnv: [],
+                migrationMissing: false,
+                connected: false,
+                accountEmail: null,
+                accountName: null,
+                rootFolderId: null,
+                quotaLimitBytes: null,
+                quotaUsageBytes: null,
+                quotaCheckedAt: null,
+                connectedAt: null,
+              }
+            }
+            notice={
+              params.drive === "terhubung"
+                ? {
+                    ok: true,
+                    text: `Berhasil terhubung ke Google Drive (${typeof params.akun === "string" ? params.akun : "akun perusahaan"}). Silakan klik "Uji Koneksi" untuk memastikan unggah & hapus berjalan lancar.`,
+                  }
+                : typeof params.drive_error === "string" && params.drive_error
+                  ? { ok: false, text: params.drive_error }
+                  : null
+            }
+          />
         </section>
       )}
 

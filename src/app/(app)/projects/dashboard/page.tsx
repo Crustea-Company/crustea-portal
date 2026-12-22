@@ -28,6 +28,7 @@ import PerformanceSection from "@/components/project-dashboard/Performance";
 import { BudgetSection, ProfitSection, StockSection, SummaryCards } from "@/components/project-dashboard/Views";
 import DashboardProjectList, { type DashboardListProject } from "./DashboardProjectList";
 import { AccessPanel, BudgetEditor, JournalEditor, ProjectPicker, StockEditor, type AccessCode } from "./Editors";
+import { groupAttachmentsByRecord, loadModuleAttachments } from "@/lib/module-attachments-server";
 
 export const metadata: Metadata = { title: "Dashboard realisasi - Crustea Portal" };
 
@@ -154,6 +155,17 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
   const suggestions = categorySuggestions(project.type, project.category);
   const aquaculture = project.type === "aquagrowth" || project.type === "mini_ras";
   const fileBase = `${project.number}-${project.name}`.replace(/[^\w-]+/g, "-");
+  // Lampiran bukti jurnal hanya dimuat saat membuka tab Jurnal (100% terpisah dari halaman /investor).
+  const attachmentsByTx =
+    tab === "jurnal" && data.transactions.length > 0
+      ? groupAttachmentsByRecord(
+          await loadModuleAttachments(supabase, {
+            module: "project_journal",
+            recordIds: data.transactions.map((t) => t.id),
+            purpose: "proof",
+          }),
+        )
+      : {};
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6">
@@ -210,7 +222,10 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
       {tab === "jurnal" && (
         <JournalEditor
           projectId={project.id}
+          projectName={project.name}
+          employeeId={me.id}
           transactions={data.transactions}
+          attachmentsByTx={attachmentsByTx}
           budget={data.budget}
           lineNames={lineNames}
           suggestions={suggestions}

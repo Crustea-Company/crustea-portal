@@ -5,6 +5,20 @@ import { weekRange } from "@/lib/ats";
 import type { TaskStatus } from "@/lib/tasks";
 import AttentionTabs from "./AttentionTabs";
 import { KIND_LABEL, REQUEST_COLUMNS, isOverdue, requestActionFor, statusLabel, type RequestRow } from "@/lib/requests";
+import { LEAVE_TYPE_LABEL, leaveActionFor, type LeaveType } from "@/lib/leave";
+import {
+  DATA_PLAN_PAYERS,
+  dataPlanAlertOf,
+  shouldSeeDataPlanAlert,
+  type DataPlanPayer,
+} from "@/lib/asset-iot";
+import {
+  TICKET_PRIORITIES,
+  ticketActionFor,
+  type TicketLevel,
+  type TicketPriority,
+  type TicketStatus,
+} from "@/lib/after-sales";
 import {
   assetItems,
   byWaitingLongest,
@@ -35,7 +49,7 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
 
   const q = queuesFor(me);
   const none = Promise.resolve({ data: [] as unknown[], error: null });
-  const [{ data: taskRows }, { data: requestRows }, ship, asset, fb, lead, proj] = await Promise.all([
+  const [{ data: taskRows }, { data: requestRows }, ship, asset, fb, lead, proj, leaveRes, iotPlanRes, ticketRes] = await Promise.all([
     supabase
       .from("tasks")
       .select("id, code, dept_code, title, status, deadline, task_people!inner(employee_id, role)")
@@ -67,6 +81,27 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
           .order("stage_since")
           .limit(50)
       : none,
+    supabase
+      .from("leave_requests")
+      .select("id, number, employee_id, dept_code, leave_type, start_date, end_date, work_days, approver_id, status, status_since, employee:employees!leave_requests_employee_id_fkey(full_name)")
+      .in("status", ["submitted", "head_approved"])
+      .order("status_since")
+      .limit(50),
+    // Paket C (migrasi 111): pengingat paket data IoT H-7 / H-2 / habis.
+    supabase
+      .from("assets")
+      .select("id, code, name, location, data_plan_expires_on, data_plan_payer")
+      .neq("status", "disposed")
+      .not("data_plan_expires_on", "is", null)
+      .order("data_plan_expires_on")
+      .limit(50),
+    // Paket D (migrasi 111): tiket after sales terbuka.
+    supabase
+      .from("after_sales_tickets")
+      .select("id, number, lead_id, priority, level, status, title, opened_at, lead:sales_leads(customer, sales_id)")
+      .neq("status", "closed")
+      .order("opened_at")
+      .limit(50),
   ]);
   // Galat tidak boleh tampil sebagai "tidak ada yang menunggu" (audit Kelompok S).
   const queueFailed = [ship, asset, fb, lead, proj].some((r) => r.error);
@@ -88,8 +123,103 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
       },
     ];
   });
+  const leaveRows = leaveRes.error
+    ? []
+    : ((leaveRes.data ?? []) as unknown as {
+        id: string;
+        number: string;
+        employee_id: string;
+        dept_code: string | null;
+        leave_type: LeaveType;
+        start_date: string;
+        end_date: string;
+        work_days: number;
+        approver_id: string | null;
+        status: "submitted" | "head_approved";
+        status_since: string;
+        employee: { full_name: string } | null;
+      }[]);
+  const leaveItems: AttentionItem[] = leaveRows.flatMap((lr) => {
+    const action = leaveActionFor(me, lr);
+    if (!action) return [];
+    return [
+      {
+        key: `leave-${lr.id}`,
+        href: `/cuti-lembur?tab=tinjau&id=${lr.id}`,
+        title: `${LEAVE_TYPE_LABEL[lr.leave_type]} (${lr.work_days} hari kerja)`,
+        meta: `${lr.number}${lr.employee ? ` · ${lr.employee.full_name}` : ""}`,
+        badge: action,
+        since: lr.status_since,
+        late: false,
+      },
+    ];
+  });
+  const iotPlanItems: AttentionItem[] = iotPlanRes.error
+    ? []
+    : ((iotPlanRes.data ?? []) as {
+        id: string;
+        code: string | null;
+        name: string;
+        location: string | null;
+        data_plan_expires_on: string | null;
+        data_plan_payer: DataPlanPayer | null;
+      }[]).flatMap((a) => {
+        const alert = dataPlanAlertOf(a.data_plan_expires_on, today);
+        if (!alert.needsAction || !shouldSeeDataPlanAlert(me, a.data_plan_payer)) return [];
+        return [
+          {
+            key: `iot-${a.id}`,
+            href: `/aset/${a.id}`,
+            title: `Perpanjang paket data: ${a.name}`,
+            meta: [a.code, a.location, a.data_plan_payer ? DATA_PLAN_PAYERS[a.data_plan_payer] : null]
+              .filter(Boolean)
+              .join(" · "),
+            badge: alert.label,
+            since: `${a.data_plan_expires_on}T00:00:00Z`,
+            late: alert.level === "expired" || alert.level === "h2",
+          },
+        ];
+      });
+
+  const ticketItems: AttentionItem[] = ticketRes.error
+    ? []
+    : ((ticketRes.data ?? []) as unknown as {
+        id: string;
+        number: string;
+        lead_id: string;
+        priority: TicketPriority;
+        level: TicketLevel;
+        status: TicketStatus;
+        title: string;
+        opened_at: string;
+        lead: { customer: string; sales_id: string } | { customer: string; sales_id: string }[] | null;
+      }[]).flatMap((t) => {
+        const ld = Array.isArray(t.lead) ? t.lead[0] : t.lead;
+        const action = ticketActionFor(me, {
+          status: t.status,
+          level: t.level,
+          priority: t.priority,
+          lead_sales_id: ld?.sales_id ?? "",
+        });
+        if (!action) return [];
+        return [
+          {
+            key: `tk-${t.id}`,
+            href: `/penjualan/${t.lead_id}#after-sales`,
+            title: `${t.number} · ${t.title}`,
+            meta: [TICKET_PRIORITIES[t.priority].label, ld?.customer].filter(Boolean).join(" · "),
+            badge: action,
+            since: t.opened_at,
+            late: t.priority === "p1" || t.level === "l3",
+          },
+        ];
+      });
+
   const waiting = [
+    ...ticketItems,
+    ...iotPlanItems,
     ...requestItems,
+    ...leaveItems,
     ...byWaitingLongest([
       ...shipmentItems(me, (ship.data ?? []) as ShipmentLite[]),
       ...assetItems(me, (asset.data ?? []) as AssetLite[]),

@@ -2,9 +2,17 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import DraftBanner from "@/components/DraftBanner";
+import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
+import { useFormDraft } from "@/lib/use-form-draft";
 import RupiahInput from "@/components/requests/RupiahInput";
 import JournalTable from "@/components/project-dashboard/JournalTable";
 import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
+import {
+  formItemsToModuleAttachments,
+  moduleAttachmentsToFormItems,
+  type ModuleAttachmentRow,
+} from "@/lib/module-attachments";
 import {
   BUDGET_KIND_LABEL,
   STOCK_MOVE_LABEL,
@@ -182,7 +190,10 @@ const formToInput = (f: TxForm): TxInput => {
 
 export function JournalEditor({
   projectId,
+  projectName,
+  employeeId,
   transactions,
+  attachmentsByTx,
   budget,
   lineNames,
   suggestions,
@@ -193,7 +204,10 @@ export function JournalEditor({
   fileName,
 }: {
   projectId: string;
+  projectName: string;
+  employeeId: string;
   transactions: Tx[];
+  attachmentsByTx: Record<string, ModuleAttachmentRow[]>;
   budget: BudgetLine[];
   lineNames: Record<string, string>;
   suggestions: Record<TxKind, string[]>;
@@ -205,8 +219,30 @@ export function JournalEditor({
 }) {
   const [form, setForm] = useState<TxForm | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
+  const [txAttachments, setTxAttachments] = useState<AttachmentItem[]>([]);
+  const [uploading, setUploading] = useState(false);
   const { pending, error, setError, run } = useRun();
   const topRef = useRef<HTMLDivElement>(null);
+
+  const txDraft = useFormDraft<TxForm | null>({
+    employeeId,
+    formKey: `project-tx-${projectId}`,
+    enabled: Boolean(form && !editId),
+    value: form,
+    hasContent: (f) =>
+      Boolean(
+        f &&
+          (f.category.trim() ||
+            f.description.trim() ||
+            f.amount > 0 ||
+            f.qty.trim() ||
+            f.proof.trim() ||
+            f.note.trim()),
+      ),
+    onRestore: (f) => {
+      if (f) setForm({ ...emptyTx(today), ...f });
+    },
+  });
 
   const set = <K extends keyof TxForm>(k: K, v: TxForm[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
   const qty = form ? parseNum(form.qty) : null;
@@ -219,6 +255,7 @@ export function JournalEditor({
     setError("");
     setEditId(t?.id ?? null);
     setForm(t ? txToForm(t) : emptyTx(today));
+    setTxAttachments(t ? moduleAttachmentsToFormItems(attachmentsByTx[t.id] ?? [], employeeId, t.proof) : []);
     setTimeout(() => topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   }
 
@@ -239,13 +276,26 @@ export function JournalEditor({
           className={card}
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => saveTransaction(projectId, formToInput(form), editId), () => {
-              setForm(editId ? null : { ...emptyTx(form.tx_date, form.kind), category: form.category, cycle: form.cycle, pond: form.pond });
-              setEditId(null);
-            });
+            if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
+            run(
+              () => saveTransaction(projectId, formToInput(form), editId, formItemsToModuleAttachments(txAttachments)),
+              () => {
+                if (!editId) txDraft.clear();
+                setForm(editId ? null : { ...emptyTx(form.tx_date, form.kind), category: form.category, cycle: form.cycle, pond: form.pond });
+                setEditId(null);
+                setTxAttachments([]);
+              },
+            );
           }}
         >
           <h2 className="font-semibold text-slate-900">{editId ? "Ubah transaksi" : "Tambah transaksi"}</h2>
+          {!editId && (
+            <DraftBanner
+              compact
+              savedAt={txDraft.restoredAt}
+              onDiscard={() => txDraft.discard(() => setForm(emptyTx(today)))}
+            />
+          )}
           <div className="grid gap-3 sm:grid-cols-3">
             <label className={labelClass}>
               Tanggal
@@ -358,20 +408,36 @@ export function JournalEditor({
               </select>
             </label>
             <label className={`${labelClass} sm:col-span-2`}>
-              Link bukti <span className="text-xs font-normal text-slate-500">(tidak terlihat investor)</span>
-              <input type="url" value={form.proof} onChange={(e) => set("proof", e.target.value)} placeholder="https://drive.google.com/..." className={inputClass} />
+              Catatan internal <span className="text-xs font-normal text-slate-500">(tidak terlihat investor)</span>
+              <input value={form.note} onChange={(e) => set("note", e.target.value)} className={inputClass} />
             </label>
           </div>
-          <label className={labelClass}>
-            Catatan internal <span className="text-xs font-normal text-slate-500">(tidak terlihat investor)</span>
-            <input value={form.note} onChange={(e) => set("note", e.target.value)} className={inputClass} />
-          </label>
+          <div className={labelClass}>
+            <span>
+              Bukti transaksi <span className="text-xs font-normal text-slate-500">(privat · tidak terlihat investor · unggah foto/PDF/video atau tempel link)</span>
+            </span>
+            <FileOrLinkInput
+              compact
+              items={txAttachments}
+              onChange={setTxAttachments}
+              onUploadingChange={setUploading}
+              uploadContext={{ module: "project_journal", purpose: "proof", sublabel: projectName, employeeId }}
+            />
+          </div>
           <ErrorText text={error} />
           <div className="flex flex-wrap gap-2">
-            <button type="submit" disabled={pending} className={PRIMARY}>
+            <button type="submit" disabled={pending || uploading} className={PRIMARY}>
               {pending ? "Menyimpan…" : "Simpan"}
             </button>
-            <button type="button" onClick={() => (setForm(null), setEditId(null))} className={NEUTRAL}>
+            <button
+              type="button"
+              onClick={() => {
+                setForm(null);
+                setEditId(null);
+                setTxAttachments([]);
+              }}
+              className={NEUTRAL}
+            >
               Tutup
             </button>
           </div>
@@ -386,6 +452,8 @@ export function JournalEditor({
           lineNames={lineNames}
           fileName={fileName}
           internal
+          projectId={projectId}
+          attachmentsByTx={attachmentsByTx}
           onEdit={canEdit ? (t) => open(t) : undefined}
           onDelete={
             canEdit

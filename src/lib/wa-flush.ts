@@ -66,6 +66,7 @@ export async function flushWhatsAppOutbox(
       .select("id, dept_code, module, event_type, title, actor_name, amount, note, link, attempts, created_at")
       .eq("status", "pending")
       .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
       .limit(FETCH_LIMIT),
   ]);
 

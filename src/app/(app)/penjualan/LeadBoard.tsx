@@ -26,12 +26,13 @@ import {
 import {
   SALES_WORKBENCH_TABS,
   computeLeadPaymentProgress,
-  isStagePaid,
+  isLeadPaid,
   matchesSalesTab,
   paymentBadgeInfo,
   type LeadPayment,
   type SalesWorkbenchTab,
 } from "@/lib/sales-payments";
+import { ORDER_CHANNELS } from "@/lib/sales-order";
 import BulkLeadSheet from "./BulkLeadSheet";
 import { markLeadPaidWithSync } from "./actions";
 import { StagePanel } from "./[id]/StagePanel";
@@ -103,6 +104,13 @@ function SalesProgressSummaryCell({ lead, payments }: { lead: Lead; payments: Le
         <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold md:text-xs ${STAGE_STYLE[lead.stage]}`}>
           {STAGE_LABEL[lead.stage]}
         </span>
+        {lead.order_channel !== "direct" && (
+          <span
+            className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${ORDER_CHANNELS[lead.order_channel].badgeStyle}`}
+          >
+            {ORDER_CHANNELS[lead.order_channel].shortLabel}
+          </span>
+        )}
         {quotationSla ? (
           <span
             className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${
@@ -275,7 +283,7 @@ function ExpandedLeadBody({
 
         {/* 3. Ubah tahap cepat (persis ReviewPanel compact di Review Finance) */}
         <StagePanel
-          key={`${l.id}-${l.stage}`}
+          key={`${l.id}-${l.stage}-${l.paid_on ?? ""}`}
           id={l.id}
           stage={l.stage}
           stageSince={l.stage_since}
@@ -284,6 +292,7 @@ function ExpandedLeadBody({
           manager={manager}
           finance={canMarkPaid}
           techops={isTechOps}
+          paidOn={l.paid_on}
           paidAmount={prog.paidAmount}
           remainingAmount={prog.remainingAmount}
           compact
@@ -573,7 +582,7 @@ export default function LeadBoard({
   const renderQuickActions = (l: Lead, payments: LeadPayment[]) => {
     const busy = busyId === l.id;
     const prog = computeLeadPaymentProgress(l, payments);
-    const stagePaid = isStagePaid(l.stage);
+    const stagePaid = isLeadPaid(l);
     const hasPartialDp = prog.paidAmount > 0 && prog.remainingAmount > 0;
     const readyForPayment = stageRank(l.stage) >= stageRank("contract") || payments.length > 0;
 

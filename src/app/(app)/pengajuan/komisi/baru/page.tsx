@@ -31,6 +31,7 @@ export default async function KomisiBaruPage({ searchParams }: { searchParams: P
       <GuideBox code="APP-12" section="Langkah klaim" />
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <CommissionForm
+          employeeId={me.id}
           fullName={me.full_name}
           today={todayJakarta()}
           {...props}

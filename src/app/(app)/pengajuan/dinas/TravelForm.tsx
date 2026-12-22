@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import DraftBanner from "@/components/DraftBanner";
+import { useFormDraft } from "@/lib/use-form-draft";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatDate, formatNumber } from "@/lib/format";
 import {
@@ -96,6 +98,29 @@ export default function TravelForm({
   const calc = rate ? calcTravel(input, rate, params, today, holidaySet) : null;
   const overRep = rate !== null && input.representation > rate.representation;
 
+  const draftValue = useMemo(() => ({ input, charge }), [input, charge]);
+  const draft = useFormDraft({
+    employeeId: meId,
+    formKey: "pengajuan-dinas-baru",
+    enabled: !initial && Boolean(rate),
+    value: draftValue,
+    hasContent: (d) =>
+      Boolean(
+        d.input.assigner_id ||
+          d.input.destination.trim() ||
+          d.input.target.trim() ||
+          d.input.depart_date ||
+          d.input.return_date ||
+          d.input.distance_km > 0 ||
+          d.input.ticket > 0 ||
+          d.input.emergency_reason.trim(),
+      ),
+    onRestore: (d) => {
+      if (d.input) setInput({ ...EMPTY, ...d.input });
+      if (d.charge) setCharge(d.charge);
+    },
+  });
+
   if (!rate) {
     return (
       <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -118,12 +143,22 @@ export default function TravelForm({
       setPending(false);
       return;
     }
+    draft.clear();
     router.push(`/pengajuan/${res.id}?terkirim=1`);
     router.refresh();
   }
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
+      <DraftBanner
+        savedAt={draft.restoredAt}
+        onDiscard={() =>
+          draft.discard(() => {
+            setInput(EMPTY);
+            setCharge(NO_CHARGE);
+          })
+        }
+      />
       <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
         <p>
           Nama: <span className="font-semibold text-slate-900">{fullName}</span>

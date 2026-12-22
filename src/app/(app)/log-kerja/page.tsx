@@ -23,6 +23,8 @@ import ExportPanel from "./ExportPanel";
 import { exportableEmployees } from "@/lib/access";
 import EmployeePicker from "./EmployeePicker";
 import { loadLogChoices, EMPTY_CHOICES } from "@/lib/work-log-choices";
+import { loadActivityShortcuts } from "@/lib/work-timer-server";
+import { groupAttachmentsByRecord, loadModuleAttachments } from "@/lib/module-attachments-server";
 
 export const metadata: Metadata = { title: "Log Kerja - Crustea Portal" };
 
@@ -58,8 +60,9 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
 
   // Dimulai bersamaan dengan permintaan log di bawah.
   const exportEmployeesPromise = exportableEmployees(me);
-  // Pilihan tugas/KPI/proyek untuk form (hanya untuk catatan sendiri); gagal = form tanpa pilihan.
+  // Pilihan tugas/KPI/proyek & pintasan aktivitas untuk form (hanya untuk catatan sendiri).
   const choicesPromise = viewingOther ? Promise.resolve(EMPTY_CHOICES) : loadLogChoices(supabase, me.id, me.dept_code).catch(() => EMPTY_CHOICES);
+  const shortcutsPromise = viewingOther ? Promise.resolve([]) : loadActivityShortcuts(supabase, me.id).catch(() => []);
 
   // Selalu batasi ke satu karyawan: admin, CEO, dan head juga boleh membaca log orang lain.
   const [periodRes, weekRes, listRes, monthsRes, lockedRes, snapshotRes, salaryRes, slipsRes] = await Promise.all([
@@ -118,7 +121,20 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
   for (let d = new Date(`${currentPeriod}T00:00:00Z`); d >= new Date("2025-01-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() - 1)) {
     exportPeriods.push(d.toISOString().slice(0, 10));
   }
-  const [exportEmployees, choices] = await Promise.all([exportEmployeesPromise, choicesPromise]);
+  const logs = (listRes.data ?? []) as unknown as WorkLog[];
+  const [exportEmployees, choices, shortcuts, rawLogAttachments] = await Promise.all([
+    exportEmployeesPromise,
+    choicesPromise,
+    shortcutsPromise,
+    logs.length > 0
+      ? loadModuleAttachments(supabase, {
+          module: "work_log",
+          recordIds: logs.map((l) => l.id),
+          purpose: "proof",
+        })
+      : Promise.resolve([]),
+  ]);
+  const attachmentsByLog = groupAttachmentsByRecord(rawLogAttachments);
 
   const lockedPeriods = new Set((lockedRes.data ?? []).map((p) => p.period_month as string));
   const periodOptions = [
@@ -178,7 +194,7 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
       {!viewingOther && (
         <section className="rounded-xl border border-slate-200 bg-white p-4">
           <h2 className="mb-3 font-semibold text-slate-900">Catat pekerjaan</h2>
-          <LogForm today={today} choices={choices} />
+          <LogForm today={today} employeeId={me.id} choices={choices} shortcuts={shortcuts} />
         </section>
       )}
 
@@ -192,7 +208,9 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
           />
         </div>
         <LogList
-          logs={(listRes.data ?? []) as unknown as WorkLog[]}
+          logs={logs}
+          employeeId={me.id}
+          attachmentsByLog={attachmentsByLog}
           locked={lockedPeriods.has(selectedPeriod)}
           adminMode={isAdmin && (viewingOther || lockedPeriods.has(selectedPeriod))}
           today={today}

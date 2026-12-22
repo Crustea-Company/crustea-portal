@@ -1,4 +1,6 @@
+import MentionText from "@/components/MentionText";
 import { formatDateTime } from "@/lib/format";
+import type { MentionPerson } from "@/lib/mentions";
 import { statusLabel, type RequestKind, type RequestStatus } from "@/lib/requests";
 
 export type RequestEvent = {
@@ -25,7 +27,15 @@ function describe(e: RequestEvent, kind?: RequestKind): string {
 }
 
 // Riwayat pengajuan: siapa, kapan, apa, dan catatannya. Terbaru di atas.
-export default function RequestTimeline({ events, kind }: { events: RequestEvent[]; kind?: RequestKind }) {
+export default function RequestTimeline({
+  events,
+  kind,
+  mentionPeople,
+}: {
+  events: RequestEvent[];
+  kind?: RequestKind;
+  mentionPeople?: MentionPerson[];
+}) {
   if (events.length === 0) return <p className="text-sm text-slate-500">Belum ada riwayat.</p>;
   return (
     <ol className="flex flex-col gap-0">
@@ -41,7 +51,11 @@ export default function RequestTimeline({ events, kind }: { events: RequestEvent
           </p>
           <p className="text-xs text-slate-500">{formatDateTime(e.at)}</p>
           {e.note && (
-            <p className="mt-1 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{e.note}</p>
+            <MentionText
+              text={e.note}
+              people={mentionPeople}
+              className="mt-1 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700"
+            />
           )}
         </li>
       ))}

@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import DraftBanner from "@/components/DraftBanner";
+import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
+import { useFormDraft } from "@/lib/use-form-draft";
 import { quickAddTaskWorkLog } from "@/app/(app)/log-kerja/actions";
+import { formItemsToModuleAttachments, type ModuleAttachmentRow } from "@/lib/module-attachments";
 import type { Task } from "@/lib/tasks";
 import {
   QUICK_DURATION_PRESETS,
@@ -15,21 +19,51 @@ const inputClass =
 export default function QuickTaskLogModal({
   task,
   today,
+  employeeId,
   onClose,
   onSaved,
 }: {
   task: Task;
   today: string;
+  employeeId: string;
   onClose: () => void;
-  onSaved: (log: TaskWorkLog, message: string) => void;
+  onSaved: (log: TaskWorkLog, message: string, attachments?: ModuleAttachmentRow[]) => void;
 }) {
   const [logDate, setLogDate] = useState(today);
   const [hours, setHours] = useState(1);
   const [minutes, setMinutes] = useState(0);
   const [activity, setActivity] = useState(() => defaultTaskLogActivity(task));
   const [proof, setProof] = useState("");
+  const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+
+  const defaultActivity = useMemo(() => defaultTaskLogActivity(task), [task]);
+  const draftValue = useMemo(
+    () => ({ logDate, hours, minutes, activity, proof }),
+    [logDate, hours, minutes, activity, proof],
+  );
+  const draft = useFormDraft({
+    employeeId,
+    formKey: `quick-log-${task.id}`,
+    value: draftValue,
+    hasContent: (d) =>
+      Boolean(
+        d.proof.trim() ||
+          (d.activity.trim() && d.activity.trim() !== defaultActivity.trim()) ||
+          d.hours !== 1 ||
+          d.minutes !== 0 ||
+          d.logDate !== today,
+      ),
+    onRestore: (d) => {
+      if (d.logDate) setLogDate(d.logDate);
+      if (typeof d.hours === "number") setHours(d.hours);
+      if (typeof d.minutes === "number") setMinutes(d.minutes);
+      if (typeof d.activity === "string" && d.activity.trim()) setActivity(d.activity);
+      if (typeof d.proof === "string") setProof(d.proof);
+    },
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -48,6 +82,7 @@ export default function QuickTaskLogModal({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
     setError(null);
     start(async () => {
       const res = await quickAddTaskWorkLog({
@@ -58,9 +93,11 @@ export default function QuickTaskLogModal({
         minutes,
         activity,
         proof,
+        attachments: formItemsToModuleAttachments(attachments),
       });
       if (!res.ok) return setError(res.message);
-      onSaved(res.log, res.message);
+      draft.clear();
+      onSaved(res.log, res.message, res.attachments);
     });
   };
 
@@ -93,6 +130,19 @@ export default function QuickTaskLogModal({
         </div>
 
         <div className="flex flex-col gap-3.5 overflow-y-auto px-4 py-4">
+          <DraftBanner
+            compact
+            savedAt={draft.restoredAt}
+            onDiscard={() =>
+              draft.discard(() => {
+                setLogDate(today);
+                setHours(1);
+                setMinutes(0);
+                setActivity(defaultActivity);
+                setProof("");
+              })
+            }
+          />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
               Tanggal
@@ -171,15 +221,28 @@ export default function QuickTaskLogModal({
           </label>
 
           <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-            Bukti <span className="font-normal text-slate-500">(link Google Drive / keterangan, boleh kosong)</span>
+            Bukti <span className="font-normal text-slate-500">(link atau keterangan teks, boleh kosong)</span>
             <input
               type="text"
               value={proof}
               onChange={(e) => setProof(e.target.value)}
-              placeholder="https://..."
+              placeholder="https://... atau keterangan singkat"
               className={inputClass}
             />
           </label>
+
+          <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+            <span>
+              Lampiran file <span className="font-normal text-slate-500">(opsional · foto/PDF/Office/video ke Drive atau link)</span>
+            </span>
+            <FileOrLinkInput
+              compact
+              items={attachments}
+              onChange={setAttachments}
+              onUploadingChange={setUploading}
+              uploadContext={{ module: "work_log", purpose: "proof", employeeId }}
+            />
+          </div>
 
           {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p>}
         </div>
@@ -195,10 +258,10 @@ export default function QuickTaskLogModal({
           </button>
           <button
             type="submit"
-            disabled={pending || totalSelectedMinutes <= 0 || !activity.trim()}
+            disabled={pending || uploading || totalSelectedMinutes <= 0 || !activity.trim()}
             className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-50"
           >
-            {pending ? "Menyimpan..." : "Simpan ke Log Kerja"}
+            {pending ? "Menyimpan..." : uploading ? "Menunggu unggahan..." : "Simpan ke Log Kerja"}
           </button>
         </div>
       </form>

@@ -26,6 +26,7 @@ import {
 } from "@/lib/reminder-brief";
 import { buildFlash, type FlashRows } from "@/lib/reminder-brief-data";
 import { KIND_LABEL, isOverdue, requestActionFor, type RequestRow } from "@/lib/requests";
+import { formatPublicLeaveLabel, type ApprovedLeavePublic } from "@/lib/leave";
 import { compactWaTitle, DEFAULT_SITE_URL, WA_DEPT_FALLBACK } from "@/lib/wa-digest";
 
 export type WaBriefSlot = "morning" | "afternoon";
@@ -43,6 +44,7 @@ export type WaBriefInputs = {
   leads: LeadLite[];
   projects: ProjectLite[];
   events: DigestEvent[];
+  leavesToday?: ApprovedLeavePublic[];
 };
 
 export type BuiltWaBrief = {
@@ -139,23 +141,27 @@ function buildSection(heading: string, lines: string[], extraLine?: string): str
 function collectDeptAttention(deptCode: string, inputs: WaBriefInputs, nowMs: number): AttentionItem[] {
   const me = deptPersona(deptCode);
 
-  // Pengajuan menunggu divisi (tanpa judul bebas & tanpa rupiah demi privasi di grup WA).
-  const reqItems: AttentionItem[] = inputs.flashRows.requests.flatMap((r: RequestRow) => {
-    const action = requestActionFor(me, r);
-    if (!action) return [];
-    const late = isOverdue(r);
-    return [
-      {
-        key: `req-${r.id}`,
-        href: `/pengajuan/${r.id}`,
-        title: KIND_LABEL[r.kind],
-        meta: `${r.number} · ${KIND_LABEL[r.kind]}`,
-        badge: late ? `${action} (lewat SLA)` : action,
-        since: r.status_since,
-        late,
-      },
-    ];
-  });
+  // Pengajuan menunggu divisi hanya tampil di grup WA Finance (FA),
+  // tanpa judul bebas & tanpa rupiah demi privasi di grup WA.
+  const reqItems: AttentionItem[] =
+    deptCode !== "FA"
+      ? []
+      : inputs.flashRows.requests.flatMap((r: RequestRow) => {
+          const action = requestActionFor(me, r);
+          if (!action) return [];
+          const late = isOverdue(r);
+          return [
+            {
+              key: `req-${r.id}`,
+              href: `/pengajuan/${r.id}`,
+              title: KIND_LABEL[r.kind],
+              meta: `${r.number} · ${KIND_LABEL[r.kind]}`,
+              badge: late ? `${action} (lewat SLA)` : action,
+              since: r.status_since,
+              late,
+            },
+          ];
+        });
 
   const others = byWaitingLongest([
     ...shipmentItems(me, inputs.shipments, nowMs),
@@ -186,12 +192,13 @@ export function buildDeptWaBrief(params: {
   const me = deptPersona(deptCode);
   const base = cleanSiteUrl(params.siteUrl);
 
-  // Ambil item Reminder (tugas, milestone, program, pengajuan, kiriman) untuk divisi ini.
-  const flashItems = buildFlash(inputs.flashRows, {
+  // Ambil item Reminder (tugas, milestone, program, pengajuan khusus FA, kiriman) untuk divisi ini.
+  const rawFlashItems = buildFlash(inputs.flashRows, {
     me,
     today,
     scope: { dept: deptCode },
   });
+  const flashItems = deptCode === "FA" ? rawFlashItems : rawFlashItems.filter((i) => i.kind !== "request");
   const grouped = groupFlash(flashItems, today);
 
   const buckets: Record<Bucket, FlashItem[]> = { late: [], today: [], tomorrow: [], soon: [] };
@@ -211,9 +218,13 @@ export function buildDeptWaBrief(params: {
     (a) => !shownReqIds.has(a.key),
   );
 
-  // Acara kalender hari ini hanya tampil di Morning Brief.
+  // Acara kalender & info cuti/izin hari ini hanya tampil di Morning Brief.
   const todayEvents =
     slot === "morning" ? inputs.events.filter((ev) => eventRelevantToDept(ev, deptCode)) : [];
+  const todayLeaves =
+    slot === "morning"
+      ? (inputs.leavesToday ?? []).filter((lv) => lv.dept_code === deptCode)
+      : [];
 
   const sections: string[] = [];
   let itemCount = 0;
@@ -273,6 +284,16 @@ export function buildDeptWaBrief(params: {
     if (todayEvents.length > 0) {
       itemCount += todayEvents.length;
       sections.push(buildSection(`📅 *Acara Hari Ini (${todayEvents.length})*`, todayEvents.map(formatEventLine)));
+    }
+
+    if (todayLeaves.length > 0) {
+      itemCount += todayLeaves.length;
+      sections.push(
+        buildSection(
+          `🏖️ *Cuti / Izin Hari Ini (${todayLeaves.length})*`,
+          todayLeaves.map((lv) => `• ${formatPublicLeaveLabel(lv)}`),
+        ),
+      );
     }
   }
 

@@ -13,6 +13,8 @@ import {
   type CommunityPost,
   type FeedbackStatus,
 } from "@/lib/feedback";
+import MentionText from "@/components/MentionText";
+import { loadActiveMentionPeople } from "@/lib/mentions-server";
 import { CommentForm, DeleteCommentButton } from "./CommentForm";
 
 export const metadata: Metadata = { title: "Postingan Komunitas - Crustea Portal" };
@@ -24,7 +26,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [postRes, eventRes, commentRes] = await Promise.all([
+  const [postRes, eventRes, commentRes, mentionPeople] = await Promise.all([
     supabase
       .from("community_posts")
       .select("feedback_id, title, summary, category, status, published_at, updated_at")
@@ -40,6 +42,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
       .select("id, body, created_at, author_id, author:employees!community_comments_author_id_fkey(full_name, dept_code)")
       .eq("feedback_id", id)
       .order("created_at"),
+    loadActiveMentionPeople(supabase),
   ]);
   if (!postRes.data) notFound();
   const post = postRes.data as CommunityPost;
@@ -104,11 +107,11 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
                 </p>
                 {(c.author_id === me.id || reviewer) && <DeleteCommentButton postId={post.feedback_id} commentId={c.id} />}
               </div>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{c.body}</p>
+              <MentionText text={c.body} people={mentionPeople} className="mt-1 whitespace-pre-wrap text-sm text-slate-700" />
             </li>
           ))}
         </ul>
-        <CommentForm postId={post.feedback_id} />
+        <CommentForm postId={post.feedback_id} employeeId={me.id} mentionPeople={mentionPeople} />
       </section>
 
       <Link href="/komunitas" className="text-sm font-medium text-brand-700 hover:underline">

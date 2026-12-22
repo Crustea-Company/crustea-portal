@@ -5,6 +5,12 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { BUDGET_COLUMNS, budgetFromRab, normalizeLedger, rabBudgetDiff, unitPriceOf, type BudgetKind, type StockMoveKind, type TxKind } from "@/lib/project-ledger";
 import type { RabData } from "@/lib/aquaculture";
+import type { ModuleAttachmentInput } from "@/lib/module-attachments";
+import {
+  precheckModuleAttachments,
+  syncModuleAttachments,
+  trashModuleAttachmentsForRecord,
+} from "@/lib/module-attachments-server";
 
 type Result = { ok: true } | { ok: false; message: string };
 
@@ -83,25 +89,65 @@ function txRow(i: TxInput): { row: Record<string, unknown> } | { error: string }
   };
 }
 
-export async function saveTransaction(projectId: string, input: TxInput, id: string | null): Promise<Result> {
-  const sb = await session();
-  if (!sb) return fail("Sesi login berakhir. Silakan masuk lagi.");
-  const r = txRow(input);
+export async function saveTransaction(
+  projectId: string,
+  input: TxInput,
+  id: string | null,
+  attachments?: ModuleAttachmentInput[],
+): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail("Sesi login berakhir. Silakan masuk lagi.");
+  const sb = await createClient();
+
+  if (attachments !== undefined) {
+    const check = await precheckModuleAttachments(attachments, me.id);
+    if (!check.ok) return fail(check.message);
+  }
+
+  // Bila lampiran dikelola lewat komponen multi-file (module_attachments), kosongkan kolom proof lama
+  // agar penghapusan link lama benar-benar bersih dan tidak tampil ganda.
+  const normalizedInput: TxInput = attachments !== undefined ? { ...input, proof: "" } : input;
+  const r = txRow(normalizedInput);
   if ("error" in r) return fail(r.error);
   const { data, error } = id
     ? await sb.from("project_transactions").update(r.row).eq("id", id).select("id")
     : await sb.from("project_transactions").insert({ ...r.row, project_id: projectId }).select("id");
   if (error) return fail(denied(error.message));
   if (!data?.length) return fail("Anda tidak boleh mengubah transaksi ini.");
+
+  const txId = String(data[0].id);
+  if (attachments !== undefined) {
+    const { data: proj } = await sb.from("aqua_projects").select("name, number").eq("id", projectId).maybeSingle();
+    const folderTitle = `${input.tx_date} - ${input.description.trim()}`;
+    const syncRes = await syncModuleAttachments(sb, {
+      employeeId: me.id,
+      module: "project_journal",
+      recordId: txId,
+      purpose: "proof",
+      list: attachments,
+      replace: true,
+      sublabel: proj?.name ?? null,
+      folderTitle,
+    });
+    if (!syncRes.ok) {
+      revalidatePath(`/projects/${projectId}/lampiran`);
+      return fail(`Transaksi tersimpan, tetapi bukti gagal disimpan: ${syncRes.message}`);
+    }
+  }
+
+  revalidatePath(`/projects/${projectId}/lampiran`);
   return done();
 }
 
 export async function deleteTransaction(id: string): Promise<Result> {
   const sb = await session();
   if (!sb) return fail("Sesi login berakhir. Silakan masuk lagi.");
-  const { data, error } = await sb.from("project_transactions").delete().eq("id", id).select("id");
+  const { data, error } = await sb.from("project_transactions").delete().eq("id", id).select("id, project_id");
   if (error) return fail(denied(error.message));
   if (!data?.length) return fail("Anda tidak boleh menghapus transaksi ini.");
+  await trashModuleAttachmentsForRecord("project_journal", id);
+  const pid = data[0]?.project_id as string | undefined;
+  if (pid) revalidatePath(`/projects/${pid}/lampiran`);
   return done();
 }
 

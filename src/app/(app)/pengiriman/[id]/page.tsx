@@ -19,6 +19,9 @@ import {
   type ShipmentStage,
 } from "@/lib/shipments";
 import StagePanel from "./StagePanel";
+import ShipmentAttachmentsEditor from "./ShipmentAttachmentsEditor";
+import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
+import { loadModuleAttachments } from "@/lib/module-attachments-server";
 import { canClaimShipment } from "@/lib/shipment-claim";
 import { ASSET_STATUS_LABEL, type AssetStatus } from "@/lib/sales";
 import { STATUS_LABEL, type RequestStatus } from "@/lib/requests";
@@ -51,7 +54,7 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const today = todayJakarta();
-  const [res, eventRes, assetRes, stockRes, overviewRes, claimRes, txRes, customer] = await Promise.all([
+  const [res, eventRes, assetRes, stockRes, overviewRes, claimRes, txRes, customer, shipmentAttachments] = await Promise.all([
     supabase.from("shipments").select(SHIPMENT_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("shipment_events")
@@ -67,6 +70,7 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
     supabase.from("requests").select("id, number, status").eq("shipment_id", id).order("created_at"),
     supabase.from("project_transactions").select("tx_date, status").eq("shipment_id", id).maybeSingle(),
     loadCustomerOf(supabase, "shipments", id),
+    loadModuleAttachments(supabase, { module: "shipment", recordIds: [id] }),
   ]);
   const claims = (claimRes.data ?? []) as { id: string; number: string | null; status: RequestStatus }[];
   const journal = (txRes.data ?? null) as { tx_date: string; status: "paid" | "unpaid" } | null;
@@ -95,6 +99,10 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
   const showPanel =
     s.stage !== "done" && s.stage !== "cancelled" && (rights.own || rights.finance);
   const bookingSla = shipmentSlaStatus(s.stage, s.stage_since);
+  const handoverAttachments = shipmentAttachments.filter((a) => a.purpose === "handover");
+  const notaAttachments = rights.manage ? shipmentAttachments.filter((a) => a.purpose === "nota") : [];
+  const canEditPostAttachments =
+    (s.stage === "received" && rights.own) || (s.stage === "done" && (rights.own || rights.manage));
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6">
@@ -220,8 +228,30 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
               )}
             </Field>
           )}
-          <Field label="Nota">{s.nota_url ? <ExtLink href={s.nota_url}>Buka nota</ExtLink> : "-"}</Field>
-          <Field label="Serah terima">{s.handover_url ? <ExtLink href={s.handover_url}>Buka bukti</ExtLink> : "-"}</Field>
+          <Field label="Nota ongkir">
+            {rights.manage ? (
+              <ModuleAttachmentList
+                attachments={notaAttachments}
+                legacyUrl={s.nota_url}
+                legacyLabel="Buka nota"
+                folderHref={`/pengiriman/${s.id}/lampiran?bagian=nota`}
+                compact
+              />
+            ) : s.nota_url ? (
+              <span className="text-xs text-slate-500">Tersimpan (khusus pengelola pengiriman)</span>
+            ) : (
+              "-"
+            )}
+          </Field>
+          <Field label="Serah terima">
+            <ModuleAttachmentList
+              attachments={handoverAttachments}
+              legacyUrl={s.handover_url}
+              legacyLabel="Buka bukti"
+              folderHref={`/pengiriman/${s.id}/lampiran?bagian=handover`}
+              compact
+            />
+          </Field>
           {s.lead && (
             <Field label="Lead">
               <Link href={`/penjualan/${s.lead_id}`} className="text-brand-700 hover:underline">
@@ -260,9 +290,30 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
             Ubah data pengiriman
           </Link>
         )}
+        {canEditPostAttachments && (
+          <ShipmentAttachmentsEditor
+            shipmentId={s.id}
+            employeeId={me.id}
+            canEditHandover={rights.own}
+            canEditNota={rights.manage && s.stage === "done"}
+            handoverAttachments={handoverAttachments}
+            notaAttachments={notaAttachments}
+            legacyHandoverUrl={s.handover_url}
+            legacyNotaUrl={rights.manage ? s.nota_url : null}
+          />
+        )}
       </section>
 
-      {showPanel && <StagePanel s={s} rights={rights} today={today} />}
+      {showPanel && (
+        <StagePanel
+          s={s}
+          rights={rights}
+          today={today}
+          employeeId={me.id}
+          handoverAttachments={handoverAttachments}
+          notaAttachments={notaAttachments}
+        />
+      )}
 
       <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="font-semibold text-slate-900">Riwayat</h2>
@@ -307,15 +358,5 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <dt className="text-xs text-slate-500">{label}</dt>
       <dd className="break-words text-slate-900">{children}</dd>
     </div>
-  );
-}
-
-function ExtLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return /^https?:\/\//i.test(href) ? (
-    <a href={href} target="_blank" rel="noreferrer" className="text-brand-700 hover:underline">
-      {children}
-    </a>
-  ) : (
-    <span>{href}</span>
   );
 }

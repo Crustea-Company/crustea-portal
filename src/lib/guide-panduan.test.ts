@@ -23,6 +23,7 @@ const USES: [string, string | undefined][] = [
   ["APP-24", undefined], ["APP-25", undefined],
   ["APP-26", "Menambah dan mengubah"], ["APP-26", "Menutup periode"], ["APP-26", "Tarif dinas"], ["APP-26", "Serah terima"],
   ["APP-27", "1. Isi gaji"], ["APP-27", "2. Rekap gaji"],
+  ["APP-28", undefined],
 ];
 
 describe("panduan aplikasi untuk kotak Cara mengisi", () => {

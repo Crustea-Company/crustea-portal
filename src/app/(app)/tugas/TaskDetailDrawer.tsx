@@ -2,9 +2,17 @@
 
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
+import DraftBanner from "@/components/DraftBanner";
+import MentionText from "@/components/MentionText";
+import MentionTextarea from "@/components/MentionTextarea";
+import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
+import { useWorkTimer } from "@/components/WorkTimerProvider";
 import type { Employee } from "@/lib/auth";
 import { formatDuration, formatHours } from "@/lib/ats";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { isLegacyUrlCovered, type ModuleAttachmentRow } from "@/lib/module-attachments";
+import { defaultTaskLogActivity, type TaskLogSummary } from "@/lib/task-logs";
+import { useFormDraft } from "@/lib/use-form-draft";
 import {
   STATUS_LABEL,
   STATUS_ORDER,
@@ -18,7 +26,6 @@ import {
   type TaskStatus,
 } from "@/lib/tasks";
 import { groupKpiChoices, kpiChoiceLabel, type KpiChoice } from "@/lib/kpi-choices";
-import type { TaskLogSummary } from "@/lib/task-logs";
 import { addNote, clearReminder, delegateTask, deleteNote, setReminder, updateNote, updateTaskKpi } from "./actions";
 import PeoplePicker from "./PeoplePicker";
 import TaskChecklistPanel from "./TaskChecklistPanel";
@@ -49,6 +56,7 @@ export default function TaskDetailDrawer({
   programName,
   kpiInfo,
   kpis = [],
+  attachmentsByLog = {},
   onClose,
   onChangeStatus,
   onTaskChange,
@@ -71,6 +79,7 @@ export default function TaskDetailDrawer({
   programName: (id: string | null | undefined) => string | null;
   kpiInfo?: (id: number | null | undefined) => KpiChoice | null;
   kpis?: KpiChoice[];
+  attachmentsByLog?: Record<string, ModuleAttachmentRow[]>;
   onClose: () => void;
   onChangeStatus: (task: Task, status: TaskStatus) => void;
   onTaskChange: (task: Task) => void;
@@ -90,6 +99,34 @@ export default function TaskDetailDrawer({
   const [flashNoteId, setFlashNoteId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const { timer, start: startTimer, openFinish } = useWorkTimer();
+  const [startingTimer, setStartingTimer] = useState(false);
+
+  const noteDraft = useFormDraft<string>({
+    employeeId: me.id,
+    formKey: `task-note-${task.id}`,
+    value: draftNote,
+    hasContent: (s) => s.trim().length > 0,
+    onRestore: (s) => setDraftNote(s),
+  });
+
+  const isThisTaskTimer = timer?.task_id === task.id;
+  const handleTimerClick = async () => {
+    if (isThisTaskTimer) {
+      openFinish();
+      return;
+    }
+    setStartingTimer(true);
+    try {
+      await startTimer({
+        activity: defaultTaskLogActivity(task),
+        taskId: task.id,
+        kpiItemId: task.kpi_item_id ?? null,
+      });
+    } finally {
+      setStartingTimer(false);
+    }
+  };
 
   useEffect(() => {
     if (!flashNoteId) return;
@@ -143,6 +180,7 @@ export default function TaskDetailDrawer({
       onNotesChange(task.id, [...notes, res.note]);
       setFlashNoteId(res.note.id);
       setDraftNote("");
+      noteDraft.clear();
     });
 
   const saveEditNote = (id: string) =>
@@ -267,6 +305,24 @@ export default function TaskDetailDrawer({
                 className="rounded-lg bg-brand-700 px-3 py-1 text-xs font-semibold text-white hover:bg-brand-800"
               >
                 + Catat Log Kerja
+              </button>
+              <button
+                type="button"
+                onClick={handleTimerClick}
+                disabled={startingTimer}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                  isThisTaskTimer
+                    ? "border-amber-400 bg-amber-100 text-amber-950 hover:bg-amber-200"
+                    : "border-brand-600/40 bg-white text-brand-800 hover:bg-brand-50"
+                }`}
+              >
+                {isThisTaskTimer
+                  ? timer?.running_since
+                    ? "⏱ Selesai Timer"
+                    : "⏸ Timer Dijeda"
+                  : startingTimer
+                    ? "Memulai..."
+                    : "▶ Mulai Timer"}
               </button>
               {editable && kpis.length > 0 && (
                 <button
@@ -610,18 +666,34 @@ export default function TaskDetailDrawer({
                       <span className="font-bold text-brand-800">{formatDuration(l.minutes)}</span>
                     </div>
                     <p className="mt-0.5 whitespace-pre-line text-slate-800">{l.activity}</p>
-                    {l.proof && (
-                      <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                        Bukti:{" "}
-                        {isUrl(l.proof) ? (
-                          <a href={l.proof} target="_blank" rel="noreferrer" className="text-brand-700 underline">
-                            {l.proof}
-                          </a>
-                        ) : (
-                          l.proof
-                        )}
-                      </p>
-                    )}
+                    {(() => {
+                      const atts = attachmentsByLog[l.id] ?? [];
+                      const showText = Boolean(l.proof && !isLegacyUrlCovered(l.proof, atts));
+                      if (!showText && atts.length === 0) return null;
+                      return (
+                        <div className="mt-1 flex flex-col gap-1">
+                          {showText && l.proof && (
+                            <p className="truncate text-[11px] text-slate-500">
+                              Bukti:{" "}
+                              {isUrl(l.proof) ? (
+                                <a href={l.proof} target="_blank" rel="noreferrer" className="text-brand-700 underline">
+                                  {l.proof}
+                                </a>
+                              ) : (
+                                l.proof
+                              )}
+                            </p>
+                          )}
+                          {atts.length > 0 && (
+                            <ModuleAttachmentList
+                              attachments={atts}
+                              folderHref={`/log-kerja/${l.id}/lampiran`}
+                              compact
+                            />
+                          )}
+                        </div>
+                      );
+                    })()}
                   </li>
                 ))}
               </ul>
@@ -685,7 +757,7 @@ export default function TaskDetailDrawer({
                     </div>
                   ) : (
                     <>
-                      <p className="mt-1 whitespace-pre-line text-slate-800">{n.body}</p>
+                      <MentionText text={n.body} people={employees} className="mt-1 whitespace-pre-line text-slate-800" />
                       {(mine || me.app_role === "admin") && (
                         <div className="mt-1.5 flex gap-2.5">
                           {mine && (
@@ -716,11 +788,19 @@ export default function TaskDetailDrawer({
             })}
 
             <div className="flex flex-col gap-2">
-              <textarea
+              <DraftBanner
+                compact
+                savedAt={noteDraft.restoredAt}
+                onDiscard={() => noteDraft.discard(() => setDraftNote(""))}
+              />
+              <MentionTextarea
                 rows={2}
                 value={draftNote}
-                onChange={(e) => setDraftNote(e.target.value)}
-                placeholder="Tambahkan catatan (PIC aktif otomatis mendapat notifikasi)..."
+                onChange={setDraftNote}
+                people={employees}
+                excludeEmployeeId={me.id}
+                placeholder="Tambahkan catatan (ketik @ untuk sebut rekan kerja; PIC aktif otomatis mendapat notifikasi)..."
+                ariaLabel="Catatan tugas"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
               />
               <button

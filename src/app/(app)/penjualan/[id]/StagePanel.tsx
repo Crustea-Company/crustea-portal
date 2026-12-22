@@ -2,8 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import MentionTextarea from "@/components/MentionTextarea";
+import type { MentionPerson } from "@/lib/mentions";
 import { formatNumber } from "@/lib/format";
 import { LEAD_STAGES, STAGE_LABEL, WON_RANK, leadSlaStatus, stageRank, type LeadStage } from "@/lib/sales";
+import { canSettleLead } from "@/lib/sales-payments";
 import { addLeadNote, changeLeadStage, markLeadPaidWithSync } from "../actions";
 
 const inputClass =
@@ -26,6 +29,7 @@ export function StagePanel({
   manager,
   finance,
   techops,
+  paidOn = null,
   paidAmount = 0,
   remainingAmount = 0,
   compact = false,
@@ -39,6 +43,7 @@ export function StagePanel({
   manager: boolean; // head BDS (CMO), CEO, admin
   finance: boolean;
   techops: boolean;
+  paidOn?: string | null;
   paidAmount?: number;
   remainingAmount?: number;
   compact?: boolean;
@@ -193,16 +198,19 @@ export function StagePanel({
     );
   }
 
-  if (stage === "won" && finance) {
+  if (finance && canSettleLead({ stage, paid_on: paidOn })) {
     const hasDpWithRest = paidAmount > 0 && remainingAmount > 0;
+    const afterInstall = stage === "work_order" || stage === "installed" || stage === "feedback";
     blocks.push(
       <DateAction
         key="paid"
         label="Tanggal pelunasan"
         hint={
           hasDpWithRest
-            ? `Sudah masuk DP Rp${formatNumber(paidAmount)}. Menandai lunas akan otomatis mencatat sisa Rp${formatNumber(remainingAmount)} ke KPI Target Kuartal.`
-            : undefined
+            ? `Sudah masuk DP Rp${formatNumber(paidAmount)}. Menandai lunas akan otomatis mencatat sisa Rp${formatNumber(remainingAmount)} ke KPI Target Kuartal${afterInstall ? " (tanpa memundurkan tahap instalasi)." : "."}`
+            : afterInstall
+              ? "Alat sudah diproses/terpasang sementara pembayaran belum lunas. Menandai lunas tidak memundurkan tahap instalasi."
+              : undefined
         }
         button={hasDpWithRest ? `Catat sisa Rp${formatNumber(remainingAmount)} & Tandai Lunas` : "Tandai lunas"}
         today={today}
@@ -216,12 +224,19 @@ export function StagePanel({
       />,
     );
   }
-  if (stage === "paid" && (own || techops)) {
+  if ((stage === "won" || stage === "paid") && (own || techops)) {
     blocks.push(
-      <button key="wo" type="button" disabled={pending} onClick={() => run("work_order")}
-        className={`self-start ${btnCls} ${PRIMARY}`}>
-        Terbitkan work order instalasi (stok keluar otomatis)
-      </button>,
+      <div key="wo" className="flex flex-col gap-1.5">
+        {stage === "won" && (
+          <p className="text-xs text-slate-600">
+            Sesuai SOP, work order &amp; instalasi boleh dimulai sejak <strong>DP 50%</strong> (tidak harus menunggu Lunas). Finance tetap dapat menandai Lunas setelahnya.
+          </p>
+        )}
+        <button type="button" disabled={pending} onClick={() => run("work_order")}
+          className={`self-start ${btnCls} ${PRIMARY}`}>
+          Terbitkan work order instalasi (stok keluar otomatis)
+        </button>
+      </div>,
     );
   }
   if (stage === "work_order" && (own || techops)) {
@@ -246,7 +261,7 @@ export function StagePanel({
       </button>,
     );
   }
-  const canLose = own && stage !== "lost" && rank < stageRank("paid");
+  const canLose = own && stage !== "lost" && !paidOn && stage !== "paid" && rank < stageRank("work_order");
 
   if (blocks.length === 0 && !canLose) return null;
 
@@ -305,36 +320,54 @@ function DateAction(props: {
   );
 }
 
-// Catatan atau keluhan customer (siapa saja). Keluhan diteruskan ke TechOps.
-export function LeadNoteForm({ id }: { id: string }) {
+// Catatan internal di timeline lead (siapa saja). Keluhan customer dicatat satu pintu lewat Tiket After Sales.
+export function LeadNoteForm({
+  id,
+  employeeId,
+  mentionPeople = [],
+}: {
+  id: string;
+  employeeId?: string;
+  mentionPeople?: MentionPerson[];
+}) {
   const router = useRouter();
   const [note, setNote] = useState("");
-  const [complaint, setComplaint] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   async function send() {
     setError("");
     setPending(true);
-    const res = await addLeadNote(id, note, complaint);
+    const res = await addLeadNote(id, note, false);
     setPending(false);
     if (!res.ok) return setError(res.message);
     setNote("");
-    setComplaint(false);
     router.refresh();
   }
 
   return (
     <div className="flex flex-col gap-2">
-      <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Tulis catatan" aria-label="Catatan" className={inputClass} />
-      <label className="flex items-center gap-2 text-sm text-slate-700">
-        <input type="checkbox" checked={complaint} onChange={(e) => setComplaint(e.target.checked)} className="h-4 w-4 accent-brand-700" />
-        Ini keluhan customer (masuk log keluhan, diteruskan ke TechOps)
-      </label>
+      <MentionTextarea
+        rows={2}
+        value={note}
+        onChange={setNote}
+        people={mentionPeople}
+        excludeEmployeeId={employeeId}
+        placeholder="Tulis catatan (ketik @ untuk sebut rekan kerja)"
+        ariaLabel="Catatan"
+        className={inputClass}
+      />
+      <p className="text-xs text-slate-500">
+        Untuk kendala atau keluhan customer, gunakan tombol{" "}
+        <a href="#after-sales" className="font-semibold text-brand-700 hover:underline">
+          + Buka tiket
+        </a>{" "}
+        di bagian Tiket After Sales agar tertangani sesuai SLA.
+      </p>
       {error && <p className="text-sm text-red-700">{error}</p>}
       <button type="button" disabled={pending || !note.trim()} onClick={send}
         className={`self-start rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-60 ${NEUTRAL}`}>
-        {pending ? "Mengirim..." : complaint ? "Catat keluhan" : "Kirim catatan"}
+        {pending ? "Mengirim..." : "Kirim catatan"}
       </button>
     </div>
   );

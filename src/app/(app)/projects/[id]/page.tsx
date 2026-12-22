@@ -23,7 +23,19 @@ import {
   type AquaStage,
   type RabData,
 } from "@/lib/aquaculture";
-import { DeleteProjectButton, GrantStagePanel, IncomeForm, NoteForm, StagePanel } from "./ProjectPanels";
+import {
+  DeleteProjectButton,
+  GrantStagePanel,
+  IncomeForm,
+  NoteForm,
+  ProjectDocumentsEditor,
+  StagePanel,
+} from "./ProjectPanels";
+import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
+import MentionText from "@/components/MentionText";
+import { loadActiveMentionPeople } from "@/lib/mentions-server";
+import type { ModuleAttachmentRow } from "@/lib/module-attachments";
+import { loadModuleAttachments } from "@/lib/module-attachments-server";
 
 export const metadata: Metadata = { title: "Proyek - Crustea Portal" };
 
@@ -93,7 +105,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [projectRes, eventRes, incomeRes, labelRes, capitalRes, customer] = await Promise.all([
+  const [projectRes, eventRes, incomeRes, labelRes, capitalRes, customer, projectAttachments, mentionPeople] = await Promise.all([
     supabase.from("aqua_projects").select(PROJECT_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("aqua_project_events")
@@ -110,6 +122,8 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       .eq("kind", "capital_in")
       .order("tx_date"),
     loadCustomerOf(supabase, "aqua_projects", id),
+    loadModuleAttachments(supabase, { module: "project_report", recordIds: [id] }),
+    loadActiveMentionPeople(supabase),
   ]);
   const p = projectRes.data as unknown as AquaProject | null;
   if (!p) notFound();
@@ -167,6 +181,15 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const hasIncome = p.stage !== "cancelled" && rank >= stageRank(simple ? "execution" : "signed");
   // Baru masuk Eksekusi & belum ada dana masuk: F&A sudah dikabari otomatis, bagian ini disorot.
   const incomeDue = p.stage === "execution" && incomes.length === 0 && capitals.length === 0;
+  const generalDocuments = projectAttachments.filter((a) => a.purpose === "general");
+  const reportByPurpose = new Map<string, ModuleAttachmentRow[]>();
+  for (const a of projectAttachments) {
+    if (a.purpose === "general") continue;
+    const list = reportByPurpose.get(a.purpose);
+    if (list) list.push(a);
+    else reportByPurpose.set(a.purpose, [a]);
+  }
+  const canEditDocs = editor || me.dept_code === "FA" || p.pic_id === me.id;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6">
@@ -457,32 +480,81 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       )}
 
       <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold text-slate-900">Dokumen &amp; laporan proyek</h2>
+            <p className="text-xs text-slate-500">Arsip internal proyek (privat · tidak tampil di halaman investor).</p>
+          </div>
+          <Link
+            href={`/projects/${p.id}/lampiran`}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-brand-700 hover:bg-slate-100"
+          >
+            📁 Semua lampiran proyek
+          </Link>
+        </div>
+        <ModuleAttachmentList
+          attachments={generalDocuments}
+          folderHref={`/projects/${p.id}/lampiran?bagian=general`}
+          emptyText="Belum ada dokumen umum proyek."
+        />
+        {canEditDocs && (
+          <ProjectDocumentsEditor
+            projectId={p.id}
+            projectName={p.name}
+            employeeId={me.id}
+            initialAttachments={generalDocuments}
+          />
+        )}
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="font-semibold text-slate-900">Riwayat & laporan</h2>
         <ol className="flex flex-col">
-          {[...events].reverse().map((e) => (
-            <li key={e.id} className="relative border-l-2 border-slate-200 pb-4 pl-4 last:pb-0">
-              <span
-                className={`absolute -left-[7px] top-1 h-3 w-3 rounded-full ring-2 ring-white ${
-                  e.action === "report" ? "bg-logo-leaf" : e.action === "note" ? "bg-logo-lime" : "bg-brand-600"
-                }`}
-              />
-              <p className="text-sm text-slate-800">
-                <span className="font-semibold">{e.actor?.full_name ?? "Sistem"}</span> · {describe(e)}
-              </p>
-              <p className="text-xs text-slate-500">{formatDateTime(e.created_at)}</p>
-              {e.link && (
-                <a href={e.link} target="_blank" rel="noreferrer" className="text-sm font-medium text-brand-700 hover:underline">
-                  Buka laporan ↗
-                </a>
-              )}
-              {e.note && <p className="mt-1 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{e.note}</p>}
-            </li>
-          ))}
+          {[...events].reverse().map((e) => {
+            const eventFiles =
+              reportByPurpose.get(`report:${e.id}`) ??
+              (e.action === "report" && e.month ? (reportByPurpose.get(`report:${e.month.slice(0, 7)}`) ?? []) : []);
+            const hasEventAttachments = eventFiles.length > 0 || Boolean(e.link);
+            return (
+              <li key={e.id} className="relative border-l-2 border-slate-200 pb-4 pl-4 last:pb-0">
+                <span
+                  className={`absolute -left-[7px] top-1 h-3 w-3 rounded-full ring-2 ring-white ${
+                    e.action === "report" ? "bg-logo-leaf" : e.action === "note" ? "bg-logo-lime" : "bg-brand-600"
+                  }`}
+                />
+                <p className="text-sm text-slate-800">
+                  <span className="font-semibold">{e.actor?.full_name ?? "Sistem"}</span> · {describe(e)}
+                </p>
+                <p className="text-xs text-slate-500">{formatDateTime(e.created_at)}</p>
+                {hasEventAttachments && (
+                  <div className="mt-1">
+                    <ModuleAttachmentList
+                      attachments={eventFiles}
+                      legacyUrl={e.link}
+                      legacyLabel="Buka laporan ↗"
+                      folderHref={`/projects/${p.id}/lampiran?bagian=report:${e.id}`}
+                      compact
+                    />
+                  </div>
+                )}
+                {e.note && (
+                  <MentionText
+                    text={e.note}
+                    people={mentionPeople}
+                    className="mt-1 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700"
+                  />
+                )}
+              </li>
+            );
+          })}
         </ol>
         <NoteForm
           id={p.id}
           canReport={editor && ["execution", "harvest", "reporting", "completed"].includes(p.stage)}
           thisMonth={today.slice(0, 7)}
+          employeeId={me.id}
+          projectName={p.name}
+          mentionPeople={mentionPeople}
         />
       </section>
 

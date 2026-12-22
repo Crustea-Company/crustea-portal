@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  canSettleLead,
   computeLeadPaymentProgress,
   computeMonthlyCashIn,
   extractLeadPaymentLabel,
   formatLeadPaymentDescription,
+  isLeadPaid,
   matchesSalesTab,
   paymentBadgeInfo,
   resolveSalesTab,
@@ -92,6 +94,26 @@ describe("tab meja kerja penjualan", () => {
     expect(matchesSalesTab(leadKontrak, dp, "prospek")).toBe(false);
     expect(matchesSalesTab(leadKontrak, dp, "tagihan")).toBe(true);
     expect(paymentBadgeInfo(leadKontrak, dp)).toEqual({ label: "DP / SEBAGIAN", state: "dp" });
+  });
+
+  it("lead tahap work_order / installed dengan DP 50% (paid_on null) tetap berstatus DP & bisa ditandai Lunas (migrasi 112)", () => {
+    const dp50 = [pay({ amount: 15_000_000, status: "paid" })];
+    const leadInstalledDp = { stage: "installed" as const, value: 30_000_000, paid_on: null };
+    expect(isLeadPaid(leadInstalledDp)).toBe(false);
+    expect(canSettleLead(leadInstalledDp)).toBe(true);
+    expect(computeLeadPaymentProgress(leadInstalledDp, dp50)).toMatchObject({
+      state: "dp",
+      paidAmount: 15_000_000,
+      remainingAmount: 15_000_000,
+    });
+    expect(matchesSalesTab(leadInstalledDp, dp50, "tagihan")).toBe(true);
+    expect(matchesSalesTab(leadInstalledDp, dp50, "purna_jual")).toBe(true);
+
+    const leadInstalledPaid = { stage: "installed" as const, value: 30_000_000, paid_on: "2026-12-22" };
+    expect(isLeadPaid(leadInstalledPaid)).toBe(true);
+    expect(canSettleLead(leadInstalledPaid)).toBe(false);
+    expect(matchesSalesTab(leadInstalledPaid, dp50, "tagihan")).toBe(false);
+    expect(matchesSalesTab(leadInstalledPaid, dp50, "purna_jual")).toBe(true);
   });
 });
 

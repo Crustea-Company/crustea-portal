@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { filterProcedures, procedureKindOf, sortProcedures, type ProcedureFilterItem } from "./procedures";
+import {
+  buildProcedureExcerpt,
+  canManageProcedures,
+  estimateReadMinutes,
+  extractProcedureHeadings,
+  filterProcedures,
+  procedureKindOf,
+  readStatusOf,
+  sanitizeBannerHref,
+  sortProcedures,
+  type ProcedureFilterItem,
+} from "./procedures";
 
 const SAMPLE: ProcedureFilterItem[] = [
   { id: "1", sop_code: "FAQ-01", title: "Tentang Website", dept_code: null, sort_order: 1, updated_at: "2026-12-15T06:00:00Z" },
@@ -17,6 +28,16 @@ describe("procedureKindOf", () => {
     expect(procedureKindOf("APP-15")).toBe("app");
     expect(procedureKindOf(null)).toBe("other");
     expect(procedureKindOf("CUSTOM-1")).toBe("other");
+  });
+});
+
+describe("canManageProcedures", () => {
+  it("mengizinkan Admin, CEO, dan departemen CA; menolak departemen lain", () => {
+    expect(canManageProcedures({ app_role: "admin", dept_code: "CA" })).toBe(true);
+    expect(canManageProcedures({ app_role: "ceo", dept_code: "MGT" })).toBe(true);
+    expect(canManageProcedures({ app_role: "staff", dept_code: "CA" })).toBe(true);
+    expect(canManageProcedures({ app_role: "head", dept_code: "FA" })).toBe(false);
+    expect(canManageProcedures({ app_role: "staff", dept_code: "TO" })).toBe(false);
   });
 });
 
@@ -45,5 +66,53 @@ describe("sortProcedures", () => {
 
   it("mengurutkan berdasarkan judul A-Z", () => {
     expect(sortProcedures(SAMPLE, "title_asc").map((r) => r.id)).toEqual(["5", "4", "3", "2", "1"]);
+  });
+});
+
+describe("extractProcedureHeadings", () => {
+  it("mengambil heading level 2 & 3 dan memberi slug unik untuk duplikat", () => {
+    const md = [
+      "## Tujuan",
+      "Isi tujuan.",
+      "### Langkah 1",
+      "```",
+      "## Bukan heading di dalam kode",
+      "```",
+      "## Aturan Penting",
+      "### Langkah 1",
+    ].join("\n");
+
+    expect(extractProcedureHeadings(md)).toEqual([
+      { id: "tujuan", level: 2, text: "Tujuan" },
+      { id: "langkah-1", level: 3, text: "Langkah 1" },
+      { id: "aturan-penting", level: 2, text: "Aturan Penting" },
+      { id: "langkah-1-2", level: 3, text: "Langkah 1" },
+    ]);
+  });
+});
+
+describe("estimateReadMinutes & buildProcedureExcerpt", () => {
+  it("menghitung minimal 1 menit dan memprioritaskan ringkasan", () => {
+    expect(estimateReadMinutes("Singkat saja")).toBe(1);
+    expect(estimateReadMinutes("kata ".repeat(400))).toBe(2);
+    expect(buildProcedureExcerpt("## Judul\nIsi panjang", "Ringkasan singkat")).toBe("Ringkasan singkat");
+    expect(buildProcedureExcerpt("## Judul\nIsi **penting** dengan [tautan](/tugas)", "")).toBe(
+      "Judul Isi penting dengan tautan",
+    );
+  });
+});
+
+describe("readStatusOf & sanitizeBannerHref", () => {
+  it("membedakan belum dibaca, perlu baca ulang, dan sudah dibaca", () => {
+    expect(readStatusOf(1, null)).toBe("unread");
+    expect(readStatusOf(2, { revision: 1 })).toBe("outdated");
+    expect(readStatusOf(2, { revision: 2 })).toBe("read");
+  });
+
+  it("menolak tautan berbahaya pada banner", () => {
+    expect(sanitizeBannerHref("/prosedur")).toBe("/prosedur");
+    expect(sanitizeBannerHref("https://internal.crustea.id/prosedur")).toBe("https://internal.crustea.id/prosedur");
+    expect(sanitizeBannerHref("javascript:alert(1)")).toBe("/prosedur");
+    expect(sanitizeBannerHref("//evil.example")).toBe("/prosedur");
   });
 });

@@ -6,6 +6,12 @@ import { createClient } from "@/lib/supabase/server";
 import { SHIPMENT_COLUMNS, canManageShipments, toShipment, validItemQty, validRupiah, type PaidBy, type Shipment, type ShipmentItem, type ShipmentOption, type ShipmentStage } from "@/lib/shipments";
 import { rowValues, sameValue, type ApplyResult, type RowValues } from "@/lib/bulk-sheet";
 import { shipmentInputFromValues, shipmentSheetDef, type ShipmentSheetOp } from "@/lib/bulk-shipments";
+import type { ModuleAttachmentInput } from "@/lib/module-attachments";
+import {
+  precheckModuleAttachments,
+  syncModuleAttachments,
+  trashModuleAttachmentsForRecord,
+} from "@/lib/module-attachments-server";
 
 type Result = { ok: true; id: string } | { ok: false; message: string };
 type SimpleResult = { ok: true } | { ok: false; message: string };
@@ -53,7 +59,10 @@ function revalidate(id?: string) {
   revalidatePath("/stok");
   revalidatePath("/aset");
   revalidatePath("/penjualan");
-  if (id) revalidatePath(`/pengiriman/${id}`);
+  if (id) {
+    revalidatePath(`/pengiriman/${id}`);
+    revalidatePath(`/pengiriman/${id}/lampiran`);
+  }
 }
 
 // Buat permintaan pengiriman (id = null) atau ubah isinya. Tahap tidak diubah di sini.
@@ -142,10 +151,118 @@ export async function changeShipmentStage(
   to: ShipmentStage,
   note: string,
   data: Record<string, unknown> | null,
+  attachments?: ModuleAttachmentInput[],
 ): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+
+  const attList = attachments ?? null;
+  if (to === "done" && attList && !canManageShipments(me)) {
+    return { ok: false, message: "Nota ongkir hanya boleh diisi oleh pengelola pengiriman (TechOps, F&A, Admin, CEO)." };
+  }
+  if (attList && attList.length > 0) {
+    const check = await precheckModuleAttachments(attList, me.id);
+    if (!check.ok) return check;
+  }
+
+  // Pastikan payload RPC tetap kompatibel dengan validasi nota_url wajib (bila bukan ongkir customer)
+  // meski pengguna mengunggah file Google Drive tanpa menempel link eksternal.
+  let payload: Record<string, unknown> | null = data ? { ...data } : null;
+  if (to === "done" && attList && attList.length > 0) {
+    const existingUrl = typeof payload?.nota_url === "string" ? payload.nota_url.trim() : "";
+    if (!existingUrl) {
+      const firstLink = attList.find((a): a is Extract<ModuleAttachmentInput, { kind: "link" }> => a.kind === "link");
+      const firstDrive = attList.find((a): a is Extract<ModuleAttachmentInput, { kind: "gdrive" }> => a.kind === "gdrive");
+      const fallbackUrl = firstLink?.url ?? (firstDrive ? `/api/drive/file/${firstDrive.drive_upload_id}` : "");
+      if (fallbackUrl) payload = { ...(payload ?? {}), nota_url: fallbackUrl };
+    }
+  } else if (to === "received" && attList && attList.length > 0) {
+    const existingUrl = typeof payload?.handover_url === "string" ? payload.handover_url.trim() : "";
+    if (!existingUrl) {
+      const firstLink = attList.find((a): a is Extract<ModuleAttachmentInput, { kind: "link" }> => a.kind === "link");
+      const firstDrive = attList.find((a): a is Extract<ModuleAttachmentInput, { kind: "gdrive" }> => a.kind === "gdrive");
+      const fallbackUrl = firstLink?.url ?? (firstDrive ? `/api/drive/file/${firstDrive.drive_upload_id}` : "");
+      if (fallbackUrl) payload = { ...(payload ?? {}), handover_url: fallbackUrl };
+    }
+  }
+
   const supabase = await createClient();
-  const { error } = await supabase.rpc("change_shipment_stage", { p_id: id, p_to: to, p_note: note.trim() || null, p_data: data });
+  const { error } = await supabase.rpc("change_shipment_stage", {
+    p_id: id,
+    p_to: to,
+    p_note: note.trim() || null,
+    p_data: payload,
+  });
   if (error) return { ok: false, message: error.message };
+
+  if (attList !== null && (to === "received" || to === "done")) {
+    const { data: meta } = await supabase
+      .from("shipments")
+      .select("number, purpose")
+      .eq("id", id)
+      .maybeSingle();
+    const purpose = to === "done" ? "nota" : "handover";
+    const label = to === "done" ? "Nota Ongkir" : "Serah Terima";
+    const folderTitle =
+      [meta?.number, label, meta?.purpose].filter(Boolean).join(" - ") || `${label} ${id}`;
+    const syncRes = await syncModuleAttachments(supabase, {
+      employeeId: me.id,
+      module: "shipment",
+      recordId: id,
+      purpose,
+      list: attList,
+      replace: true,
+      folderTitle,
+    });
+    if (!syncRes.ok) {
+      revalidate(id);
+      return { ok: false, message: `Tahap tersimpan, tetapi lampiran gagal disimpan: ${syncRes.message}` };
+    }
+  }
+
+  revalidate(id);
+  return { ok: true };
+}
+
+// Tambah atau perbarui lampiran bukti serah terima / nota ongkir susulan pada pengiriman.
+export async function saveShipmentAttachments(
+  id: string,
+  purpose: "handover" | "nota",
+  list: ModuleAttachmentInput[],
+): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  if (purpose === "nota" && !canManageShipments(me)) {
+    return { ok: false, message: "Nota ongkir hanya boleh dikelola oleh pengelola pengiriman (TechOps, F&A, Admin, CEO)." };
+  }
+
+  const check = await precheckModuleAttachments(list, me.id);
+  if (!check.ok) return check;
+
+  const supabase = await createClient();
+  const { data: meta } = await supabase
+    .from("shipments")
+    .select("id, number, purpose, requested_by")
+    .eq("id", id)
+    .maybeSingle();
+  if (!meta) return { ok: false, message: "Pengiriman tidak ditemukan." };
+  if (purpose === "handover" && meta.requested_by !== me.id && !canManageShipments(me)) {
+    return { ok: false, message: "Anda tidak berhak mengubah bukti serah terima pengiriman ini." };
+  }
+
+  const label = purpose === "nota" ? "Nota Ongkir" : "Serah Terima";
+  const folderTitle = [meta.number, label, meta.purpose].filter(Boolean).join(" - ") || `${label} ${id}`;
+  const syncRes = await syncModuleAttachments(supabase, {
+    employeeId: me.id,
+    module: "shipment",
+    recordId: id,
+    purpose,
+    list,
+    replace: true,
+    folderTitle,
+  });
+  if (!syncRes.ok) return syncRes;
+
   revalidate(id);
   return { ok: true };
 }
@@ -164,6 +281,7 @@ export async function deleteShipment(id: string): Promise<SimpleResult> {
   const { data, error } = await supabase.from("shipments").delete().eq("id", id).select("id");
   if (error) return { ok: false, message: friendly(error.message) };
   if (!data?.length) return { ok: false, message: "Hanya permintaan yang belum disetujui ongkirnya yang bisa dihapus." };
+  await trashModuleAttachmentsForRecord("shipment", id);
   revalidate();
   return { ok: true };
 }

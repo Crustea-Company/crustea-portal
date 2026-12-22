@@ -1,6 +1,26 @@
 // Penjualan teknologi, stok, dan aset (migrasi 012, docs/fase-2-3/07-penjualan-aset.md).
 // Aturan alur resmi ada di database (change_lead_stage, change_asset_status); di sini label & bantuan tampilan.
 
+import {
+  isDataConsentStatus,
+  isOrderChannel,
+  normalizeOnboardingChecks,
+  normalizePondSpecs,
+  type DataConsentStatus,
+  type OnboardingChecks,
+  type OrderChannel,
+  type PondSpecs,
+} from "./sales-order";
+
+import {
+  isConnectionType,
+  isDataPlanPayer,
+  isOwnershipType,
+  type ConnectionType,
+  type DataPlanPayer,
+  type OwnershipType,
+} from "./asset-iot";
+
 type Me = { id: string; dept_code: string | null; app_role: string };
 
 // ---------- Penjualan ----------
@@ -50,10 +70,10 @@ export const STAGE_HINT: Partial<Record<LeadStage, string>> = {
   quotation_approved: "Quotation siap dari Finance / disetujui CMO; Sales kirim ke customer.",
   negotiation: "Follow-up ≤ 2×24 jam.",
   contract: "Bila perlu: Form Permohonan Kontrak ke CA.",
-  won: "Sales Order ke F&A & TO. Customer boleh DP 50% atau Lunas; target SLA invoice Finance maks. 3 jam setelah bayar.",
-  paid: "Finance mengonfirmasi pelunasan. Pengiriman boleh dimulai sejak DP 50%; setelah barang diterima, Sales tagih pelunasan.",
-  work_order: "Work order instalasi ≤ 1 hari kerja setelah lunas.",
-  installed: "Instalasi 1 hari + BAST.",
+  won: "Sales Order ke F&A & TO. Customer boleh DP 50% atau Lunas (SLA invoice ≤ 3 jam). Pengiriman & work order instalasi boleh dimulai sejak DP 50%.",
+  paid: "Finance mengonfirmasi pelunasan. Lanjutkan work order instalasi bila alat belum dipasang.",
+  work_order: "Work order instalasi diterbitkan (boleh sejak DP 50% atau setelah lunas; stok keluar otomatis).",
+  installed: "Instalasi + BAST. Lanjutkan onboarding H+1/H+7/H+30 dan penagihan pelunasan bila masih DP.",
   feedback: "Follow-up kepuasan H+7 setelah BAST.",
 };
 
@@ -129,10 +149,24 @@ export type Lead = {
   created_at: string;
   sales: { full_name: string } | null;
   referral: { full_name: string } | null;
+  // Paket A (migrasi 110): jalur order, proyek tertaut, data teknis tambak, UU PDP, onboarding.
+  order_channel: OrderChannel;
+  project_id: string | null;
+  project: { id: string; number: string; name: string; type: string } | null;
+  pond_specs: PondSpecs;
+  data_consent_status: DataConsentStatus;
+  data_consent_at: string | null;
+  data_consent_note: string | null;
+  onboarding_checks: OnboardingChecks;
 };
 
 export const LEAD_COLUMNS =
   "id, number, lead_date, source, referral_code, referral_id, customer, contact, location, product_code, units, value, items, sales_id, notes, stage, stage_since, lost_reason, so_number, closed_on, paid_on, installed_on, created_by, created_at, sales:employees!sales_leads_sales_id_fkey(full_name), referral:employees!sales_leads_referral_id_fkey(full_name)";
+
+export const LEAD_EXTRA_COLUMNS =
+  "order_channel, project_id, pond_specs, data_consent_status, data_consent_at, data_consent_note, onboarding_checks, project:aqua_projects!sales_leads_project_id_fkey(id, number, name, type)";
+
+export const LEAD_COLUMNS_FULL = `${LEAD_COLUMNS}, ${LEAD_EXTRA_COLUMNS}`;
 
 export function toLead(row: Record<string, unknown>): Lead {
   const lead = row as unknown as Lead;
@@ -141,12 +175,24 @@ export function toLead(row: Record<string, unknown>): Lead {
     units: Number(it.units),
     value: Number(it.value),
   }));
+  const rawProj = Array.isArray(row.project) ? row.project[0] : row.project;
   return {
     ...lead,
     value: Number(row.value),
     units: Number(row.units),
     // Lead lama tanpa baris produk: pakai kolom ringkasan.
     items: items.length ? items : [{ product_code: lead.product_code, units: Number(row.units), value: Number(row.value) }],
+    order_channel: isOrderChannel(row.order_channel) ? row.order_channel : "direct",
+    project_id: typeof row.project_id === "string" ? row.project_id : null,
+    project:
+      rawProj && typeof rawProj === "object"
+        ? (rawProj as { id: string; number: string; name: string; type: string })
+        : null,
+    pond_specs: normalizePondSpecs(row.pond_specs),
+    data_consent_status: isDataConsentStatus(row.data_consent_status) ? row.data_consent_status : "pending",
+    data_consent_at: typeof row.data_consent_at === "string" ? row.data_consent_at : null,
+    data_consent_note: typeof row.data_consent_note === "string" ? row.data_consent_note : null,
+    onboarding_checks: normalizeOnboardingChecks(row.onboarding_checks),
   };
 }
 
@@ -162,6 +208,13 @@ export type LeadInput = {
   items: LeadItem[];
   sales_id: string;
   notes: string;
+  // Field Paket A (opsional agar kompatibel dengan impor Excel lama).
+  order_channel?: OrderChannel;
+  project_id?: string;
+  pond_specs?: PondSpecs;
+  data_consent_status?: DataConsentStatus;
+  data_consent_at?: string;
+  data_consent_note?: string;
 };
 
 export function isSalesManager(me: Me): boolean {
@@ -335,6 +388,14 @@ export type Asset = {
   disposal_fa_at: string | null;
   created_at: string;
   request_id?: string | null; // pengadaan asal (migrasi 034)
+  // Paket C (migrasi 111): pelacakan perangkat IoT, kartu SIM/kuota, & kepemilikan perangkat.
+  device_uid?: string | null;
+  connection_type?: ConnectionType | null;
+  sim_number?: string | null;
+  sim_operator?: string | null;
+  data_plan_expires_on?: string | null;
+  data_plan_payer?: DataPlanPayer | null;
+  ownership_type?: OwnershipType | null;
 };
 
 // Tab di daftar aset: dikelompokkan menurut pekerjaan, bukan nama status.
@@ -365,7 +426,17 @@ export const ASSET_COLUMNS =
   "id, code, name, category, status, status_since, received_on, location, holder, holder_id, value, useful_life_months, reference, lead_id, notes, registered_on, disposal_ceo_at, disposal_fa_at, created_at";
 
 export function toAsset(row: Record<string, unknown>): Asset {
-  return { ...(row as unknown as Asset), value: row.value === null ? null : Number(row.value) };
+  return {
+    ...(row as unknown as Asset),
+    value: row.value === null ? null : Number(row.value),
+    device_uid: typeof row.device_uid === "string" ? row.device_uid : null,
+    connection_type: isConnectionType(row.connection_type) ? row.connection_type : null,
+    sim_number: typeof row.sim_number === "string" ? row.sim_number : null,
+    sim_operator: typeof row.sim_operator === "string" ? row.sim_operator : null,
+    data_plan_expires_on: typeof row.data_plan_expires_on === "string" ? row.data_plan_expires_on : null,
+    data_plan_payer: isDataPlanPayer(row.data_plan_payer) ? row.data_plan_payer : null,
+    ownership_type: isOwnershipType(row.ownership_type) ? row.ownership_type : null,
+  };
 }
 
 export function canManageAssets(me: Me): boolean {

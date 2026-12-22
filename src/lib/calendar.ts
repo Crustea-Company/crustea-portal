@@ -9,6 +9,7 @@ export type CalKind =
   | "request"
   | "shipment"
   | "travel"
+  | "leave"
   | "reminder"
   | "project"
   | "period"
@@ -29,21 +30,22 @@ export type CalItem = {
   dept?: string | null;
 };
 
-export const CAL_KINDS: CalKind[] = ["task", "milestone", "program", "request", "shipment", "travel", "reminder", "project", "period", "event", "holiday"];
+export const CAL_KINDS: CalKind[] = ["task", "milestone", "program", "request", "shipment", "travel", "leave", "reminder", "project", "period", "event", "holiday"];
 
 // Urutan tampil dalam satu hari: libur dulu, lalu acara, lalu pekerjaan.
 const KIND_ORDER: Record<CalKind, number> = {
   holiday: 0,
   event: 1,
-  request: 2,
-  task: 3,
-  milestone: 4,
-  program: 5,
-  shipment: 6,
-  travel: 7,
-  reminder: 8,
-  project: 9,
-  period: 10,
+  leave: 2,
+  request: 3,
+  task: 4,
+  milestone: 5,
+  program: 6,
+  shipment: 7,
+  travel: 8,
+  reminder: 9,
+  project: 10,
+  period: 11,
 };
 
 export type KindStyle = { label: string; chip: string; dot: string };
@@ -55,6 +57,7 @@ const KIND_STYLE: Record<CalKind, KindStyle> = {
   request: { label: "Pengajuan", chip: "bg-amber-50 text-amber-800", dot: "bg-amber-500" },
   shipment: { label: "Pengiriman", chip: "bg-slate-100 text-slate-700", dot: "bg-slate-500" },
   travel: { label: "Dinas", chip: "bg-sky-50 text-sky-800", dot: "bg-sky-500" },
+  leave: { label: "Cuti / Izin", chip: "bg-cyan-50 text-cyan-900", dot: "bg-cyan-500" },
   reminder: { label: "Pengingat", chip: "bg-yellow-50 text-yellow-800", dot: "bg-yellow-500" },
   project: { label: "Proyek", chip: "bg-teal-50 text-teal-800", dot: "bg-teal-500" },
   period: { label: "Periode ATS", chip: "bg-orange-50 text-orange-800", dot: "bg-orange-500" },

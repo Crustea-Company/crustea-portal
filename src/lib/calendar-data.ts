@@ -13,6 +13,7 @@ import {
   type FlashScope,
 } from "@/lib/reminder-brief-data";
 import { eventItem, isOverdue, jakartaParts, periodEndsBetween, type CalEvent, type CalItem, type CalKind, type EventVisibility } from "@/lib/calendar";
+import { formatPublicLeaveLabel, type ApprovedLeavePublic } from "@/lib/leave";
 
 type Empty = { data: [] };
 const none: Empty = { data: [] };
@@ -154,7 +155,7 @@ export async function loadCalendar(
   const needEmps =
     deptOnly !== null && (want("milestone") || want("program") || want("shipment") || want("request") || want("project"));
 
-  const [tasksRes, msRes, progRes, reqRes, shipRes, holRes, empRes, evRes, travelRes, remRes, projRes] = await Promise.all([
+  const [tasksRes, msRes, progRes, reqRes, shipRes, holRes, empRes, evRes, travelRes, remRes, projRes, leaveRes] = await Promise.all([
     want("task")
       ? supabase
           .from("tasks")
@@ -230,6 +231,10 @@ export async function loadCalendar(
           .not("stage", "in", "(completed,cancelled)")
           .gte("estimated_start", from)
           .lte("estimated_start", to)
+      : none,
+    // Cuti/izin disetujui: hanya nama + pengganti (tanpa alasan pribadi/medis; fungsi database migrasi 106).
+    want("leave")
+      ? supabase.rpc("calendar_approved_leaves", { p_from: from, p_to: to })
       : none,
   ]);
 
@@ -405,6 +410,25 @@ export async function loadCalendar(
         title: "Akhir periode ATS: catat log kerja & tutup periode",
         href: "/log-kerja",
         overdue: false,
+      });
+    }
+  }
+
+  // ----- Cuti / Izin disetujui (semua karyawan, tanpa alasan pribadi) -----
+  if (!("error" in leaveRes && leaveRes.error)) {
+    for (const lv of ((leaveRes as { data: unknown[] | null }).data ?? []) as ApprovedLeavePublic[]) {
+      if (mineId && lv.employee_id !== mineId) continue;
+      if (deptOnly && lv.dept_code !== deptOnly) continue;
+      items.push({
+        id: `leave-${lv.id}`,
+        kind: "leave",
+        date: lv.start_date,
+        end: lv.end_date > lv.start_date ? lv.end_date : undefined,
+        allDay: true,
+        title: formatPublicLeaveLabel(lv),
+        href: "/cuti-lembur",
+        overdue: false,
+        dept: lv.dept_code,
       });
     }
   }

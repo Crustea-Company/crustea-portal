@@ -8,13 +8,23 @@ import { pct, quarterLabel, type QuarterTarget } from "@/lib/kpi";
 import { loadQuarterRows, quarterResult, type QuarterRows } from "@/lib/kpi-data";
 import { isAquaEditor } from "@/lib/aquaculture";
 import { canManageStock } from "@/lib/sales";
+import {
+  DEFAULT_HOME_BANNER,
+  canManageProcedures,
+  isBannerTheme,
+  readStatusOf,
+  type HomeBannerConfig,
+} from "@/lib/procedures";
+import HomeProcedureBanner from "@/components/HomeProcedureBanner";
 import LogForm from "./log-kerja/LogForm";
 import { loadLogChoices, EMPTY_CHOICES } from "@/lib/work-log-choices";
+import { loadActivityShortcuts } from "@/lib/work-timer-server";
 import AttentionPanel from "./AttentionPanel";
 import OpenOnDesktop from "./OpenOnDesktop";
 import ReminderBrief, { parseFlash } from "./ReminderBrief";
 
 const REQUEST_LINKS = [
+  { href: "/cuti-lembur", label: "Cuti, izin, & sakit" },
   { href: "/pengajuan/reimburse/baru", label: "Reimburse" },
   { href: "/pengajuan/pembayaran/baru", label: "Permintaan pembayaran" },
   { href: "/pengajuan/pengadaan/baru", label: "Pengadaan barang/jasa" },
@@ -43,9 +53,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
 
   return (
     <main className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
-      <div className="lg:col-span-2">
-        <h1 className="text-xl font-bold leading-tight text-slate-900 md:text-xl">Halo, {employee.full_name}</h1>
-        <p className="text-sm text-slate-500">{formatDayLong(today)}</p>
+      <div className="flex flex-col gap-4 lg:col-span-2">
+        <div>
+          <h1 className="text-xl font-bold leading-tight text-slate-900 md:text-xl">Halo, {employee.full_name}</h1>
+          <p className="text-sm text-slate-500">{formatDayLong(today)}</p>
+        </div>
+        <HomeBannerSection me={employee} />
       </div>
 
       <div className="flex flex-col gap-5 lg:col-start-1 lg:row-start-2">
@@ -105,9 +118,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
 // Catat pekerjaan: satu baris "Hari ini: x jam"; formnya terbuka otomatis di layar lebar.
 async function LogSection({ meId, deptCode, today }: { meId: string; deptCode: string | null; today: string }) {
   const supabase = await createClient();
-  const [{ data }, choices] = await Promise.all([
+  const [{ data }, choices, shortcuts] = await Promise.all([
     supabase.from("work_logs").select("minutes").eq("employee_id", meId).eq("log_date", today),
     loadLogChoices(supabase, meId, deptCode).catch(() => EMPTY_CHOICES),
+    loadActivityShortcuts(supabase, meId).catch(() => []),
   ]);
   const minutes = (data ?? []).reduce((t, r) => t + (r.minutes as number), 0);
   return (
@@ -121,7 +135,7 @@ async function LogSection({ meId, deptCode, today }: { meId: string; deptCode: s
         </>
       }
     >
-      <LogForm today={today} choices={choices} />
+      <LogForm today={today} employeeId={meId} choices={choices} shortcuts={shortcuts} draftKey="beranda-log-kerja" />
       <Link href="/log-kerja" className="mt-3 inline-block text-[13px] font-medium md:text-xs text-brand-700 hover:underline">
         Log saya →
       </Link>
@@ -179,5 +193,55 @@ async function TargetCard({ today }: { today: string }) {
         <div className="h-full rounded-full bg-brand-700" style={{ width: `${Math.min(share, 100)}%` }} />
       </div>
     </section>
+  );
+}
+
+// Banner pengumuman SOP & panduan kerja di Beranda (pengaturan dari home_banner + jumlah SOP wajib belum dibaca).
+async function HomeBannerSection({
+  me,
+}: {
+  me: { id: string; app_role: string; dept_code: string | null };
+}) {
+  const supabase = await createClient();
+  const [bannerRes, mandatoryRes, myReadsRes] = await Promise.all([
+    supabase
+      .from("home_banner")
+      .select("is_active, badge, title, message, cta_label, cta_href, theme, updated_at")
+      .eq("id", true)
+      .maybeSingle(),
+    supabase.from("procedures").select("id, revision").eq("is_mandatory", true),
+    supabase.from("procedure_reads").select("procedure_id, revision").eq("employee_id", me.id),
+  ]);
+
+  const rawBanner = !bannerRes.error && bannerRes.data ? (bannerRes.data as Record<string, unknown>) : null;
+  const banner: HomeBannerConfig = rawBanner
+    ? {
+        is_active: Boolean(rawBanner.is_active),
+        badge: String(rawBanner.badge ?? DEFAULT_HOME_BANNER.badge),
+        title: String(rawBanner.title ?? DEFAULT_HOME_BANNER.title),
+        message: String(rawBanner.message ?? DEFAULT_HOME_BANNER.message),
+        cta_label: String(rawBanner.cta_label ?? DEFAULT_HOME_BANNER.cta_label),
+        cta_href: String(rawBanner.cta_href ?? DEFAULT_HOME_BANNER.cta_href),
+        theme: isBannerTheme(String(rawBanner.theme ?? "")) ? (rawBanner.theme as HomeBannerConfig["theme"]) : "brand",
+        updated_at: String(rawBanner.updated_at ?? DEFAULT_HOME_BANNER.updated_at),
+      }
+    : DEFAULT_HOME_BANNER;
+
+  let unreadMandatoryCount = 0;
+  if (!mandatoryRes.error && !myReadsRes.error && mandatoryRes.data) {
+    const readMap = new Map(
+      (myReadsRes.data as { procedure_id: string; revision: number }[]).map((r) => [r.procedure_id, r]),
+    );
+    unreadMandatoryCount = (mandatoryRes.data as { id: string; revision: number }[]).filter(
+      (p) => readStatusOf(Number(p.revision ?? 1), readMap.get(p.id) ?? null) !== "read",
+    ).length;
+  }
+
+  return (
+    <HomeProcedureBanner
+      banner={banner}
+      unreadMandatoryCount={unreadMandatoryCount}
+      canManage={canManageProcedures(me)}
+    />
   );
 }

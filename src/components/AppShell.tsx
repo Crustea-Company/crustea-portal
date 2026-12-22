@@ -8,6 +8,8 @@ import NavLinks, { Icon } from "./NavLinks";
 import NotificationBell from "./NotificationBell";
 import PushPrompt from "./PushPrompt";
 import StickyHeader from "./StickyHeader";
+import { WorkTimerBar } from "./WorkTimerProvider";
+import { clearAllDrafts } from "@/lib/draft-storage";
 import { forgetThisDevice } from "@/lib/push-client";
 import { removePushSubscription } from "@/app/(app)/push-actions";
 
@@ -24,6 +26,7 @@ const TITLES: [string, string][] = [
   ["/pengajuan/pengadaan", "Pengadaan"],
   ["/pengajuan/komisi", "Klaim Komisi"],
   ["/pengajuan", "Pengajuan"],
+  ["/penjualan/tiket", "Tiket After Sales"],
   ["/penjualan", "Penjualan"],
   ["/prosedur", "Prosedur"],
   ["/produk", "Produk & Komisi"],
@@ -49,6 +52,7 @@ export default function AppShell({
   canSeeReview,
   canReviewFeedback,
   pushKey,
+  today,
   children,
 }: {
   fullName: string;
@@ -57,6 +61,7 @@ export default function AppShell({
   canSeeReview: boolean;
   canReviewFeedback: boolean;
   pushKey: string | null; // kunci publik notifikasi perangkat (VAPID), null = belum diatur
+  today: string;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -105,9 +110,10 @@ export default function AppShell({
           action="/auth/logout"
           method="post"
           onSubmit={(e) => {
-            // Matikan notifikasi perangkat ini dulu, baru keluar.
+            // Bersihkan draf sementara & matikan notifikasi perangkat ini dulu, baru keluar.
             const form = e.currentTarget;
             e.preventDefault();
+            clearAllDrafts();
             forgetThisDevice(removePushSubscription).finally(() => form.submit());
           }}
         >
@@ -182,6 +188,7 @@ export default function AppShell({
             <span className="hidden text-sm text-slate-600 md:inline">{fullName}</span>
             <NotificationBell pushKey={pushKey} />
           </div>
+          <WorkTimerBar today={today} />
         </StickyHeader>
         <div key={pathname} className="anim-page-in">
           {children}

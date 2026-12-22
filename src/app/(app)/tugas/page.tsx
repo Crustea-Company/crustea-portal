@@ -7,6 +7,7 @@ import { fetchAll } from "@/lib/supabase/fetch-all";
 import { TASK_SELECT, type EmployeeLite, type Sprint, type Task, type TaskNote } from "@/lib/tasks";
 import type { KpiChoice } from "@/lib/kpi-choices";
 import type { TaskWorkLog } from "@/lib/task-logs";
+import { groupAttachmentsByRecord, loadModuleAttachments } from "@/lib/module-attachments-server";
 import TaskBoard, { type Filters } from "./TaskBoard";
 
 export const metadata: Metadata = { title: "Tugas - Crustea Portal" };
@@ -114,12 +115,25 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
     q: param("cari"),
   };
 
+  const workLogs = workLogsRes.error ? [] : workLogsRes.data;
+  const workLogAttachments =
+    workLogs.length > 0
+      ? groupAttachmentsByRecord(
+          await loadModuleAttachments(supabase, {
+            module: "work_log",
+            recordIds: workLogs.map((l) => l.id),
+            purpose: "proof",
+          }),
+        )
+      : {};
+
   return (
     <TaskBoard
       key={scope}
       guide={<GuideBox code="APP-02" />}
       tasks={tasksRes.data}
-      workLogs={workLogsRes.error ? [] : workLogsRes.data}
+      workLogs={workLogs}
+      workLogAttachments={workLogAttachments}
       employees={(employeesRes.data ?? []) as EmployeeLite[]}
       departments={departmentsRes.data ?? []}
       sprints={(sprintsRes.data ?? []) as Sprint[]}

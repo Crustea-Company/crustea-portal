@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import { formatDate } from "@/lib/format";
 import { formatDuration, formatHours } from "@/lib/ats";
+import { isLegacyUrlCovered, type ModuleAttachmentRow } from "@/lib/module-attachments";
 import { adminDeleteWorkLog, deleteWorkLog } from "./actions";
 import { EditLogForm } from "./LogForm";
 import { minutesByLink } from "@/lib/work-log-form";
@@ -28,12 +30,16 @@ const isUrl = (s: string) => /^https?:\/\//i.test(s);
 
 export default function LogList({
   logs,
+  employeeId,
+  attachmentsByLog = {},
   locked,
   adminMode,
   today,
   choices,
 }: {
   logs: WorkLog[];
+  employeeId: string;
+  attachmentsByLog?: Record<string, ModuleAttachmentRow[]>;
   choices?: LogChoices;
   locked: boolean;
   adminMode: boolean; // admin mengoreksi log orang lain / periode tertutup: wajib alasan
@@ -145,7 +151,9 @@ export default function LogList({
             <EditLogForm
               id={log.id}
               today={today}
+              employeeId={employeeId}
               defaults={log}
+              initialAttachments={attachmentsByLog[log.id] ?? []}
               choices={choices}
               currentTask={log.task_id && log.task ? { id: log.task_id, label: `${log.task.code ? `${log.task.code} · ` : ""}${log.task.title}` } : null}
               currentProject={log.project_id && log.project ? { id: log.project_id, label: `${log.project.number ? `${log.project.number} · ` : ""}${log.project.name}` } : null}
@@ -196,18 +204,34 @@ export default function LogList({
                   )}
                 </p>
               )}
-              {log.proof && (
-                <p className="mt-1 truncate text-xs text-slate-500">
-                  Bukti:{" "}
-                  {isUrl(log.proof) ? (
-                    <a href={log.proof} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline">
-                      {log.proof}
-                    </a>
-                  ) : (
-                    log.proof
-                  )}
-                </p>
-              )}
+              {(() => {
+                const logAtts = attachmentsByLog[log.id] ?? [];
+                const showTextProof = Boolean(log.proof && !isLegacyUrlCovered(log.proof, logAtts));
+                if (!showTextProof && logAtts.length === 0) return null;
+                return (
+                  <div className="mt-1.5 flex flex-col gap-1">
+                    {showTextProof && log.proof && (
+                      <p className="truncate text-xs text-slate-500">
+                        Bukti:{" "}
+                        {isUrl(log.proof) ? (
+                          <a href={log.proof} target="_blank" rel="noopener noreferrer" className="text-brand-700 underline">
+                            {log.proof}
+                          </a>
+                        ) : (
+                          log.proof
+                        )}
+                      </p>
+                    )}
+                    {logAtts.length > 0 && (
+                      <ModuleAttachmentList
+                        attachments={logAtts}
+                        folderHref={`/log-kerja/${log.id}/lampiran`}
+                        compact
+                      />
+                    )}
+                  </div>
+                );
+              })()}
             </div>
             {canModify && (
               <div className="flex shrink-0 gap-1">

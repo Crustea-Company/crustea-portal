@@ -19,6 +19,7 @@ import {
   type AssetCategory,
   type AssetTab,
 } from "@/lib/sales";
+import { dataPlanAlertOf } from "@/lib/asset-iot";
 
 import BulkAssetSheet from "./BulkAssetSheet";
 
@@ -37,6 +38,7 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
   const location = one(sp.lokasi);
   const q = one(sp.q);
   const holderId = /^[0-9a-f-]{36}$/i.test(one(sp.pemegang)) ? one(sp.pemegang) : "";
+  const kuotaSoon = one(sp.kuota) === "segera";
   const terms = searchTerms(q);
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
@@ -52,15 +54,17 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
   const holders = [...new Map(active.flatMap((a) => (a.holder_id && a.holder ? [[a.holder_id, a.holder] as const] : []))).entries()].sort((x, y) =>
     x[1].localeCompare(y[1], "id"),
   );
+  const kuotaAlerts = active.filter((a) => dataPlanAlertOf(a.data_plan_expires_on, today).needsAction);
   const inTab = (t: AssetTab) => all.filter((a) => assetTabOf(a.status).includes(t));
   const list = inTab(tab).filter(
     (a) =>
+      (!kuotaSoon || (a.status !== "disposed" && dataPlanAlertOf(a.data_plan_expires_on, today).needsAction)) &&
       (!category || a.category === category) &&
       (!location || (a.location ?? "").trim() === location) &&
       (!holderId || a.holder_id === holderId) &&
       (!terms.length ||
         terms.every((t) =>
-          normalizeText(`${a.code ?? ""} ${a.name} ${a.location ?? ""} ${a.holder ?? ""} ${a.reference ?? ""}`).includes(t),
+          normalizeText(`${a.code ?? ""} ${a.name} ${a.location ?? ""} ${a.holder ?? ""} ${a.reference ?? ""} ${a.device_uid ?? ""} ${a.sim_number ?? ""}`).includes(t),
         )),
   );
   const totalBook = active.reduce((s, a) => s + (bookValue(a, today) ?? a.value ?? 0), 0);
@@ -73,6 +77,7 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
       lokasi: location || null,
       q: q || null,
       pemegang: holderId || null,
+      kuota: kuotaSoon ? "segera" : null,
       ...patch,
     };
     const p = new URLSearchParams();
@@ -97,15 +102,23 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
       </div>
 
       <GuideBox code="APP-10" section="Aset" title="Cara memakai Aset" />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Aset aktif" value={formatNumber(active.length)} />
         <Stat
           label="Nilai buku (perkiraan)"
           value={valued ? rp(totalBook) : "–"}
           hint={valued < active.length ? `${formatNumber(active.length - valued)} aset belum punya nilai` : undefined}
         />
-        <Link href={href({ tab: "attention" })} className="col-span-2 sm:col-span-1">
+        <Link href={href({ tab: "attention", kuota: null })}>
           <Stat label="Perlu tindakan" value={formatNumber(attention)} warn={attention > 0} />
+        </Link>
+        <Link href={href({ tab: null, kuota: kuotaSoon ? null : "segera" })}>
+          <Stat
+            label="Paket data ≤ 7 hari"
+            value={formatNumber(kuotaAlerts.length)}
+            warn={kuotaAlerts.length > 0}
+            hint={kuotaSoon ? "Filter aktif (klik batal)" : "Pengingat H-7 & H-2"}
+          />
         </Link>
       </div>
 
@@ -164,8 +177,8 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
         >
           Terapkan
         </button>
-        {(category || location || q || holderId) && (
-          <Link href={href({ kategori: null, lokasi: null, q: null, pemegang: null })} className="text-sm text-brand-700 hover:underline">
+        {(category || location || q || holderId || kuotaSoon) && (
+          <Link href={href({ kategori: null, lokasi: null, q: null, pemegang: null, kuota: null })} className="text-sm text-brand-700 hover:underline">
             Hapus filter
           </Link>
         )}
@@ -186,6 +199,7 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
           <ul className="divide-y divide-slate-100">
             {list.map((a) => {
               const book = bookValue(a, today);
+              const planAlert = a.status !== "disposed" ? dataPlanAlertOf(a.data_plan_expires_on, today) : null;
               return (
                 <li key={a.id}>
                   <Link
@@ -193,8 +207,15 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
                     className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-slate-50 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_170px_120px]"
                   >
                     <span className="min-w-0">
-                      <span className="block truncate font-semibold text-slate-900">
-                        <Highlight text={a.name} terms={terms} />
+                      <span className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-900">
+                        <span className="truncate">
+                          <Highlight text={a.name} terms={terms} />
+                        </span>
+                        {planAlert?.needsAction && (
+                          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${planAlert.badgeStyle}`}>
+                            📡 {planAlert.label}
+                          </span>
+                        )}
                       </span>
                       <span className="block truncate text-xs text-slate-500">
                         {a.code ? (

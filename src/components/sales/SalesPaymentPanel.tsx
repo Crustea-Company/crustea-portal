@@ -7,9 +7,10 @@ import { saveLeadPayments, type LeadPaymentDraft } from "@/app/(app)/penjualan/a
 import { formatDate, formatNumber } from "@/lib/format";
 import type { LeadStage } from "@/lib/sales";
 import {
+  canSettleLead,
   computeLeadPaymentProgress,
   extractLeadPaymentLabel,
-  isStagePaid,
+  isLeadPaid,
   type LeadPayment,
 } from "@/lib/sales-payments";
 
@@ -90,8 +91,8 @@ export default function SalesPaymentPanel({
 
   const prog = computeLeadPaymentProgress({ stage, value: totalValue, paid_on: paidOn }, previewPayments);
   const savedProg = computeLeadPaymentProgress({ stage, value: totalValue, paid_on: paidOn }, payments);
-  const alreadyStagePaid = isStagePaid(stage);
-  const canSettleStage = canMarkPaid && stage === "won";
+  const alreadyStagePaid = isLeadPaid({ stage, paid_on: paidOn });
+  const canSettleStage = canMarkPaid && canSettleLead({ stage, paid_on: paidOn });
 
   const addRow = (preset?: Partial<EditableRow>) => {
     setRows((prev) => [

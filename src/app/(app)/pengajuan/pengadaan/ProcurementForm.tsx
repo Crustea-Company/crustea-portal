@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import DraftBanner from "@/components/DraftBanner";
+import { useFormDraft } from "@/lib/use-form-draft";
 import ProjectChargeInput from "@/components/requests/ProjectChargeInput";
 import { NO_CHARGE, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -44,7 +46,39 @@ export default function ProcurementForm({
   const [attachments, setAttachments] = useState<AttachmentItem[]>(initial?.attachments ?? []);
   const [charge, setCharge] = useState<ChargeInput>(initial?.charge ?? NO_CHARGE);
   const [pending, setPending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+
+  const draftValue = useMemo(
+    () => ({ title, specification, quantity, unit, estimate, budgeted, neededDate, charge }),
+    [title, specification, quantity, unit, estimate, budgeted, neededDate, charge],
+  );
+  const draft = useFormDraft({
+    employeeId,
+    formKey: "pengajuan-pengadaan-baru",
+    enabled: !initial,
+    value: draftValue,
+    hasContent: (d) =>
+      Boolean(
+        d.title.trim() ||
+          d.specification.trim() ||
+          d.quantity.trim() ||
+          d.unit.trim() ||
+          d.estimate > 0 ||
+          d.budgeted !== null ||
+          d.neededDate,
+      ),
+    onRestore: (d) => {
+      setTitle(d.title ?? "");
+      setSpecification(d.specification ?? "");
+      setQuantity(d.quantity ?? "");
+      setUnit(d.unit ?? "");
+      setEstimate(typeof d.estimate === "number" ? d.estimate : 0);
+      setBudgeted(d.budgeted ?? null);
+      setNeededDate(d.neededDate ?? "");
+      if (d.charge) setCharge(d.charge);
+    },
+  });
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -53,6 +87,7 @@ export default function ProcurementForm({
     if (!Number.isInteger(qty) || qty <= 0) return setError("Jumlah harus angka bulat lebih dari 0.");
     if (estimate <= 0) return setError("Estimasi harga (Rp) belum diisi.");
     if (budgeted === null) return setError("Pilih apakah kebutuhan ini sudah dianggarkan.");
+    if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
 
     setPending(true);
     const files = await resolveAttachments(attachments, employeeId);
@@ -73,12 +108,28 @@ export default function ProcurementForm({
       setAttachments(files.list.map((a, i) => ({ ...a, key: attachments[i].key })));
       return;
     }
+    draft.clear();
     router.push(`/pengajuan/${res.id}?terkirim=1`);
     router.refresh();
   }
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
+      <DraftBanner
+        savedAt={draft.restoredAt}
+        onDiscard={() =>
+          draft.discard(() => {
+            setTitle("");
+            setSpecification("");
+            setQuantity("");
+            setUnit("");
+            setEstimate(0);
+            setBudgeted(null);
+            setNeededDate("");
+            setCharge(NO_CHARGE);
+          })
+        }
+      />
       <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
         Nama: <span className="font-semibold text-slate-900">{fullName}</span>
         {deptCode && (
@@ -185,7 +236,12 @@ export default function ProcurementForm({
         <span>
           Lampiran <span className={hintClass}>(boleh kosong: contoh produk, penawaran, foto)</span>
         </span>
-        <FileOrLinkInput items={attachments} onChange={setAttachments} />
+        <FileOrLinkInput
+          items={attachments}
+          onChange={setAttachments}
+          uploadContext={{ module: "request", purpose: "proof", sublabel: "procurement", employeeId }}
+          onUploadingChange={setUploading}
+        />
       </div>
 
       <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} kind="procurement" />

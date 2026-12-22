@@ -14,6 +14,7 @@ import {
   type Quarter,
 } from "@/lib/kpi";
 import type { KpiActivitySummary } from "@/lib/kpi-activity";
+import type { ModuleAttachmentRow } from "@/lib/module-attachments";
 import BulkKpiSheet from "./BulkKpiSheet";
 import KpiItemForm, { type KpiFormOptions } from "./KpiItemForm";
 import KpiItemRow from "./KpiItemRow";
@@ -35,6 +36,8 @@ type Props = {
   historyById: Record<number, KpiRealization[]>;
   /** Ringkasan tugas terkait & total jam log kerja per item KPI. */
   activityById?: Record<number, KpiActivitySummary>;
+  /** Lampiran bukti file Google Drive / link per item KPI. */
+  attachmentsByKpiId?: Record<number, ModuleAttachmentRow[]>;
   formOptions: KpiFormOptions | null;
   initialDept: string;
   initialStatus: StatusFilter;
@@ -61,6 +64,7 @@ export default function KpiWorkspace({
   manualNowById,
   historyById,
   activityById,
+  attachmentsByKpiId,
   formOptions,
   initialDept,
   initialStatus,
@@ -634,6 +638,8 @@ export default function KpiWorkspace({
                               real={realNowById[k.id] ?? null}
                               history={historyById[k.id] ?? []}
                               activity={activityById?.[k.id]}
+                              employeeId={me.id}
+                              attachments={attachmentsByKpiId?.[k.id] ?? []}
                             />
                           ))}
                         </ul>

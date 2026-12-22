@@ -189,59 +189,108 @@ function ProgressSummaryCell({ row }: { row: ReviewRequestRow }) {
 
 function FileLinks({ files, requestId }: { files: ReviewRequestFile[] | null | undefined; requestId: string }) {
   const { proofAndDocs, transfer } = partitionFiles(files);
-  const all = [...proofAndDocs, ...transfer];
-  if (all.length === 0) return <span className="text-xs text-slate-400">Tidak ada lampiran</span>;
+  if (proofAndDocs.length === 0 && transfer.length === 0) {
+    return <span className="text-xs text-slate-400">Tidak ada lampiran</span>;
+  }
 
-  const baseLabels = all.map((f) => friendlyLinkLabel(f.name, f.url));
-  const totals = new Map<string, number>();
-  for (const lbl of baseLabels) totals.set(lbl, (totals.get(lbl) ?? 0) + 1);
-  const seen = new Map<string, number>();
+  const renderSingle = (f: ReviewRequestFile) => {
+    const tag = PURPOSE_TAG[f.purpose];
+    const label = friendlyLinkLabel(f.name, f.url);
+    if (f.kind === "link" && isSafeHttpUrl(f.url)) {
+      return (
+        <li key={f.id}>
+          <a
+            href={f.url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 font-medium text-brand-800 hover:bg-brand-100 hover:underline"
+            title={f.url}
+          >
+            {tag && <span className="rounded bg-white/80 px-1 text-[10px] font-semibold text-slate-600">{tag}</span>}
+            <span>{label}</span>
+            <span className="text-[10px]" aria-hidden>
+              ↗
+            </span>
+          </a>
+        </li>
+      );
+    }
+    if (f.drive_upload_id) {
+      return (
+        <li key={f.id}>
+          <a
+            href={`/api/drive/file/${f.drive_upload_id}`}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 font-medium text-brand-800 hover:bg-brand-100 hover:underline"
+            title={f.name}
+          >
+            {tag && <span className="rounded bg-white/80 px-1 text-[10px] font-semibold text-slate-600">{tag}</span>}
+            <span>{label}</span>
+            <span className="text-[10px]" aria-hidden>
+              ↗
+            </span>
+          </a>
+        </li>
+      );
+    }
+    return (
+      <li key={f.id}>
+        <Link
+          href={`/pengajuan/${requestId}`}
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-slate-700 hover:bg-slate-200 hover:text-brand-800"
+        >
+          {tag && <span className="rounded bg-white px-1 text-[10px] font-semibold text-slate-600">{tag}</span>}
+          <span>{label}</span>
+        </Link>
+      </li>
+    );
+  };
 
   return (
     <ul className="flex min-w-0 flex-wrap gap-1.5 text-xs">
-      {all.map((f, idx) => {
-        const tag = PURPOSE_TAG[f.purpose];
-        const base = baseLabels[idx];
-        const count = totals.get(base) ?? 1;
-        const seq = (seen.get(base) ?? 0) + 1;
-        seen.set(base, seq);
-        const label = count > 1 ? `${base} #${seq}` : base;
+      {proofAndDocs.length > 1 ? (
+        <li>
+          <a
+            href={`/pengajuan/${requestId}/lampiran?bagian=bukti`}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 rounded-md border border-brand-300 bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-800 hover:bg-brand-100"
+          >
+            <span aria-hidden>📁</span>
+            <span>Buka Folder Bukti ({proofAndDocs.length} file)</span>
+            <span className="text-[10px]" aria-hidden>
+              ↗
+            </span>
+          </a>
+        </li>
+      ) : (
+        proofAndDocs.map(renderSingle)
+      )}
 
-        if (f.kind === "link" && isSafeHttpUrl(f.url)) {
-          return (
-            <li key={f.id}>
-              <a
-                href={f.url}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 font-medium text-brand-800 hover:bg-brand-100 hover:underline"
-                title={f.url}
-              >
-                {tag && (
-                  <span className="rounded bg-white/80 px-1 text-[10px] font-semibold text-slate-600">{tag}</span>
-                )}
-                <span>{label}</span>
-                <span className="text-[10px]" aria-hidden>
-                  ↗
-                </span>
-              </a>
-            </li>
-          );
-        }
-        return (
-          <li key={f.id}>
-            <Link
-              href={`/pengajuan/${requestId}`}
-              onClick={(e) => e.stopPropagation()}
-              className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-slate-700 hover:bg-slate-200 hover:text-brand-800"
-            >
-              {tag && <span className="rounded bg-white px-1 text-[10px] font-semibold text-slate-600">{tag}</span>}
-              <span>{label}</span>
-            </Link>
-          </li>
-        );
-      })}
+      {transfer.length > 1 ? (
+        <li>
+          <a
+            href={`/pengajuan/${requestId}/lampiran?bagian=transfer`}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 rounded-md border border-brand-300 bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-800 hover:bg-brand-100"
+          >
+            <span aria-hidden>📁</span>
+            <span>Buka Folder Transfer ({transfer.length} file)</span>
+            <span className="text-[10px]" aria-hidden>
+              ↗
+            </span>
+          </a>
+        </li>
+      ) : (
+        transfer.map(renderSingle)
+      )}
     </ul>
   );
 }

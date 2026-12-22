@@ -6,6 +6,16 @@ import RupiahInput from "@/components/requests/RupiahInput";
 import type { ReferralOwner } from "@/lib/commission";
 import { formatNumber } from "@/lib/format";
 import { LEAD_SOURCES, MAX_LEAD_ITEMS, type LeadInput, type LeadItem, type LeadSource } from "@/lib/sales";
+import {
+  DATA_CONSENT_OPTIONS,
+  ORDER_CHANNELS,
+  POWER_SOURCES,
+  SIGNAL_QUALITIES,
+  hasPondSpecs,
+  type DataConsentStatus,
+  type OrderChannel,
+  type PondSpecs,
+} from "@/lib/sales-order";
 import { saveLead } from "./actions";
 
 const inputClass =
@@ -18,11 +28,20 @@ export type LeadFormProps = {
   today: string;
   products: { code: string; name: string }[];
   referrals: ReferralOwner[];
-  people: { id: string; full_name: string }[]; // pilihan PIC sales
+  people: { id: string; full_name: string }[]; // pilihan Order Owner / PIC sales
+  projects?: { id: string; number: string; name: string; type: string }[];
   initial?: { id: string; input: LeadInput; locked: boolean }; // locked = sudah closing
 };
 
-export default function LeadForm({ meId, today, products, referrals, people, initial }: LeadFormProps) {
+export default function LeadForm({
+  meId,
+  today,
+  products,
+  referrals,
+  people,
+  projects = [],
+  initial,
+}: LeadFormProps) {
   const router = useRouter();
   const [form, setForm] = useState<LeadInput>(
     initial?.input ?? {
@@ -35,6 +54,12 @@ export default function LeadForm({ meId, today, products, referrals, people, ini
       items: [{ product_code: null, units: 1, value: 0 }],
       sales_id: meId,
       notes: "",
+      order_channel: "direct",
+      project_id: "",
+      pond_specs: {},
+      data_consent_status: "pending",
+      data_consent_at: "",
+      data_consent_note: "",
     },
   );
   const [pending, setPending] = useState(false);
@@ -42,7 +67,13 @@ export default function LeadForm({ meId, today, products, referrals, people, ini
   const locked = initial?.locked ?? false;
   const refName = new Map(referrals.map((r) => [r.code, r.name]));
   const code = form.referral_code.trim().toUpperCase();
+  const channel: OrderChannel = form.order_channel ?? "direct";
+  const channelInfo = ORDER_CHANNELS[channel];
+  const specs: PondSpecs = form.pond_specs ?? {};
+  const consentStatus: DataConsentStatus = form.data_consent_status ?? "pending";
+
   const set = (patch: Partial<LeadInput>) => setForm((f) => ({ ...f, ...patch }));
+  const setSpec = (patch: Partial<PondSpecs>) => setForm((f) => ({ ...f, pond_specs: { ...(f.pond_specs ?? {}), ...patch } }));
   const setItem = (i: number, patch: Partial<LeadItem>) =>
     setForm((f) => ({ ...f, items: f.items.map((it, j) => (j === i ? { ...it, ...patch } : it)) }));
   const totalUnits = form.items.reduce((s, it) => s + it.units, 0);
@@ -86,6 +117,49 @@ export default function LeadForm({ meId, today, products, referrals, people, ini
               </option>
             ))}
           </select>
+        </label>
+      </div>
+
+      {/* Jalur Order & Tautan Proyek (SOP Order hingga After Sales) */}
+      <div className="grid grid-cols-1 gap-3 rounded-xl border border-brand-200/80 bg-brand-50/40 p-3.5 sm:grid-cols-2">
+        <label className={labelClass}>
+          Jalur order
+          <select
+            value={channel}
+            onChange={(e) => set({ order_channel: e.target.value as OrderChannel })}
+            className={inputClass}
+          >
+            {(Object.entries(ORDER_CHANNELS) as [OrderChannel, (typeof ORDER_CHANNELS)[OrderChannel]][]).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs font-normal text-slate-600">{channelInfo.hint}</span>
+        </label>
+
+        <label className={labelClass}>
+          <span>
+            Proyek tertaut{" "}
+            <span className={hintClass}>
+              {channel === "csr_grant" || channel === "p4g" ? "(disarankan untuk program/P4G)" : "(opsional)"}
+            </span>
+          </span>
+          <select
+            value={form.project_id ?? ""}
+            onChange={(e) => set({ project_id: e.target.value })}
+            className={inputClass}
+          >
+            <option value="">Tidak ditautkan ke proyek</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.number} · {p.name}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs font-normal text-slate-600">
+            Menghubungkan order teknologi ini dengan program CSR, Hibah, atau P4G di Project Management.
+          </span>
         </label>
       </div>
 
@@ -212,7 +286,10 @@ export default function LeadForm({ meId, today, products, referrals, people, ini
       </fieldset>
 
       <label className={labelClass}>
-        PIC sales
+        <span>
+          Order Owner — {channelInfo.ownerRole}{" "}
+          <span className={hintClass}>(satu-satunya pintu kontak ke customer)</span>
+        </span>
         <select value={form.sales_id} onChange={(e) => set({ sales_id: e.target.value })} className={inputClass}>
           {people.map((p) => (
             <option key={p.id} value={p.id}>
@@ -221,9 +298,182 @@ export default function LeadForm({ meId, today, products, referrals, people, ini
           ))}
         </select>
       </label>
+
+      {/* Bagian lipat 1: Data Teknis & Baseline Tambak (SOP Tahap 1 & 2) */}
+      <details
+        id="data-teknis"
+        open={hasPondSpecs(specs)}
+        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-slate-800 [&::-webkit-details-marker]:hidden">
+          <span>📋 Data Teknis &amp; Baseline Tambak (opsional)</span>
+          <span className="text-xs font-normal text-brand-700">Buka / tutup ▾</span>
+        </summary>
+        <p className="mt-1.5 text-xs text-slate-600">
+          Catat kondisi lokasi untuk cek teknis &amp; angka baseline pra-pasang agar manfaat teknologi bisa dibuktikan saat after sales.
+        </p>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className={labelClass}>
+            Komoditas
+            <input
+              type="text"
+              value={specs.commodity ?? ""}
+              onChange={(e) => setSpec({ commodity: e.target.value })}
+              placeholder="mis. Udang Vaname, Nila"
+              className={inputClass}
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className={labelClass}>
+              Jumlah kolam
+              <input
+                type="text"
+                value={specs.pond_count ?? ""}
+                onChange={(e) => setSpec({ pond_count: e.target.value })}
+                placeholder="mis. 4 kolam"
+                className={inputClass}
+              />
+            </label>
+            <label className={labelClass}>
+              Luas kolam (m²)
+              <input
+                type="text"
+                value={specs.pond_area_m2 ?? ""}
+                onChange={(e) => setSpec({ pond_area_m2: e.target.value })}
+                placeholder="mis. 2×140 m²"
+                className={inputClass}
+              />
+            </label>
+          </div>
+
+          <label className={labelClass}>
+            Sumber &amp; fasa listrik
+            <select
+              value={specs.power_source ?? ""}
+              onChange={(e) => setSpec({ power_source: e.target.value })}
+              className={inputClass}
+            >
+              <option value="">Belum diisi</option>
+              {POWER_SOURCES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={labelClass}>
+            Kapasitas daya / MCB
+            <input
+              type="text"
+              value={specs.power_capacity ?? ""}
+              onChange={(e) => setSpec({ power_capacity: e.target.value })}
+              placeholder="mis. 2200 VA / MCB 10A"
+              className={inputClass}
+            />
+          </label>
+
+          <label className={`${labelClass} sm:col-span-2`}>
+            Kualitas sinyal seluler di lokasi
+            <select
+              value={specs.signal_quality ?? ""}
+              onChange={(e) => setSpec({ signal_quality: e.target.value })}
+              className={inputClass}
+            >
+              <option value="">Belum diisi</option>
+              {SIGNAL_QUALITIES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className={labelClass}>
+            Baseline biaya energi / siklus
+            <input
+              type="text"
+              value={specs.baseline_energy ?? ""}
+              onChange={(e) => setSpec({ baseline_energy: e.target.value })}
+              placeholder="mis. Listrik Rp3,5 jt/siklus"
+              className={inputClass}
+            />
+          </label>
+          <label className={labelClass}>
+            Baseline SR / kematian / panen
+            <input
+              type="text"
+              value={specs.baseline_production ?? ""}
+              onChange={(e) => setSpec({ baseline_production: e.target.value })}
+              placeholder="mis. SR 70%, panen 1,2 ton/siklus"
+              className={inputClass}
+            />
+          </label>
+        </div>
+      </details>
+
+      {/* Bagian lipat 2: Persetujuan Penggunaan Data & Konten (UU PDP) */}
+      <details
+        id="persetujuan-data"
+        open={consentStatus !== "pending"}
+        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-slate-800 [&::-webkit-details-marker]:hidden">
+          <span>🛡️ Persetujuan Data &amp; Konten — UU PDP (opsional)</span>
+          <span className="text-xs font-normal text-brand-700">Buka / tutup ▾</span>
+        </summary>
+        <p className="mt-1.5 text-xs text-slate-600">
+          {DATA_CONSENT_OPTIONS[consentStatus].note}
+        </p>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className={labelClass}>
+            Status persetujuan tertulis
+            <select
+              value={consentStatus}
+              onChange={(e) =>
+                set({
+                  data_consent_status: e.target.value as DataConsentStatus,
+                  data_consent_at:
+                    e.target.value === "pending" ? "" : (form.data_consent_at || today),
+                })
+              }
+              className={inputClass}
+            >
+              {(Object.entries(DATA_CONSENT_OPTIONS) as [DataConsentStatus, (typeof DATA_CONSENT_OPTIONS)[DataConsentStatus]][]).map(
+                ([k, v]) => (
+                  <option key={k} value={k}>
+                    {v.label}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+          <label className={labelClass}>
+            Tanggal persetujuan / pencabutan
+            <input
+              type="date"
+              max={today}
+              disabled={consentStatus === "pending"}
+              value={form.data_consent_at ?? ""}
+              onChange={(e) => set({ data_consent_at: e.target.value })}
+              className={inputClass}
+            />
+          </label>
+          <label className={`${labelClass} sm:col-span-2`}>
+            Ruang lingkup izin / catatan
+            <input
+              type="text"
+              value={form.data_consent_note ?? ""}
+              onChange={(e) => set({ data_consent_note: e.target.value })}
+              placeholder="mis. Boleh tampilkan nama tambak, foto kolam, dan data EBII untuk laporan/konten"
+              className={inputClass}
+            />
+          </label>
+        </div>
+      </details>
+
       <label className={labelClass}>
         <span>
-          Catatan <span className={hintClass}>(kebutuhan, kondisi tambak, dll.)</span>
+          Catatan <span className={hintClass}>(kebutuhan, tindak lanjut, dll.)</span>
         </span>
         <textarea rows={3} value={form.notes} onChange={(e) => set({ notes: e.target.value })} className={inputClass} />
       </label>

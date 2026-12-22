@@ -2,7 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import DraftBanner from "@/components/DraftBanner";
+import { useFormDraft } from "@/lib/use-form-draft";
 import RupiahInput from "@/components/requests/RupiahInput";
+import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
+import { DRIVE_FILE_ACCEPT } from "@/lib/gdrive-rules";
+import { extractDriveUploadId, uploadFileToDriveClient } from "@/lib/drive-client";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Lead } from "@/lib/sales";
 import {
@@ -25,9 +30,10 @@ const rp = (n: number) => `${n < 0 ? "-" : ""}Rp${formatNumber(Math.abs(n))}`;
 
 type Line = CommissionLineInput & { key: number };
 
-export type CommissionInitial = { id: string; lines: CommissionLineInput[] };
+export type CommissionInitial = { id: string; lines: CommissionLineInput[]; attachments?: AttachmentItem[] };
 
 export default function CommissionForm({
+  employeeId,
   fullName,
   myCode,
   products,
@@ -37,6 +43,7 @@ export default function CommissionForm({
   leads = [],
   initialLeadIds = [],
 }: {
+  employeeId: string;
   fullName: string;
   myCode: string;
   products: Product[]; // semua versi, supaya tanggal closing lama tetap memakai harga saat itu
@@ -80,8 +87,33 @@ export default function CommissionForm({
     for (const l of picked) out.push(...fromLead(l, out.length));
     return out.length ? out : [blank(0)];
   });
+  const [attachments, setAttachments] = useState<AttachmentItem[]>(initial?.attachments ?? []);
+  const [uploadingLineKey, setUploadingLineKey] = useState<number | null>(null);
+  const [uploadingExtra, setUploadingExtra] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+
+  const draft = useFormDraft({
+    employeeId,
+    formKey: "pengajuan-komisi-baru",
+    enabled: !initial && initialLeadIds.length === 0,
+    value: lines,
+    hasContent: (list) =>
+      list.some(
+        (l) =>
+          Boolean(
+            l.customer.trim() ||
+              l.invoice.trim() ||
+              l.product_code ||
+              l.sales_total > 0 ||
+              l.justification.trim() ||
+              l.lead_id,
+          ),
+      ),
+    onRestore: (list) => {
+      if (Array.isArray(list) && list.length > 0) setLines(list);
+    },
+  });
 
   // Pilihan produk: satu per kode, nama dari versi terbaru.
   const choices = [...new Map([...products].sort((a, b) => a.valid_from.localeCompare(b.valid_from)).map((p) => [p.code, p])).values()];
@@ -121,7 +153,16 @@ export default function CommissionForm({
         return setError(`Baris ${i + 1}: kode referral ${code} milik ${refName.get(code)}. Klaim komisi hanya dengan kode referral sendiri (atau kosongkan).`);
       }
     }
+    if (uploadingLineKey !== null || uploadingExtra) {
+      return setError("Tunggu proses unggah file selesai terlebih dahulu.");
+    }
     setPending(true);
+    const files = await resolveAttachments(attachments, employeeId);
+    if (!files.ok) {
+      setError(files.message);
+      setPending(false);
+      return;
+    }
     const res = await submitCommission(
       lines.map((l) => ({
         customer: l.customer,
@@ -135,18 +176,25 @@ export default function CommissionForm({
         lead_id: l.lead_id ?? null,
       })),
       initial?.id ?? null,
+      files.list,
     );
     if (!res.ok) {
       setError(res.message);
       setPending(false);
+      setAttachments(files.list.map((a, i) => ({ ...a, key: attachments[i].key })));
       return;
     }
+    draft.clear();
     router.push(`/pengajuan/${res.id}?terkirim=1`);
     router.refresh();
   }
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
+      <DraftBanner
+        savedAt={draft.restoredAt}
+        onDiscard={() => draft.discard(() => setLines([blank(0)]))}
+      />
       <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
         Nama pengklaim: <span className="font-semibold text-slate-900">{fullName}</span>
       </div>
@@ -276,17 +324,57 @@ export default function CommissionForm({
               </label>
               <RupiahInput id={`sales-${l.key}`} value={l.sales_total} onChange={(n) => update(l.key, { sales_total: n })} />
             </div>
-            <label className={labelClass}>
-              Justifikasi <span className={hintClass}>(link bukti leads, mis. Google Drive)</span>
+            <div className={labelClass}>
+              <span>
+                Justifikasi <span className={hintClass}>(unggah file bukti leads atau tempel link)</span>
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-brand-600 bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-800 hover:bg-brand-100">
+                  <span aria-hidden>📎</span>
+                  <span>{uploadingLineKey === l.key ? "Mengunggah…" : "Unggah File"}</span>
+                  <input
+                    type="file"
+                    accept={DRIVE_FILE_ACCEPT}
+                    disabled={uploadingLineKey !== null}
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!f) return;
+                      setError("");
+                      setUploadingLineKey(l.key);
+                      const up = await uploadFileToDriveClient(f, {
+                        module: "request",
+                        purpose: "proof",
+                        sublabel: "commission",
+                      });
+                      setUploadingLineKey(null);
+                      if (!up.ok) return setError(up.message);
+                      const fullUrl = `${window.location.origin}${up.upload.url}`;
+                      update(l.key, { justification: fullUrl });
+                    }}
+                    className="hidden"
+                  />
+                </label>
+                {extractDriveUploadId(l.justification) && (
+                  <a
+                    href={`/api/drive/file/${extractDriveUploadId(l.justification)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-medium text-brand-700 underline underline-offset-2"
+                  >
+                    Lihat file terunggah ↗
+                  </a>
+                )}
+              </div>
               <input
                 type="url"
                 required
                 value={l.justification}
                 onChange={(e) => update(l.key, { justification: e.target.value })}
-                placeholder="https://"
+                placeholder="Atau tempel link https://..."
                 className={inputClass}
               />
-            </label>
+            </div>
             <label className={labelClass}>
               Kode referral <span className={hintClass}>(kode Anda bila penjualan dari referral Anda; boleh kosong)</span>
               <input
@@ -343,6 +431,18 @@ export default function CommissionForm({
           + Tambah baris penjualan
         </button>
       )}
+
+      <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+        <span>
+          Lampiran pendukung tambahan <span className={hintClass}>(opsional: bukti transfer customer, PO, dll.)</span>
+        </span>
+        <FileOrLinkInput
+          items={attachments}
+          onChange={setAttachments}
+          uploadContext={{ module: "request", purpose: "proof", sublabel: "commission", employeeId }}
+          onUploadingChange={setUploadingExtra}
+        />
+      </div>
 
       <div className="flex items-center justify-between rounded-xl bg-brand-50 px-3 py-3">
         <span className="text-sm font-medium text-brand-900">Total komisi (perkiraan)</span>

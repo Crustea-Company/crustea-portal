@@ -2,8 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import MentionTextarea from "@/components/MentionTextarea";
+import type { MentionPerson } from "@/lib/mentions";
+import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
+import {
+  formItemsToModuleAttachments,
+  moduleAttachmentsToFormItems,
+  type ModuleAttachmentRow,
+} from "@/lib/module-attachments";
 import {
   AQUA_STAGES,
   STAGE_LABEL,
@@ -14,7 +22,14 @@ import {
   type Investor,
   type ProjectType,
 } from "@/lib/aquaculture";
-import { addAquaNote, changeAquaStage, deleteProject, recordAquaIncome, saveContract } from "../actions";
+import {
+  addAquaNote,
+  changeAquaStage,
+  deleteProject,
+  recordAquaIncome,
+  saveContract,
+  saveProjectDocuments,
+} from "../actions";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -394,23 +409,43 @@ export function GrantStagePanel({
 const TYPE_HINT = "Mini RAS, Workshop, dan Pelatihan cukup nomor kontrak.";
 
 // Catatan (siapa saja) dan laporan bulanan (tim AQ, mulai tahap eksekusi).
-export function NoteForm({ id, canReport, thisMonth }: { id: string; canReport: boolean; thisMonth: string }) {
+export function NoteForm({
+  id,
+  canReport,
+  thisMonth,
+  employeeId,
+  projectName,
+  mentionPeople = [],
+}: {
+  id: string;
+  canReport: boolean;
+  thisMonth: string;
+  employeeId: string;
+  projectName: string;
+  mentionPeople?: MentionPerson[];
+}) {
   const router = useRouter();
   const [note, setNote] = useState("");
   const [report, setReport] = useState(false);
   const [month, setMonth] = useState(thisMonth);
-  const [link, setLink] = useState("");
+  const [reportItems, setReportItems] = useState<AttachmentItem[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   async function send() {
     setError("");
+    if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
     setPending(true);
-    const res = await addAquaNote(id, note, report ? { month, link } : null);
+    const res = await addAquaNote(
+      id,
+      note,
+      report ? { month, attachments: formItemsToModuleAttachments(reportItems) } : null,
+    );
     setPending(false);
     if (!res.ok) return setError(res.message);
     setNote("");
-    setLink("");
+    setReportItems([]);
     setReport(false);
     router.refresh();
   }
@@ -424,34 +459,120 @@ export function NoteForm({ id, canReport, thisMonth }: { id: string; canReport: 
         </label>
       )}
       {report && (
-        <div className="anim-page-in grid grid-cols-1 gap-2 sm:grid-cols-[10rem_1fr]">
-          <label className={labelClass}>
-            Bulan
+        <div className="anim-page-in flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+          <label className={`${labelClass} max-w-44`}>
+            Bulan laporan
             <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={inputClass} />
           </label>
-          <label className={labelClass}>
-            Link laporan (Google Drive, dll.)
-            <input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" className={inputClass} />
-          </label>
+          <div className={labelClass}>
+            <span>
+              Lampiran laporan <span className="font-normal text-slate-500">(unggah file PDF/Excel/foto/video ke Drive atau tempel link)</span>
+            </span>
+            <FileOrLinkInput
+              compact
+              items={reportItems}
+              onChange={setReportItems}
+              onUploadingChange={setUploading}
+              uploadContext={{ module: "project_report", purpose: "report", sublabel: projectName, employeeId }}
+            />
+          </div>
         </div>
       )}
-      <textarea
+      <MentionTextarea
         rows={2}
         value={note}
-        onChange={(e) => setNote(e.target.value)}
-        placeholder={report ? "Ringkasan: progres, kendala, data budidaya / kegiatan" : "Tulis catatan (mis. hasil review lintas tim)"}
-        aria-label="Catatan"
+        onChange={setNote}
+        people={mentionPeople}
+        excludeEmployeeId={employeeId}
+        placeholder={report ? "Ringkasan: progres, kendala, data budidaya / kegiatan" : "Tulis catatan (ketik @ untuk sebut rekan kerja)"}
+        ariaLabel="Catatan"
         className={inputClass}
       />
       {error && <p className="text-sm text-red-700">{error}</p>}
       <button
         type="button"
-        disabled={pending || (report ? !month || !link.trim() : !note.trim())}
+        disabled={pending || uploading || (report ? !month || reportItems.length === 0 : !note.trim())}
         onClick={send}
         className={btn(NEUTRAL)}
       >
         {pending ? "Mengirim..." : report ? "Kirim laporan bulanan" : "Kirim catatan"}
       </button>
+    </div>
+  );
+}
+
+// Editor dokumen & laporan umum proyek (mis. proposal, kontrak/PKS, laporan akhir, dokumentasi lapangan).
+export function ProjectDocumentsEditor({
+  projectId,
+  projectName,
+  employeeId,
+  initialAttachments,
+}: {
+  projectId: string;
+  projectName: string;
+  employeeId: string;
+  initialAttachments: ModuleAttachmentRow[];
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<AttachmentItem[]>(() =>
+    moduleAttachmentsToFormItems(initialAttachments, employeeId),
+  );
+  const [uploading, setUploading] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [savedMsg, setSavedMsg] = useState("");
+
+  async function save() {
+    setError("");
+    setSavedMsg("");
+    if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
+    setPending(true);
+    const res = await saveProjectDocuments(projectId, formItemsToModuleAttachments(items));
+    setPending(false);
+    if (!res.ok) return setError(res.message);
+    setSavedMsg("Dokumen & laporan proyek tersimpan.");
+    router.refresh();
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen((v) => !v);
+            setError("");
+            setSavedMsg("");
+          }}
+          className="text-sm font-medium text-brand-700 hover:underline"
+        >
+          {open ? "Tutup kelola dokumen" : "+ Unggah / kelola dokumen & laporan proyek"}
+        </button>
+      </div>
+      {open && (
+        <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+          <FileOrLinkInput
+            compact
+            items={items}
+            onChange={setItems}
+            onUploadingChange={setUploading}
+            uploadContext={{ module: "project_report", purpose: "general", sublabel: projectName, employeeId }}
+          />
+          {savedMsg && <p className="text-xs font-medium text-brand-800">{savedMsg}</p>}
+          {error && <p className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs text-red-700">{error}</p>}
+          <div>
+            <button
+              type="button"
+              disabled={pending || uploading}
+              onClick={() => void save()}
+              className="rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
+            >
+              {pending ? "Menyimpan…" : "Simpan dokumen proyek"}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

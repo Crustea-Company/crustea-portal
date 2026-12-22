@@ -19,7 +19,7 @@ export default function DeleteProcedureButton({ id, title }: { id: string; title
           router.push("/prosedur");
         });
       }}
-      className="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+      className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
     >
       Hapus
     </button>

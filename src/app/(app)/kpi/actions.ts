@@ -4,9 +4,15 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { isIsoDate } from "@/lib/travel";
 import { getCurrentEmployee } from "@/lib/auth";
-import { DEPT_ORDER, KPI_COLUMNS, TARGET_DIVISIONS, canManageKpi, type KpiItem, type KpiRealization } from "@/lib/kpi";
+import { DEPT_ORDER, KPI_COLUMNS, TARGET_DIVISIONS, canEditKpi, canManageKpi, type KpiItem, type KpiRealization } from "@/lib/kpi";
 import { rowValues, sameValue, type ApplyResult } from "@/lib/bulk-sheet";
 import { KH, kpiSheetDef, type KpiSheetOp, type KpiSheetRow } from "@/lib/bulk-kpi";
+import { kpiItemRecordUuid, type ModuleAttachmentInput } from "@/lib/module-attachments";
+import {
+  precheckModuleAttachments,
+  syncModuleAttachments,
+  trashModuleAttachmentsForRecord,
+} from "@/lib/module-attachments-server";
 
 type Result = { ok: true } | { ok: false; message: string };
 
@@ -28,6 +34,47 @@ export async function setKpiRealization(id: number, year: number, quarter: numbe
   const { error } = await supabase.rpc("set_kpi_realization", { p_id: id, p_year: year, p_quarter: quarter, p_value: value, p_note: note });
   if (error) return { ok: false, message: error.message };
   revalidatePath("/kpi");
+  return { ok: true };
+}
+
+// Simpan bukti file Google Drive / link pada item KPI (hak ubah sama dengan update_kpi_item).
+export async function saveKpiAttachments(kpiId: number, list: ModuleAttachmentInput[]): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+
+  const check = await precheckModuleAttachments(list, me.id);
+  if (!check.ok) return check;
+
+  const supabase = await createClient();
+  const { data: kpiRow } = await supabase
+    .from("kpi_items")
+    .select("id, dept_code, objective_code, item, pic_type, pic_id")
+    .eq("id", kpiId)
+    .maybeSingle();
+  if (!kpiRow) return { ok: false, message: "Item KPI tidak ditemukan." };
+
+  const editable = canEditKpi(me, {
+    dept_code: kpiRow.dept_code as string,
+    pic_type: kpiRow.pic_type as "person" | "department",
+    pic_id: (kpiRow.pic_id as string | null) ?? null,
+  });
+  if (!editable) return { ok: false, message: "Anda tidak berhak mengubah lampiran item KPI ini." };
+
+  const folderTitle =
+    [kpiRow.dept_code, kpiRow.objective_code, kpiRow.item].filter(Boolean).join(" - ") || `KPI ${kpiId}`;
+  const syncRes = await syncModuleAttachments(supabase, {
+    employeeId: me.id,
+    module: "kpi",
+    recordId: kpiItemRecordUuid(kpiId),
+    purpose: "proof",
+    list,
+    replace: true,
+    folderTitle,
+  });
+  if (!syncRes.ok) return syncRes;
+
+  revalidatePath("/kpi");
+  revalidatePath(`/kpi/${kpiId}/lampiran`);
   return { ok: true };
 }
 
@@ -92,6 +139,7 @@ export async function deleteKpiItem(id: number): Promise<Result> {
   const { data, error } = await supabase.from("kpi_items").delete().eq("id", id).select("id");
   if (error) return { ok: false, message: denied(error.message) };
   if (!data?.length) return { ok: false, message: "Anda tidak berhak menghapus item KPI ini." };
+  await trashModuleAttachmentsForRecord("kpi", kpiItemRecordUuid(id));
   revalidatePath("/kpi");
   return { ok: true };
 }

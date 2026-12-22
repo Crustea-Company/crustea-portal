@@ -2,9 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import MentionTextarea from "@/components/MentionTextarea";
+import type { MentionPerson } from "@/lib/mentions";
 import { addComment, deleteComment } from "../actions";
 
-export function CommentForm({ postId }: { postId: string }) {
+export function CommentForm({
+  postId,
+  employeeId,
+  mentionPeople = [],
+}: {
+  postId: string;
+  employeeId?: string;
+  mentionPeople?: MentionPerson[];
+}) {
   const router = useRouter();
   const [body, setBody] = useState("");
   const [pending, setPending] = useState(false);
@@ -23,12 +33,15 @@ export function CommentForm({ postId }: { postId: string }) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-2">
-      <textarea
+      <MentionTextarea
         value={body}
-        onChange={(e) => setBody(e.target.value)}
+        onChange={setBody}
+        people={mentionPeople}
+        excludeEmployeeId={employeeId}
         rows={3}
         maxLength={2000}
-        placeholder="Tulis komentar (tampil dengan nama Anda, terlihat semua karyawan)"
+        placeholder="Tulis komentar (ketik @ untuk sebut rekan kerja; tampil dengan nama Anda)"
+        ariaLabel="Komentar"
         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
       />
       {error && <p className="text-sm text-red-700">{error}</p>}

@@ -30,7 +30,7 @@ import { normalizeText } from "./search";
 import { ZONE_LABEL, type TravelData } from "./travel";
 import { newWorkbook, styleHeader, type Workbook } from "./xlsx-core";
 
-export type ReviewRequestFile = Pick<RequestFile, "id" | "kind" | "purpose" | "url" | "name">;
+export type ReviewRequestFile = Pick<RequestFile, "id" | "kind" | "purpose" | "url" | "name" | "drive_upload_id">;
 
 export type ReviewRequestRow = RequestRow & {
   project_id?: string | null;

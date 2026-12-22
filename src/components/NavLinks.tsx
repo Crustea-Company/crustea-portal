@@ -47,6 +47,7 @@ const MENU: Item[] = [
     children: [
       { href: "/penjualan", label: "Pipeline penjualan" },
       { href: "/penjualan/baru", label: "Catat lead" },
+      { href: "/penjualan/tiket", label: "Tiket after sales" },
       { href: "/pelanggan", label: "Pelanggan" },
       { href: "/stok", label: "Stok" },
       { href: "/aset", label: "Aset" },

@@ -4,9 +4,19 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
 import { getCurrentEmployee } from "@/lib/auth";
-import { ASSET_CATEGORIES, ASSET_COLUMNS, toAsset, type Asset, type AssetCategory } from "@/lib/sales";
+import { ASSET_CATEGORIES, ASSET_COLUMNS, canManageAssets, toAsset, type Asset, type AssetCategory } from "@/lib/sales";
+import {
+  isConnectionType,
+  isDataPlanPayer,
+  isOwnershipType,
+  type ConnectionType,
+  type DataPlanPayer,
+  type OwnershipType,
+} from "@/lib/asset-iot";
 import { rowValues, sameValue, type ApplyResult, type RowValues } from "@/lib/bulk-sheet";
 import { assetInputFromValues, assetSheetDef, type AssetSheetOp } from "@/lib/bulk-assets";
+import type { ModuleAttachmentInput } from "@/lib/module-attachments";
+import { precheckModuleAttachments, syncModuleAttachments } from "@/lib/module-attachments-server";
 
 type Result = { ok: true; id: string } | { ok: false; message: string };
 type SimpleResult = { ok: true } | { ok: false; message: string };
@@ -22,16 +32,38 @@ export type AssetInput = {
   useful_life_months: number;
   reference: string;
   notes: string;
+  // Paket C (migrasi 111): perangkat IoT, SIM/kuota, & kepemilikan (opsional agar impor Excel lama tetap jalan).
+  device_uid?: string;
+  connection_type?: ConnectionType | "";
+  sim_number?: string;
+  sim_operator?: string;
+  data_plan_expires_on?: string;
+  data_plan_payer?: DataPlanPayer | "";
+  ownership_type?: OwnershipType | "";
 };
 
 function revalidateAsset(id?: string) {
   revalidatePath("/aset");
-  if (id) revalidatePath(`/aset/${id}`);
+  if (id) {
+    revalidatePath(`/aset/${id}`);
+    revalidatePath(`/aset/${id}/lampiran`);
+  }
 }
 
 // Serah terima aset baru (TechOps) atau ubah data aset. Status hanya lewat changeAssetStatus.
-export async function saveAsset(input: AssetInput, id: string | null): Promise<Result> {
-  const row = {
+export async function saveAsset(
+  input: AssetInput,
+  id: string | null,
+  attachments?: ModuleAttachmentInput[],
+): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  if (attachments !== undefined && attachments.length > 0) {
+    const check = await precheckModuleAttachments(attachments, me.id);
+    if (!check.ok) return { ok: false, message: check.message };
+  }
+
+  const baseRow = {
     name: input.name.trim(),
     category: input.category,
     received_on: input.received_on,
@@ -43,20 +75,111 @@ export async function saveAsset(input: AssetInput, id: string | null): Promise<R
     reference: input.reference.trim() || null,
     notes: input.notes.trim() || null,
   };
-  if (!row.name) return { ok: false, message: "Nama aset belum diisi." };
-  if (!(row.category in ASSET_CATEGORIES)) return { ok: false, message: "Pilih kategori aset." };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(row.received_on) || row.received_on > todayJakarta()) {
+  if (!baseRow.name) return { ok: false, message: "Nama aset belum diisi." };
+  if (!(baseRow.category in ASSET_CATEGORIES)) return { ok: false, message: "Pilih kategori aset." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(baseRow.received_on) || baseRow.received_on > todayJakarta()) {
     return { ok: false, message: "Tanggal serah terima belum diisi atau di masa depan." };
   }
+
+  const hasIotPayload =
+    input.device_uid !== undefined ||
+    input.connection_type !== undefined ||
+    input.sim_number !== undefined ||
+    input.data_plan_expires_on !== undefined ||
+    input.ownership_type !== undefined;
+
+  const iotRow: Record<string, unknown> = {};
+  if (hasIotPayload) {
+    const exp = input.data_plan_expires_on?.trim() || null;
+    if (exp && !/^\d{4}-\d{2}-\d{2}$/.test(exp)) {
+      return { ok: false, message: "Tanggal habis paket data tidak valid." };
+    }
+    iotRow.device_uid = input.device_uid?.trim() || null;
+    iotRow.connection_type = isConnectionType(input.connection_type) ? input.connection_type : null;
+    iotRow.sim_number = input.sim_number?.trim() || null;
+    iotRow.sim_operator = input.sim_operator?.trim() || null;
+    iotRow.data_plan_expires_on = exp;
+    iotRow.data_plan_payer = isDataPlanPayer(input.data_plan_payer) ? input.data_plan_payer : null;
+    iotRow.ownership_type = isOwnershipType(input.ownership_type) ? input.ownership_type : null;
+  }
+
+  const row = { ...baseRow, ...iotRow };
   const supabase = await createClient();
-  const { data, error } = id
-    ? await supabase.from("assets").update(row).eq("id", id).select("id")
-    : await supabase.from("assets").insert(row).select("id");
+  const runWrite = async (payload: Record<string, unknown>) =>
+    id
+      ? await supabase.from("assets").update(payload).eq("id", id).select("id, code")
+      : await supabase.from("assets").insert(payload).select("id, code");
+
+  let { data, error } = await runWrite(row);
+  if (error && error.code === "42703" && hasIotPayload) {
+    const usedIot = Object.values(iotRow).some((v) => v !== null);
+    if (usedIot) {
+      return {
+        ok: false,
+        message: "Kolom perangkat IoT/SIM belum tersedia di database. Jalankan migrasi 111 di Supabase terlebih dahulu.",
+      };
+    }
+    const retry = await runWrite(baseRow);
+    data = retry.data;
+    error = retry.error;
+  }
   if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
   if (!data?.length) return { ok: false, message: "Hanya TechOps / Finance yang bisa mengubah data aset." };
   const savedId = data[0].id as string;
+  const savedCode = (data[0].code as string | null) ?? null;
+
+  if (attachments !== undefined) {
+    const folderTitle = [savedCode, row.name].filter(Boolean).join(" - ") || savedId;
+    const syncRes = await syncModuleAttachments(supabase, {
+      employeeId: me.id,
+      module: "asset",
+      recordId: savedId,
+      purpose: "proof",
+      list: attachments,
+      replace: true,
+      folderTitle,
+    });
+    if (!syncRes.ok) {
+      revalidateAsset(savedId);
+      return { ok: false, message: `Data aset tersimpan, tetapi lampiran gagal disimpan: ${syncRes.message}` };
+    }
+  }
+
   revalidateAsset(savedId);
   return { ok: true, id: savedId };
+}
+
+// Kelola foto / dokumen umum aset langsung dari halaman detail aset.
+export async function saveAssetAttachments(
+  id: string,
+  list: ModuleAttachmentInput[],
+): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  if (!canManageAssets(me)) {
+    return { ok: false, message: "Hanya TechOps / Finance / Admin yang boleh mengubah dokumen aset." };
+  }
+  const check = await precheckModuleAttachments(list, me.id);
+  if (!check.ok) return check;
+
+  const supabase = await createClient();
+  const { data: asset } = await supabase.from("assets").select("id, code, name").eq("id", id).maybeSingle();
+  if (!asset) return { ok: false, message: "Aset tidak ditemukan." };
+
+  const folderTitle = [asset.code, asset.name].filter(Boolean).join(" - ") || id;
+  const syncRes = await syncModuleAttachments(supabase, {
+    employeeId: me.id,
+    module: "asset",
+    recordId: id,
+    purpose: "proof",
+    list,
+    replace: true,
+    folderTitle,
+  });
+  if (!syncRes.ok) return syncRes;
+
+  revalidateAsset(id);
+  return { ok: true };
 }
 
 export async function changeAssetStatus(
@@ -72,11 +195,60 @@ export async function changeAssetStatus(
   return { ok: true };
 }
 
-export async function addAssetLog(id: string, action: "maintenance" | "opname" | "note", note: string, doneOn: string): Promise<SimpleResult> {
+export async function addAssetLog(
+  id: string,
+  action: "maintenance" | "opname" | "note",
+  note: string,
+  doneOn: string,
+  attachments?: ModuleAttachmentInput[],
+): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
   if (!note.trim()) return { ok: false, message: "Keterangan wajib diisi." };
+
+  const attList = attachments ?? [];
+  if (attList.length > 0) {
+    const check = await precheckModuleAttachments(attList, me.id);
+    if (!check.ok) return check;
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.rpc("add_asset_log", { p_id: id, p_action: action, p_note: note.trim(), p_done_on: doneOn || null });
   if (error) return { ok: false, message: error.message };
+
+  if (attList.length > 0) {
+    const [assetRes, evRes] = await Promise.all([
+      supabase.from("assets").select("code, name").eq("id", id).maybeSingle(),
+      supabase
+        .from("asset_events")
+        .select("id")
+        .eq("asset_id", id)
+        .eq("actor", me.id)
+        .eq("action", action)
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    const eventId = evRes.data?.id as number | undefined;
+    const purpose = eventId ? `event:${eventId}` : `event:${doneOn || todayJakarta()}`;
+    const actionLabel = action === "maintenance" ? "Pemeliharaan" : action === "opname" ? "Opname" : "Catatan";
+    const folderTitle =
+      [assetRes.data?.code, actionLabel, assetRes.data?.name].filter(Boolean).join(" - ") || `${actionLabel} ${id}`;
+    const syncRes = await syncModuleAttachments(supabase, {
+      employeeId: me.id,
+      module: "asset",
+      recordId: id,
+      purpose,
+      list: attList,
+      replace: true,
+      folderTitle,
+    });
+    if (!syncRes.ok) {
+      revalidateAsset(id);
+      return { ok: false, message: `Catatan aset tersimpan, tetapi lampiran gagal disimpan: ${syncRes.message}` };
+    }
+  }
+
   revalidateAsset(id);
   return { ok: true };
 }

@@ -1,7 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import { formatDate, formatNumber } from "@/lib/format";
+import {
+  isLegacyUrlCovered,
+  moduleAttachmentHref,
+  type ModuleAttachmentRow,
+} from "@/lib/module-attachments";
 import { TX_KIND_SHORT, isOutflow, type Tx, type TxKind } from "@/lib/project-ledger";
 
 const rp = (n: number) => `Rp${formatNumber(Math.round(n))}`;
@@ -12,12 +18,14 @@ const KIND_STYLE: Record<TxKind, string> = {
   capital_in: "bg-amber-100 text-amber-800",
 };
 
-// Jurnal transaksi: filter + daftar + Export Excel. onEdit/onDelete hanya diberikan di halaman karyawan.
+// Jurnal transaksi: filter + daftar + Export Excel. onEdit/onDelete/attachmentsByTx hanya diberikan di halaman karyawan.
 export default function JournalTable({
   transactions,
   lineNames,
   fileName,
   internal = false,
+  projectId,
+  attachmentsByTx,
   onEdit,
   onDelete,
 }: {
@@ -25,6 +33,8 @@ export default function JournalTable({
   lineNames: Record<string, string>;
   fileName: string;
   internal?: boolean;
+  projectId?: string;
+  attachmentsByTx?: Record<string, ModuleAttachmentRow[]>;
   onEdit?: (t: Tx) => void;
   onDelete?: (t: Tx) => void;
 }) {
@@ -85,7 +95,15 @@ export default function JournalTable({
       const head = ws.getRow(1);
       head.font = { bold: true, color: { argb: "FFFFFFFF" } };
       head.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
       for (const t of [...rows].reverse()) {
+        const txAtts = internal ? (attachmentsByTx?.[t.id] ?? []) : [];
+        const proofParts: string[] = [];
+        for (const a of txAtts) {
+          const href = moduleAttachmentHref(a);
+          if (href) proofParts.push(href.startsWith("/") && origin ? `${origin}${href}` : href);
+        }
+        if (t.proof && !isLegacyUrlCovered(t.proof, txAtts)) proofParts.push(t.proof);
         ws.addRow({
           date: new Date(`${t.tx_date}T00:00:00Z`),
           kind: TX_KIND_SHORT[t.kind],
@@ -102,7 +120,7 @@ export default function JournalTable({
           in: isOutflow(t.kind) ? "" : t.amount,
           out: isOutflow(t.kind) ? t.amount : "",
           status: t.status === "paid" ? "Lunas" : "Belum",
-          proof: t.proof ?? "",
+          proof: proofParts.join("\n"),
           note: t.note ?? "",
         });
       }
@@ -198,19 +216,31 @@ export default function JournalTable({
                     <span className="text-amber-700">Di luar anggaran</span>
                   ) : null}
                 </p>
-                {internal && (t.note || t.proof || t.creator) && (
-                  <p className="text-xs text-slate-500">
-                    {t.proof && (
-                      <a href={t.proof} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">
-                        Bukti
-                      </a>
-                    )}
-                    {t.proof && (t.note || t.creator) && " · "}
-                    {t.note}
-                    {t.note && t.creator && " · "}
-                    {t.creator && <>dicatat {t.creator.full_name}</>}
-                  </p>
-                )}
+                {internal && (() => {
+                  const txAtts = attachmentsByTx?.[t.id] ?? [];
+                  const hasProof = txAtts.length > 0 || Boolean(t.proof);
+                  if (!hasProof && !t.note && !t.creator) return null;
+                  return (
+                    <div className="mt-1 flex flex-col gap-1 text-xs text-slate-500">
+                      {hasProof && (
+                        <ModuleAttachmentList
+                          attachments={txAtts}
+                          legacyUrl={t.proof}
+                          legacyLabel="Bukti"
+                          folderHref={projectId ? `/projects/${projectId}/lampiran?bagian=jurnal&tx=${t.id}` : undefined}
+                          compact
+                        />
+                      )}
+                      {(t.note || t.creator) && (
+                        <p>
+                          {t.note}
+                          {t.note && t.creator && " · "}
+                          {t.creator && <>dicatat {t.creator.full_name}</>}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
               <div className="flex shrink-0 items-center gap-2 sm:flex-col sm:items-end">
                 <p className={`font-semibold tabular-nums ${isOutflow(t.kind) ? "text-slate-900" : "text-brand-800"}`}>

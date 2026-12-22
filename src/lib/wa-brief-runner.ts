@@ -9,6 +9,7 @@ import type { AssetLite, FeedbackLite, LeadLite, ProjectLite, ShipmentLite } fro
 import { addDays, siteBaseUrl } from "@/lib/reminder-brief";
 import { fetchFlashRows } from "@/lib/reminder-brief-data";
 import { sendWahaText, wahaConfigured } from "@/lib/waha";
+import type { ApprovedLeavePublic } from "@/lib/leave";
 import { briefSlotForNow, buildDeptWaBrief, type WaBriefInputs, type WaBriefSlot } from "@/lib/wa-brief";
 
 export type WaBriefRunSummary = {
@@ -47,7 +48,7 @@ function isMissingRelation(err: { code?: string; message?: string } | null | und
 
 /** Muat seluruh data Reminder + Antrean + Acara sekali saja (Promise.all) untuk semua divisi. */
 export async function loadWaBriefInputs(sb: SupabaseClient, today: string): Promise<WaBriefInputs> {
-  const [flashRows, shipRes, assetRes, fbRes, leadRes, projRes, evRes] = await Promise.all([
+  const [flashRows, shipRes, assetRes, fbRes, leadRes, projRes, evRes, leaveRes] = await Promise.all([
     fetchFlashRows(sb, today),
     sb
       .from("shipments")
@@ -84,6 +85,7 @@ export async function loadWaBriefInputs(sb: SupabaseClient, today: string): Prom
       .select("id, title, starts_at, ends_at, all_day, location, visibility, dept_code, created_by, calendar_event_people(employee_id)")
       .lt("starts_at", jakartaToUtc(addDays(today, 1)))
       .or(`ends_at.gte."${jakartaToUtc(today)}",and(ends_at.is.null,starts_at.gte."${jakartaToUtc(today)}")`),
+    sb.rpc("calendar_approved_leaves", { p_from: today, p_to: today }),
   ]);
 
   const err = [shipRes, assetRes, fbRes, leadRes, projRes, evRes].find((r) => r.error)?.error;
@@ -102,6 +104,7 @@ export async function loadWaBriefInputs(sb: SupabaseClient, today: string): Prom
     leads: (leadRes.data ?? []) as LeadLite[],
     projects: (projRes.data ?? []) as unknown as ProjectLite[],
     events,
+    leavesToday: leaveRes.error ? [] : ((leaveRes.data ?? []) as ApprovedLeavePublic[]),
   };
 }
 

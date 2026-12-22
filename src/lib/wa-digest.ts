@@ -190,6 +190,209 @@ function fullLink(siteUrl: string, path: string): string {
   return `${siteUrl}${cleanPath}`;
 }
 
+type TaskEventKind = "create" | "delete" | "comment" | "add_pic" | "add_support" | "status" | "other";
+
+type ParsedTaskRow = {
+  row: WaOutboxRow;
+  kind: TaskEventKind;
+  baseLabel: string;
+  taskId: string | null;
+  taskCode: string | null;
+  detail: string;
+};
+
+type DigestEntry =
+  | { kind: "single"; row: WaOutboxRow }
+  | { kind: "task_group"; items: ParsedTaskRow[] };
+
+const TASK_LINK_ID_RE = /#task-([^&#\s]+)/i;
+const TASK_CODE_RE = /^([A-Z]{2,5}-\d+)\b/;
+
+// Urai baris antrean modul `tugas` agar banyak update pada 1 tugas yang sama
+// (mis. Baru + tambah beberapa PIC + tambah beberapa support + status/komentar)
+// bisa digabung menjadi satu poin bernomor yang rapi.
+function parseTaskOutboxRow(row: WaOutboxRow): ParsedTaskRow {
+  const raw = row.title.trim();
+  const idMatch = row.link.match(TASK_LINK_ID_RE);
+  const taskId = idMatch ? idMatch[1] : null;
+
+  let kind: TaskEventKind = "other";
+  let baseLabel = raw;
+  let detail = "";
+
+  if (/^Tugas baru:\s*/i.test(raw)) {
+    kind = "create";
+    baseLabel = raw.replace(/^Tugas baru:\s*/i, "").trim();
+  } else if (/^Tugas dihapus:\s*/i.test(raw)) {
+    kind = "delete";
+    baseLabel = raw.replace(/^Tugas dihapus:\s*/i, "").trim();
+  } else if (/^Komentar tugas:\s*/i.test(raw)) {
+    kind = "comment";
+    baseLabel = raw.replace(/^Komentar tugas:\s*/i, "").trim();
+  } else {
+    const dashIdx = raw.lastIndexOf(" — ");
+    if (dashIdx > 0) {
+      baseLabel = raw.slice(0, dashIdx).trim();
+      const suffix = raw.slice(dashIdx + 3).trim();
+      const picMatch = suffix.match(/^tambah PIC(?:\s+(.+))?$/i);
+      const supportMatch = suffix.match(/^tambah support(?:\s+(.+))?$/i);
+      if (picMatch) {
+        kind = "add_pic";
+        detail = (picMatch[1] ?? "").trim();
+      } else if (supportMatch) {
+        kind = "add_support";
+        detail = (supportMatch[1] ?? "").trim();
+      } else {
+        kind = "status";
+        detail = suffix;
+      }
+    }
+  }
+
+  const codeMatch = baseLabel.match(TASK_CODE_RE);
+  const taskCode = codeMatch ? codeMatch[1] : null;
+
+  return { row, kind, baseLabel, taskId, taskCode, detail };
+}
+
+function groupOutboxRows(rows: WaOutboxRow[]): DigestEntry[] {
+  const entries: DigestEntry[] = [];
+  const taskById = new Map<string, Extract<DigestEntry, { kind: "task_group" }>>();
+  const taskByCode = new Map<string, Extract<DigestEntry, { kind: "task_group" }>>();
+  const taskByLabel = new Map<string, Extract<DigestEntry, { kind: "task_group" }>>();
+
+  for (const row of rows) {
+    if (row.module !== "tugas") {
+      entries.push({ kind: "single", row });
+      continue;
+    }
+
+    const parsed = parseTaskOutboxRow(row);
+    const labelKey = parsed.baseLabel.toLowerCase();
+
+    let group =
+      (parsed.taskId ? taskById.get(parsed.taskId) : undefined) ??
+      (parsed.taskCode ? taskByCode.get(parsed.taskCode) : undefined) ??
+      (!parsed.taskId && !parsed.taskCode ? taskByLabel.get(labelKey) : undefined);
+
+    if (!group) {
+      group = { kind: "task_group", items: [] };
+      entries.push(group);
+    }
+
+    group.items.push(parsed);
+    if (parsed.taskId) taskById.set(parsed.taskId, group);
+    if (parsed.taskCode) taskByCode.set(parsed.taskCode, group);
+    if (!parsed.taskId && !parsed.taskCode) taskByLabel.set(labelKey, group);
+  }
+
+  return entries;
+}
+
+function formatPeopleSublines(
+  label: "Tambah PIC" | "Tambah support",
+  items: ParsedTaskRow[],
+  primaryActor: string,
+): string[] {
+  if (!items.length) return [];
+
+  // Kelompokkan per pelaku (umumnya hanya 1 pelaku -> 1 baris gabungan dipisah koma).
+  const order: string[] = [];
+  const byActor = new Map<string, { names: string[]; hasUnnamed: boolean }>();
+
+  for (const it of items) {
+    const actor = it.row.actor_name?.trim() ?? "";
+    let bucket = byActor.get(actor);
+    if (!bucket) {
+      bucket = { names: [], hasUnnamed: false };
+      byActor.set(actor, bucket);
+      order.push(actor);
+    }
+    if (it.detail) {
+      if (!bucket.names.includes(it.detail)) bucket.names.push(it.detail);
+    } else {
+      bucket.hasUnnamed = true;
+    }
+  }
+
+  return order.map((actor) => {
+    const bucket = byActor.get(actor)!;
+    const text = bucket.names.length ? `${label}: ${bucket.names.join(", ")}` : label;
+    const actorSuffix = actor && actor !== primaryActor ? ` · _${actor}_` : "";
+    return `   - ${text}${actorSuffix}`;
+  });
+}
+
+function formatTaskGroup(items: ParsedTaskRow[], idx: number, siteUrl: string): string {
+  // Jika hanya ada 1 aktivitas pada tugas ini, gunakan format 1 baris standar yang ringkas.
+  if (items.length === 1) {
+    return formatItemLine(items[0].row, idx, false, siteUrl);
+  }
+
+  const created = items.find((i) => i.kind === "create");
+  const deleted = items.find((i) => i.kind === "delete");
+  const primary = created ?? items[0];
+  const primaryActor = primary.row.actor_name?.trim() ?? "";
+
+  const headerTitle = created
+    ? compactWaTitle("tugas", created.row.title)
+    : compactWaTitle("tugas", primary.baseLabel);
+
+  const headParts: string[] = [`${idx}. *[Tugas]* ${headerTitle}`];
+  if (primaryActor) {
+    headParts.push(`· _${primaryActor}_`);
+  }
+
+  const lines: string[] = [headParts.join(" ")];
+
+  const picItems = items.filter((i) => i.kind === "add_pic");
+  const supportItems = items.filter((i) => i.kind === "add_support");
+  const statusItems = items.filter((i) => i.kind === "status");
+  const commentItems = items.filter((i) => i.kind === "comment");
+  const otherItems = items.filter((i) => i.kind === "other");
+
+  lines.push(...formatPeopleSublines("Tambah PIC", picItems, primaryActor));
+  lines.push(...formatPeopleSublines("Tambah support", supportItems, primaryActor));
+
+  for (const st of statusItems) {
+    const actor = st.row.actor_name?.trim() ?? "";
+    const actorSuffix = actor && actor !== primaryActor ? ` · _${actor}_` : "";
+    lines.push(`   - Status: ${compactIndonesianDates(st.detail)}${actorSuffix}`);
+  }
+
+  for (const cm of commentItems) {
+    const actor = cm.row.actor_name?.trim() ?? "";
+    const actorSuffix = actor && actor !== primaryActor ? ` · _${actor}_` : "";
+    const note = (cm.row.note ?? "").trim();
+    if (note) {
+      lines.push(`   - Komentar: _"${clipWords(compactIndonesianDates(note), WA_NOTE_MAX)}"_${actorSuffix}`);
+    } else {
+      lines.push(`   - Komentar baru${actorSuffix}`);
+    }
+  }
+
+  for (const ot of otherItems) {
+    if (ot === primary) continue;
+    const actor = ot.row.actor_name?.trim() ?? "";
+    const actorSuffix = actor && actor !== primaryActor ? ` · _${actor}_` : "";
+    lines.push(`   - ${compactWaTitle("tugas", ot.row.title)}${actorSuffix}`);
+  }
+
+  if (deleted) {
+    const actor = deleted.row.actor_name?.trim() ?? "";
+    const actorSuffix = actor && actor !== primaryActor ? ` · _${actor}_` : "";
+    lines.push(`   - Tugas dihapus${actorSuffix}`);
+  }
+
+  // Jika tugas sudah dihapus, arahkan ke halaman daftar tugas; selain itu utamakan link langsung #task-.
+  const preferredLink = deleted
+    ? deleted.row.link
+    : (items.find((i) => i.taskId)?.row.link ?? primary.row.link);
+  lines.push(`   🔗 ${fullLink(siteUrl, preferredLink)}`);
+
+  return lines.join("\n");
+}
+
 function formatItemLine(row: WaOutboxRow, idx: number, showAmount: boolean, siteUrl: string): string {
   const mod = WA_MODULE_LABEL[row.module] ?? row.module;
   const title = compactWaTitle(row.module, row.title);
@@ -214,6 +417,51 @@ function formatItemLine(row: WaOutboxRow, idx: number, showAmount: boolean, site
   return lines.join("\n");
 }
 
+// Pengaman lapis kedua di pemformat WA: bila dalam 1 batch divisi ada baris komentar bawaan
+// sekaligus baris "Menyebut <Nama> di ..." untuk komentar yang sama (modul, pelaku, tautan, isi sama),
+// gabungkan menjadi 1 baris rapi agar tidak pernah dobel di grup WA.
+function mergeDuplicateMentionNotes(rows: WaOutboxRow[]): WaOutboxRow[] {
+  const mentionRe = /^Menyebut\s+(.+?)\s+di\s+(?:Tugas|Proyek|Penjualan|Komunitas)(?::\s*|$)/i;
+  const normNote = (s: string | null) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase().slice(0, 120);
+  const keyOf = (r: WaOutboxRow) =>
+    `${r.module}|${(r.actor_name ?? "").trim().toLowerCase()}|${r.link}|${normNote(r.note)}`;
+
+  const commentByKey = new Map<string, number>();
+  const result: WaOutboxRow[] = [];
+
+  for (const row of rows) {
+    if (row.event_type === "note" && !mentionRe.test(row.title.trim())) {
+      commentByKey.set(keyOf(row), result.length);
+      result.push(row);
+      continue;
+    }
+
+    const m = row.event_type === "note" ? row.title.trim().match(mentionRe) : null;
+    if (m) {
+      const k = keyOf(row);
+      const existingIdx = commentByKey.get(k);
+      if (existingIdx !== undefined) {
+        const base = result[existingIdx];
+        const names = m[1].trim();
+        let nextTitle = base.title;
+        if (/^Komentar tugas:\s*/i.test(nextTitle)) {
+          nextTitle = `Komentar (tag ${names}): ${nextTitle.replace(/^Komentar tugas:\s*/i, "")}`;
+        } else if (/^Komentar:\s*/i.test(nextTitle)) {
+          nextTitle = `Komentar (tag ${names}): ${nextTitle.replace(/^Komentar:\s*/i, "")}`;
+        } else if (!/\(tag /i.test(nextTitle)) {
+          nextTitle = `(Tag ${names}) ${nextTitle}`;
+        }
+        result[existingIdx] = { ...base, title: nextTitle };
+        continue;
+      }
+    }
+
+    result.push(row);
+  }
+
+  return result;
+}
+
 export function formatWaDigestMessage(
   deptName: string,
   rows: WaOutboxRow[],
@@ -223,11 +471,18 @@ export function formatWaDigestMessage(
 ): string {
   const base = cleanSiteUrl(siteUrl);
   const stamp = `${formatDateTime(now.toISOString())} WIB`;
-  const shown = rows.slice(0, WA_MAX_ITEMS_PER_MESSAGE);
-  const overflow = rows.length - shown.length;
+  const entries = groupOutboxRows(mergeDuplicateMentionNotes(rows));
+  const shown = entries.slice(0, WA_MAX_ITEMS_PER_MESSAGE);
+  const overflow = entries.length - shown.length;
 
   const header = `🔔 *Update Portal · ${deptName}*\n_${stamp}_`;
-  const body = shown.map((r, i) => formatItemLine(r, i + 1, showAmount, base)).join("\n\n");
+  const body = shown
+    .map((entry, i) =>
+      entry.kind === "task_group"
+        ? formatTaskGroup(entry.items, i + 1, base)
+        : formatItemLine(entry.row, i + 1, showAmount, base),
+    )
+    .join("\n\n");
   const footer =
     overflow > 0
       ? `\n\n_…dan ${overflow} aktivitas lainnya. Buka ${base} untuk melihat seluruhnya._`

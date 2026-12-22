@@ -26,6 +26,8 @@ import { loadQuarterRows } from "@/lib/kpi-data";
 import { type KpiFormOptions } from "./KpiItemForm";
 import KpiTabs from "./KpiTabs";
 import KpiWorkspace from "./KpiWorkspace";
+import { kpiItemRecordUuid, type ModuleAttachmentRow } from "@/lib/module-attachments";
+import { MODULE_ATTACHMENT_COLUMNS } from "@/lib/module-attachments-server";
 
 export const metadata: Metadata = { title: "Monitoring KPI - Crustea Portal" };
 
@@ -59,6 +61,7 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
     { data: targetRow },
     { data: linkedTasks },
     { data: linkedLogs },
+    { data: kpiAttRows },
   ] = await Promise.all([
     fetchAll(() => supabase.from("kpi_items").select(KPI_COLUMNS).order("objective_code").order("id")),
     supabase.from("departments").select("code, name"),
@@ -77,6 +80,12 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
     fetchAll<KpiLinkedLog>(() =>
       supabase.from("work_logs").select("id, task_id, kpi_item_id, minutes").or("kpi_item_id.not.is.null,task_id.not.is.null"),
     ),
+    supabase
+      .from("module_attachments")
+      .select(MODULE_ATTACHMENT_COLUMNS)
+      .eq("module", "kpi")
+      .eq("purpose", "proof")
+      .order("created_at"),
   ]);
 
   const activityById = buildKpiActivity(linkedTasks ?? [], linkedLogs ?? [], today);
@@ -86,6 +95,17 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
     realOf.set(r.kpi_id, [...(realOf.get(r.kpi_id) ?? []), r]);
   }
   const all = rows as unknown as KpiItem[];
+  const attByUuid = new Map<string, ModuleAttachmentRow[]>();
+  for (const a of (kpiAttRows ?? []) as unknown as ModuleAttachmentRow[]) {
+    const bucket = attByUuid.get(a.record_id);
+    if (bucket) bucket.push(a);
+    else attByUuid.set(a.record_id, [a]);
+  }
+  const attachmentsByKpiId: Record<number, ModuleAttachmentRow[]> = {};
+  for (const k of all) {
+    const list = attByUuid.get(kpiItemRecordUuid(k.id));
+    if (list && list.length > 0) attachmentsByKpiId[k.id] = list;
+  }
 
   // Realisasi otomatis dari target kuartal (Rp, migrasi 087) dan dari Pipeline Penjualan (unit Lunas/DP).
   const needsQuarterData = all.some((k) => Boolean(k.alloc_label) || inferSalesUnitFamily(k) != null);
@@ -201,6 +221,7 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
         manualNowById={manualNowById}
         historyById={historyById}
         activityById={activityById}
+        attachmentsByKpiId={attachmentsByKpiId}
         formOptions={options}
         initialDept={dept}
         initialStatus={status}

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import DraftBanner from "@/components/DraftBanner";
+import { useFormDraft } from "@/lib/use-form-draft";
 import type { Employee } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import {
@@ -65,6 +67,40 @@ export default function TaskForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  const initialNewInput = (): TaskInput => ({
+    dept_code: me.dept_code ?? departments[0]?.code ?? "",
+    title: "",
+    workstream: "",
+    output: "",
+    status: "not_started",
+    start_date: "",
+    deadline: "",
+    is_priority: false,
+    sprint_id: defaultSprintId,
+    program_id: null,
+    kpi_item_id: null,
+    notes: "",
+    pics: [me.id],
+    supports: [],
+  });
+
+  const draft = useFormDraft({
+    employeeId: me.id,
+    formKey: "tugas-baru",
+    enabled: !task,
+    value: input,
+    hasContent: (d) =>
+      Boolean(
+        d.title.trim() ||
+          d.workstream.trim() ||
+          d.output.trim() ||
+          d.notes.trim() ||
+          d.deadline ||
+          d.start_date,
+      ),
+    onRestore: (d) => setInput((cur) => ({ ...cur, ...d })),
+  });
+
   const set = <K extends keyof TaskInput>(key: K, value: TaskInput[K]) =>
     setInput((cur) => ({ ...cur, [key]: value }));
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.full_name ?? "?";
@@ -88,6 +124,7 @@ export default function TaskForm({
     startTransition(async () => {
       const res = task ? await updateTask(task.id, input) : await createTask(input);
       if (!res.ok) return setError(res.message);
+      if (!task) draft.clear();
       onSaved(res.task, !task);
     });
   };
@@ -139,6 +176,11 @@ export default function TaskForm({
         </div>
 
         <div className="flex flex-col gap-3 overflow-y-auto px-4 py-4 text-sm">
+          <DraftBanner
+            compact
+            savedAt={draft.restoredAt}
+            onDiscard={() => draft.discard(() => setInput(initialNewInput()))}
+          />
           <label className="flex flex-col gap-1 font-medium text-slate-700">
             Judul tugas
             <textarea

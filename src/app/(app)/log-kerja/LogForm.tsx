@@ -1,10 +1,22 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import DraftBanner from "@/components/DraftBanner";
+import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
+import { useWorkTimer } from "@/components/WorkTimerProvider";
+import { togglePinActivityShortcut } from "@/app/(app)/timer-actions";
 import { addWorkLog, adminUpdateWorkLog, updateWorkLog, type FormState } from "./actions";
+import { formatDuration } from "@/lib/ats";
+import { useFormDraft } from "@/lib/use-form-draft";
 import type { LogChoices, LogTaskChoice } from "@/lib/work-log-choices";
 import { groupKpiChoices, kpiChoiceLabel } from "@/lib/kpi-choices";
+import {
+  formItemsToModuleAttachments,
+  moduleAttachmentsToFormItems,
+  type ModuleAttachmentRow,
+} from "@/lib/module-attachments";
 import { normalizeText } from "@/lib/search";
+import type { ActivityShortcutItem } from "@/lib/work-timer";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -28,11 +40,15 @@ type Choice = { id: string; label: string; status?: string };
 function SearchableTaskSelect({
   options,
   current,
+  controlledValue,
+  onChangeValue,
   resetSignal,
   onSelect,
 }: {
   options: LogTaskChoice[];
   current: Choice | null;
+  controlledValue?: string;
+  onChangeValue?: (id: string) => void;
   resetSignal?: number;
   onSelect?: (task: LogTaskChoice | null) => void;
 }) {
@@ -40,17 +56,24 @@ function SearchableTaskSelect({
     () => (current && !options.some((o) => o.id === current.id) ? [current, ...options] : options),
     [options, current],
   );
-  const [selectedId, setSelectedId] = useState(current?.id ?? "");
+  const [innerId, setInnerId] = useState(current?.id ?? "");
+  const isControlled = controlledValue !== undefined;
+  const selectedId = isControlled ? controlledValue : innerId;
+  const setSelectedId = (id: string) => {
+    if (!isControlled) setInnerId(id);
+    onChangeValue?.(id);
+  };
+
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     if (resetSignal) {
-      setSelectedId("");
+      if (!isControlled) setInnerId("");
       setQuery("");
       setOpen(false);
     }
-  }, [resetSignal]);
+  }, [resetSignal, isControlled]);
 
   const selected = list.find((o) => o.id === selectedId) ?? null;
   const filtered = useMemo(() => {
@@ -147,13 +170,34 @@ function SearchableTaskSelect({
 }
 
 // Pilihan opsional proyek. Tautan lama tetap ditawarkan supaya mengubah log tidak diam-diam melepasnya.
-function LinkSelect({ name, label, options, current }: { name: string; label: string; options: Choice[]; current: Choice | null }) {
+function LinkSelect({
+  name,
+  label,
+  options,
+  current,
+  value,
+  onChange,
+}: {
+  name: string;
+  label: string;
+  options: Choice[];
+  current: Choice | null;
+  value?: string;
+  onChange?: (v: string) => void;
+}) {
   const list = current && !options.some((o) => o.id === current.id) ? [current, ...options] : options;
   if (list.length === 0) return null;
+  const isControlled = value !== undefined;
   return (
     <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
       {label} <span className="font-normal text-slate-500">(boleh kosong)</span>
-      <select name={name} defaultValue={current?.id ?? ""} className={inputClass}>
+      <select
+        name={name}
+        value={isControlled ? value : undefined}
+        defaultValue={isControlled ? undefined : (current?.id ?? "")}
+        onChange={onChange ? (e) => onChange(e.target.value) : undefined}
+        className={inputClass}
+      >
         <option value="">Tidak ada</option>
         {list.map((o) => (
           <option key={o.id} value={o.id}>
@@ -165,31 +209,31 @@ function LinkSelect({ name, label, options, current }: { name: string; label: st
   );
 }
 
-// Kolom isian yang sama untuk form catat baru dan form ubah.
-function LogFields({
+// Kolom isian untuk form ubah (uncontrolled seperti semula).
+function EditLogFields({
   today,
+  employeeId,
   defaults,
+  initialAttachments,
   choices,
   currentTask,
   currentProject,
-  resetSignal,
+  onUploadingChange,
 }: {
   today: string;
-  defaults?: Defaults;
+  employeeId: string;
+  defaults: Defaults;
+  initialAttachments?: ModuleAttachmentRow[];
   choices?: LogChoices;
   currentTask?: Choice | null;
   currentProject?: Choice | null;
-  resetSignal?: number;
+  onUploadingChange?: (uploading: boolean) => void;
 }) {
-  const [kpiId, setKpiId] = useState<string>(defaults?.kpi_item_id != null ? String(defaults.kpi_item_id) : "");
+  const [kpiId, setKpiId] = useState<string>(defaults.kpi_item_id != null ? String(defaults.kpi_item_id) : "");
   const [kpiFromTask, setKpiFromTask] = useState(false);
-
-  useEffect(() => {
-    if (resetSignal) {
-      setKpiId("");
-      setKpiFromTask(false);
-    }
-  }, [resetSignal]);
+  const [attachments, setAttachments] = useState<AttachmentItem[]>(() =>
+    initialAttachments ? moduleAttachmentsToFormItems(initialAttachments, employeeId) : [],
+  );
 
   const handleTaskSelect = (task: LogTaskChoice | null) => {
     if (task?.kpi_item_id != null) {
@@ -203,51 +247,50 @@ function LogFields({
 
   return (
     <>
-      {/* @container: susunan mengikuti lebar kotak form, bukan lebar layar. */}
       <div className="@container">
         <div className="grid grid-cols-1 gap-3 @md:grid-cols-[1fr_auto]">
-        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-          Tanggal
-          <input
-            type="date"
-            name="log_date"
-            defaultValue={defaults?.log_date ?? today}
-            max={today}
-            required
-            className={inputClass}
-          />
-        </label>
-        <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-          Durasi
-          <div className="flex items-center gap-2">
+          <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+            Tanggal
             <input
-              type="number"
-              name="hours"
-              min={0}
-              max={24}
-              step={1}
-              inputMode="numeric"
-              placeholder="0"
-              aria-label="Jam"
-              defaultValue={defaults ? Math.floor(defaults.minutes / 60) : undefined}
-              className={numberClass}
+              type="date"
+              name="log_date"
+              defaultValue={defaults.log_date ?? today}
+              max={today}
+              required
+              className={inputClass}
             />
-            <span className="text-slate-500">jam</span>
-            <input
-              type="number"
-              name="minutes"
-              min={0}
-              max={59}
-              step={1}
-              inputMode="numeric"
-              placeholder="0"
-              aria-label="Menit"
-              defaultValue={defaults ? defaults.minutes % 60 : undefined}
-              className={numberClass}
-            />
-            <span className="text-slate-500">menit</span>
+          </label>
+          <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+            Durasi
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                name="hours"
+                min={0}
+                max={24}
+                step={1}
+                inputMode="numeric"
+                placeholder="0"
+                aria-label="Jam"
+                defaultValue={Math.floor(defaults.minutes / 60)}
+                className={numberClass}
+              />
+              <span className="text-slate-500">jam</span>
+              <input
+                type="number"
+                name="minutes"
+                min={0}
+                max={59}
+                step={1}
+                inputMode="numeric"
+                placeholder="0"
+                aria-label="Menit"
+                defaultValue={defaults.minutes % 60}
+                className={numberClass}
+              />
+              <span className="text-slate-500">menit</span>
+            </div>
           </div>
-        </div>
         </div>
       </div>
 
@@ -258,16 +301,454 @@ function LogFields({
           required
           rows={2}
           placeholder="Contoh: Rapat dengan BUMDES Amanah"
-          defaultValue={defaults?.activity}
+          defaultValue={defaults.activity}
           className={inputClass}
         />
       </label>
 
       {choices && (
         <>
+          <SearchableTaskSelect options={choices.tasks} current={currentTask ?? null} onSelect={handleTaskSelect} />
+          {(choices.kpis.length > 0 || kpiId) && (
+            <div className="rounded-xl border border-brand-300 bg-brand-50/70 p-3">
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-brand-900">KPI Terkait</span>
+                <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
+                  {kpiFromTask ? "Otomatis dari Tugas" : "Disarankan · Opsional"}
+                </span>
+              </div>
+              <select
+                name="kpi_item_id"
+                aria-label="KPI Terkait"
+                value={kpiId}
+                onChange={(e) => {
+                  setKpiId(e.target.value);
+                  setKpiFromTask(false);
+                }}
+                className={`${inputClass} border-brand-300 text-sm`}
+              >
+                <option value="">— Belum dihubungkan ke KPI —</option>
+                {kpiId && !choices.kpis.some((k) => String(k.id) === kpiId) && (
+                  <option value={kpiId}>(KPI saat ini)</option>
+                )}
+                {groupKpiChoices(choices.kpis, choices.myDept).map((g) => (
+                  <optgroup
+                    key={g.dept}
+                    label={g.isPrimary ? `KPI Departemen Anda (${g.dept})` : `KPI Departemen ${g.dept}`}
+                  >
+                    {g.items.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {kpiChoiceLabel(k)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+          )}
+          <LinkSelect name="project_id" label="Proyek" options={choices.projects} current={currentProject ?? null} />
+        </>
+      )}
+
+      <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+        Bukti <span className="font-normal text-slate-500">(link atau keterangan teks, boleh kosong)</span>
+        <input
+          type="text"
+          name="proof"
+          placeholder="https://... atau keterangan singkat"
+          defaultValue={defaults.proof ?? undefined}
+          className={inputClass}
+        />
+      </label>
+
+      <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+        <span>
+          Lampiran file <span className="font-normal text-slate-500">(opsional · foto/PDF/Office/video ke Drive atau link)</span>
+        </span>
+        <input
+          type="hidden"
+          name="attachments_json"
+          value={JSON.stringify(formItemsToModuleAttachments(attachments))}
+        />
+        <FileOrLinkInput
+          compact
+          items={attachments}
+          onChange={setAttachments}
+          onUploadingChange={onUploadingChange}
+          uploadContext={{ module: "work_log", purpose: "proof", employeeId }}
+        />
+      </div>
+    </>
+  );
+}
+
+type LogDraftData = {
+  logDate: string;
+  hours: string;
+  minutes: string;
+  activity: string;
+  proof: string;
+  taskId: string;
+  kpiId: string;
+  projectId: string;
+};
+
+export default function LogForm({
+  today,
+  employeeId,
+  choices,
+  shortcuts: initialShortcuts = [],
+  draftKey = "log-kerja-baru",
+}: {
+  today: string;
+  employeeId: string;
+  choices?: LogChoices;
+  shortcuts?: ActivityShortcutItem[];
+  draftKey?: string;
+}) {
+  const [state, formAction, pending] = useActionState<FormState, FormData>(addWorkLog, null);
+  const { timer, start: startTimer, openFinish } = useWorkTimer();
+  const [startingTimer, setStartingTimer] = useState(false);
+
+  const [logDate, setLogDate] = useState(today);
+  const [hours, setHours] = useState("");
+  const [minutes, setMinutes] = useState("");
+  const [activity, setActivity] = useState("");
+  const [proof, setProof] = useState("");
+  const [taskId, setTaskId] = useState("");
+  const [kpiId, setKpiId] = useState("");
+  const [kpiFromTask, setKpiFromTask] = useState(false);
+  const [projectId, setProjectId] = useState("");
+  const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [resetSignal, setResetSignal] = useState(0);
+
+  const [shortcuts, setShortcuts] = useState<ActivityShortcutItem[]>(initialShortcuts);
+  const [pinMsg, setPinMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pinBusy, startPinTransition] = useTransition();
+  const lastHandledStateRef = useRef<FormState>(null);
+
+  useEffect(() => {
+    setShortcuts(initialShortcuts);
+  }, [initialShortcuts]);
+
+  useEffect(() => {
+    if (!pinMsg) return;
+    const t = window.setTimeout(() => setPinMsg(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [pinMsg]);
+
+  const draftValue = useMemo<LogDraftData>(
+    () => ({ logDate, hours, minutes, activity, proof, taskId, kpiId, projectId }),
+    [logDate, hours, minutes, activity, proof, taskId, kpiId, projectId],
+  );
+  const draft = useFormDraft<LogDraftData>({
+    employeeId,
+    formKey: draftKey,
+    value: draftValue,
+    hasContent: (d) =>
+      Boolean(
+        d.activity.trim() ||
+          d.hours.trim() ||
+          d.minutes.trim() ||
+          d.proof.trim() ||
+          d.taskId ||
+          d.kpiId ||
+          d.projectId,
+      ),
+    onRestore: (d) => {
+      if (d.logDate && d.logDate <= today) setLogDate(d.logDate);
+      setHours(d.hours ?? "");
+      setMinutes(d.minutes ?? "");
+      setActivity(d.activity ?? "");
+      setProof(d.proof ?? "");
+      setTaskId(d.taskId ?? "");
+      setKpiId(d.kpiId ?? "");
+      setProjectId(d.projectId ?? "");
+    },
+  });
+
+  // Kosongkan aktivitas, durasi, bukti, dan draf setelah tersimpan; tanggal dibiarkan.
+  useEffect(() => {
+    if (state?.ok && state !== lastHandledStateRef.current) {
+      lastHandledStateRef.current = state;
+      setHours("");
+      setMinutes("");
+      setActivity("");
+      setProof("");
+      setTaskId("");
+      setKpiId("");
+      setKpiFromTask(false);
+      setProjectId("");
+      setAttachments([]);
+      setResetSignal((n) => n + 1);
+      draft.clear();
+    }
+  }, [state, draft]);
+
+  const handleTaskSelect = (task: LogTaskChoice | null) => {
+    if (task?.kpi_item_id != null) {
+      setKpiId(String(task.kpi_item_id));
+      setKpiFromTask(true);
+    } else if (kpiFromTask) {
+      setKpiId("");
+      setKpiFromTask(false);
+    }
+  };
+
+  const applyShortcut = (item: ActivityShortcutItem) => {
+    setActivity(item.activity);
+    if (item.minutes && item.minutes > 0) {
+      setHours(String(Math.floor(item.minutes / 60)));
+      setMinutes(String(item.minutes % 60));
+    }
+    setTaskId(item.task_id ?? "");
+    setProjectId(item.project_id ?? "");
+    setKpiId(item.kpi_item_id != null ? String(item.kpi_item_id) : "");
+    setKpiFromTask(false);
+  };
+
+  const handleTogglePin = (item: ActivityShortcutItem) => {
+    startPinTransition(async () => {
+      const res = await togglePinActivityShortcut({
+        pinnedId: item.pinnedId,
+        activity: item.activity,
+        defaultMinutes: item.minutes,
+        taskId: item.task_id,
+        projectId: item.project_id,
+        kpiItemId: item.kpi_item_id,
+      });
+      if (!res.ok) return setPinMsg({ ok: false, text: res.message });
+      setShortcuts(res.shortcuts);
+      setPinMsg({ ok: true, text: res.message });
+    });
+  };
+
+  const handlePinCurrent = () => {
+    if (!activity.trim()) return;
+    const totalMins = (Number(hours) || 0) * 60 + (Number(minutes) || 0);
+    startPinTransition(async () => {
+      const res = await togglePinActivityShortcut({
+        pinnedId: null,
+        activity: activity.trim(),
+        defaultMinutes: totalMins > 0 ? totalMins : null,
+        taskId: taskId || null,
+        projectId: projectId || null,
+        kpiItemId: kpiId ? Number(kpiId) : null,
+      });
+      if (!res.ok) return setPinMsg({ ok: false, text: res.message });
+      setShortcuts(res.shortcuts);
+      setPinMsg({ ok: true, text: res.message });
+    });
+  };
+
+  const handleStartTimer = async () => {
+    setStartingTimer(true);
+    try {
+      await startTimer({
+        activity: activity.trim(),
+        taskId: taskId || null,
+        projectId: projectId || null,
+        kpiItemId: kpiId ? Number(kpiId) : null,
+      });
+    } finally {
+      setStartingTimer(false);
+    }
+  };
+
+  return (
+    <form action={formAction} className="flex flex-col gap-3">
+      {/* Bar Kontrol Timer Cepat */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50/70 px-3 py-2">
+        {timer ? (
+          <>
+            <span className="text-xs font-medium text-brand-900">
+              Timer sedang {timer.running_since ? "berjalan" : "dijeda"} di bilah atas layar.
+            </span>
+            <button
+              type="button"
+              onClick={openFinish}
+              className="rounded-lg bg-brand-700 px-3 py-1 text-xs font-semibold text-white hover:bg-brand-800"
+            >
+              Selesai &amp; Simpan
+            </button>
+          </>
+        ) : (
+          <>
+            <span className="text-xs text-slate-700">
+              Sedang mulai kerja? Hitung durasi otomatis (sinkron laptop &amp; HP).
+            </span>
+            <button
+              type="button"
+              onClick={handleStartTimer}
+              disabled={startingTimer}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
+            >
+              <span aria-hidden>▶</span>
+              {startingTimer ? "Memulai..." : "Mulai Timer"}
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* Strip Pintasan Aktivitas Rutin (Favorit Pin + 5-6 Aktivitas Terbaru) */}
+      {shortcuts.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-slate-600">
+              Isi cepat <span className="font-normal text-slate-400">(klik untuk isi · ★ favoritkan)</span>
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {shortcuts.map((item) => {
+              const pinned = item.source === "pinned";
+              return (
+                <div
+                  key={item.key}
+                  className={`inline-flex max-w-full items-center overflow-hidden rounded-full border text-xs transition-colors ${
+                    pinned
+                      ? "border-amber-300 bg-amber-50/90 text-amber-950"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:border-brand-300 hover:bg-brand-50/50"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => applyShortcut(item)}
+                    title={`Isi cepat: ${item.activity}${item.task_label ? ` (${item.task_label})` : ""}`}
+                    className="flex min-w-0 items-center gap-1.5 px-2.5 py-1 text-left"
+                  >
+                    <span className="max-w-[180px] truncate font-medium sm:max-w-[230px]">{item.activity}</span>
+                    {item.minutes != null && item.minutes > 0 && (
+                      <span className="shrink-0 text-[10px] text-slate-500">{formatDuration(item.minutes)}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePin(item)}
+                    disabled={pinBusy}
+                    aria-label={pinned ? `Lepas favorit ${item.activity}` : `Sematkan ${item.activity} ke favorit`}
+                    title={pinned ? "Lepas dari favorit" : "Sematkan ke favorit agar selalu di atas"}
+                    className={`border-l px-2 py-1 text-xs leading-none transition-colors disabled:opacity-50 ${
+                      pinned
+                        ? "border-amber-200 text-amber-600 hover:bg-amber-100"
+                        : "border-slate-200 text-slate-400 hover:bg-white hover:text-amber-600"
+                    }`}
+                  >
+                    {pinned ? "★" : "☆"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          {pinMsg && (
+            <p className={`text-xs ${pinMsg.ok ? "text-brand-700" : "text-red-600"}`}>{pinMsg.text}</p>
+          )}
+        </div>
+      )}
+
+      <DraftBanner
+        compact
+        savedAt={draft.restoredAt}
+        onDiscard={() =>
+          draft.discard(() => {
+            setLogDate(today);
+            setHours("");
+            setMinutes("");
+            setActivity("");
+            setProof("");
+            setTaskId("");
+            setKpiId("");
+            setKpiFromTask(false);
+            setProjectId("");
+            setResetSignal((n) => n + 1);
+          })
+        }
+      />
+
+      {/* @container: susunan mengikuti lebar kotak form, bukan lebar layar. */}
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-3 @md:grid-cols-[1fr_auto]">
+          <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+            Tanggal
+            <input
+              type="date"
+              name="log_date"
+              value={logDate}
+              onChange={(e) => setLogDate(e.target.value)}
+              max={today}
+              required
+              className={inputClass}
+            />
+          </label>
+          <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+            Durasi
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                name="hours"
+                min={0}
+                max={24}
+                step={1}
+                inputMode="numeric"
+                placeholder="0"
+                aria-label="Jam"
+                value={hours}
+                onChange={(e) => setHours(e.target.value)}
+                className={numberClass}
+              />
+              <span className="text-slate-500">jam</span>
+              <input
+                type="number"
+                name="minutes"
+                min={0}
+                max={59}
+                step={1}
+                inputMode="numeric"
+                placeholder="0"
+                aria-label="Menit"
+                value={minutes}
+                onChange={(e) => setMinutes(e.target.value)}
+                className={numberClass}
+              />
+              <span className="text-slate-500">menit</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={`log-activity-${draftKey}`}>Aktivitas</label>
+          {activity.trim().length > 0 && (
+            <button
+              type="button"
+              onClick={handlePinCurrent}
+              disabled={pinBusy}
+              className="text-xs font-semibold text-amber-700 hover:underline disabled:opacity-50"
+            >
+              ☆ Sematkan jadi favorit
+            </button>
+          )}
+        </div>
+        <textarea
+          id={`log-activity-${draftKey}`}
+          name="activity"
+          required
+          rows={2}
+          placeholder="Contoh: Rapat dengan BUMDES Amanah"
+          value={activity}
+          onChange={(e) => setActivity(e.target.value)}
+          className={inputClass}
+        />
+      </div>
+
+      {choices && (
+        <>
           <SearchableTaskSelect
             options={choices.tasks}
-            current={currentTask ?? null}
+            current={null}
+            controlledValue={taskId}
+            onChangeValue={setTaskId}
             resetSignal={resetSignal}
             onSelect={handleTaskSelect}
           />
@@ -311,44 +792,46 @@ function LogFields({
               </p>
             </div>
           )}
-          <LinkSelect name="project_id" label="Proyek" options={choices.projects} current={currentProject ?? null} />
+          <LinkSelect
+            name="project_id"
+            label="Proyek"
+            options={choices.projects}
+            current={null}
+            value={projectId}
+            onChange={setProjectId}
+          />
         </>
       )}
 
       <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-        Bukti <span className="font-normal text-slate-500">(link atau keterangan, boleh kosong)</span>
+        Bukti <span className="font-normal text-slate-500">(link atau keterangan teks, boleh kosong)</span>
         <input
           type="text"
           name="proof"
-          placeholder="https://..."
-          defaultValue={defaults?.proof ?? undefined}
+          placeholder="https://... atau keterangan singkat"
+          value={proof}
+          onChange={(e) => setProof(e.target.value)}
           className={inputClass}
         />
       </label>
-    </>
-  );
-}
 
-export default function LogForm({ today, choices }: { today: string; choices?: LogChoices }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(addWorkLog, null);
-  const formRef = useRef<HTMLFormElement>(null);
-  const [resetSignal, setResetSignal] = useState(0);
-
-  // Kosongkan aktivitas, durasi, dan bukti setelah tersimpan; tanggal dibiarkan.
-  useEffect(() => {
-    if (state?.ok && formRef.current) {
-      const form = formRef.current;
-      for (const name of ["activity", "hours", "minutes", "proof", "project_id"]) {
-        const el = form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null;
-        if (el) el.value = "";
-      }
-      setResetSignal((n) => n + 1);
-    }
-  }, [state]);
-
-  return (
-    <form ref={formRef} action={formAction} className="flex flex-col gap-3">
-      <LogFields today={today} choices={choices} resetSignal={resetSignal} />
+      <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+        <span>
+          Lampiran file <span className="font-normal text-slate-500">(opsional · foto/PDF/Office/video ke Drive atau link)</span>
+        </span>
+        <input
+          type="hidden"
+          name="attachments_json"
+          value={JSON.stringify(formItemsToModuleAttachments(attachments))}
+        />
+        <FileOrLinkInput
+          compact
+          items={attachments}
+          onChange={setAttachments}
+          onUploadingChange={setUploading}
+          uploadContext={{ module: "work_log", purpose: "proof", employeeId }}
+        />
+      </div>
 
       {state && (
         <p
@@ -362,10 +845,10 @@ export default function LogForm({ today, choices }: { today: string; choices?: L
 
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending || uploading}
         className="rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
       >
-        {pending ? "Menyimpan..." : "Simpan log"}
+        {pending ? "Menyimpan..." : uploading ? "Menunggu unggahan..." : "Simpan log"}
       </button>
     </form>
   );
@@ -374,7 +857,9 @@ export default function LogForm({ today, choices }: { today: string; choices?: L
 export function EditLogForm({
   id,
   today,
+  employeeId,
   defaults,
+  initialAttachments,
   choices,
   currentTask,
   currentProject,
@@ -384,7 +869,9 @@ export function EditLogForm({
 }: {
   id: string;
   today: string;
+  employeeId: string;
   defaults: Defaults;
+  initialAttachments?: ModuleAttachmentRow[];
   choices?: LogChoices;
   currentTask?: Choice | null;
   currentProject?: Choice | null;
@@ -396,6 +883,7 @@ export function EditLogForm({
     adminMode ? adminUpdateWorkLog : updateWorkLog,
     null,
   );
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     if (state?.ok) {
@@ -407,13 +895,16 @@ export function EditLogForm({
   return (
     <form action={formAction} className="anim-page-in flex flex-col gap-3">
       <input type="hidden" name="id" value={id} />
-      <LogFields
+      <EditLogFields
         today={today}
+        employeeId={employeeId}
         defaults={defaults}
+        initialAttachments={initialAttachments}
         // Koreksi admin tidak mengubah tautan (hanya tanggal, aktivitas, durasi, bukti).
         choices={adminMode ? undefined : choices}
         currentTask={currentTask}
         currentProject={currentProject}
+        onUploadingChange={setUploading}
       />
 
       {adminMode && (
@@ -428,10 +919,10 @@ export function EditLogForm({
       <div className="flex gap-2">
         <button
           type="submit"
-          disabled={pending}
+          disabled={pending || uploading}
           className="flex-1 rounded-lg bg-brand-700 px-4 py-2.5 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
         >
-          {pending ? "Menyimpan..." : "Simpan perubahan"}
+          {pending ? "Menyimpan..." : uploading ? "Menunggu unggahan..." : "Simpan perubahan"}
         </button>
         <button
           type="button"

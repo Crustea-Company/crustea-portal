@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { CATEGORY_LABEL, TARGET_LABEL, type FeedbackCategory, type FeedbackStatus, type FeedbackTarget } from "@/lib/feedback";
 
@@ -88,9 +89,30 @@ export async function addComment(id: string, body: string): Promise<SimpleResult
   const text = body.trim();
   if (!text) return { ok: false, message: "Komentar kosong." };
   if (text.length > 2000) return { ok: false, message: "Komentar maksimal 2.000 karakter." };
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
   const supabase = await createClient();
   const { error } = await supabase.from("community_comments").insert({ feedback_id: id, body: text });
   if (error) return { ok: false, message: `Gagal mengirim komentar: ${error.message}` };
+
+  if (text.includes("@")) {
+    const [{ loadActiveMentionPeople, dispatchCommentMentions }, postRes] = await Promise.all([
+      import("@/lib/mentions-server"),
+      supabase.from("community_posts").select("title").eq("feedback_id", id).maybeSingle(),
+    ]);
+    const people = await loadActiveMentionPeople(supabase);
+    const title = (postRes.data as { title?: string } | null)?.title ?? "Papan Komunitas";
+    await dispatchCommentMentions(supabase, {
+      text,
+      allowedPeople: people,
+      actorId: me.id,
+      module: "komunitas",
+      recordTitle: title,
+      link: `/komunitas/${id}`,
+      isPrivate: false,
+    });
+  }
+
   revalidatePath(`/komunitas/${id}`);
   return { ok: true };
 }

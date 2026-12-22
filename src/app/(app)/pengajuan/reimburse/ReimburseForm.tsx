@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import DraftBanner from "@/components/DraftBanner";
+import { useFormDraft } from "@/lib/use-form-draft";
 import ProjectChargeInput from "@/components/requests/ProjectChargeInput";
 import { NO_CHARGE, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -98,7 +100,63 @@ export default function ReimburseForm({
   const [customBank, setCustomBank] = useState(Boolean(start?.bank_account));
   const [bankAccount, setBankAccount] = useState(start?.bank_account ?? "");
   const [pending, setPending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+
+  const draftValue = useMemo(
+    () => ({
+      date,
+      description,
+      details,
+      categories,
+      otherOn,
+      other,
+      items,
+      amount,
+      charge,
+      noMission,
+      mission,
+      reason,
+      customBank,
+      bankAccount,
+    }),
+    [date, description, details, categories, otherOn, other, items, amount, charge, noMission, mission, reason, customBank, bankAccount],
+  );
+  const draft = useFormDraft({
+    employeeId,
+    formKey: "pengajuan-reimburse-baru",
+    enabled: !initial && !shipment,
+    value: draftValue,
+    hasContent: (d) =>
+      Boolean(
+        d.date ||
+          d.description.trim() ||
+          d.details.trim() ||
+          d.categories.length > 0 ||
+          d.other.trim() ||
+          d.amount > 0 ||
+          d.items.some((x) => x.label.trim() || x.amount > 0) ||
+          d.mission.activity.trim() ||
+          d.mission.description.trim() ||
+          d.reason.trim(),
+      ),
+    onRestore: (d) => {
+      setDate(d.date ?? "");
+      setDescription(d.description ?? "");
+      setDetails(d.details ?? "");
+      setCategories(Array.isArray(d.categories) ? d.categories : []);
+      setOtherOn(Boolean(d.otherOn));
+      setOther(d.other ?? "");
+      setItems(Array.isArray(d.items) ? d.items : []);
+      setAmount(typeof d.amount === "number" ? d.amount : 0);
+      if (d.charge) setCharge(d.charge);
+      setNoMission(Boolean(d.noMission));
+      if (d.mission) setMission(d.mission);
+      setReason(d.reason ?? "");
+      setCustomBank(Boolean(d.customBank));
+      setBankAccount(d.bankAccount ?? "");
+    },
+  });
 
   const toggleCategory = (c: string) =>
     setCategories((list) => (list.includes(c) ? list.filter((x) => x !== c) : [...list, c]));
@@ -138,8 +196,12 @@ export default function ReimburseForm({
       setError(`Jumlah tidak boleh melebihi ongkir kiriman (Rp${formatNumber(shipment.total_cost)}).`);
       return;
     }
+    if (uploading) {
+      setError("Tunggu proses unggah file selesai terlebih dahulu.");
+      return;
+    }
     if (attachments.length === 0) {
-      setError("Tempel link bukti nota.");
+      setError("Unggah file atau tempel link bukti nota.");
       return;
     }
 
@@ -184,12 +246,34 @@ export default function ReimburseForm({
       setAttachments(files.list.map((a, i) => ({ ...a, key: attachments[i].key })));
       return;
     }
+    draft.clear();
     router.push(`/pengajuan/${res.id}?terkirim=1`);
     router.refresh();
   }
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
+      <DraftBanner
+        savedAt={draft.restoredAt}
+        onDiscard={() =>
+          draft.discard(() => {
+            setDate("");
+            setDescription("");
+            setDetails("");
+            setCategories([]);
+            setOtherOn(false);
+            setOther("");
+            setItems([]);
+            setAmount(0);
+            setCharge(NO_CHARGE);
+            setNoMission(false);
+            setMission(EMPTY_MISSION);
+            setReason("");
+            setCustomBank(false);
+            setBankAccount("");
+          })
+        }
+      />
       <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
         Nama: <span className="font-semibold text-slate-900">{fullName}</span>
       </div>
@@ -384,7 +468,12 @@ export default function ReimburseForm({
 
       <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
         Bukti nota
-        <FileOrLinkInput items={attachments} onChange={setAttachments} />
+        <FileOrLinkInput
+          items={attachments}
+          onChange={setAttachments}
+          uploadContext={{ module: "request", purpose: "proof", sublabel: "reimburse", employeeId }}
+          onUploadingChange={setUploading}
+        />
       </div>
 
       <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 p-4">

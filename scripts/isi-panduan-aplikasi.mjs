@@ -26,7 +26,7 @@ const PROCEDURES = [
    - **Durasi**: jam dan menit (menit 0–59; total harus lebih dari 0). Satu catatan maksimal 24 jam, dan **total semua log Anda pada satu tanggal juga maksimal 24 jam**.
    - **Aktivitas**: apa yang dikerjakan, singkat dan jelas. Contoh: *Rapat dengan BUMDES Amanah*.
    - **Tugas** dan **Proyek** (boleh kosong): hubungkan log dengan tugas Anda yang belum selesai dan/atau proyek yang masih berjalan, supaya terlihat berapa jam yang dipakai untuk apa.
-   - **Bukti** (boleh kosong): link dokumen/foto (mis. Google Drive) atau keterangan singkat.
+   - **Bukti** (boleh kosong): link dokumen/foto atau keterangan singkat, plus bisa langsung **Unggah File / Ambil Foto** (foto, PDF, dokumen Office, atau video pendek hingga 25 MB/file) di bagian **Lampiran file** — berlaku juga di pop-up *Catat Log* cepat pada halaman **Tugas**.
 2. Tekan **Simpan log**. Log langsung muncul di daftar **Log saya**. Kolom aktivitas, durasi, dan bukti dikosongkan lagi; tanggal tetap, jadi Anda bisa langsung mencatat pekerjaan berikutnya di hari yang sama.
 3. Satu hari boleh berisi beberapa log. Catat sebaiknya setiap hari, jangan ditumpuk di akhir periode.
 
@@ -157,9 +157,9 @@ Kata kunci: to-do, todo list, tugas, sprint, kanban, PIC, support, delegasi, pen
 
 Form reimburse, permintaan pembayaran, pengadaan, dan perjalanan dinas punya bagian **Biaya proyek? > Dibebankan ke proyek**. Bila pengajuan ini biaya sebuah proyek, pilih proyeknya (dan **Pos anggaran**-nya bila tahu). Saat F&A menandai pengajuan dibayar (dinas: saat uang muka dicairkan, atau saat selesai bila tanpa uang muka), nilainya **otomatis masuk jurnal proyek** di Dashboard realisasi: tidak perlu diketik ulang. Proyek yang sudah Selesai/Batal tidak bisa dipilih.
 
-### Lampiran = link
+### Lampiran = unggah file langsung atau tempel link
 
-Bukti nota, invoice, dan dokumen lain **hanya berupa link** (mis. Google Drive). Pastikan link bisa dibuka oleh Finance (atur berbagi: *siapa saja yang memiliki link*).
+Bukti nota, invoice, dan dokumen lain kini bisa **diunggah langsung** lewat tombol **📎 Unggah File / Ambil Foto** (foto, PDF, Word/Excel/PPT/CSV, atau video pendek, maks. 25 MB per file, hingga 10 lampiran per bagian). Foto dari kamera HP otomatis diperkecil agar cepat. Semua file disimpan **privat** di Google Drive perusahaan dan hanya bisa dibuka lewat portal oleh pihak yang berhak. Bila lebih dari 1 file diunggah, portal menyediakan tombol **📁 Buka Folder / Galeri** untuk melihat pratinjau semuanya sekaligus. Anda juga tetap bisa menempel **link** (Google Docs/Drive) bila diinginkan; pastikan izin link bisa dibuka Finance. Lihat detail lengkap di *Panduan: Unggah file lampiran (Google Drive perusahaan)*.
 
 ### Memantau status
 
@@ -215,7 +215,7 @@ Kata kunci: pengajuan, status, SLA, 2 hari kerja, perlu perbaikan, ditolak, cata
    - **Detail transaksi** (boleh kosong): rincian per item, satu baris per item.
    - **Kategori transaksi** (boleh lebih dari satu), mis. Biaya Transportasi, Biaya Konsumsi. Pilih **Lainnya** lalu tulis sendiri bila tidak ada yang cocok.
    - **Jumlah (Rp)**: total yang diminta, angka saja.
-   - **Bukti nota**: tempel link foto/PDF nota (mis. Google Drive). Boleh beberapa link.
+   - **Bukti nota**: klik **📎 Unggah File / Ambil Foto** untuk mengunggah foto/PDF nota langsung ke Drive perusahaan (boleh beberapa file sekaligus), atau tempel link bila sudah ada.
    - **Dibebankan ke proyek** (opsional): isi bila ini biaya sebuah proyek (lihat *Panduan: Pengajuan*, bagian Biaya proyek).
    - **Mission report**: isi **Kegiatan**, **Deskripsi kegiatan**, **Hasil kegiatan**, **Evaluasi dan rekomendasi**. Bila tidak ada, centang **Tidak ada mission report** dan isi **Alasan** (mis. *one-time purchase, pembelian meterai*).
 3. Tekan **Kirim pengajuan**.
@@ -223,7 +223,7 @@ Kata kunci: pengajuan, status, SLA, 2 hari kerja, perlu perbaikan, ditolak, cata
 
 ### Aturan penting
 
-- Satu pengajuan = satu transaksi. Beberapa nota untuk satu transaksi = beberapa link bukti.
+- Satu pengajuan = satu transaksi. Beberapa nota untuk satu transaksi = unggah beberapa file atau beberapa link bukti dalam satu pengajuan (otomatis dikelompokkan rapi ke 1 folder).
 - Nilai ≥ Rp5.000.000: CEO mendapat notifikasi (tidak perlu persetujuan CEO).
 - Setiap status maksimal 2 hari kerja.
 
@@ -234,7 +234,7 @@ Bila Anda **menalangi ongkir** sebuah pengiriman alat (di kiriman, pembayarnya d
 ### Kalau ada masalah
 
 - **"Pilih minimal satu kategori transaksi"**: centang setidaknya satu kategori.
-- **"Tempel link bukti nota"**: bukti wajib diisi berupa link.
+- **"Unggah bukti nota / tempel link bukti nota"**: bukti wajib diisi (minimal 1 file unggahan atau 1 link).
 - **Perlu perbaikan**: buka pengajuan, tekan **Perbaiki & kirim ulang**, lalu **Simpan & kirim ulang**. Tidak jadi mengajukan: **Tarik pengajuan**.
 - **Tombol Ajukan reimburse ongkir tidak ada**: kiriman batal, ongkirnya belum diisi, ongkirnya dibayar F&A langsung atau ditanggung customer, atau reimburse ongkir kiriman itu sudah ada.
 
@@ -365,7 +365,7 @@ Kata kunci: dinas, perjalanan dinas, surat tugas, ST, uang muka, uang harian, ho
 ### Langkah pemohon
 
 1. Buka **Pengajuan**, tekan **+ Pengadaan barang/jasa**.
-2. Isi **Judul kebutuhan** (mis. *Laptop untuk staf Digital Marketing*), **Spesifikasi** (merek/tipe, ukuran, kapasitas, atau lingkup jasa), **Jumlah** + **Satuan**, **Estimasi harga total (Rp)**, **Sudah dianggarkan?**, **Tanggal dibutuhkan**, lampiran (link, boleh kosong), dan **Dibebankan ke proyek** (opsional; lihat *Panduan: Pengajuan*, bagian Biaya proyek).
+2. Isi **Judul kebutuhan** (mis. *Laptop untuk staf Digital Marketing*), **Spesifikasi** (merek/tipe, ukuran, kapasitas, atau lingkup jasa), **Jumlah** + **Satuan**, **Estimasi harga total (Rp)**, **Sudah dianggarkan?**, **Tanggal dibutuhkan**, lampiran (unggah file atau tempel link, boleh kosong), dan **Dibebankan ke proyek** (opsional; lihat *Panduan: Pengajuan*, bagian Biaya proyek).
 3. Tekan **Kirim permohonan**. Head departemen Anda meninjau maksimal 1×24 jam.
 4. Saat barang/jasa datang (status **PO terbit**), cek jumlah, spesifikasi, dan kondisi, lalu tekan **Diterima sesuai (GRN/BAST)**, atau **Retur ke vendor** (wajib catatan) bila tidak sesuai.
 
@@ -540,10 +540,10 @@ Kata kunci: penjualan, sales, lead, pipeline, quotation, CMO, closing, sales ord
 
 Daftar aset dibagi per tab: **Semua aktif**, **Perlu tindakan** (belum diregistrasi, rusak, hilang, usul hapus), **Ditempatkan**, **Terdaftar, belum ditempatkan**, dan **Dihapus**. Saring dengan **kategori**, **lokasi**, **pemegang** (aset apa saja yang dipegang seseorang), atau pencarian (kode, nama, penerima, nomor PR), lalu tekan **Terapkan**. Aset yang Anda pegang juga tampil di **[Tanggung jawab](/tanggung-jawab)** > *Aset yang dipegang*. Nama penerima/customer di detail aset adalah tautan ke halaman **Pelanggan**.
 
-1. **Serah terima (TechOps):** aset dari pengadaan dibuat otomatis saat barang pengadaan dicatat. Untuk aset lain, tekan **+ Serah terima aset**, isi **Nama aset**, **Kategori**, **Tanggal serah terima (BAST)**, **Lokasi**, nilai perolehan, umur manfaat (bulan), referensi (No. PO/GRN/link BAST), lalu **Simpan serah terima**. Status: *Diterima (belum terdaftar)*.
+1. **Serah terima (TechOps):** aset dari pengadaan dibuat otomatis saat barang pengadaan dicatat. Untuk aset lain, tekan **+ Serah terima aset**, isi **Nama aset**, **Kategori**, **Tanggal serah terima (BAST)**, **Lokasi**, nilai perolehan, umur manfaat (bulan), referensi (No. PO/GRN/link BAST), serta unggah **Foto & dokumen aset** (foto unit, BAST, garansi, manual — boleh banyak file), lalu **Simpan serah terima**. Status: *Diterima (belum terdaftar)*. Foto & dokumen aset juga bisa ditambah/diubah kapan saja lewat tombol **+ Unggah / kelola foto & dokumen aset** di halaman detail aset.
 2. **Registrasi (Finance, ≤ 5 hari kerja setelah BAST):** buka aset, isi bagian **Registrasi aset**, tekan **Registrasi & beri kode**. Kode unik dibuat otomatis. Status: *Terdaftar*.
 3. **Penempatan (TechOps):** isi **Pemegang karyawan** (pilih dari daftar bila dipegang karyawan; boleh kosong), **Penerima** (nama pemegang di luar perusahaan atau keterangan) dan **Lokasi penempatan**, tekan **Tandai ditempatkan**. Bila Pemegang karyawan dipilih, nama penerima otomatis mengikuti namanya. Untuk menarik kembali: **Tarik kembali ke gudang**.
-4. **Pemeliharaan & stock opname:** catat di riwayat aset dengan **Jenis catatan** *Pemeliharaan* atau *Stock opname*, lalu **Simpan**.
+4. **Pemeliharaan & stock opname:** catat di riwayat aset dengan **Jenis catatan** *Pemeliharaan* atau *Stock opname*, unggah foto/dokumen bukti bila ada, lalu **Simpan**. Semua foto aset dan bukti opname bisa dilihat bersamaan di tombol **📁 Semua lampiran**.
 5. **Rusak/hilang (siapa saja, ≤ 1 hari kerja):** tulis keterangan, tekan **Lapor rusak** atau **Lapor hilang**. Setelah diperbaiki, TechOps menekan **Sudah beres, kembali terdaftar**.
 6. **Penghapusan:** tulis alasan, tekan **Usulkan penghapusan**. Aset baru *Dihapus* setelah **CEO dan Head F&A** sama-sama menekan **Setujui penghapusan**; salah satu boleh **Tolak penghapusan**.
 
@@ -624,7 +624,7 @@ Begitu proyek masuk **Eksekusi & monitoring**, F&A otomatis mendapat notifikasi 
 
 - Batal, mundur tahap, buka lagi, dan selesai **wajib** catatan/alasan. Proyek tidak bisa dibatalkan saat paket sedang di F&A/CEO.
 - Jenis proyek hanya bisa diganti di tahap *Identifikasi peluang* (dan sebelum ada paket RAB).
-- Lampiran hanya berupa link. Pengadaan barang untuk proyek tetap lewat *Panduan: Pengadaan barang & jasa*; pilih proyeknya di **Dibebankan ke proyek** agar biayanya otomatis masuk jurnal.
+- **Dokumen & laporan proyek** (baik dokumen umum proyek maupun laporan bulanan) dapat langsung diunggah multi-file ke Google Drive perusahaan atau ditempel sebagai link, dan dapat dilihat di halaman galeri privat **📁 Semua lampiran proyek** (tertutup dari halaman investor). Pengadaan barang untuk proyek tetap lewat *Panduan: Pengadaan barang & jasa*; pilih proyeknya di **Dibebankan ke proyek** agar biayanya otomatis masuk jurnal.
 - Proyek yang sudah **Batal** atau **Selesai** tidak bisa dipilih sebagai proyek biaya pengajuan baru.
 - Realisasi dan anggaran harian proyek ada di **Project Management > Dashboard realisasi** (hanya dilihat/dicatat sesuai hak).
 - Centang KPI departemen tetap dilakukan manual di **Monitoring KPI**.
@@ -657,7 +657,7 @@ Kata kunci: project management, proyek, aquaculture, akuakultur, grant, hibah, C
 
 1. Buka **Pengajuan**, tekan **+ Klaim komisi**. (Dari halaman lead yang sudah closing juga ada tombol **Buat klaim komisi**.)
 2. **Penjualan dari Pipeline penjualan** (disarankan): di bagian **Ambil dari modul Penjualan** muncul penjualan yang sudah closing dengan kode referral Anda (atau Anda PIC sales-nya). Tekan **+ Tambahkan**. Isinya terisi otomatis.
-3. **Penjualan di luar modul Penjualan**: tekan **+ Tambah baris penjualan**, isi **Nama customer**, **No. Invoice / PO / Kontrak**, **Tanggal closing**, **Produk**, **Jumlah unit**, total penjualan (Rp, excl. VAT), justifikasi (link bukti leads), dan kode referral.
+3. **Penjualan di luar modul Penjualan**: tekan **+ Tambah baris penjualan**, isi **Nama customer**, **No. Invoice / PO / Kontrak**, **Tanggal closing**, **Produk**, **Jumlah unit**, total penjualan (Rp, excl. VAT), justifikasi (unggah file bukti leads atau tempel link), dan kode referral. Anda juga bisa menambahkan **Lampiran pendukung komisi** (opsional) di bawah form.
 4. Satu klaim boleh berisi beberapa baris penjualan. Periksa **Total komisi (perkiraan)**, lalu tekan **Kirim klaim komisi**.
 5. Pantau statusnya: **Belum di-review → Sedang di-review → Diterima → Ditransfer**. Setelah **Diterima**, komisi **tidak ditransfer terpisah**: otomatis masuk **Admin > Rekap gaji** sebagai tambahan bernama "Komisi <nomor>" dan dibayar bersama gaji saat admin menerbitkan slip gaji. Statusnya menjadi **Ditransfer** (dengan tanggal terbit slip) saat slip diterbitkan; Anda juga diberi notifikasi.
 
@@ -844,8 +844,8 @@ Kata kunci: reminder, morning brief, whatsapp, salin, tenggat, terlambat, hari i
 | 1. Permintaan kirim | Peminta / TechOps | **+ Minta pengiriman**: isi keperluan, alat & jumlah, berat, **pengirim / titik jemput** (gudang Crustea atau **workshop vendor**), penerima (nama, no. HP, lokasi, alamat), dan pilih **Penanggung ongkir** (*Dibayar F&A langsung*, *Ditalangi karyawan*, atau *Ditanggung customer*). Bila ditanggung perusahaan, ajukan opsi ongkir lewat kotak **Cek ongkir** ke F&A; bila ditanggung customer, info biaya ongkir ke Sales/customer lalu langsung ke Booking |
 | 2. Ongkir disetujui *(khusus ongkir perusahaan)* | F&A | Pilih satu opsi, tekan **Setujui ongkir**. Bisa **Kembalikan: revisi ongkir** (wajib alasan). *(Dilewati otomatis bila ongkir ditanggung customer)* |
 | 3. Booking / Dalam perjalanan | Peminta / TechOps | Target pemesanan ekspedisi **maks. 1×24 jam**. Isi ekspedisi, no. resi (berikan ke Sales → customer), tanggal kirim, lalu **Tandai booking** atau **Sudah dikirim** |
-| 4. Diterima | Peminta / TechOps | Isi tanggal (& jam) terima, kondisi barang, link bukti serah terima, lalu **Tandai diterima**. Bila terkait penjualan yang masih DP, Sales otomatis dinotifikasi untuk menagih pelunasan |
-| 5. Selesai | F&A / TechOps | Pastikan penanggung ongkir (**F&A langsung**, **Ditalangi karyawan + nama**, atau **Ditanggung customer**), ongkir akhir & biaya tambahan, serta link nota (**opsional bila ditanggung customer**), lalu tekan **Selesai** |
+| 4. Diterima | Peminta / TechOps | Isi tanggal (& jam) terima, kondisi barang, unggah **bukti serah terima** (foto/PDF/video, boleh lebih dari 1 file atau tempel link), lalu **Tandai diterima**. Bila terkait penjualan yang masih DP, Sales otomatis dinotifikasi untuk menagih pelunasan |
+| 5. Selesai | F&A / TechOps | Pastikan penanggung ongkir (**F&A langsung**, **Ditalangi karyawan + nama**, atau **Ditanggung customer**), ongkir akhir & biaya tambahan, serta unggah **nota ongkir** (khusus pengelola pengiriman; opsional bila ditanggung customer), lalu tekan **Selesai**. Lampiran susulan juga bisa ditambah di halaman detail kiriman |
 
 - Dari halaman lead penjualan: bagian **Pengiriman alat > + Buat pengiriman** mengisi penerima dan alat dari lead. Di form, pilihan **Lead penjualan** berisi lead yang sudah closing; pengiriman **boleh tetap diproses saat baru DP 50% (belum Lunas penuh)**, dan setelah barang diterima customer, Sales menindaklanjuti pelunasan.
 - Setiap alat punya **sumber**: **Barang stok**, **Aset Crustea**, atau **Lainnya**. Alat dari lead otomatis tertaut ke barang stok produknya.
@@ -1052,7 +1052,7 @@ Kata kunci: notifikasi, notification, push, pemberitahuan, pengingat, reminder, 
 1. Buka **Monitoring KPI**. Pilih kuartal dengan panah **←** **→** (mis. *Realisasi Q4 2026*), lalu saring dengan tombol departemen, **Status**, atau pilihan **PIC** (*KPI saya* = item yang jadi tanggung jawab Anda).
 2. Pada item milik Anda, tekan kotak centang untuk **Tandai selesai** / **Tandai belum selesai**.
 3. Untuk KPI bertarget angka, tekan **Isi angka** pada baris *Realisasi Qn tahun*, ketik nilainya (dan keterangan bila perlu), lalu simpan. Capaian tampil sebagai persen: **realisasi ÷ target**. Mengosongkan angka berarti menghapus realisasi kuartal itu.
-4. Tekan **+ Catatan** (atau **Ubah catatan**) untuk menulis catatan realisasi, mis. link bukti atau alasan belum tercapai, lalu **Simpan**.
+4. Tekan **Update progres** (atau **Isi realisasi**) untuk mengisi angka realisasi kuartal, mencentang selesai, menulis catatan/link bukti, sekaligus **mengunggah file bukti KPI** (foto, PDF, dokumen Office, atau video) ke Drive perusahaan, lalu tekan **Simpan perubahan**.
 5. Item yang punya **Realisasi otomatis dari target** menampilkan angka otomatis (*otomatis dari target*) bila Anda belum mengisi angka sendiri. Tekan **Ganti dengan angka manual** untuk menimpanya; angka manual selalu menang.
 6. **Isi banyak sekaligus:** bagian **Isi realisasi banyak item lewat Excel** (lihat *Panduan: Ubah banyak data lewat Excel*; file hanya untuk satu kuartal dan tidak bisa menambah/menghapus item).
 
@@ -1165,8 +1165,8 @@ Kata kunci: program, prioritas, program & prioritas, milestone, laporan status, 
 
 1. Buka tab **Jurnal transaksi**, tekan **+ Tambah transaksi**.
 2. Isi **Tanggal**, **Jenis** (*Pemasukan (penjualan)*, *Biaya operasional*, *Investasi awal / peralatan*, *Modal masuk*), **Kategori**, **Uraian**, **Pos anggaran** (kosong = di luar anggaran), **Volume**, **Satuan**, **Harga satuan**, atau langsung **Jumlah (Rp)**, dan **Status** (*Lunas* / *Belum dibayar*). Proyek budidaya punya isian tambahan (siklus, ID kolam, kg per sak, ekor per kg).
-3. Tempel **link bukti** dan **catatan internal** bila perlu, lalu **Simpan**. Setiap perubahan tercatat di riwayat proyek.
-4. **Uraian terlihat oleh investor.** Jangan menulis nama pembeli atau hal pribadi; catatan internal dan bukti **tidak** terlihat investor.
+3. Unggah **bukti transaksi** (foto struk, PDF nota, atau tempel link — boleh beberapa file) dan tulis **catatan internal** bila perlu, lalu **Simpan**. Setiap perubahan tercatat di riwayat proyek.
+4. **Uraian terlihat oleh investor.** Jangan menulis nama pembeli atau hal pribadi; catatan internal dan seluruh file/link bukti **100% tidak terlihat oleh investor** (hanya karyawan login yang bisa membukanya).
 5. **Impor dari file** (proyek budidaya): simpan template budidaya sebagai .xlsx lalu pilih filenya (sheet *DATA_BIAYA_OPERASIONAL*) atau file hasil **Export**; ada pratinjau sebelum disimpan. File dibaca di browser dan tidak disimpan di server.
 6. Biaya dari **pengajuan** yang dibebankan ke proyek (reimburse, pembayaran, pengadaan, dinas) dan **ongkir pengiriman** masuk ke jurnal secara **otomatis**; jangan diketik ulang.
 7. Pemasukan di proyek selain Aquagrowth otomatis menjadi pendapatan di **Target kuartal** (Lunas bila dicatat F&A/admin/CEO atau berasal dari penjualan stok; selain itu menunggu F&A menandai Lunas). **Aquagrowth**: dana masuk adalah modal investor, tidak ke target.
@@ -1537,6 +1537,57 @@ Kata kunci: admin, karyawan, tambah karyawan, nonaktif, tanggal keluar, tanggal 
 - **Karyawan keluar tidak masuk rekap**: tanggal keluarnya belum diisi; isi dulu di Admin > Karyawan.
 
 Kata kunci: gaji, rekap gaji, slip gaji, potongan, tambahan, komisi, take home pay, terbitkan slip, tarik slip, verifikasi slip, ats, ketercapaian, remunerasi, impor gaji, export excel`,
+  },
+  {
+    code: "APP-28",
+    title: "Panduan: Unggah file lampiran (Google Drive perusahaan)",
+    sort: 128,
+    dept: "CA",
+    body: `> Fitur unggah file tersedia langsung di formulir **Pengajuan**, **Pengiriman**, **Project Management**, **Log Kerja (ATS)**, **Aset**, dan **KPI**. Pengaturan akun Google Drive pusat ada di **[Admin > Google Drive](/admin?bagian=drive)** (khusus admin).
+
+**Tujuan:** memudahkan karyawan mengunggah foto nota, dokumen PDF/Office, atau video pendek langsung dari HP maupun laptop tanpa harus mengunggah manual ke Google Drive pribadi dan mengatur izin berbagi satu per satu.
+
+**Siapa:** seluruh karyawan aktif dapat mengunggah dan membuka lampiran sesuai hak akses masing-masing modul. **Admin** menghubungkan akun Gmail pusat perusahaan dan memantau kuota penyimpanan.
+
+### Cara mengunggah file lampiran
+
+1. Di formulir mana pun yang mendukung lampiran (Pengajuan, Pengiriman, Jurnal/Laporan Proyek, Log Kerja & Quick Log Tugas, Aset, atau KPI), klik tombol **📎 Unggah File / Ambil Foto**.
+2. Pilih satu atau beberapa file sekaligus (di HP bisa langsung memotret lewat kamera).
+   - **Jenis file didukung:** foto (JPG, PNG, WebP, GIF, HEIC), dokumen kerja (PDF, Word, Excel, PowerPoint, CSV, TXT), dan video pendek (MP4, MOV, WebM, 3GP).
+   - **Batas ukuran:** maksimal **25 MB per file**, dan maksimal **10 lampiran per bagian**. Foto kamera HP otomatis diperkecil terlebih dahulu agar unggahan cepat dan hemat kuota.
+3. Tunggu bilah progres selesai sampai **100%** (muncul nama file + tombol **Lihat** dan **Hapus**), lalu klik tombol **Simpan / Kirim** pada formulir seperti biasa.
+4. Anda tetap bisa menggabungkan file unggahan dengan **tempel link** (mis. Google Docs/Sheets) di kotak tautan di bawahnya.
+
+### Membuka Folder / Galeri privat & Unduh
+
+- Setiap file unggahan disimpan **privat** di Google Drive perusahaan (tidak ada link publik bebas). File hanya bisa dibuka melalui Crustea Portal oleh karyawan yang sedang login dan berhak melihat modul tersebut:
+  - **Pengajuan:** hanya pemohon, peninjau/F&A, CEO, dan pihak terkait sesuai alur.
+  - **Nota ongkir Pengiriman:** khusus pengelola pengiriman (TechOps, F&A, Admin, CEO).
+  - **Bukti Jurnal & Laporan Proyek:** khusus karyawan aktif — **100% tertutup dari halaman publik /investor**.
+  - **Log Kerja (ATS):** mengikuti hak baca log kerja (staf melihat log sendiri, Head melihat departemennya, Admin/CEO semua).
+- Bila satu transaksi/bagian memiliki **lebih dari 1 lampiran**, portal otomatis menampilkan tombol **📁 Buka Folder / Galeri (N file)** untuk melihat pratinjau foto, PDF, dan video langsung di satu halaman beserta tombol **Unduh**. Di Google Drive perusahaan, file-file tersebut juga otomatis dikelompokkan rapi ke dalam 1 sub-folder khusus.
+
+### Pengaturan Admin (menu Admin > Google Drive)
+
+1. Buka **[Admin > Google Drive](/admin?bagian=drive)**, lalu tekan **Hubungkan Google Drive** dan login memakai akun Gmail pusat perusahaan.
+2. Portal hanya meminta izin terbatas (\`drive.file\`): portal **hanya** bisa menyentuh folder **Crustea Portal** yang dibuatnya sendiri dan tidak dapat melihat file pribadi lain di akun Google tersebut.
+3. Pantau sisa penyimpanan lewat grafik **Pemakaian Kuota Google Drive** (peringatan kuning muncul saat ≥ 80%, merah saat ≥ 90%). Gunakan tombol **Cek Kuota Terbaru** dan **Uji Koneksi** bila perlu.
+4. Gunakan tombol **Ganti / Sambung Ulang Akun** bila ingin memindahkan penyimpanan ke akun Gmail lain atau saat sambungan perlu diperbarui.
+
+### Aturan penting
+
+- Jangan menutup halaman sebelum bilah progres unggah mencapai 100% dan tombol **Simpan / Kirim** ditekan.
+- Jika Anda menghapus lampiran dari formulir (atau menghapus transaksi/draf), file di Google Drive otomatis dipindahkan ke **Sampah (Trash) Google Drive** (bisa dipulihkan selama 30 hari sebelum dihapus otomatis oleh Google).
+- File yang sempat diunggah tetapi formulirnya batal disimpan (**file sementara > 24 jam**) akan otomatis dibersihkan ke **Sampah Google Drive** setiap malam (pukul 02.00 WIB), dan Admin juga bisa menekannya kapan saja lewat tombol **Bersihkan File Sementara (> 24 Jam)**.
+
+### Kalau ada masalah
+
+- **"Ukuran melebihi batas 25 MB"**: perkecil ukuran PDF/video terlebih dahulu, atau unggah ke Drive lalu tempel sebagai link.
+- **"Jenis file belum didukung"**: gunakan format foto, PDF, Office (Word/Excel/PPT/CSV/TXT), atau video MP4/MOV/WebM.
+- **"Google Drive perusahaan belum dihubungkan"** atau sambungan bermasalah: hubungi Admin untuk menyambungkan ulang lewat **Admin > Google Drive**.
+- **Tombol Simpan tidak bisa diklik**: tunggu seluruh bilah progres unggahan selesai 100% dulu.
+
+Kata kunci: unggah, upload, lampiran, file, foto, pdf, video, google drive, folder, galeri, unduh, kuota, sampah, trash, pending, privat, nota, bukti`,
   },
 ];
 

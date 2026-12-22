@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import DraftBanner from "@/components/DraftBanner";
+import { useFormDraft } from "@/lib/use-form-draft";
 import ProjectChargeInput from "@/components/requests/ProjectChargeInput";
 import { NO_CHARGE, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -53,7 +55,42 @@ export default function PaymentForm({
   const [attachments, setAttachments] = useState<AttachmentItem[]>(initial?.attachments ?? []);
   const [charge, setCharge] = useState<ChargeInput>(initial?.charge ?? NO_CHARGE);
   const [pending, setPending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+
+  const draftValue = useMemo(
+    () => ({ priority, date, method, methodOther, amount, vendor, account, purpose, contract, charge }),
+    [priority, date, method, methodOther, amount, vendor, account, purpose, contract, charge],
+  );
+  const draft = useFormDraft({
+    employeeId,
+    formKey: "pengajuan-pembayaran-baru",
+    enabled: !initial,
+    value: draftValue,
+    hasContent: (d) =>
+      Boolean(
+        d.priority ||
+          d.date ||
+          d.method ||
+          d.amount > 0 ||
+          d.vendor.trim() ||
+          d.account.trim() ||
+          d.purpose.trim() ||
+          d.contract.length > 0,
+      ),
+    onRestore: (d) => {
+      setPriority(d.priority ?? "");
+      setDate(d.date ?? "");
+      setMethod(d.method ?? "");
+      setMethodOther(d.methodOther ?? "");
+      setAmount(typeof d.amount === "number" ? d.amount : 0);
+      setVendor(d.vendor ?? "");
+      setAccount(d.account ?? "");
+      setPurpose(d.purpose ?? "");
+      setContract(Array.isArray(d.contract) ? d.contract : []);
+      if (d.charge) setCharge(d.charge);
+    },
+  });
 
   const toggleContract = (c: PaymentContract) =>
     setContract((list) => (list.includes(c) ? list.filter((x) => x !== c) : [...list, c]));
@@ -65,7 +102,8 @@ export default function PaymentForm({
     if (!method) return setError("Pilih metode pembayaran.");
     if (amount <= 0) return setError("Jumlah (Rp) belum diisi.");
     if (contract.length === 0) return setError("Centang minimal satu pilihan \"Terkait kontrak\".");
-    if (attachments.length === 0) return setError("Tempel link invoice atau dokumen pendukung.");
+    if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
+    if (attachments.length === 0) return setError("Unggah file atau tempel link invoice / dokumen pendukung.");
 
     setPending(true);
     const files = await resolveAttachments(attachments, employeeId);
@@ -95,12 +133,30 @@ export default function PaymentForm({
       setAttachments(files.list.map((a, i) => ({ ...a, key: attachments[i].key })));
       return;
     }
+    draft.clear();
     router.push(`/pengajuan/${res.id}?terkirim=1`);
     router.refresh();
   }
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
+      <DraftBanner
+        savedAt={draft.restoredAt}
+        onDiscard={() =>
+          draft.discard(() => {
+            setPriority("");
+            setDate("");
+            setMethod("");
+            setMethodOther("");
+            setAmount(0);
+            setVendor("");
+            setAccount("");
+            setPurpose("");
+            setContract([]);
+            setCharge(NO_CHARGE);
+          })
+        }
+      />
       <div className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
         Nama: <span className="font-semibold text-slate-900">{fullName}</span>
       </div>
@@ -195,7 +251,12 @@ export default function PaymentForm({
 
       <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
         Invoice atau dokumen pendukung
-        <FileOrLinkInput items={attachments} onChange={setAttachments} />
+        <FileOrLinkInput
+          items={attachments}
+          onChange={setAttachments}
+          uploadContext={{ module: "request", purpose: "proof", sublabel: "payment", employeeId }}
+          onUploadingChange={setUploading}
+        />
       </div>
 
       <fieldset className="flex flex-col gap-1.5">

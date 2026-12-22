@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import MentionTextarea from "@/components/MentionTextarea";
+import type { MentionPerson } from "@/lib/mentions";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import type { CancelMode, RequestKind, RequestStatus } from "@/lib/requests";
 import {
@@ -115,6 +117,7 @@ export function ReviewPanel({
   receiptMissing = false,
   canDirectPay = false,
   compact = false,
+  mentionPeople = [],
 }: {
   id: string;
   status: RequestStatus;
@@ -128,6 +131,7 @@ export function ReviewPanel({
   receiptMissing?: boolean; // pengadaan: barang belum dicatat ke Stok / Aset (tombol Selesai disembunyikan)
   canDirectPay?: boolean; // boleh 1 klik "Setujui & Langsung TF" (migrasi 092)
   compact?: boolean; // ukuran ringkas (seragam dengan detail di tabel/kartu Review F&A)
+  mentionPeople?: MentionPerson[]; // pihak berhak membuka pengajuan ini (privat)
 }) {
   const router = useRouter();
   const [note, setNote] = useState("");
@@ -136,12 +140,17 @@ export function ReviewPanel({
   const [docs, setDocs] = useState<AttachmentItem[]>([]);
   const [salesPaid, setSalesPaid] = useState(false); // klaim komisi: syarat diterima
   const [pending, setPending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [savedMsg, setSavedMsg] = useState("");
 
   async function run(to: RequestStatus, needsNote?: boolean) {
     setError("");
     setSavedMsg("");
+    if (uploading) {
+      setError("Tunggu proses unggah file selesai terlebih dahulu.");
+      return;
+    }
     if (needsNote && !note.trim()) {
       setError("Tulis catatan/alasan dulu di kolom catatan.");
       return;
@@ -183,6 +192,10 @@ export function ReviewPanel({
   async function runDirectPay() {
     setError("");
     setSavedMsg("");
+    if (uploading) {
+      setError("Tunggu proses unggah file selesai terlebih dahulu.");
+      return;
+    }
     if (!paidOn) {
       setError("Tanggal transfer wajib diisi.");
       return;
@@ -258,16 +271,31 @@ export function ReviewPanel({
             ? "(wajib untuk Perlu perbaikan, Tolak, Retur, dan Selesai: tulis nomor aset/catatan stok; terlihat pemohon)"
             : "(wajib untuk Perlu perbaikan dan Tolak; terlihat pemohon)"}
         </span>
-        <textarea rows={compact ? 2 : 3} value={note} onChange={(e) => setNote(e.target.value)} className={fieldInput} />
+        <MentionTextarea
+          rows={compact ? 2 : 3}
+          value={note}
+          onChange={setNote}
+          people={mentionPeople}
+          excludeEmployeeId={employeeId}
+          ariaLabel="Catatan review"
+          hint={mentionPeople.length > 0 ? "Ketik @ untuk sebut pihak terkait pengajuan ini (privat, tidak dikirim ke grup WA)." : undefined}
+          className={fieldInput}
+        />
       </label>
 
       {showDocs && (
         <div className={`flex flex-col gap-1 ${labelText} font-medium text-slate-700`}>
-          Link dokumen{" "}
+          Dokumen pengadaan{" "}
           <span className="font-normal text-slate-500">
-            (boleh kosong: PO, GRN/BAST, invoice; arsip di Drive Finance/Procurement/[Tahun]/[Divisi]/[No. PR])
+            (boleh kosong: unggah file atau tempel link PO, GRN/BAST, invoice)
           </span>
-          <FileOrLinkInput items={docs} onChange={setDocs} compact={compact} />
+          <FileOrLinkInput
+            items={docs}
+            onChange={setDocs}
+            compact={compact}
+            uploadContext={{ module: "request", purpose: "document", sublabel: "procurement", employeeId }}
+            onUploadingChange={setUploading}
+          />
         </div>
       )}
 
@@ -298,8 +326,14 @@ export function ReviewPanel({
             <input type="date" required max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={fieldInput} />
           </label>
           <div className={`flex flex-col gap-1 ${labelText} font-medium text-slate-700`}>
-            Bukti transfer <span className="font-normal text-slate-500">(boleh kosong)</span>
-            <FileOrLinkInput items={proof} onChange={setProof} compact={compact} />
+            Bukti transfer <span className="font-normal text-slate-500">(boleh kosong: unggah file atau tempel link)</span>
+            <FileOrLinkInput
+              items={proof}
+              onChange={setProof}
+              compact={compact}
+              uploadContext={{ module: "request", purpose: "transfer", sublabel: kind, employeeId }}
+              onUploadingChange={setUploading}
+            />
           </div>
         </div>
       )}
@@ -359,7 +393,15 @@ export function ReviewPanel({
 }
 
 // Catatan dari pemohon (tanpa mengubah status).
-export function NoteForm({ id }: { id: string }) {
+export function NoteForm({
+  id,
+  employeeId,
+  mentionPeople = [],
+}: {
+  id: string;
+  employeeId?: string;
+  mentionPeople?: MentionPerson[];
+}) {
   const router = useRouter();
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
@@ -380,12 +422,15 @@ export function NoteForm({ id }: { id: string }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <textarea
+      <MentionTextarea
         rows={2}
         value={note}
-        onChange={(e) => setNote(e.target.value)}
-        placeholder="Tulis catatan untuk F&A"
-        aria-label="Catatan"
+        onChange={setNote}
+        people={mentionPeople}
+        excludeEmployeeId={employeeId}
+        placeholder="Tulis catatan untuk F&A (ketik @ untuk sebut pihak terkait pengajuan ini)"
+        ariaLabel="Catatan"
+        hint="Privat: hanya menampilkan pihak yang berhak melihat pengajuan ini (notifikasi lonceng/HP saja, tidak ke grup WA)."
         className={inputClass}
       />
       {error && <p className="anim-pop-in text-sm text-red-700">{error}</p>}
@@ -471,13 +516,15 @@ export function TravelReportForm({
   const router = useRouter();
   const [items, setItems] = useState<AttachmentItem[]>(initial);
   const [pending, setPending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
   async function save() {
     setError("");
     setSaved(false);
-    if (items.length === 0) return setError("Tempel link FPTD dan laporan misi.");
+    if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
+    if (items.length === 0) return setError("Unggah file atau tempel link FPTD dan laporan misi.");
     setPending(true);
     const files = await resolveAttachments(items, employeeId);
     const res = files.ok ? await submitTravelReport(id, files.list) : files;
@@ -489,7 +536,12 @@ export function TravelReportForm({
 
   return (
     <div className="flex flex-col gap-2">
-      <FileOrLinkInput items={items} onChange={setItems} />
+      <FileOrLinkInput
+        items={items}
+        onChange={setItems}
+        uploadContext={{ module: "request", purpose: "report", sublabel: "travel", employeeId }}
+        onUploadingChange={setUploading}
+      />
       {error && <p className="anim-pop-in text-sm text-red-700">{error}</p>}
       {saved && <p className="anim-pop-in text-sm text-brand-800">Tersimpan. F&A sudah diberi tahu.</p>}
       <button

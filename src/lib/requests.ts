@@ -188,24 +188,31 @@ export type RequestFile = {
   url: string | null;
   name: string;
   size_bytes: number | null;
+  drive_upload_id?: string | null;
 };
 
-// Lampiran yang dikirim dari form (sudah diunggah ke Storage, atau berupa link).
+// Lampiran yang dikirim dari form (sudah diunggah ke Google Drive / Storage, atau berupa link).
 export type AttachmentInput =
-  | { kind: "file"; path: string; name: string; size_bytes: number; id?: string }
+  | { kind: "file"; path: string; name: string; size_bytes: number; id?: string; drive_upload_id?: string | null }
   | { kind: "link"; url: string; name: string; id?: string };
 
 // Rencana sinkron lampiran (audit S-11): lampiran baru (tanpa id) yang link/path-nya sudah tersimpan dianggap
 // lampiran yang sama, jadi tombol yang diklik ulang tidak menyimpan dobel dan file-nya tidak ikut dihapus.
 // replace = false (dokumen pengadaan): hanya menambah, tidak pernah menghapus yang sudah ada.
-export type StoredAttachment = { id: string; kind: string; path: string | null; url: string | null };
+export type StoredAttachment = {
+  id: string;
+  kind: string;
+  path: string | null;
+  url: string | null;
+  drive_upload_id?: string | null;
+};
 const attachmentKey = (a: { kind: string; path?: string | null; url?: string | null }) =>
   a.kind === "file" ? `file:${a.path ?? ""}` : `link:${(a.url ?? "").trim()}`;
 export function planAttachmentSync(
   existing: StoredAttachment[],
   list: AttachmentInput[],
   replace = true,
-): { removeIds: string[]; removePaths: string[]; add: AttachmentInput[] } {
+): { removeIds: string[]; removePaths: string[]; removeDriveUploadIds: string[]; add: AttachmentInput[] } {
   const byKey = new Map(existing.map((f) => [attachmentKey(f), f.id]));
   const keepIds = new Set<string>();
   const add: AttachmentInput[] = [];
@@ -224,7 +231,12 @@ export function planAttachmentSync(
   const removed = replace ? existing.filter((f) => !keepIds.has(f.id)) : [];
   return {
     removeIds: removed.map((f) => f.id),
-    removePaths: removed.filter((f) => f.kind === "file" && f.path).map((f) => f.path as string),
+    removePaths: removed
+      .filter((f) => f.kind === "file" && f.path && !f.drive_upload_id)
+      .map((f) => f.path as string),
+    removeDriveUploadIds: removed
+      .filter((f) => Boolean(f.drive_upload_id))
+      .map((f) => f.drive_upload_id as string),
     add,
   };
 }

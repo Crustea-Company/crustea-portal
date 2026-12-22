@@ -2,10 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
+import {
+  formItemsToModuleAttachments,
+  moduleAttachmentsToFormItems,
+  type ModuleAttachmentRow,
+} from "@/lib/module-attachments";
 import type { Asset } from "@/lib/sales";
 import AssetForm from "../AssetForm";
-import { addAssetLog, changeAssetStatus } from "../actions";
+import { addAssetLog, changeAssetStatus, saveAssetAttachments } from "../actions";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -186,7 +192,19 @@ export function AssetPanel({
 }
 
 // Ubah data aset (TechOps / Finance).
-export function EditAsset({ asset, today, people }: { asset: Asset; today: string; people: { id: string; full_name: string }[] }) {
+export function EditAsset({
+  asset,
+  today,
+  employeeId,
+  initialAttachments,
+  people,
+}: {
+  asset: Asset;
+  today: string;
+  employeeId: string;
+  initialAttachments: ModuleAttachmentRow[];
+  people: { id: string; full_name: string }[];
+}) {
   const [open, setOpen] = useState(false);
   if (!open) {
     return (
@@ -197,27 +215,120 @@ export function EditAsset({ asset, today, people }: { asset: Asset; today: strin
   }
   return (
     <div className="w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <AssetForm today={today} asset={asset} people={people} onDone={() => setOpen(false)} />
+      <AssetForm
+        today={today}
+        employeeId={employeeId}
+        asset={asset}
+        initialAttachments={initialAttachments}
+        people={people}
+        onDone={() => setOpen(false)}
+      />
+    </div>
+  );
+}
+
+// Editor cepat foto & dokumen aset langsung dari kartu detail aset.
+export function AssetDocumentsEditor({
+  assetId,
+  employeeId,
+  initialAttachments,
+}: {
+  assetId: string;
+  employeeId: string;
+  initialAttachments: ModuleAttachmentRow[];
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<AttachmentItem[]>(() =>
+    moduleAttachmentsToFormItems(initialAttachments, employeeId),
+  );
+  const [uploading, setUploading] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [savedMsg, setSavedMsg] = useState("");
+
+  async function save() {
+    setError("");
+    setSavedMsg("");
+    if (uploading) return setError("Tunggu unggahan file selesai terlebih dahulu.");
+    setPending(true);
+    const res = await saveAssetAttachments(assetId, formItemsToModuleAttachments(items));
+    setPending(false);
+    if (!res.ok) return setError(res.message);
+    setSavedMsg("Dokumen aset diperbarui.");
+    router.refresh();
+  }
+
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        onClick={() => {
+          setOpen((v) => !v);
+          setError("");
+          setSavedMsg("");
+        }}
+        className="text-xs font-medium text-brand-700 hover:underline"
+      >
+        {open ? "Tutup kelola foto & dokumen" : "+ Unggah / kelola foto & dokumen aset"}
+      </button>
+      {open && (
+        <div className="mt-2 flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+          <FileOrLinkInput
+            compact
+            items={items}
+            onChange={setItems}
+            onUploadingChange={setUploading}
+            uploadContext={{ module: "asset", purpose: "proof", employeeId }}
+          />
+          {savedMsg && <p className="text-xs font-medium text-brand-800">{savedMsg}</p>}
+          {error && <p className="rounded-lg bg-red-50 px-2.5 py-1.5 text-xs text-red-700">{error}</p>}
+          <div>
+            <button
+              type="button"
+              disabled={pending || uploading}
+              onClick={() => void save()}
+              className="rounded-lg bg-brand-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
+            >
+              {pending ? "Menyimpan…" : "Simpan dokumen aset"}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 // Log pemeliharaan / stock opname (TechOps, Finance) atau catatan (siapa saja).
-export function AssetLogForm({ id, today, manage }: { id: string; today: string; manage: boolean }) {
+export function AssetLogForm({
+  id,
+  today,
+  manage,
+  employeeId,
+}: {
+  id: string;
+  today: string;
+  manage: boolean;
+  employeeId: string;
+}) {
   const router = useRouter();
   const [action, setAction] = useState<"maintenance" | "opname" | "note">(manage ? "maintenance" : "note");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(today);
+  const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   async function send() {
     setError("");
+    if (uploading) return setError("Tunggu unggahan file selesai terlebih dahulu.");
     setPending(true);
-    const res = await addAssetLog(id, action, note, date);
+    const res = await addAssetLog(id, action, note, date, formItemsToModuleAttachments(attachments));
     setPending(false);
     if (!res.ok) return setError(res.message);
     setNote("");
+    setAttachments([]);
     router.refresh();
   }
 
@@ -243,10 +354,22 @@ export function AssetLogForm({ id, today, manage }: { id: string; today: string;
         aria-label="Keterangan"
         className={inputClass}
       />
+      <div className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+        <span>
+          Lampiran bukti <span className={hintClass}>(opsional · foto kondisi/opname/servis ke Drive atau link)</span>
+        </span>
+        <FileOrLinkInput
+          compact
+          items={attachments}
+          onChange={setAttachments}
+          onUploadingChange={setUploading}
+          uploadContext={{ module: "asset", purpose: "event", employeeId }}
+        />
+      </div>
       {error && <p className="text-sm text-red-700">{error}</p>}
-      <button type="button" disabled={pending || !note.trim()} onClick={send}
+      <button type="button" disabled={pending || uploading || !note.trim()} onClick={send}
         className={`self-start rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-60 ${NEUTRAL}`}>
-        {pending ? "Menyimpan..." : "Simpan"}
+        {pending ? "Menyimpan..." : uploading ? "Menunggu unggahan..." : "Simpan"}
       </button>
     </div>
   );

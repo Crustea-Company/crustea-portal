@@ -6,15 +6,22 @@ import type { ReferralOwner } from "@/lib/commission";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-// Pilihan produk (satu per kode, nama versi terbaru), kode referral, dan karyawan aktif (PIC sales; BDS di atas).
+// Pilihan produk (satu per kode, nama versi terbaru), kode referral, karyawan aktif (PIC sales; BDS di atas), dan proyek aktif.
 export async function loadLeadFormProps(supabase: Supabase): Promise<{
   products: { code: string; name: string }[];
   referrals: ReferralOwner[];
   people: { id: string; full_name: string }[];
+  projects: { id: string; number: string; name: string; type: string }[];
 }> {
-  const [prodRes, empRes] = await Promise.all([
+  const [prodRes, empRes, projRes] = await Promise.all([
     supabase.from("products").select("code, name, valid_from").order("valid_from"),
     supabase.from("employees").select("id, full_name, dept_code, referral_code").eq("is_active", true).order("full_name"),
+    supabase
+      .from("aqua_projects")
+      .select("id, number, name, type")
+      .neq("stage", "cancelled")
+      .order("number", { ascending: false })
+      .limit(200),
   ]);
   const products = [
     ...new Map(((prodRes.data ?? []) as { code: string; name: string }[]).map((p) => [p.code, { code: p.code, name: p.name }])).values(),
@@ -27,6 +34,7 @@ export async function loadLeadFormProps(supabase: Supabase): Promise<{
       id: e.id,
       full_name: e.dept_code === "BDS" ? e.full_name : `${e.full_name} (${e.dept_code ?? "-"})`,
     })),
+    projects: ((projRes.data ?? []) as { id: string; number: string; name: string; type: string }[]),
   };
 }
 

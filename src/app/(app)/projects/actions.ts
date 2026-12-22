@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { PROJECT_TYPES, type AquaStage, type Investor, type ProjectType, type RabData } from "@/lib/aquaculture";
+import { PROJECT_TYPES, isAquaEditor, type AquaStage, type Investor, type ProjectType, type RabData } from "@/lib/aquaculture";
+import type { ModuleAttachmentInput } from "@/lib/module-attachments";
+import {
+  precheckModuleAttachments,
+  syncModuleAttachments,
+  trashModuleAttachmentsForRecord,
+} from "@/lib/module-attachments-server";
 
 type Result = { ok: true; id: string } | { ok: false; message: string };
 type SimpleResult = { ok: true } | { ok: false; message: string };
@@ -24,7 +30,10 @@ export type ProjectInput = {
 
 function revalidateProject(id?: string) {
   revalidatePath("/projects");
-  if (id) revalidatePath(`/projects/${id}`, "layout");
+  if (id) {
+    revalidatePath(`/projects/${id}`, "layout");
+    revalidatePath(`/projects/${id}/lampiran`);
+  }
 }
 
 // Simpan peluang baru (id = null) atau ubah data peluang. Tahap tidak diubah di sini.
@@ -72,6 +81,7 @@ export async function deleteProject(id: string): Promise<SimpleResult> {
   const { data, error } = await supabase.from("aqua_projects").delete().eq("id", id).select("id");
   if (error) return { ok: false, message: error.message };
   if (!data?.length) return { ok: false, message: "Peluang ini tidak bisa dihapus." };
+  await trashModuleAttachmentsForRecord("project_report", id);
   revalidateProject();
   return { ok: true };
 }
@@ -101,18 +111,129 @@ export async function saveContract(id: string, investors: Investor[], note: stri
 export async function addAquaNote(
   id: string,
   note: string,
-  report: { month: string; link: string } | null,
+  report: { month: string; link?: string; attachments?: ModuleAttachmentInput[] } | null,
 ): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+
+  const attList: ModuleAttachmentInput[] = report
+    ? (report.attachments ?? (report.link?.trim() ? [{ kind: "link", url: report.link.trim(), name: report.link.trim() }] : []))
+    : [];
+
+  let rpcLink: string | null = null;
+  if (report !== null) {
+    if (!report.month) return { ok: false, message: "Pilih bulan laporan." };
+    if (attList.length === 0) return { ok: false, message: "Unggah minimal satu file laporan atau tempel link laporan." };
+    const check = await precheckModuleAttachments(attList, me.id);
+    if (!check.ok) return check;
+
+    const firstLink = attList.find((a): a is Extract<ModuleAttachmentInput, { kind: "link" }> => a.kind === "link");
+    const firstDrive = attList.find((a): a is Extract<ModuleAttachmentInput, { kind: "gdrive" }> => a.kind === "gdrive");
+    const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://internal.crustea.id").replace(/\/+$/, "");
+    rpcLink = firstLink ? firstLink.url.trim() : firstDrive ? `${siteUrl}/api/drive/file/${firstDrive.drive_upload_id}` : null;
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.rpc("add_aqua_note", {
     p_id: id,
     p_note: note.trim() || null,
     p_report: report !== null,
     p_month: report ? `${report.month}-01` : null,
-    p_link: report?.link.trim() || null,
+    p_link: rpcLink,
   });
   if (error) return { ok: false, message: error.message };
+
+  if (report !== null && attList.length > 0) {
+    const [projRes, evRes] = await Promise.all([
+      supabase.from("aqua_projects").select("number, name").eq("id", id).maybeSingle(),
+      supabase
+        .from("aqua_project_events")
+        .select("id")
+        .eq("project_id", id)
+        .eq("actor", me.id)
+        .eq("action", "report")
+        .eq("month", `${report.month}-01`)
+        .order("id", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+    const eventId = evRes.data?.id as number | undefined;
+    const purpose = eventId ? `report:${eventId}` : `report:${report.month}`;
+    const folderTitle = [projRes.data?.number, `Laporan ${report.month}`].filter(Boolean).join(" - ") || `Laporan ${report.month}`;
+    const syncRes = await syncModuleAttachments(supabase, {
+      employeeId: me.id,
+      module: "project_report",
+      recordId: id,
+      purpose,
+      list: attList,
+      replace: true,
+      sublabel: projRes.data?.name ?? null,
+      folderTitle,
+    });
+    if (!syncRes.ok) {
+      revalidateProject(id);
+      return { ok: false, message: `Laporan tercatat, tetapi lampiran gagal disimpan: ${syncRes.message}` };
+    }
+  }
+
+  if (note.includes("@")) {
+    const [{ loadActiveMentionPeople, dispatchCommentMentions }, projInfo] = await Promise.all([
+      import("@/lib/mentions-server"),
+      supabase.from("aqua_projects").select("number, name").eq("id", id).maybeSingle(),
+    ]);
+    const people = await loadActiveMentionPeople(supabase);
+    const pr = projInfo.data as { number: string | null; name: string } | null;
+    await dispatchCommentMentions(supabase, {
+      text: note.trim(),
+      allowedPeople: people,
+      actorId: me.id,
+      module: "proyek",
+      recordTitle: pr ? `${pr.number ? `${pr.number} · ` : ""}${pr.name}` : "Proyek",
+      link: `/projects/${id}`,
+      isPrivate: false,
+    });
+  }
+
   revalidateProject(id);
+  return { ok: true };
+}
+
+// Simpan dokumen / laporan umum proyek (multi-file Google Drive atau link) pada halaman detail proyek.
+export async function saveProjectDocuments(
+  projectId: string,
+  list: ModuleAttachmentInput[],
+): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+
+  const check = await precheckModuleAttachments(list, me.id);
+  if (!check.ok) return check;
+
+  const supabase = await createClient();
+  const { data: proj } = await supabase
+    .from("aqua_projects")
+    .select("id, number, name, pic_id")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (!proj) return { ok: false, message: "Proyek tidak ditemukan." };
+
+  const canEdit = isAquaEditor(me) || me.dept_code === "FA" || proj.pic_id === me.id;
+  if (!canEdit) return { ok: false, message: "Anda tidak berhak mengelola dokumen proyek ini." };
+
+  const folderTitle = [proj.number, "Dokumen Proyek", proj.name].filter(Boolean).join(" - ") || "Dokumen Proyek";
+  const syncRes = await syncModuleAttachments(supabase, {
+    employeeId: me.id,
+    module: "project_report",
+    recordId: projectId,
+    purpose: "general",
+    list,
+    replace: true,
+    sublabel: proj.name,
+    folderTitle,
+  });
+  if (!syncRes.ok) return syncRes;
+
+  revalidateProject(projectId);
   return { ok: true };
 }
 

@@ -37,7 +37,7 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
     supabase.from("requests").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("request_files")
-      .select("id, kind, purpose, path, url, name, size_bytes")
+      .select("id, kind, purpose, path, url, name, size_bytes, drive_upload_id")
       .eq("request_id", id)
       .eq("purpose", "proof")
       .order("created_at"),
@@ -57,7 +57,15 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
 
   const attachments: AttachmentItem[] = ((fileRes.data ?? []) as RequestFile[]).map((f) =>
     f.kind === "file"
-      ? { key: f.id, kind: "file", id: f.id, path: f.path ?? "", name: f.name, size_bytes: f.size_bytes ?? 0 }
+      ? {
+          key: f.id,
+          kind: "file",
+          id: f.id,
+          path: f.path ?? "",
+          name: f.name,
+          size_bytes: f.size_bytes ?? 0,
+          drive_upload_id: f.drive_upload_id ?? null,
+        }
       : { key: f.id, kind: "link", id: f.id, url: f.url ?? "", name: f.name },
   );
 
@@ -128,11 +136,13 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
           />
         ) : commissionProps ? (
           <CommissionForm
+            employeeId={me.id}
             fullName={me.full_name}
             today={todayJakarta()}
             {...commissionProps}
             initial={{
               id: req.id as string,
+              attachments,
               lines: ((req.data as CommissionData).lines ?? []).map((l) => ({
                 customer: l.customer,
                 invoice: l.invoice,

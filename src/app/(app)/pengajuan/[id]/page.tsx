@@ -40,6 +40,8 @@ import { isAquaEditor, type RabData } from "@/lib/aquaculture";
 import AquaPlanDetails from "./AquaPlanDetails";
 import { chargeLineLabel, chargeWhen } from "@/lib/project-charge";
 import { projectStockChoices } from "@/lib/procurement-receipt";
+import { allowedRequestMentionPeople } from "@/lib/mentions";
+import { loadActiveMentionPeople } from "@/lib/mentions-server";
 
 export const metadata: Metadata = { title: "Detail Pengajuan - Crustea Portal" };
 
@@ -287,11 +289,15 @@ function CommissionLines({ data, leadPaid }: { data: CommissionData; leadPaid: M
               <Field label="Justifikasi">
                 {!l.justification ? (
                   "-"
-                ) : (
-                  <a href={l.justification} target="_blank" rel="noreferrer" className="break-all text-brand-700 hover:underline">
-                    {l.justification}
-                  </a>
-                )}
+                ) : (() => {
+                  const m = l.justification.match(/\/api\/drive\/file\/([0-9a-f-]{36})/i);
+                  const href = m ? `/api/drive/file/${m[1]}` : l.justification;
+                  return (
+                    <a href={href} target="_blank" rel="noreferrer" className="break-all text-brand-700 hover:underline">
+                      {m ? "Buka file bukti (Google Drive) ↗" : l.justification}
+                    </a>
+                  );
+                })()}
               </Field>
             </dl>
             {(l.no_profit || l.below_min) && (
@@ -338,7 +344,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const supabase = await createClient();
-  const [reqRes, eventRes, fileRes] = await Promise.all([
+  const [reqRes, eventRes, fileRes, allActivePeople] = await Promise.all([
     // "*" agar kolom received_items (migrasi 034) ikut terbaca bila sudah ada, tanpa error bila belum.
     supabase.from("requests").select("*, requester:employees!requests_requester_id_fkey(full_name)").eq("id", id).maybeSingle(),
     supabase
@@ -349,19 +355,21 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
       .order("id"),
     supabase
       .from("request_files")
-      .select("id, kind, purpose, path, url, name, size_bytes")
+      .select("id, kind, purpose, path, url, name, size_bytes, drive_upload_id")
       .eq("request_id", id)
       .order("created_at"),
+    loadActiveMentionPeople(supabase),
   ]);
 
   // RLS: kalau tidak berhak melihat, pengajuan dianggap tidak ada.
   const req = reqRes.data as unknown as RequestRow | null;
   if (!req) notFound();
+  const mentionPeople = allowedRequestMentionPeople(req, allActivePeople);
 
   // Query lanjutan yang bergantung pada isi pengajuan dijalankan BERSAMAAN (audit S-12; dulu berurutan,
   // tiap query ~0,2 detik): link file Storage, pilihan barang stok/aset untuk penerimaan pengadaan, status lunas lead.
   const files = (fileRes.data ?? []) as RequestFile[];
-  const paths = files.filter((f) => f.kind === "file" && f.path).map((f) => f.path as string);
+  const paths = files.filter((f) => f.kind === "file" && f.path && !f.drive_upload_id).map((f) => f.path as string);
   const procurement = req.kind === "procurement" ? (req.data as unknown as ProcurementData) : null;
   const isTo = isTechOps(me);
   // Barang pengadaan dicatat ke Stok / Aset setelah diterima (migrasi 034).
@@ -412,7 +420,12 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
   for (const s of signedRes?.data ?? []) if (s.path && s.signedUrl) signed.set(s.path, s.signedUrl);
   const viewFiles: ViewFile[] = files.map((f) => ({
     ...f,
-    href: f.kind === "link" ? f.url : (signed.get(f.path ?? "") ?? null),
+    href:
+      f.kind === "link"
+        ? f.url
+        : f.drive_upload_id
+          ? `/api/drive/file/${f.drive_upload_id}`
+          : (signed.get(f.path ?? "") ?? null),
   }));
   const proofFiles = viewFiles.filter((f) => f.purpose === "proof");
   const reportFiles = viewFiles.filter((f) => f.purpose === "report");
@@ -570,24 +583,30 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
             </Field>
           )}
         </dl>
-        {!travel && !commission && !aquaPlan && (
+        {((!travel && !commission && !aquaPlan) || (commission && proofFiles.length > 0)) && (
           <div className="mt-4">
             <p className="mb-1.5 text-xs font-medium text-slate-500">
-              {req.kind === "payment" ? "Invoice / dokumen pendukung" : procurement ? "Lampiran PR" : "Bukti nota"}
+              {req.kind === "payment"
+                ? "Invoice / dokumen pendukung"
+                : procurement
+                  ? "Lampiran PR"
+                  : commission
+                    ? "Lampiran pendukung komisi"
+                    : "Bukti nota"}
             </p>
-            <RequestFileList files={proofFiles} />
+            <RequestFileList files={proofFiles} folderHref={`/pengajuan/${req.id}/lampiran?bagian=proof`} />
           </div>
         )}
         {documentFiles.length > 0 && (
           <div className="mt-4">
             <p className="mb-1.5 text-xs font-medium text-slate-500">Dokumen pengadaan (PO, GRN/BAST, invoice)</p>
-            <RequestFileList files={documentFiles} />
+            <RequestFileList files={documentFiles} folderHref={`/pengajuan/${req.id}/lampiran?bagian=document`} />
           </div>
         )}
         {transferFiles.length > 0 && (
           <div className="mt-4">
             <p className="mb-1.5 text-xs font-medium text-slate-500">Bukti transfer</p>
-            <RequestFileList files={transferFiles} />
+            <RequestFileList files={transferFiles} folderHref={`/pengajuan/${req.id}/lampiran?bagian=transfer`} />
           </div>
         )}
       </section>
@@ -662,12 +681,20 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
               initial={reportFiles.map(
                 (f): AttachmentItem =>
                   f.kind === "file"
-                    ? { key: f.id, kind: "file", id: f.id, path: f.path ?? "", name: f.name, size_bytes: f.size_bytes ?? 0 }
+                    ? {
+                        key: f.id,
+                        kind: "file",
+                        id: f.id,
+                        path: f.path ?? "",
+                        name: f.name,
+                        size_bytes: f.size_bytes ?? 0,
+                        drive_upload_id: f.drive_upload_id ?? null,
+                      }
                     : { key: f.id, kind: "link", id: f.id, url: f.url ?? "", name: f.name },
               )}
             />
           ) : (
-            <RequestFileList files={reportFiles} />
+            <RequestFileList files={reportFiles} folderHref={`/pengajuan/${req.id}/lampiran?bagian=report`} />
           )}
         </section>
       )}
@@ -689,13 +716,20 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
           }
           manualSalesLines={manualSalesLines}
           receiptMissing={procurement !== null && !received}
+          mentionPeople={mentionPeople}
         />
       )}
 
       <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="font-semibold text-slate-900">Riwayat</h2>
-        <RequestTimeline events={(eventRes.data ?? []) as unknown as RequestEvent[]} kind={req.kind} />
-        {(isOwner || (aquaNoter && !mode)) && req.status !== "draft" && <NoteForm id={req.id} />}
+        <RequestTimeline
+          events={(eventRes.data ?? []) as unknown as RequestEvent[]}
+          kind={req.kind}
+          mentionPeople={mentionPeople}
+        />
+        {(isOwner || (aquaNoter && !mode)) && req.status !== "draft" && (
+          <NoteForm id={req.id} employeeId={me.id} mentionPeople={mentionPeople} />
+        )}
       </section>
 
       <Link

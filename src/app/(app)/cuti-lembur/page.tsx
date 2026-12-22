@@ -1,30 +1,101 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { getCurrentEmployee } from "@/lib/auth";
+import { todayJakarta } from "@/lib/format";
+import { createClient } from "@/lib/supabase/server";
+import type { LeaveEventRow, LeaveRequestRow } from "@/lib/leave";
+import { groupAttachmentsByRecord, loadModuleAttachments } from "@/lib/module-attachments-server";
+import LeaveWorkspace, { type LeaveEmployeeLite, type LeaveQuotaRow } from "./LeaveWorkspace";
 
-export const metadata: Metadata = { title: "Cuti & Lembur - Crustea Portal" };
+export const metadata: Metadata = { title: "Cuti & Izin - Crustea Portal" };
 
-// Belum dibangun (lihat docs/fase-2-3/09-cuti-lembur.md).
-export default function CutiLemburPage() {
+type SearchParams = Promise<{ tab?: string; id?: string }>;
+
+export default async function CutiLemburPage({ searchParams }: { searchParams: SearchParams }) {
+  const me = (await getCurrentEmployee())!;
+  const supabase = await createClient();
+  const today = todayJakarta();
+  const currentYear = Number(today.slice(0, 4));
+  const sp = await searchParams;
+
+  // Muat semua data paralel dalam satu Promise.all (latensi Sydney ~0,2s per request).
+  const [reqRes, evRes, quotaRes, empRes, holRes] = await Promise.all([
+    supabase
+      .from("leave_requests")
+      .select(
+        "id, number, employee_id, dept_code, leave_type, start_date, end_date, work_days, reason, backup_id, approver_id, status, status_since, head_decided_by, head_decided_at, hr_decided_by, hr_decided_at, decision_note, created_at, employee:employees!leave_requests_employee_id_fkey(full_name, emp_status, dept_code), backup:employees!leave_requests_backup_id_fkey(full_name), approver:employees!leave_requests_approver_id_fkey(full_name)",
+      )
+      .order("created_at", { ascending: false })
+      .limit(300),
+    supabase
+      .from("leave_request_events")
+      .select("id, leave_id, actor_id, action, note, created_at, actor:employees!leave_request_events_actor_id_fkey(full_name)")
+      .order("created_at", { ascending: true })
+      .limit(1000),
+    supabase
+      .from("leave_quotas")
+      .select("employee_id, year, annual_days, note")
+      .eq("year", currentYear),
+    supabase
+      .from("employees")
+      .select("id, full_name, dept_code, emp_status")
+      .eq("is_active", true)
+      .order("full_name"),
+    supabase
+      .from("holidays")
+      .select("date")
+      .gte("date", `${currentYear}-01-01`)
+      .lte("date", `${currentYear + 1}-12-31`),
+  ]);
+
+  const migrationMissing = Boolean(
+    reqRes.error &&
+      (reqRes.error.code === "42P01" ||
+        reqRes.error.code === "PGRST205" ||
+        reqRes.error.message.includes("leave_requests")),
+  );
+
+  const requests = migrationMissing ? [] : ((reqRes.data ?? []) as unknown as LeaveRequestRow[]);
+  const eventsByLeave: Record<string, LeaveEventRow[]> = {};
+  if (!migrationMissing && !evRes.error) {
+    for (const ev of (evRes.data ?? []) as unknown as LeaveEventRow[]) {
+      (eventsByLeave[ev.leave_id] ??= []).push(ev);
+    }
+  }
+
+  const rawAtts =
+    !migrationMissing && requests.length > 0
+      ? await loadModuleAttachments(supabase, {
+          module: "leave",
+          recordIds: requests.map((r) => r.id),
+          purpose: "proof",
+        })
+      : [];
+  const attachmentsByLeave = groupAttachmentsByRecord(rawAtts);
+
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6">
+    <main className="mx-auto flex max-w-4xl flex-col gap-5 px-4 py-6">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Pengajuan</p>
-        <h1 className="text-2xl font-bold text-slate-900">Cuti & Lembur</h1>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Pengajuan HR</p>
+        <h1 className="text-2xl font-bold text-slate-900">Cuti, Izin, &amp; Sakit</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Ajukan cuti tahunan, sakit, atau izin lainnya. Pengajuan yang disetujui otomatis tampil di Kalender tanpa alasan pribadi.
+        </p>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {["Klaim cuti", "Klaim lembur"].map((t) => (
-          <div key={t} className="rounded-2xl border border-dashed border-slate-300 bg-white p-5">
-            <p className="font-semibold text-slate-900">{t}</p>
-            <span className="mt-2 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-              Sedang dalam pengembangan
-            </span>
-            <p className="mt-2 text-sm text-slate-600">Untuk sementara, ajukan lewat Corporate Affairs seperti biasa.</p>
-          </div>
-        ))}
-      </div>
-      <Link href="/prosedur" className="text-sm font-medium text-brand-700 hover:underline">
-        ← Lihat semua prosedur
-      </Link>
+
+      <LeaveWorkspace
+        me={me}
+        today={today}
+        currentYear={currentYear}
+        requests={requests}
+        eventsByLeave={eventsByLeave}
+        attachmentsByLeave={attachmentsByLeave}
+        quotas={migrationMissing || quotaRes.error ? [] : ((quotaRes.data ?? []) as LeaveQuotaRow[])}
+        employees={(empRes.data ?? []) as LeaveEmployeeLite[]}
+        holidays={(holRes.data ?? []).map((h) => String(h.date))}
+        initialTab={sp.tab}
+        initialOpenId={sp.id}
+        migrationMissing={migrationMissing}
+      />
     </main>
   );
 }

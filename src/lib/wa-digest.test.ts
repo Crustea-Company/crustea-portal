@@ -163,6 +163,216 @@ describe("planWaBatches", () => {
     expect(batches[0].text).not.toContain(`${WA_MAX_ITEMS_PER_MESSAGE + 1}. *[Tugas]*`);
     expect(batches[0].text).toContain("dan 4 aktivitas lainnya");
   });
+
+  it("menggabungkan banyak update pada 1 tugas (Baru, tambah PIC, tambah support) menjadi 1 poin bernomor meski urutan 'Baru' datang belakangan", () => {
+    const channels = new Map([["FA", makeChannel("FA")]]);
+    const rows = [
+      makeRow(1, {
+        module: "tugas",
+        event_type: "create",
+        title: "Tugas baru: FA-67 Negosiasi skema bagi hasil lahan MSTP (Manajer MSTP UNDIP)",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA",
+      }),
+      makeRow(2, {
+        module: "tugas",
+        event_type: "update",
+        title: "FA-67 Negosiasi skema bagi hasil lahan MSTP (Manajer MSTP UNDIP) — tambah PIC Reza Siskana Lia",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA",
+      }),
+      makeRow(3, {
+        module: "tugas",
+        event_type: "update",
+        title: "FA-67 Negosiasi skema bagi hasil lahan MSTP (Manajer MSTP UNDIP) — tambah support Rafi Niffari Athar",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA",
+      }),
+      makeRow(4, {
+        module: "tugas",
+        event_type: "update",
+        title: "FA-67 Negosiasi skema bagi hasil lahan MSTP (Manajer MSTP UNDIP) — tambah support Roikhanatun Nafi'ah",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA",
+      }),
+      makeRow(5, {
+        module: "tugas",
+        event_type: "update",
+        title: "FA-67 Negosiasi skema bagi hasil lahan MSTP (Manajer MSTP UNDIP) — tambah support Silviana AlyaniAzy",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA",
+      }),
+      // FA-68 sengaja urutan tambah PIC/support dulu baru 'Tugas baru' (simulasi transaksi created_at sama)
+      makeRow(6, {
+        module: "tugas",
+        event_type: "update",
+        title: "FA-68 Penyusunan strategi & mekanisme penarikan (efektif Januari 2027) — tambah support Silviana AlyaniAzy",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA",
+      }),
+      makeRow(7, {
+        module: "tugas",
+        event_type: "update",
+        title: "FA-68 Penyusunan strategi & mekanisme penarikan (efektif Januari 2027) — tambah support Yuliana",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA",
+      }),
+      makeRow(8, {
+        module: "tugas",
+        event_type: "update",
+        title: "FA-68 Penyusunan strategi & mekanisme penarikan (efektif Januari 2027) — tambah PIC Farhah Diva",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA",
+      }),
+      makeRow(9, {
+        module: "tugas",
+        event_type: "update",
+        title: "FA-68 Penyusunan strategi & mekanisme penarikan (efektif Januari 2027) — tambah PIC Reza Siskana Lia",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA",
+      }),
+      makeRow(10, {
+        module: "tugas",
+        event_type: "create",
+        title: "Tugas baru: FA-68 Penyusunan strategi & mekanisme penarikan (efektif Januari 2027)",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA",
+      }),
+    ];
+
+    const { batches } = planWaBatches(rows, channels, deptNames, NOW, "https://internal.crustea.id");
+    expect(batches).toHaveLength(1);
+    expect(batches[0].ids).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+    const text = batches[0].text;
+    expect(text).toContain("1. *[Tugas]* Baru: FA-67");
+    expect(text).toContain("   - Tambah PIC: Reza Siskana Lia");
+    expect(text).toContain("   - Tambah support: Rafi Niffari Athar, Roikhanatun Nafi'ah, Silviana AlyaniAzy");
+    expect(text).toContain("2. *[Tugas]* Baru: FA-68");
+    expect(text).toContain("   - Tambah PIC: Farhah Diva, Reza Siskana Lia");
+    expect(text).toContain("   - Tambah support: Silviana AlyaniAzy, Yuliana");
+    expect(text).not.toContain("3. *[Tugas]*");
+  });
+
+  it("menggabungkan update tugas lama (PIC, status, komentar) lewat #task-id dan menampilkan nama pelaku bila berbeda", () => {
+    const channels = new Map([["FA", makeChannel("FA")]]);
+    const rows = [
+      makeRow(11, {
+        module: "tugas",
+        event_type: "update",
+        title: "FA-70 Rekonsiliasi rekening — tambah PIC Farhah Diva",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA&sprint=semua#task-uuid-70",
+      }),
+      makeRow(12, {
+        module: "tugas",
+        event_type: "status",
+        title: "FA-70 Rekonsiliasi rekening — Berjalan",
+        actor_name: "Reza Siskana Lia",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA&sprint=semua#task-uuid-70",
+      }),
+      makeRow(13, {
+        module: "tugas",
+        event_type: "note",
+        title: "Komentar tugas: FA-70 Rekonsiliasi rekening",
+        actor_name: "Reza Siskana Lia",
+        amount: null,
+        note: "Mutasi bank bulan Desember sudah ditarik",
+        link: "/tugas?dept=FA&sprint=semua#task-uuid-70",
+      }),
+    ];
+
+    const { batches } = planWaBatches(rows, channels, deptNames, NOW, "https://internal.crustea.id");
+    expect(batches).toHaveLength(1);
+    expect(batches[0].ids).toEqual([11, 12, 13]);
+
+    const text = batches[0].text;
+    expect(text).toContain("1. *[Tugas]* FA-70 Rekonsiliasi rekening · _Rafi Niffari Athar_");
+    expect(text).toContain("   - Tambah PIC: Farhah Diva");
+    expect(text).toContain("   - Status: Berjalan · _Reza Siskana Lia_");
+    expect(text).toContain('   - Komentar: _"Mutasi bank bulan Desember sudah ditarik"_ · _Reza Siskana Lia_');
+    expect(text).toContain("https://internal.crustea.id/tugas?dept=FA&sprint=semua#task-uuid-70");
+    expect(text).not.toContain("2. *[Tugas]*");
+  });
+
+  it("mempertahankan format baris gabungan tugas dari migrasi 102 tanpa memotong daftar PIC & support", () => {
+    const channels = new Map([["FA", makeChannel("FA")]]);
+    const rows = [
+      makeRow(101, {
+        module: "tugas",
+        event_type: "create",
+        title:
+          "Tugas baru: FA-67 Negosiasi skema bagi hasil lahan MSTP (Manajer MSTP UNDIP) — Tambah PIC: Reza Siskana Lia; Tambah support: Rafi Niffari Athar, Roikhanatun Nafi'ah, Silviana AlyaniAzy",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: null,
+        link: "/tugas?dept=FA&sprint=semua#task-uuid-67",
+      }),
+    ];
+
+    const { batches } = planWaBatches(rows, channels, deptNames, NOW, "https://internal.crustea.id");
+    expect(batches).toHaveLength(1);
+    expect(batches[0].text).toContain("1. *[Tugas]* Baru: FA-67 Negosiasi skema bagi hasil lahan MSTP (Manajer MSTP UNDIP)");
+    expect(batches[0].text).toContain(
+      "— Tambah PIC: Reza Siskana Lia; Tambah support: Rafi Niffari Athar, Roikhanatun Nafi'ah, Silviana AlyaniAzy",
+    );
+  });
+
+  it("menggabungkan komentar tugas dan notifikasi @Mention yang sama di grup divisi yang sama menjadi 1 poin", () => {
+    const channels = new Map([["CA", makeChannel("CA")]]);
+    const rows = [
+      makeRow(201, {
+        dept_code: "CA",
+        module: "tugas",
+        event_type: "note",
+        title: "Komentar tugas: CA-131 Penyusunan dan finalisasi SOP",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: "Sudah di-meetingkan secara internal dengan @Annisa Berliana Ramadhanti",
+        link: "/tugas?dept=CA&sprint=semua#task-131",
+      }),
+      makeRow(202, {
+        dept_code: "CA",
+        module: "tugas",
+        event_type: "note",
+        title: "Menyebut Annisa di Tugas: CA-131 Penyusunan dan finalisasi SOP",
+        actor_name: "Rafi Niffari Athar",
+        amount: null,
+        note: "Sudah di-meetingkan secara internal dengan @Annisa Berliana Ramadhanti",
+        link: "/tugas?dept=CA&sprint=semua#task-131",
+      }),
+    ];
+
+    const { batches } = planWaBatches(rows, channels, deptNames, NOW, "https://internal.crustea.id");
+    expect(batches).toHaveLength(1);
+    expect(batches[0].ids).toEqual([201, 202]);
+    expect(batches[0].text).toContain("1. *[Tugas]* Komentar (tag Annisa): CA-131");
+    expect(batches[0].text).not.toContain("2. *[Tugas]*");
+  });
 });
 
 describe("normalizeWahaGroups", () => {

@@ -5,7 +5,7 @@ import GuideBox from "@/components/GuideBox";
 import { getCurrentEmployee } from "@/lib/auth";
 import { formatNumber, todayJakarta } from "@/lib/format";
 import { canReviewRequests, isTechOps } from "@/lib/requests";
-import { LEAD_COLUMNS, isSalesManager, toLead } from "@/lib/sales";
+import { LEAD_COLUMNS, LEAD_COLUMNS_FULL, isSalesManager, toLead } from "@/lib/sales";
 import { loadLeadPaymentsMap } from "@/lib/sales-data";
 import {
   canRecordSalesPayment,
@@ -38,13 +38,18 @@ export default async function PenjualanPage({ searchParams }: { searchParams: Se
 
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [{ data: rows }, { data: productRows }, { data: employees }, paymentsByLead] = await Promise.all([
-    fetchAll(() => supabase.from("sales_leads").select(LEAD_COLUMNS).order("created_at", { ascending: false })),
+  const [leadsRes, { data: productRows }, { data: employees }, paymentsByLead] = await Promise.all([
+    fetchAll(() => supabase.from("sales_leads").select(LEAD_COLUMNS_FULL).order("created_at", { ascending: false })),
     supabase.from("products").select("code, name, valid_from").order("valid_from"),
     supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name"),
     loadLeadPaymentsMap(supabase),
   ]);
-  const all = (rows as unknown as Record<string, unknown>[]).map(toLead);
+  let rows = leadsRes.data as unknown as Record<string, unknown>[];
+  if (leadsRes.error && leadsRes.error.message.includes("order_channel")) {
+    const legacy = await fetchAll(() => supabase.from("sales_leads").select(LEAD_COLUMNS).order("created_at", { ascending: false }));
+    rows = legacy.data as unknown as Record<string, unknown>[];
+  }
+  const all = rows.map(toLead);
   // Nama produk per kode (versi terbaru).
   const productNames = Object.fromEntries(((productRows ?? []) as { code: string; name: string }[]).map((p) => [p.code, p.name]));
 

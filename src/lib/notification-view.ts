@@ -15,7 +15,9 @@ export type NotificationKind =
   | "comment"
   | "program"
   | "delivery"
-  | "event";
+  | "event"
+  | "leave"
+  | "mention";
 
 export type NotificationItem = {
   id: number;
@@ -46,6 +48,8 @@ const SIMPLE_LABEL: Partial<Record<NotificationKind, string>> = {
   aqua: "Project",
   feedback: "Masukan",
   program: "Program",
+  leave: "Cuti & Izin",
+  mention: "Sebutan (@)",
 };
 
 export function describeNotification(n: NotificationItem): { label: string; text: string } {

@@ -24,7 +24,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 // "*" supaya kolom migrasi 092 (payment_items, fa_note) ikut terbaca tanpa error bila migrasi belum jalan.
 // sla_due adalah kolom hitung database, jadi wajib disebut eksplisit.
 const REVIEW_REQUEST_COLUMNS =
-  "*, sla_due, requester:employees!requests_requester_id_fkey(full_name), files:request_files(id, kind, purpose, url, name)";
+  "*, sla_due, requester:employees!requests_requester_id_fkey(full_name), files:request_files(id, kind, purpose, url, name, drive_upload_id)";
 
 const VALID_TABS: ReviewWorkbenchTab[] = ["perlu_cek", "proses_tf", "lunas", "semua", "revisi_ditolak"];
 

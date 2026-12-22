@@ -74,6 +74,19 @@ export function isStagePaid(stage: LeadStage): boolean {
   return stage !== "lost" && stageRank(stage) >= PAID_RANK;
 }
 
+// [112] Status lunas nyata: mengikuti `paid_on` (atau tahap persis `paid`), bukan hanya urutan tahap,
+// karena sejak migrasi 112 work_order & instalasi boleh berjalan sejak DP 50% (sebelum lunas).
+export function isLeadPaid(lead: Pick<Lead, "stage" | "paid_on">): boolean {
+  return lead.stage !== "lost" && (lead.stage === "paid" || Boolean(lead.paid_on));
+}
+
+export function canSettleLead(lead: Pick<Lead, "stage" | "paid_on">): boolean {
+  return (
+    !isLeadPaid(lead) &&
+    (lead.stage === "won" || lead.stage === "work_order" || lead.stage === "installed" || lead.stage === "feedback")
+  );
+}
+
 export function isStageClosed(stage: LeadStage): boolean {
   return stage !== "lost" && stageRank(stage) >= WON_RANK;
 }
@@ -99,9 +112,9 @@ export function computeLeadPaymentProgress(
   }
 
   const hasLinkedPaid = paidCount > 0;
-  const stagePaid = isStagePaid(lead.stage);
+  const leadPaid = isLeadPaid(lead);
 
-  if (stagePaid) {
+  if (leadPaid) {
     // Jika sudah lunas dan ada catatan pembayaran tertaut, pakai total uang masuk tertaut
     // (tetapi tidak lebih kecil dari totalValue bila ada pembayaran gabungan).
     const paidAmount = hasLinkedPaid ? linkedPaidAmount : totalValue;
@@ -151,10 +164,13 @@ export function matchesSalesTab(
   if (tab === "semua") return true;
   if (tab === "gagal") return lead.stage === "lost";
   if (lead.stage === "lost") return false;
-  if (tab === "purna_jual") return isStagePaid(lead.stage);
+  const paid = isLeadPaid(lead);
   const prog = computeLeadPaymentProgress(lead, payments);
+  if (tab === "purna_jual") {
+    return paid || isStagePaid(lead.stage);
+  }
   if (tab === "tagihan") {
-    return lead.stage === "won" || prog.state === "dp";
+    return (isStageClosed(lead.stage) && !paid) || prog.state === "dp";
   }
   // tab === "prospek"
   return !isStageClosed(lead.stage) && prog.state !== "dp";

@@ -25,7 +25,7 @@ export default async function AsetBaruPage() {
       </div>
       <GuideBox code="APP-10" section="Aset" />
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <AssetForm today={todayJakarta()} people={(people ?? []) as { id: string; full_name: string }[]} />
+        <AssetForm today={todayJakarta()} employeeId={me.id} people={(people ?? []) as { id: string; full_name: string }[]} />
       </div>
       <Link href="/aset" className="text-sm font-medium text-brand-700 hover:underline">
         ← Daftar aset

@@ -64,3 +64,5 @@ scripts/sekali-jalan/2026-11-06-backup-kpi.json
 /Microsoft/
 /Tugas terlambat/
 /gemini export/
+/procedures-dump.json
+/ekspor-prosedur.mjs

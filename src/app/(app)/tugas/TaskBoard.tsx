@@ -7,6 +7,7 @@ import { checklistProgress } from "@/lib/task-checklist";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Highlight from "@/components/Highlight";
+import { useWorkTimer } from "@/components/WorkTimerProvider";
 import type { Employee } from "@/lib/auth";
 import { formatHours } from "@/lib/ats";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -30,11 +31,13 @@ import {
   type TaskStatus,
 } from "@/lib/tasks";
 import {
+  defaultTaskLogActivity,
   formatCompactMinutes,
   groupLogsByTask,
   type TaskLogSummary,
   type TaskWorkLog,
 } from "@/lib/task-logs";
+import type { ModuleAttachmentRow } from "@/lib/module-attachments";
 import { deleteTask, updateTaskStatus } from "./actions";
 import BulkBar from "./BulkBar";
 import BulkTaskSheet from "./BulkTaskSheet";
@@ -68,6 +71,7 @@ const VIEWS: { key: Filters["view"]; label: string }[] = [
 type Props = {
   tasks: Task[];
   workLogs: TaskWorkLog[];
+  workLogAttachments?: Record<string, ModuleAttachmentRow[]>;
   notes: TaskNote[];
   reminders: { task_id: string; remind_at: string }[];
   employees: EmployeeLite[];
@@ -134,6 +138,9 @@ export default function TaskBoard(props: Props) {
 
   const [tasks, setTasks] = useState<Task[]>(props.tasks);
   const [workLogs, setWorkLogs] = useState<TaskWorkLog[]>(props.workLogs);
+  const [logAttachments, setLogAttachments] = useState<Record<string, ModuleAttachmentRow[]>>(
+    () => props.workLogAttachments ?? {},
+  );
   const [notesByTask, setNotesByTask] = useState(() => {
     const map = new Map<string, TaskNote[]>();
     for (const n of props.notes) map.set(n.task_id, [...(map.get(n.task_id) ?? []), n]);
@@ -183,6 +190,24 @@ export default function TaskBoard(props: Props) {
 
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const { timer: activeTimer, start: startWorkTimer, openFinish: openFinishTimer } = useWorkTimer();
+
+  const timerStateOf = (taskId: string): "none" | "running" | "paused" => {
+    if (activeTimer?.task_id !== taskId) return "none";
+    return activeTimer.running_since ? "running" : "paused";
+  };
+
+  const handleTaskTimer = (t: Task) => {
+    if (activeTimer?.task_id === t.id) {
+      openFinishTimer();
+      return;
+    }
+    void startWorkTimer({
+      activity: defaultTaskLogActivity(t),
+      taskId: t.id,
+      kpiItemId: t.kpi_item_id ?? null,
+    });
+  };
 
   const nameOf = useMemo(() => {
     const map = new Map(employees.map((e) => [e.id, e.full_name]));
@@ -406,8 +431,11 @@ export default function TaskBoard(props: Props) {
     setTasks((ts) => ts.filter((t) => !gone.has(t.id)));
   }, []);
 
-  const handleQuickLogSaved = (log: TaskWorkLog, msg: string) => {
+  const handleQuickLogSaved = (log: TaskWorkLog, msg: string, attachments?: ModuleAttachmentRow[]) => {
     setWorkLogs((prev) => [log, ...prev]);
+    if (attachments && attachments.length > 0) {
+      setLogAttachments((prev) => ({ ...prev, [log.id]: attachments }));
+    }
     if (log.task_id) setFlashTaskId(log.task_id);
     setQuickLogTask(null);
     setDonePromptTask(null);
@@ -782,6 +810,8 @@ export default function TaskBoard(props: Props) {
                     onChangeStatus={(s) => changeStatus(t, s)}
                     onOpenDetail={() => setDetailTaskId(t.id)}
                     onOpenQuickLog={() => setQuickLogTask(t)}
+                    timerState={timerStateOf(t.id)}
+                    onTimerClick={() => handleTaskTimer(t)}
                   />
                 ))}
               </div>
@@ -825,6 +855,8 @@ export default function TaskBoard(props: Props) {
                       onChangeStatus={(s) => changeStatus(t, s)}
                       onOpenDetail={() => setDetailTaskId(t.id)}
                       onOpenQuickLog={() => setQuickLogTask(t)}
+                      timerState={timerStateOf(t.id)}
+                      onTimerClick={() => handleTaskTimer(t)}
                     />
                   ))}
                   {col.length === 0 && (
@@ -862,6 +894,8 @@ export default function TaskBoard(props: Props) {
                 onChangeStatus={(s) => changeStatus(t, s)}
                 onOpenDetail={() => setDetailTaskId(t.id)}
                 onOpenQuickLog={() => setQuickLogTask(t)}
+                timerState={timerStateOf(t.id)}
+                onTimerClick={() => handleTaskTimer(t)}
               />
             )}
           />
@@ -871,6 +905,7 @@ export default function TaskBoard(props: Props) {
       {/* Panel Detail Samping (Slide-over) */}
       {detailTask && (
         <TaskDetailDrawer
+          key={detailTask.id}
           task={detailTask}
           notes={notesByTask.get(detailTask.id) ?? []}
           reminder={reminders.get(detailTask.id) ?? null}
@@ -884,6 +919,7 @@ export default function TaskBoard(props: Props) {
           programName={programName}
           kpiInfo={kpiInfo}
           kpis={kpis}
+          attachmentsByLog={logAttachments}
           onClose={() => setDetailTaskId(null)}
           onChangeStatus={changeStatus}
           onTaskChange={(updated) => setTasks((ts) => ts.map((t) => (t.id === updated.id ? updated : t)))}
@@ -907,6 +943,7 @@ export default function TaskBoard(props: Props) {
         <QuickTaskLogModal
           task={quickLogTask}
           today={today}
+          employeeId={me.id}
           onClose={() => setQuickLogTask(null)}
           onSaved={handleQuickLogSaved}
         />
@@ -1016,6 +1053,8 @@ function TaskListRow({
   onChangeStatus,
   onOpenDetail,
   onOpenQuickLog,
+  timerState,
+  onTimerClick,
 }: {
   task: Task;
   notesCount: number;
@@ -1033,6 +1072,8 @@ function TaskListRow({
   onChangeStatus: (s: TaskStatus) => void;
   onOpenDetail: () => void;
   onOpenQuickLog: () => void;
+  timerState: "none" | "running" | "paused";
+  onTimerClick: () => void;
 }) {
   const overdue = isOverdue(task, today);
   const editable = canEditTask(task, me);
@@ -1172,17 +1213,40 @@ function TaskListRow({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenQuickLog();
-          }}
-          title="Catat Log Kerja (ATS) untuk tugas ini"
-          className="rounded-lg border border-brand-600/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-brand-800 transition-colors hover:border-brand-700 hover:bg-brand-700 hover:text-white"
-        >
-          + Log
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onTimerClick();
+            }}
+            title={
+              timerState === "running"
+                ? "Timer sedang berjalan — klik untuk selesai & simpan"
+                : timerState === "paused"
+                  ? "Timer dijeda — klik untuk selesai & simpan"
+                  : "Mulai Timer Kerja untuk tugas ini"
+            }
+            className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${
+              timerState !== "none"
+                ? "border-amber-400 bg-amber-100 text-amber-950 hover:bg-amber-200"
+                : "border-slate-200 bg-white text-slate-700 hover:border-brand-600 hover:text-brand-800"
+            }`}
+          >
+            {timerState === "running" ? "⏱ Aktif" : timerState === "paused" ? "⏸ Dijeda" : "▶ Timer"}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenQuickLog();
+            }}
+            title="Catat Log Kerja (ATS) untuk tugas ini"
+            className="rounded-lg border border-brand-600/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-brand-800 transition-colors hover:border-brand-700 hover:bg-brand-700 hover:text-white"
+          >
+            + Log
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -1205,6 +1269,8 @@ function KanbanCard({
   onChangeStatus,
   onOpenDetail,
   onOpenQuickLog,
+  timerState,
+  onTimerClick,
 }: {
   task: Task;
   notesCount: number;
@@ -1220,6 +1286,8 @@ function KanbanCard({
   onChangeStatus: (s: TaskStatus) => void;
   onOpenDetail: () => void;
   onOpenQuickLog: () => void;
+  timerState: "none" | "running" | "paused";
+  onTimerClick: () => void;
 }) {
   const overdue = isOverdue(task, today);
   const editable = canEditTask(task, me);
@@ -1304,13 +1372,27 @@ function KanbanCard({
             {STATUS_LABEL[task.status]}
           </span>
         )}
-        <button
-          type="button"
-          onClick={onOpenQuickLog}
-          className="rounded-md border border-brand-600/40 bg-white px-2 py-0.5 text-[11px] font-semibold text-brand-800 hover:bg-brand-700 hover:text-white"
-        >
-          + Log
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onTimerClick}
+            title={timerState !== "none" ? "Timer aktif — klik untuk selesai & simpan" : "Mulai Timer Kerja"}
+            className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+              timerState !== "none"
+                ? "border-amber-400 bg-amber-100 text-amber-950 hover:bg-amber-200"
+                : "border-slate-200 bg-white text-slate-700 hover:border-brand-600 hover:text-brand-800"
+            }`}
+          >
+            {timerState === "running" ? "⏱ Aktif" : timerState === "paused" ? "⏸ Dijeda" : "▶ Timer"}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenQuickLog}
+            className="rounded-md border border-brand-600/40 bg-white px-2 py-0.5 text-[11px] font-semibold text-brand-800 hover:bg-brand-700 hover:text-white"
+          >
+            + Log
+          </button>
+        </div>
       </div>
     </article>
   );

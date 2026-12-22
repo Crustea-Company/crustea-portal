@@ -3,12 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
+import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { formatHours } from "@/lib/ats";
 import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
 import { achievement, formatWeeks, type KpiItem, type KpiRealization, type Quarter } from "@/lib/kpi";
 import type { KpiActivitySummary } from "@/lib/kpi-activity";
+import {
+  formItemsToModuleAttachments,
+  moduleAttachmentsToFormItems,
+  type ModuleAttachmentRow,
+} from "@/lib/module-attachments";
 import { STATUS_LABEL, STATUS_STYLE } from "@/lib/tasks";
-import { setKpiRealization, updateKpiItem } from "./actions";
+import { saveKpiAttachments, setKpiRealization, updateKpiItem } from "./actions";
 import KpiItemForm, { type KpiFormOptions } from "./KpiItemForm";
 
 const qLabel = (q: Quarter) => `Q${q.quarter} ${q.year}`;
@@ -40,6 +47,8 @@ export default function KpiItemRow({
   real,
   history,
   activity,
+  employeeId,
+  attachments = [],
 }: {
   item: KpiItem;
   isMine: boolean;
@@ -51,6 +60,8 @@ export default function KpiItemRow({
   real: KpiRealization | null; // realisasi kuartal yang dilihat
   history: KpiRealization[]; // kuartal lain, terbaru dulu
   activity?: KpiActivitySummary;
+  employeeId: string;
+  attachments?: ModuleAttachmentRow[];
 }) {
   const router = useRouter();
   const [editItemOpen, setEditItemOpen] = useState(false);
@@ -85,6 +96,10 @@ export default function KpiItemRow({
   const [draftNote, setDraftNote] = useState(item.realization_note ?? "");
   const [draftValue, setDraftValue] = useState(initialRealValue);
   const [draftRealNote, setDraftRealNote] = useState(initialRealNote);
+  const [draftAttachments, setDraftAttachments] = useState<AttachmentItem[]>(() =>
+    moduleAttachmentsToFormItems(attachments, employeeId),
+  );
+  const [uploading, setUploading] = useState(false);
 
   const unit = item.target_unit ? ` ${item.target_unit}` : "";
   const p = real ? achievement(real.value, item.target_value) : null;
@@ -102,6 +117,7 @@ export default function KpiItemRow({
     setDraftNote(item.realization_note ?? "");
     setDraftValue(real && !real.auto ? String(real.value) : "");
     setDraftRealNote(real && !real.auto ? (real.note ?? "") : "");
+    setDraftAttachments(moduleAttachmentsToFormItems(attachments, employeeId));
     setUpdateOpen(true);
   }
 
@@ -139,7 +155,19 @@ export default function KpiItemRow({
     const realChanged = parsedVal !== prevManualVal || trimmedRealNote !== prevManualNote;
     const itemChanged = draftDone !== item.is_done || trimmedNote !== (item.realization_note ?? "").trim();
 
-    if (!realChanged && !itemChanged) {
+    const nextAttInputs = formItemsToModuleAttachments(draftAttachments);
+    const sigOf = (list: { kind: string; drive_upload_id?: string | null; url?: string | null }[]) =>
+      list
+        .map((x) => (x.kind === "gdrive" ? `g:${x.drive_upload_id ?? ""}` : `l:${(x.url ?? "").trim()}`))
+        .join("|");
+    const attChanged = sigOf(nextAttInputs) !== sigOf(attachments);
+
+    if (uploading) {
+      setError("Tunggu proses unggah file selesai terlebih dahulu.");
+      return;
+    }
+
+    if (!realChanged && !itemChanged && !attChanged) {
       setUpdateOpen(false);
       return;
     }
@@ -157,6 +185,13 @@ export default function KpiItemRow({
       if (!r2.ok) {
         setPending(false);
         return setError(r2.message);
+      }
+    }
+    if (attChanged) {
+      const r3 = await saveKpiAttachments(item.id, nextAttInputs);
+      if (!r3.ok) {
+        setPending(false);
+        return setError(r3.message);
       }
     }
     setPending(false);
@@ -392,12 +427,21 @@ export default function KpiItemRow({
               </div>
             )}
 
-            {/* Catatan umum item */}
+            {/* Catatan umum item & lampiran bukti */}
             {item.realization_note && !updateOpen && (
               <p className="mt-2 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-700">
                 <span className="font-semibold text-slate-800">Catatan: </span>
                 {item.realization_note}
               </p>
+            )}
+            {attachments.length > 0 && !updateOpen && (
+              <div className="mt-2">
+                <ModuleAttachmentList
+                  attachments={attachments}
+                  folderHref={`/kpi/${item.id}/lampiran`}
+                  compact
+                />
+              </div>
             )}
 
             {/* Riwayat kuartal lain & info pembaruan terakhir */}
@@ -548,6 +592,19 @@ export default function KpiItemRow({
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
               />
             </label>
+
+            <div className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+              <span>
+                Lampiran file bukti KPI <span className="font-normal text-slate-500">(opsional · foto/PDF/Office/video ke Drive atau link)</span>
+              </span>
+              <FileOrLinkInput
+                compact
+                items={draftAttachments}
+                onChange={setDraftAttachments}
+                onUploadingChange={setUploading}
+                uploadContext={{ module: "kpi", purpose: "proof", employeeId }}
+              />
+            </div>
           </div>
 
           {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
@@ -555,10 +612,10 @@ export default function KpiItemRow({
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
             <button
               type="submit"
-              disabled={pending}
+              disabled={pending || uploading}
               className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-800 disabled:opacity-60"
             >
-              {pending ? "Menyimpan..." : "Simpan perubahan"}
+              {pending ? "Menyimpan..." : uploading ? "Menunggu unggahan..." : "Simpan perubahan"}
             </button>
             <button
               type="button"

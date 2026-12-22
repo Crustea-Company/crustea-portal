@@ -2,8 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
+import {
+  formItemsToModuleAttachments,
+  moduleAttachmentsToFormItems,
+  type ModuleAttachmentInput,
+  type ModuleAttachmentRow,
+} from "@/lib/module-attachments";
 import { CONDITION_LABEL, PAID_BY_LABEL, type Condition, type PaidBy, type Shipment, type ShipmentStage } from "@/lib/shipments";
 import { addShipmentNote, changeShipmentStage, deleteShipment } from "../actions";
 
@@ -17,10 +24,25 @@ const DANGER = "rounded-lg border border-red-300 bg-white px-4 py-2.5 text-sm fo
 
 type Rights = { finance: boolean; own: boolean; manage: boolean };
 
-export default function StagePanel({ s, rights, today }: { s: Shipment; rights: Rights; today: string }) {
+export default function StagePanel({
+  s,
+  rights,
+  today,
+  employeeId,
+  handoverAttachments,
+  notaAttachments,
+}: {
+  s: Shipment;
+  rights: Rights;
+  today: string;
+  employeeId: string;
+  handoverAttachments: ModuleAttachmentRow[];
+  notaAttachments: ModuleAttachmentRow[];
+}) {
   const router = useRouter();
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [option, setOption] = useState<number | null>(s.chosen_option ?? (s.options.length === 1 ? 0 : null));
   const [courier, setCourier] = useState(s.courier ?? "");
@@ -29,17 +51,26 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
   const [recvDate, setRecvDate] = useState(today);
   const [recvTime, setRecvTime] = useState("");
   const [condition, setCondition] = useState<Condition>("good");
-  const [handover, setHandover] = useState(s.handover_url ?? "");
-  const [nota, setNota] = useState(s.nota_url ?? "");
+  const [handoverItems, setHandoverItems] = useState<AttachmentItem[]>(() =>
+    moduleAttachmentsToFormItems(handoverAttachments, employeeId, s.handover_url),
+  );
+  const [notaItems, setNotaItems] = useState<AttachmentItem[]>(() =>
+    moduleAttachmentsToFormItems(notaAttachments, employeeId, s.nota_url),
+  );
   const [paidBy, setPaidBy] = useState<PaidBy | "">(s.paid_by ?? "");
   const [payer, setPayer] = useState(s.payer_name ?? "");
   const [cost, setCost] = useState(s.shipping_cost ?? 0);
   const [extra, setExtra] = useState(s.extra_cost ?? 0);
 
-  async function run(to: ShipmentStage, data: Record<string, unknown> | null = null) {
+  async function run(
+    to: ShipmentStage,
+    data: Record<string, unknown> | null = null,
+    attachments?: ModuleAttachmentInput[],
+  ) {
     setError("");
+    if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
     setPending(true);
-    const res = await changeShipmentStage(s.id, to, note, data);
+    const res = await changeShipmentStage(s.id, to, note, data, attachments);
     setPending(false);
     if (!res.ok) return setError(res.message);
     setNote("");
@@ -118,6 +149,11 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
               ? "Ongkir ditanggung customer — tidak perlu persetujuan F&A. Informasikan biaya ongkir ke Sales/customer, lalu lanjut booking ekspedisi (target SLA 1×24 jam) dan catat nomor resi."
               : "Minta resi dari ekspedisi untuk pembayaran oleh F&A (target booking 1×24 jam)."}
           </p>
+          {s.lead_id && (
+            <p className="rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-900">
+              Begitu <strong>No. resi</strong> disimpan, <strong>Order Owner (Sales)</strong> otomatis mendapat notifikasi untuk meneruskan resi ke customer (SLA ≤ 4 jam kerja).
+            </p>
+          )}
           {s.items.some((it) => !it.stock_move_id && it.stock_item_id && (it.deduct_stock || !!s.lead_id)) && (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
               Saat ditandai <span className="font-semibold">Sudah dikirim</span>, stok untuk barang yang tertaut{" "}
@@ -153,12 +189,17 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
               </select>
             </label>
           </div>
-          <label className={labelClass}>
+          <div className={labelClass}>
             <span>
-              Link bukti serah terima <span className={hintClass}>(foto / dokumen di Drive)</span>
+              Bukti serah terima <span className={hintClass}>(unggah foto/PDF/video atau tempel link)</span>
             </span>
-            <input type="url" value={handover} onChange={(e) => setHandover(e.target.value)} placeholder="https://" className={inputClass} />
-          </label>
+            <FileOrLinkInput
+              items={handoverItems}
+              onChange={setHandoverItems}
+              onUploadingChange={setUploading}
+              uploadContext={{ module: "shipment", purpose: "handover", employeeId }}
+            />
+          </div>
           {s.items.some((it) => it.asset_id) && (
             <p className="text-xs text-slate-600">
               Aset Crustea di kiriman ini otomatis pindah ke lokasi &amp; penerima yang tercatat. Aset berstatus Terdaftar
@@ -191,13 +232,22 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
               <input type="text" value={payer} onChange={(e) => setPayer(e.target.value)} className={inputClass} />
             </label>
           )}
-          <label className={labelClass}>
+          <div className={labelClass}>
             <span>
-              Link nota / resi pembayaran{" "}
-              {paidBy === "customer" && <span className={hintClass}>(opsional bila ongkir ditanggung customer)</span>}
+              Nota / resi pembayaran{" "}
+              {paidBy === "customer" ? (
+                <span className={hintClass}>(opsional bila ongkir ditanggung customer)</span>
+              ) : (
+                <span className={hintClass}>(khusus pengelola pengiriman · unggah foto/PDF atau tempel link)</span>
+              )}
             </span>
-            <input type="url" value={nota} onChange={(e) => setNota(e.target.value)} placeholder="https://" className={inputClass} />
-          </label>
+            <FileOrLinkInput
+              items={notaItems}
+              onChange={setNotaItems}
+              onUploadingChange={setUploading}
+              uploadContext={{ module: "shipment", purpose: "nota", employeeId }}
+            />
+          </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className={labelClass}>
               <label htmlFor="ship-cost">Ongkir akhir (Rp)</label>
@@ -239,8 +289,14 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
         {st === "in_transit" && rights.own && (
           <button
             type="button"
-            disabled={pending}
-            onClick={() => run("received", { received_on: recvDate, received_time: recvTime, condition, handover_url: handover })}
+            disabled={pending || uploading}
+            onClick={() =>
+              run(
+                "received",
+                { received_on: recvDate, received_time: recvTime, condition },
+                formItemsToModuleAttachments(handoverItems),
+              )
+            }
             className={PRIMARY}
           >
             Tandai diterima
@@ -249,8 +305,14 @@ export default function StagePanel({ s, rights, today }: { s: Shipment; rights: 
         {st === "received" && rights.manage && (
           <button
             type="button"
-            disabled={pending}
-            onClick={() => run("done", { nota_url: nota, paid_by: paidBy, payer_name: payer, shipping_cost: cost, extra_cost: extra })}
+            disabled={pending || uploading}
+            onClick={() =>
+              run(
+                "done",
+                { paid_by: paidBy, payer_name: payer, shipping_cost: cost, extra_cost: extra },
+                formItemsToModuleAttachments(notaItems),
+              )
+            }
             className={PRIMARY}
           >
             {paidBy === "customer" ? "Selesai (ongkir customer)" : "Selesai: nota lengkap"}

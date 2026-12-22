@@ -8,7 +8,18 @@ import { quarterOf } from "@/lib/kpi";
 import { canReviewRequests } from "@/lib/requests";
 import { LEAD_COLUMNS, LEAD_SOURCES, MAX_LEAD_ITEMS, isLeadLocked, toLead, type Lead, type LeadInput, type LeadStage } from "@/lib/sales";
 import {
+  hasPondSpecs,
+  isDataConsentStatus,
+  isOrderChannel,
+  normalizeOnboardingChecks,
+  normalizePondSpecs,
+  type BenefitStatus,
+  type OnboardingChecks,
+  type OnboardingKey,
+} from "@/lib/sales-order";
+import {
   canRecordSalesPayment,
+  canSettleLead,
   formatLeadPaymentDescription,
 } from "@/lib/sales-payments";
 import { rowValues, sameValue, type ApplyResult, type RowValues } from "@/lib/bulk-sheet";
@@ -32,7 +43,7 @@ export async function saveLead(input: LeadInput, id: string | null): Promise<Res
   const me = await getCurrentEmployee();
   if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
 
-  const row = {
+  const baseRow = {
     lead_date: input.lead_date,
     source: input.source,
     referral_code: input.referral_code.trim().toUpperCase() || null,
@@ -44,30 +55,105 @@ export async function saveLead(input: LeadInput, id: string | null): Promise<Res
     sales_id: input.sales_id || me.id,
     notes: input.notes.trim() || null,
   };
-  if (!(row.source in LEAD_SOURCES)) return { ok: false, message: "Pilih sumber lead." };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(row.lead_date)) return { ok: false, message: "Tanggal lead masuk belum diisi." };
-  if (row.lead_date > todayJakarta()) return { ok: false, message: "Tanggal lead masuk tidak boleh di masa depan." };
-  if (!row.customer) return { ok: false, message: "Nama customer belum diisi." };
-  if (row.source === "referral" && !row.referral_code) return { ok: false, message: "Lead dari referral wajib diisi kode referralnya." };
-  if (row.items.length === 0) return { ok: false, message: "Isi minimal satu produk." };
-  if (row.items.length > MAX_LEAD_ITEMS) return { ok: false, message: `Maksimal ${MAX_LEAD_ITEMS} produk per lead.` };
-  for (const [i, it] of row.items.entries()) {
+  if (!(baseRow.source in LEAD_SOURCES)) return { ok: false, message: "Pilih sumber lead." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(baseRow.lead_date)) return { ok: false, message: "Tanggal lead masuk belum diisi." };
+  if (baseRow.lead_date > todayJakarta()) return { ok: false, message: "Tanggal lead masuk tidak boleh di masa depan." };
+  if (!baseRow.customer) return { ok: false, message: "Nama customer belum diisi." };
+  if (baseRow.source === "referral" && !baseRow.referral_code) return { ok: false, message: "Lead dari referral wajib diisi kode referralnya." };
+  if (baseRow.items.length === 0) return { ok: false, message: "Isi minimal satu produk." };
+  if (baseRow.items.length > MAX_LEAD_ITEMS) return { ok: false, message: `Maksimal ${MAX_LEAD_ITEMS} produk per lead.` };
+  for (const [i, it] of baseRow.items.entries()) {
     if (!Number.isSafeInteger(it.units) || it.units < 1) return { ok: false, message: `Produk ${i + 1}: jumlah unit minimal 1.` };
     if (!Number.isSafeInteger(it.value) || it.value < 0) return { ok: false, message: `Produk ${i + 1}: nilai tidak valid.` };
   }
 
-  const supabase = await createClient();
-  if (id) {
-    const { data, error } = await supabase.from("sales_leads").update(row).eq("id", id).select("id");
-    if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
-    if (!data?.length) return { ok: false, message: "Anda tidak boleh mengubah lead ini." };
-    revalidateLead(id);
-    return { ok: true, id };
+  // Field tambahan Paket A (migrasi 110). Hanya disertakan bila dikirim form (impor Excel lama tidak mengirimnya).
+  const hasExtraPayload =
+    input.order_channel !== undefined ||
+    input.project_id !== undefined ||
+    input.pond_specs !== undefined ||
+    input.data_consent_status !== undefined;
+
+  const extraRow: Record<string, unknown> = {};
+  if (hasExtraPayload) {
+    const channel = isOrderChannel(input.order_channel) ? input.order_channel : "direct";
+    const consentStatus = isDataConsentStatus(input.data_consent_status) ? input.data_consent_status : "pending";
+    const consentAt = input.data_consent_at?.trim() || null;
+    if (consentAt && !/^\d{4}-\d{2}-\d{2}$/.test(consentAt)) {
+      return { ok: false, message: "Tanggal persetujuan data tidak valid." };
+    }
+    extraRow.order_channel = channel;
+    extraRow.project_id = input.project_id?.trim() || null;
+    extraRow.pond_specs = normalizePondSpecs(input.pond_specs);
+    extraRow.data_consent_status = consentStatus;
+    extraRow.data_consent_at = consentStatus === "pending" ? null : consentAt;
+    extraRow.data_consent_note = input.data_consent_note?.trim() || null;
   }
-  const { data, error } = await supabase.from("sales_leads").insert(row).select("id").single();
+
+  const row = { ...baseRow, ...extraRow };
+  const supabase = await createClient();
+
+  const runWrite = async (payload: Record<string, unknown>) =>
+    id
+      ? await supabase.from("sales_leads").update(payload).eq("id", id).select("id")
+      : await supabase.from("sales_leads").insert(payload).select("id");
+
+  let { data, error } = await runWrite(row);
+
+  // Bila migrasi 110 belum dijalankan dan pengguna tidak mengisi data baru apa pun, fallback simpan kolom dasar saja.
+  if (error && error.code === "42703" && hasExtraPayload) {
+    const usedNewData =
+      extraRow.order_channel !== "direct" ||
+      extraRow.project_id !== null ||
+      hasPondSpecs(extraRow.pond_specs as Record<string, string>) ||
+      extraRow.data_consent_status !== "pending";
+    if (usedNewData) {
+      return {
+        ok: false,
+        message: "Kolom Jalur Order / Data Teknis / UU PDP belum tersedia di database. Jalankan migrasi 110 di Supabase terlebih dahulu.",
+      };
+    }
+    const retry = await runWrite(baseRow);
+    data = retry.data;
+    error = retry.error;
+  }
+
   if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
-  revalidateLead(data.id as string);
-  return { ok: true, id: data.id as string };
+  if (!data?.length) return { ok: false, message: id ? "Anda tidak boleh mengubah lead ini." : "Gagal menyimpan lead." };
+  const savedId = (id ?? data[0].id) as string;
+  revalidateLead(savedId);
+  return { ok: true, id: savedId };
+}
+
+// Catat / batalkan progres cek Onboarding H+1, H+7, H+30, atau Akhir Siklus (RPC update_lead_onboarding, migrasi 110).
+export async function saveLeadOnboarding(
+  leadId: string,
+  key: OnboardingKey,
+  done: boolean,
+  note: string,
+  benefitStatus: BenefitStatus | "" = "",
+): Promise<{ ok: true; checks: OnboardingChecks } | { ok: false; message: string }> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("update_lead_onboarding", {
+    p_id: leadId,
+    p_key: key,
+    p_done: done,
+    p_note: note.trim() || null,
+    p_benefit_status: benefitStatus || null,
+  });
+  if (error) {
+    if (error.code === "42883") {
+      return {
+        ok: false,
+        message: "Fitur cek Onboarding belum aktif di database. Jalankan migrasi 110 di Supabase terlebih dahulu.",
+      };
+    }
+    return { ok: false, message: error.message };
+  }
+  revalidateLead(leadId);
+  return { ok: true, checks: normalizeOnboardingChecks(data) };
 }
 
 export async function changeLeadStage(
@@ -90,9 +176,30 @@ export async function changeLeadStage(
 
 export async function addLeadNote(id: string, note: string, complaint: boolean): Promise<SimpleResult> {
   if (!note.trim()) return { ok: false, message: "Catatan kosong." };
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("add_lead_note", { p_id: id, p_note: note.trim(), p_complaint: complaint });
   if (error) return { ok: false, message: error.message };
+
+  if (note.includes("@")) {
+    const [{ loadActiveMentionPeople, dispatchCommentMentions }, leadRes] = await Promise.all([
+      import("@/lib/mentions-server"),
+      supabase.from("sales_leads").select("number, customer").eq("id", id).maybeSingle(),
+    ]);
+    const people = await loadActiveMentionPeople(supabase);
+    const ld = leadRes.data as { number: string | null; customer: string } | null;
+    await dispatchCommentMentions(supabase, {
+      text: note.trim(),
+      allowedPeople: people,
+      actorId: me.id,
+      module: "penjualan",
+      recordTitle: ld ? `${ld.number ? `${ld.number} · ` : ""}${ld.customer}` : "Lead penjualan",
+      link: `/penjualan/${id}`,
+      isPrivate: false,
+    });
+  }
+
   revalidateLead(id);
   return { ok: true };
 }
@@ -329,7 +436,7 @@ export async function saveLeadPayments(
       autoSettledAmount = remaining;
     }
 
-    if (lead.stage === "won") {
+    if (canSettleLead(lead)) {
       const note = autoSettledAmount > 0 ? "Pelunasan sisa otomatis dicatat ke pendapatan KPI." : null;
       const { error: stageErr } = await supabase.rpc("change_lead_stage", {
         p_id: leadId,
@@ -364,16 +471,23 @@ export async function markLeadPaidWithSync(
 
   const supabase = await createClient();
   const [leadRes, linksRes, resolveAlloc] = await Promise.all([
-    supabase.from("sales_leads").select("id, number, customer, stage, value").eq("id", leadId).maybeSingle(),
+    supabase.from("sales_leads").select("id, number, customer, stage, value, paid_on").eq("id", leadId).maybeSingle(),
     supabase.from("revenue_leads").select("revenue:revenues(amount, status)").eq("lead_id", leadId),
     loadSalesAllocationResolver(supabase),
   ]);
   if (leadRes.error || !leadRes.data) {
     return { ok: false, message: leadRes.error?.message ?? "Lead tidak ditemukan." };
   }
-  const lead = leadRes.data as { id: string; number: string; customer: string; stage: LeadStage; value: number };
-  if (lead.stage !== "won") {
-    return { ok: false, message: "Hanya penjualan di tahap Closing (Sales Order) yang bisa ditandai Lunas." };
+  const lead = leadRes.data as {
+    id: string;
+    number: string;
+    customer: string;
+    stage: LeadStage;
+    value: number;
+    paid_on: string | null;
+  };
+  if (!canSettleLead(lead)) {
+    return { ok: false, message: "Penjualan ini sudah lunas atau belum masuk tahap Closing (Sales Order)." };
   }
 
   const paidRows = ((linksRes.data ?? []) as unknown as { revenue: { amount: number; status: string } | null }[])
