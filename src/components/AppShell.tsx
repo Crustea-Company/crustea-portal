@@ -8,11 +8,13 @@ import NavLinks, { Icon } from "./NavLinks";
 import NotificationBell from "./NotificationBell";
 import PushPrompt from "./PushPrompt";
 import StickyHeader from "./StickyHeader";
+import { RolePreviewBanner, RolePreviewSidebarControl } from "./RolePreviewSwitcher";
 import { WorkTimerBar } from "./WorkTimerProvider";
 import { clearAllDrafts } from "@/lib/draft-storage";
 import { pathMatches, resolvePageTitle, type IconName } from "@/lib/navigation";
 import { forgetThisDevice } from "@/lib/push-client";
 import { removePushSubscription } from "@/app/(app)/push-actions";
+import type { PreviewRoleKey } from "@/lib/role-preview";
 
 const ROLE_LABEL: Record<string, string> = {
   admin: "Admin",
@@ -47,6 +49,8 @@ export default function AppShell({
   fullName,
   role,
   isAdmin,
+  isRealAdmin,
+  activePreviewKey,
   canSeeReview,
   canReviewFeedback,
   pushKey,
@@ -56,6 +60,8 @@ export default function AppShell({
   fullName: string;
   role: string;
   isAdmin: boolean;
+  isRealAdmin: boolean;
+  activePreviewKey: PreviewRoleKey | null;
   canSeeReview: boolean;
   canReviewFeedback: boolean;
   pushKey: string | null; // kunci publik notifikasi perangkat (VAPID), null = belum diatur
@@ -160,6 +166,7 @@ export default function AppShell({
       </div>
 
       <div className="border-t border-slate-200 px-3 py-3">
+        {isRealAdmin && <RolePreviewSidebarControl activePreviewKey={activePreviewKey} />}
         <Link href="/profil" className="block rounded-xl px-3 pb-2 pt-1 hover:bg-slate-100">
           <p className="truncate text-sm font-semibold text-slate-900">{fullName}</p>
           <p className="text-xs text-slate-500">{ROLE_LABEL[role] ?? role} · Profil & slip gaji</p>
@@ -245,6 +252,7 @@ export default function AppShell({
             <span className="hidden text-sm text-slate-600 md:inline">{fullName}</span>
             <NotificationBell pushKey={pushKey} />
           </div>
+          {isRealAdmin && <RolePreviewBanner activePreviewKey={activePreviewKey} />}
           <WorkTimerBar today={today} />
         </StickyHeader>
         <div key={pathname} className="anim-page-in">

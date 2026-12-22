@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCurrentEmployee } from "@/lib/auth";
+import { getActivePreviewRole, getCurrentEmployee, getRealCurrentEmployee } from "@/lib/auth";
 import AppShell from "@/components/AppShell";
 import { WorkTimerProvider } from "@/components/WorkTimerProvider";
 import { canSeeAllRequests } from "@/lib/requests";
@@ -15,8 +15,12 @@ export default async function AppLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const employee = await getCurrentEmployee();
-  if (!employee) redirect("/akses-ditolak");
+  const [realEmployee, employee, activePreview] = await Promise.all([
+    getRealCurrentEmployee(),
+    getCurrentEmployee(),
+    getActivePreviewRole(),
+  ]);
+  if (!realEmployee || !employee) redirect("/akses-ditolak");
 
   const supabase = await createClient();
   const activeTimer = await loadActiveWorkTimer(supabase, employee.id);
@@ -28,6 +32,8 @@ export default async function AppLayout({
         fullName={employee.full_name}
         role={employee.app_role}
         isAdmin={employee.app_role === "admin"}
+        isRealAdmin={realEmployee.app_role === "admin"}
+        activePreviewKey={activePreview?.key ?? null}
         canSeeReview={canSeeAllRequests(employee)}
         canReviewFeedback={isFeedbackReviewer(employee)}
         pushKey={pushPublicKey()}

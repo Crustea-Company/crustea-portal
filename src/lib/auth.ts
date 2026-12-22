@@ -1,5 +1,12 @@
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import {
+  PREVIEW_ROLE_COOKIE,
+  applyPreviewRole,
+  parsePreviewRole,
+  type PreviewRoleConfig,
+} from "@/lib/role-preview";
 
 export type Employee = {
   id: string;
@@ -12,13 +19,9 @@ export type Employee = {
   ats_required: boolean;
 };
 
-// Mengembalikan data karyawan yang sedang login, atau null kalau
-// emailnya tidak terdaftar di tabel employees / tidak aktif.
-// Dibungkus cache() supaya hanya diambil sekali per permintaan halaman.
-// Satu permintaan ke database: email dibaca dari token login (diverifikasi di server, tanpa
-// bertanya ke Supabase), lalu dicocokkan seperti fungsi me(): email sama (huruf besar/kecil
-// diabaikan) dan karyawan aktif. RLS employees tetap hanya mengizinkan karyawan aktif membaca.
-export const getCurrentEmployee = cache(async (): Promise<Employee | null> => {
+// Mengembalikan data karyawan ASLI yang sedang login (tanpa pratinjau peran),
+// atau null kalau emailnya tidak terdaftar di tabel employees / tidak aktif.
+export const getRealCurrentEmployee = cache(async (): Promise<Employee | null> => {
   const supabase = await createClient();
 
   const { data: auth } = await supabase.auth.getClaims();
@@ -36,4 +39,24 @@ export const getCurrentEmployee = cache(async (): Promise<Employee | null> => {
     .maybeSingle();
 
   return (data as Employee | null) ?? null;
+});
+
+// Mengembalikan peran pratinjau yang sedang aktif (hanya berlaku bila akun asli adalah admin).
+export const getActivePreviewRole = cache(async (): Promise<PreviewRoleConfig | null> => {
+  const real = await getRealCurrentEmployee();
+  if (!real || real.app_role !== "admin") return null;
+  const cookieStore = await cookies();
+  return parsePreviewRole(cookieStore.get(PREVIEW_ROLE_COOKIE)?.value);
+});
+
+// Mengembalikan data karyawan aktif. Khusus Admin yang sedang mengaktifkan mode "Lihat sebagai",
+// dept_code dan app_role disesuaikan dengan peran pratinjau agar seluruh menu & halaman
+// tampil persis seperti yang dilihat peran tersebut.
+export const getCurrentEmployee = cache(async (): Promise<Employee | null> => {
+  const real = await getRealCurrentEmployee();
+  if (!real) return null;
+  if (real.app_role !== "admin") return real;
+
+  const cookieStore = await cookies();
+  return applyPreviewRole(real, cookieStore.get(PREVIEW_ROLE_COOKIE)?.value);
 });
