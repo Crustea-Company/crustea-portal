@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { PRODUCT_TYPE_LABEL, type Product, type ProductType } from "@/lib/commission";
 import { newProductVersion, saveProduct, type ProductInput } from "./actions";
@@ -89,16 +90,20 @@ export default function ProductEditor({ product, today }: { product: Product | n
         Nama produk
         <input type="text" required value={form.name} onChange={(e) => set({ name: e.target.value })} className={inputClass} />
       </label>
-      <label className={labelClass}>
-        Tipe
-        <select value={form.type} onChange={(e) => set({ type: e.target.value as ProductType })} className={inputClass}>
-          {(Object.entries(PRODUCT_TYPE_LABEL) as [ProductType, string][]).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className={labelClass}>
+        <span>Tipe</span>
+        <SearchableSelect
+          value={form.type}
+          onChange={(v) => set({ type: v as ProductType })}
+          searchable={false}
+          ariaLabel="Tipe"
+          className={inputClass}
+          options={(Object.entries(PRODUCT_TYPE_LABEL) as [ProductType, string][]).map(([k, v]) => ({
+            value: k,
+            label: v,
+          }))}
+        />
+      </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className={labelClass}>
           <span>Harga jual acuan (excl. VAT)</span>

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Highlight from "@/components/Highlight";
 import PicGroupCard from "@/components/PicGroupCard";
+import SearchableMultiSelect from "@/components/SearchableMultiSelect";
+import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { groupItemsByPic } from "@/lib/group-by-pic";
 import {
@@ -28,6 +30,7 @@ import {
   type Asset,
   type AssetCategory,
   type AssetTab,
+  type ProductOption,
 } from "@/lib/sales";
 import { normalizeText, searchTerms } from "@/lib/search";
 import BulkAssetSheet from "./BulkAssetSheet";
@@ -43,11 +46,13 @@ type Person = { id: string; full_name: string };
 type Props = {
   assets: Asset[];
   people: Person[];
+  products: ProductOption[];
   today: string;
   canManage: boolean;
   exportedBy: string;
   initialTab: AssetTab;
   initialCategory: AssetCategory | "";
+  initialProductCodes: string[];
   initialLocation: string;
   initialHolderId: string;
   initialKuotaSoon: boolean;
@@ -60,11 +65,13 @@ type ViewMode = "list" | "asset" | "pic";
 export default function AssetList({
   assets,
   people,
+  products,
   today,
   canManage,
   exportedBy,
   initialTab,
   initialCategory,
+  initialProductCodes,
   initialLocation,
   initialHolderId,
   initialKuotaSoon,
@@ -72,9 +79,10 @@ export default function AssetList({
   initialSort,
 }: Props) {
   const [tab, setTab] = useState<AssetTab>(initialTab);
-  const [category, setCategory] = useState<AssetCategory | "">(initialCategory);
-  const [location, setLocation] = useState(initialLocation);
-  const [holderId, setHolderId] = useState(initialHolderId);
+  const [categories, setCategories] = useState<AssetCategory[]>(initialCategory ? [initialCategory] : []);
+  const [productCodes, setProductCodes] = useState<string[]>(initialProductCodes);
+  const [selectedLocations, setSelectedLocations] = useState<string[]>(initialLocation ? [initialLocation] : []);
+  const [holderIds, setHolderIds] = useState<string[]>(initialHolderId ? [initialHolderId] : []);
   const [kuotaSoon, setKuotaSoon] = useState(initialKuotaSoon);
   const [q, setQ] = useState(initialQ);
   const [sort, setSort] = useState<AssetSort>(initialSort);
@@ -83,6 +91,8 @@ export default function AssetList({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState("");
+
+  const productMap = useMemo(() => new Map(products.map((p) => [p.code, p.name])), [products]);
 
   const active = useMemo(() => assets.filter((a) => a.status !== "disposed"), [assets]);
 
@@ -136,18 +146,19 @@ export default function AssetList({
       (a) =>
         assetTabOf(a.status).includes(tab) &&
         (!kuotaSoon || (a.status !== "disposed" && dataPlanAlertOf(a.data_plan_expires_on, today).needsAction)) &&
-        (!category || a.category === category) &&
-        (!location || (a.location ?? "").trim() === location) &&
-        (!holderId || a.holder_id === holderId) &&
+        (categories.length === 0 || categories.includes(a.category)) &&
+        (productCodes.length === 0 || (Boolean(a.product_code) && productCodes.includes(a.product_code!))) &&
+        (selectedLocations.length === 0 || selectedLocations.includes((a.location ?? "").trim())) &&
+        (holderIds.length === 0 || (Boolean(a.holder_id) && holderIds.includes(a.holder_id!))) &&
         (!terms.length ||
           terms.every((t) =>
             normalizeText(
-              `${a.code ?? ""} ${a.name} ${a.location ?? ""} ${a.holder ?? ""} ${a.reference ?? ""} ${a.device_uid ?? ""} ${a.sim_number ?? ""}`,
+              `${a.code ?? ""} ${a.name} ${a.product_code ? (productMap.get(a.product_code) ?? a.product_code) : ""} ${a.location ?? ""} ${a.holder ?? ""} ${a.reference ?? ""} ${a.device_uid ?? ""} ${a.sim_number ?? ""}`,
             ).includes(t),
           )),
     );
     return sortAssets(filtered, sort, today);
-  }, [assets, tab, kuotaSoon, today, category, location, holderId, terms, sort]);
+  }, [assets, tab, kuotaSoon, today, categories, productCodes, selectedLocations, holderIds, terms, sort, productMap]);
 
   // Pengelompokan "Per aset" berdasarkan nama aset yang dinormalisasi agar unit-unit aset sejenis terpisah rapi.
   const groupedByAsset = useMemo(() => {
@@ -165,15 +176,20 @@ export default function AssetList({
   }, [viewMode, list, today]);
 
   const activeFilterCount =
-    (category ? 1 : 0) + (location ? 1 : 0) + (holderId ? 1 : 0) + (kuotaSoon ? 1 : 0);
+    (categories.length > 0 ? 1 : 0) +
+    (productCodes.length > 0 ? 1 : 0) +
+    (selectedLocations.length > 0 ? 1 : 0) +
+    (holderIds.length > 0 ? 1 : 0) +
+    (kuotaSoon ? 1 : 0);
 
   const hasChanges = activeFilterCount > 0 || Boolean(q.trim()) || sort !== "terbaru";
 
   function resetFilters() {
     setQ("");
-    setCategory("");
-    setLocation("");
-    setHolderId("");
+    setCategories([]);
+    setProductCodes([]);
+    setSelectedLocations([]);
+    setHolderIds([]);
     setKuotaSoon(false);
     setSort("terbaru");
   }
@@ -192,6 +208,7 @@ export default function AssetList({
   const renderAssetRow = (a: Asset, opts: { showHolder: boolean }) => {
     const book = bookValue(a, today);
     const planAlert = a.status !== "disposed" ? dataPlanAlertOf(a.data_plan_expires_on, today) : null;
+    const productName = a.product_code ? (productMap.get(a.product_code) ?? a.product_code) : null;
     const isOpen = expandedId === a.id;
     const isEditing = editingId === a.id;
     const hasIot = Boolean(
@@ -229,6 +246,7 @@ export default function AssetList({
               )}
               {" · "}
               {ASSET_CATEGORIES[a.category]}
+              {productName ? ` · ${productName}` : ""}
               {a.request_id && a.reference ? ` · dari ${a.reference.split(" · ")[0]}` : ""}
             </span>
           </span>
@@ -261,6 +279,7 @@ export default function AssetList({
               <InlineAssetEditor
                 asset={a}
                 people={people}
+                products={products}
                 today={today}
                 onCancel={() => setEditingId(null)}
                 onSaved={(name) => {
@@ -275,6 +294,16 @@ export default function AssetList({
                     <dt className="text-[11px] text-slate-400">Kode aset</dt>
                     <dd className="font-mono font-medium text-slate-800">{a.code ?? "Belum diregistrasi"}</dd>
                   </div>
+                  {productName && (
+                    <div>
+                      <dt className="text-[11px] text-slate-400">Produk / Model</dt>
+                      <dd className="font-medium text-slate-800">
+                        <Link href="/produk" className="text-brand-700 hover:underline">
+                          {productName}
+                        </Link>
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt className="text-[11px] text-slate-400">Tanggal serah terima</dt>
                     <dd className="font-medium text-slate-800">{formatDate(a.received_on)}</dd>
@@ -450,18 +479,17 @@ export default function AssetList({
               ))}
             </div>
 
-            <select
+            <SearchableSelect
               value={sort}
-              onChange={(e) => setSort(e.target.value as AssetSort)}
-              aria-label="Urutkan aset"
+              onChange={(v) => setSort(v as AssetSort)}
+              ariaLabel="Urutkan aset"
+              searchable={false}
               className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
-            >
-              {(Object.entries(ASSET_SORTS) as [AssetSort, string][]).map(([k, lbl]) => (
-                <option key={k} value={k}>
-                  Urut: {lbl}
-                </option>
-              ))}
-            </select>
+              options={(Object.entries(ASSET_SORTS) as [AssetSort, string][]).map(([k, lbl]) => ({
+                value: k,
+                label: `Urut: ${lbl}`,
+              }))}
+            />
 
             <button
               type="button"
@@ -491,54 +519,67 @@ export default function AssetList({
 
         {filterOpen && (
           <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Kategori</span>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as AssetCategory | "")}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua kategori</option>
-                {(Object.keys(ASSET_CATEGORIES) as AssetCategory[]).map((c) => (
-                  <option key={c} value={c}>
-                    {ASSET_CATEGORIES[c]}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <SearchableMultiSelect
+                ariaLabel="Kategori"
+                values={categories}
+                onChange={(vals) => setCategories(vals as AssetCategory[])}
+                placeholder="Semua kategori"
+                searchPlaceholder="Cari kategori…"
+                selectedLabel={(n) => `${n} kategori`}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                options={(Object.keys(ASSET_CATEGORIES) as AssetCategory[]).map((c) => ({
+                  value: c,
+                  label: ASSET_CATEGORIES[c],
+                }))}
+              />
+            </div>
 
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            {products.length > 0 && (
+              <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+                <span>Produk / Model</span>
+                <SearchableMultiSelect
+                  ariaLabel="Produk / Model"
+                  values={productCodes}
+                  onChange={setProductCodes}
+                  placeholder="Semua produk"
+                  searchPlaceholder="Cari produk / model…"
+                  selectedLabel={(n) => `${n} produk`}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                  options={products.map((p) => ({ value: p.code, label: p.name }))}
+                />
+              </div>
+            )}
+
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Lokasi</span>
-              <select
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua lokasi</option>
-                {locations.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <SearchableMultiSelect
+                ariaLabel="Lokasi"
+                values={selectedLocations}
+                onChange={setSelectedLocations}
+                placeholder="Semua lokasi"
+                searchPlaceholder="Cari lokasi…"
+                selectedLabel={(n) => `${n} lokasi`}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                options={locations.map((l) => ({ value: l, label: l }))}
+              />
+            </div>
 
             {holders.length > 0 && (
-              <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+              <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
                 <span>Pemegang</span>
-                <select
-                  value={holderId}
-                  onChange={(e) => setHolderId(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-                >
-                  <option value="">Semua pemegang</option>
-                  {holders.map(([id, name]) => (
-                    <option key={id} value={id}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <SearchableMultiSelect
+                  ariaLabel="Pemegang"
+                  values={holderIds}
+                  onChange={setHolderIds}
+                  placeholder="Semua pemegang"
+                  searchPlaceholder="Cari pemegang…"
+                  selectedLabel={(n) => `${n} pemegang`}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                  options={holders.map(([id, name]) => ({ value: id, label: name }))}
+                />
+              </div>
             )}
 
             <label className="flex cursor-pointer items-center gap-2 self-end rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">
@@ -655,12 +696,14 @@ export default function AssetList({
 function InlineAssetEditor({
   asset: a,
   people,
+  products,
   today,
   onCancel,
   onSaved,
 }: {
   asset: Asset;
   people: Person[];
+  products: ProductOption[];
   today: string;
   onCancel: () => void;
   onSaved: (name: string) => void;
@@ -668,6 +711,7 @@ function InlineAssetEditor({
   const router = useRouter();
   const [name, setName] = useState(a.name);
   const [category, setCategory] = useState<AssetCategory>(a.category);
+  const [productCode, setProductCode] = useState(a.product_code ?? "");
   const [receivedOn, setReceivedOn] = useState(a.received_on);
   const [location, setLocation] = useState(a.location ?? "");
   const [holderId, setHolderId] = useState(a.holder_id ?? "");
@@ -698,6 +742,7 @@ function InlineAssetEditor({
         {
           name,
           category,
+          product_code: productCode,
           received_on: receivedOn,
           location,
           holder,
@@ -741,21 +786,41 @@ function InlineAssetEditor({
       </div>
 
       <div className="grid items-end gap-2 sm:grid-cols-12">
-        <label className={`${labelCls} sm:col-span-5`}>
+        <label className={`${labelCls} sm:col-span-4`}>
           Nama aset
           <input required value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
         </label>
-        <label className={`${labelCls} sm:col-span-4`}>
-          Kategori
-          <select value={category} onChange={(e) => setCategory(e.target.value as AssetCategory)} className={inputCls}>
-            {(Object.keys(ASSET_CATEGORIES) as AssetCategory[]).map((c) => (
-              <option key={c} value={c}>
-                {ASSET_CATEGORIES[c]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={`${labelCls} sm:col-span-3`}>
+        <div className={`${labelCls} sm:col-span-2`}>
+          <span>Kategori</span>
+          <SearchableSelect
+            ariaLabel="Kategori"
+            value={category}
+            onChange={(v) => setCategory(v as AssetCategory)}
+            searchPlaceholder="Cari kategori…"
+            className={inputCls}
+            options={(Object.keys(ASSET_CATEGORIES) as AssetCategory[]).map((c) => ({
+              value: c,
+              label: ASSET_CATEGORIES[c],
+            }))}
+          />
+        </div>
+        {products.length > 0 && (
+          <div className={`${labelCls} sm:col-span-3`}>
+            <span>Produk / Model</span>
+            <SearchableSelect
+              ariaLabel="Produk / Model"
+              value={productCode}
+              onChange={setProductCode}
+              searchPlaceholder="Cari produk / model…"
+              className={inputCls}
+              options={[
+                { value: "", label: "— Tidak terhubung —" },
+                ...products.map((p) => ({ value: p.code, label: p.name })),
+              ]}
+            />
+          </div>
+        )}
+        <label className={`${labelCls} ${products.length > 0 ? "sm:col-span-3" : "sm:col-span-6"}`}>
           Tgl serah terima
           <input type="date" required value={receivedOn} max={today} onChange={(e) => setReceivedOn(e.target.value)} className={inputCls} />
         </label>
@@ -766,26 +831,24 @@ function InlineAssetEditor({
           Lokasi
           <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="mis. Gudang Bandung" className={inputCls} />
         </label>
-        <label className={`${labelCls} sm:col-span-4`}>
-          Pemegang (karyawan)
-          <select
+        <div className={`${labelCls} sm:col-span-4`}>
+          <span>Pemegang (karyawan)</span>
+          <SearchableSelect
+            ariaLabel="Pemegang karyawan"
             value={holderId}
-            onChange={(e) => {
-              const id = e.target.value;
+            onChange={(id) => {
               setHolderId(id);
               const found = people.find((p) => p.id === id);
               if (found) setHolder(found.full_name);
             }}
+            searchPlaceholder="Cari karyawan…"
             className={inputCls}
-          >
-            <option value="">— Bukan karyawan / manual —</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.full_name}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={[
+              { value: "", label: "— Bukan karyawan / manual —" },
+              ...people.map((p) => ({ value: p.id, label: p.full_name })),
+            ]}
+          />
+        </div>
         <label className={`${labelCls} sm:col-span-4`}>
           Nama pemegang / penerima
           <input value={holder} onChange={(e) => setHolder(e.target.value)} placeholder="Nama pemegang" className={inputCls} />
@@ -818,28 +881,40 @@ function InlineAssetEditor({
             Device UID
             <input value={deviceUid} onChange={(e) => setDeviceUid(e.target.value)} className={inputCls} />
           </label>
-          <label className={`${labelCls} sm:col-span-4`}>
-            Koneksi
-            <select value={connectionType} onChange={(e) => setConnectionType(e.target.value as ConnectionType | "")} className={inputCls}>
-              <option value="">— Pilih —</option>
-              {(Object.keys(CONNECTION_TYPES) as ConnectionType[]).map((k) => (
-                <option key={k} value={k}>
-                  {CONNECTION_TYPES[k]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={`${labelCls} sm:col-span-4`}>
-            Kepemilikan
-            <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value as OwnershipType | "")} className={inputCls}>
-              <option value="">— Pilih —</option>
-              {(Object.keys(OWNERSHIP_TYPES) as OwnershipType[]).map((k) => (
-                <option key={k} value={k}>
-                  {OWNERSHIP_TYPES[k]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className={`${labelCls} sm:col-span-4`}>
+            <span>Koneksi</span>
+            <SearchableSelect
+              ariaLabel="Koneksi"
+              searchable={false}
+              value={connectionType}
+              onChange={(v) => setConnectionType(v as ConnectionType | "")}
+              className={inputCls}
+              options={[
+                { value: "", label: "— Pilih —" },
+                ...(Object.keys(CONNECTION_TYPES) as ConnectionType[]).map((k) => ({
+                  value: k,
+                  label: CONNECTION_TYPES[k],
+                })),
+              ]}
+            />
+          </div>
+          <div className={`${labelCls} sm:col-span-4`}>
+            <span>Kepemilikan</span>
+            <SearchableSelect
+              ariaLabel="Kepemilikan"
+              searchable={false}
+              value={ownershipType}
+              onChange={(v) => setOwnershipType(v as OwnershipType | "")}
+              className={inputCls}
+              options={[
+                { value: "", label: "— Pilih —" },
+                ...(Object.keys(OWNERSHIP_TYPES) as OwnershipType[]).map((k) => ({
+                  value: k,
+                  label: OWNERSHIP_TYPES[k],
+                })),
+              ]}
+            />
+          </div>
           <label className={`${labelCls} sm:col-span-3`}>
             Nomor SIM
             <input value={simNumber} onChange={(e) => setSimNumber(e.target.value)} className={inputCls} />
@@ -852,17 +927,23 @@ function InlineAssetEditor({
             Kuota habis
             <input type="date" value={dataPlanExpiresOn} onChange={(e) => setDataPlanExpiresOn(e.target.value)} className={inputCls} />
           </label>
-          <label className={`${labelCls} sm:col-span-3`}>
-            Penanggung kuota
-            <select value={dataPlanPayer} onChange={(e) => setDataPlanPayer(e.target.value as DataPlanPayer | "")} className={inputCls}>
-              <option value="">— Pilih —</option>
-              {(Object.keys(DATA_PLAN_PAYERS) as DataPlanPayer[]).map((k) => (
-                <option key={k} value={k}>
-                  {DATA_PLAN_PAYERS[k]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className={`${labelCls} sm:col-span-3`}>
+            <span>Penanggung kuota</span>
+            <SearchableSelect
+              ariaLabel="Penanggung kuota"
+              searchable={false}
+              value={dataPlanPayer}
+              onChange={(v) => setDataPlanPayer(v as DataPlanPayer | "")}
+              className={inputCls}
+              options={[
+                { value: "", label: "— Pilih —" },
+                ...(Object.keys(DATA_PLAN_PAYERS) as DataPlanPayer[]).map((k) => ({
+                  value: k,
+                  label: DATA_PLAN_PAYERS[k],
+                })),
+              ]}
+            />
+          </div>
         </div>
       </details>
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import { formatDate, formatNumber } from "@/lib/format";
 import {
@@ -31,6 +32,8 @@ export default function JournalTable({
   attachmentsByTx,
   onEdit,
   onDelete,
+  editingTxId = null,
+  renderEditForm,
 }: {
   transactions: Tx[];
   lineNames: Record<string, string>;
@@ -40,6 +43,8 @@ export default function JournalTable({
   attachmentsByTx?: Record<string, ModuleAttachmentRow[]>;
   onEdit?: (t: Tx) => void;
   onDelete?: (t: Tx) => void;
+  editingTxId?: string | null;
+  renderEditForm?: (t: Tx) => ReactNode;
 }) {
   const [kind, setKind] = useState<TxKind | "">("");
   const [category, setCategory] = useState("");
@@ -261,56 +266,69 @@ export default function JournalTable({
           aria-label="Cari transaksi"
           className="min-w-[11rem] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 outline-none transition-colors hover:border-slate-300 focus:border-brand-600 sm:max-w-[14rem]"
         />
-        <select aria-label="Jenis" value={kind} onChange={(e) => setKind(e.target.value as TxKind | "")} className={selectCls}>
-          <option value="">Semua jenis</option>
-          {(Object.keys(TX_KIND_SHORT) as TxKind[]).map((k) => (
-            <option key={k} value={k}>
-              {TX_KIND_SHORT[k]}
-            </option>
-          ))}
-        </select>
+        <SearchableSelect
+          ariaLabel="Jenis"
+          value={kind}
+          onChange={(v) => setKind(v as TxKind | "")}
+          searchable={false}
+          options={[
+            { value: "", label: "Semua jenis" },
+            ...(Object.keys(TX_KIND_SHORT) as TxKind[]).map((k) => ({ value: k, label: TX_KIND_SHORT[k] })),
+          ]}
+          className={selectCls}
+        />
         {categories.length > 1 && (
-          <select aria-label="Kategori" value={category} onChange={(e) => setCategory(e.target.value)} className={selectCls}>
-            <option value="">Semua kategori</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            ariaLabel="Kategori"
+            searchPlaceholder="Cari kategori…"
+            value={category}
+            onChange={setCategory}
+            options={[
+              { value: "", label: "Semua kategori" },
+              ...categories.map((c) => ({ value: c, label: c })),
+            ]}
+            className={selectCls}
+          />
         )}
         {(usedBudgetLines.length > 0 || hasOutside) && (
-          <select
-            aria-label="Pos anggaran"
+          <SearchableSelect
+            ariaLabel="Pos anggaran"
+            searchPlaceholder="Cari pos anggaran…"
             value={budgetLine}
-            onChange={(e) => setBudgetLine(e.target.value)}
+            onChange={setBudgetLine}
+            options={[
+              { value: "", label: "Semua pos" },
+              ...(hasOutside ? [{ value: OUTSIDE_FILTER, label: "Di luar anggaran" }] : []),
+              ...usedBudgetLines.map((b) => ({ value: b.id, label: b.label })),
+            ]}
             className={`${selectCls} max-w-[13rem]`}
-          >
-            <option value="">Semua pos</option>
-            {hasOutside && <option value={OUTSIDE_FILTER}>Di luar anggaran</option>}
-            {usedBudgetLines.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.label}
-              </option>
-            ))}
-          </select>
+          />
         )}
         {hasUnpaid && (
-          <select aria-label="Status pembayaran" value={status} onChange={(e) => setStatus(e.target.value as "" | "paid" | "unpaid")} className={selectCls}>
-            <option value="">Semua status</option>
-            <option value="paid">Lunas</option>
-            <option value="unpaid">Belum dibayar</option>
-          </select>
+          <SearchableSelect
+            ariaLabel="Status pembayaran"
+            searchable={false}
+            value={status}
+            onChange={(v) => setStatus(v as "" | "paid" | "unpaid")}
+            options={[
+              { value: "", label: "Semua status" },
+              { value: "paid", label: "Lunas" },
+              { value: "unpaid", label: "Belum dibayar" },
+            ]}
+            className={selectCls}
+          />
         )}
         {cycles.length > 0 && (
-          <select aria-label="Siklus" value={cycle} onChange={(e) => setCycle(e.target.value)} className={selectCls}>
-            <option value="">Semua siklus</option>
-            {cycles.map((c) => (
-              <option key={c} value={String(c)}>
-                Siklus {c}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            ariaLabel="Siklus"
+            value={cycle}
+            onChange={setCycle}
+            options={[
+              { value: "", label: "Semua siklus" },
+              ...cycles.map((c) => ({ value: String(c), label: `Siklus ${c}` })),
+            ]}
+            className={selectCls}
+          />
         )}
         {hasFilter && (
           <button
@@ -444,9 +462,13 @@ export default function JournalTable({
                               <button
                                 type="button"
                                 onClick={() => onEdit(t)}
-                                className="rounded px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-50"
+                                className={`mr-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
+                                  editingTxId === t.id
+                                    ? "bg-slate-800 text-white"
+                                    : "text-brand-700 hover:bg-brand-50"
+                                }`}
                               >
-                                Ubah
+                                {editingTxId === t.id ? "Tutup" : "Ubah"}
                               </button>
                             )}
                             {onDelete && (
@@ -461,7 +483,14 @@ export default function JournalTable({
                           </td>
                         )}
                       </tr>
-                      {open && (
+                      {editingTxId === t.id && renderEditForm && (
+                        <tr className="bg-slate-50/90">
+                          <td colSpan={hasActions ? 5 : 4} className="px-3 py-2.5">
+                            {renderEditForm(t)}
+                          </td>
+                        </tr>
+                      )}
+                      {open && editingTxId !== t.id && (
                         <tr className="bg-slate-50/70">
                           <td colSpan={hasActions ? 5 : 4} className="px-4 py-2.5">
                             {renderDetailContent(t)}
@@ -475,63 +504,83 @@ export default function JournalTable({
             </table>
           </div>
 
-          {/* Tampilan mobile: baris ringkas 2-line yang bisa diklik untuk rincian & aksi */}
+          {/* Tampilan mobile: kartu ringkas 1 layar dengan tombol Ubah & Hapus langsung terlihat + edit inline */}
           <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white md:hidden">
             {rows.map((t) => {
               const open = expandedId === t.id;
+              const isEditing = editingTxId === t.id;
               const outflow = isOutflow(t.kind);
               const txAtts = internal ? (attachmentsByTx?.[t.id] ?? []) : [];
               const proofCount = internal ? txAtts.length + (t.proof && !isLegacyUrlCovered(t.proof, txAtts) ? 1 : 0) : 0;
+              const posShort = t.budget_line_id ? (lineNames[t.budget_line_id] ?? "") : outflow ? "Di luar anggaran" : "";
               return (
-                <li key={t.id} className={open ? "bg-brand-50/30" : ""}>
+                <li key={t.id} className={`px-3 py-2.5 transition-colors ${open || isEditing ? "bg-brand-50/30" : ""}`}>
                   <button
                     type="button"
                     onClick={() => setExpandedId(open ? null : t.id)}
-                    className="flex w-full flex-col gap-0.5 px-3 py-2 text-left"
+                    className="flex w-full flex-col gap-1 text-left"
                   >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-sm font-medium text-slate-900">{t.description}</span>
-                      <span className={`shrink-0 text-sm font-semibold tabular-nums ${outflow ? "text-slate-900" : "text-brand-800"}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-start gap-1.5">
+                        <span className={`mt-1 inline-block shrink-0 text-[9px] text-slate-400 transition-transform ${open ? "rotate-90" : ""}`} aria-hidden>
+                          ▶
+                        </span>
+                        <span className="break-words text-xs font-semibold text-slate-900">{t.description}</span>
+                      </div>
+                      <span className={`shrink-0 text-xs font-semibold tabular-nums ${outflow ? "text-slate-900" : "text-brand-800"}`}>
                         {outflow ? "−" : "+"}
                         {rp(t.amount)}
                       </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                    <div className="flex flex-wrap items-center gap-1.5 pl-3.5 text-[11px] text-slate-500">
                       <span className="tabular-nums">{formatDate(t.tx_date)}</span>
                       <span className={`rounded px-1.5 py-0.25 text-[10px] font-semibold ${KIND_STYLE[t.kind]}`}>{TX_KIND_SHORT[t.kind]}</span>
-                      <span className="truncate">{t.category}</span>
-                      {!t.budget_line_id && outflow && <span className="font-medium text-amber-700">· Luar anggaran</span>}
+                      <span>{t.category}</span>
+                      {posShort && (
+                        <span
+                          className={`rounded px-1.5 py-0.25 text-[10px] ${
+                            !t.budget_line_id && outflow ? "bg-amber-50 font-medium text-amber-800" : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {posShort}
+                        </span>
+                      )}
                       {t.status === "unpaid" && (
                         <span className="rounded bg-amber-100 px-1 py-0.25 text-[10px] font-semibold text-amber-800">Belum</span>
                       )}
                       {proofCount > 0 && <span className="text-slate-500">📎{proofCount}</span>}
                     </div>
                   </button>
-                  {open && (
-                    <div className="border-t border-slate-100 bg-slate-50/70 px-3 py-2.5">
-                      {renderDetailContent(t)}
-                      {hasActions && (
-                        <div className="mt-2 flex gap-2 border-t border-slate-200/70 pt-2">
-                          {onEdit && (
-                            <button
-                              type="button"
-                              onClick={() => onEdit(t)}
-                              className="rounded-lg border border-brand-200 bg-white px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50"
-                            >
-                              Ubah
-                            </button>
-                          )}
-                          {onDelete && (
-                            <button
-                              type="button"
-                              onClick={() => onDelete(t)}
-                              className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
-                            >
-                              Hapus
-                            </button>
-                          )}
-                        </div>
+                  {hasActions && (
+                    <div className="mt-2 flex items-center gap-1.5">
+                      {onEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onEdit(t)}
+                          className={`flex-1 rounded-lg border px-2.5 py-1.5 text-center text-xs font-medium transition-colors ${
+                            isEditing
+                              ? "border-slate-800 bg-slate-800 text-white"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          {isEditing ? "Tutup" : "Ubah"}
+                        </button>
                       )}
+                      {onDelete && (
+                        <button
+                          type="button"
+                          onClick={() => onDelete(t)}
+                          className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                        >
+                          Hapus
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {isEditing && renderEditForm && <div className="mt-2.5">{renderEditForm(t)}</div>}
+                  {open && !isEditing && (
+                    <div className="mt-2 rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-2">
+                      {renderDetailContent(t)}
                     </div>
                   )}
                 </li>

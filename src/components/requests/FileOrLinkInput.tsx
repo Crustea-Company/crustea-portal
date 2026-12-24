@@ -32,7 +32,33 @@ type UploadingRow = {
   key: string;
   name: string;
   percent: number;
+  index: number;
+  total: number;
+  startedAt: number;
 };
+
+// Postel's Law: terima link tanpa "https://" (mis. drive.google.com/...) dan lengkapi otomatis.
+function normalizeLinkInput(raw: string): { url: string; autoPrefixed: boolean } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\/\S+$/i.test(trimmed)) return { url: trimmed, autoPrefixed: false };
+  if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(trimmed)) {
+    return { url: `https://${trimmed}`, autoPrefixed: true };
+  }
+  return null;
+}
+
+function formatEtaLabel(percent: number, startedAt: number): string {
+  if (percent >= 95) return "Menyimpan ke Drive…";
+  const elapsedMs = Date.now() - startedAt;
+  if (percent >= 15 && elapsedMs >= 400) {
+    const remainSec = Math.max(1, Math.round(((elapsedMs / percent) * (100 - percent)) / 1000));
+    if (remainSec < 60) return `${percent}% · ~${remainSec} detik lagi`;
+    const remainMin = Math.ceil(remainSec / 60);
+    return `${percent}% · ~${remainMin} menit lagi`;
+  }
+  return `${percent}%`;
+}
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -101,15 +127,24 @@ export default function FileOrLinkInput({
     });
   }
 
+  const trimmedLink = link.trim();
+  const normalizedLink = normalizeLinkInput(link);
+  const linkInlineError =
+    trimmedLink.length > 0 && !normalizedLink
+      ? "Format link belum valid (contoh: https://drive.google.com/... atau docs.google.com/...)."
+      : "";
+
   function addLink() {
-    const url = link.trim();
-    if (!url) return;
-    if (!/^https?:\/\/\S+$/i.test(url)) {
-      setError("Link harus diawali http:// atau https://");
+    if (!trimmedLink) return;
+    if (!normalizedLink) {
+      setError("Format link belum valid (contoh: https://drive.google.com/...).");
       return;
     }
     setError("");
-    onChange([...itemsRef.current, { key: randomId(), kind: "link", url, name: url }]);
+    onChange([
+      ...itemsRef.current,
+      { key: randomId(), kind: "link", url: normalizedLink.url, name: normalizedLink.url },
+    ]);
     setLink("");
   }
 
@@ -130,11 +165,17 @@ export default function FileOrLinkInput({
       setError(`Hanya ${remaining} file pertama yang diunggah karena batas maksimal ${maxFiles} lampiran.`);
     }
 
-    // Unggah berurutan agar koneksi HP stabil dan progres per file terbaca jelas.
+    // Unggah berurutan agar koneksi HP stabil dan progres per file + sisa waktu terbaca jelas.
     let current = itemsRef.current;
-    for (const file of toProcess) {
+    const totalCount = toProcess.length;
+    for (let i = 0; i < totalCount; i++) {
+      const file = toProcess[i];
       const rowKey = randomId();
-      updateUploading((prev) => [...prev, { key: rowKey, name: file.name, percent: 5 }]);
+      const startedAt = Date.now();
+      updateUploading((prev) => [
+        ...prev,
+        { key: rowKey, name: file.name, percent: 5, index: i + 1, total: totalCount, startedAt },
+      ]);
 
       const res = await uploadFileToDriveClient(file, {
         module: uploadContext.module,
@@ -238,9 +279,12 @@ export default function FileOrLinkInput({
               className="rounded-lg border border-brand-200 bg-brand-50/60 px-3 py-2 text-xs text-brand-900"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate font-medium">Mengunggah: {u.name}</span>
+                <span className="truncate font-medium">
+                  {u.total > 1 ? `Mengunggah ${u.index} dari ${u.total}: ` : "Mengunggah: "}
+                  {u.name}
+                </span>
                 <span className="shrink-0 tabular-nums font-semibold">
-                  {u.percent >= 95 ? "Menyimpan ke Drive…" : `${u.percent}%`}
+                  {formatEtaLabel(u.percent, u.startedAt)}
                 </span>
               </div>
               <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-brand-100">
@@ -284,23 +328,30 @@ export default function FileOrLinkInput({
       {/* Opsi tempel link tetap tersedia berdampingan */}
       <div className="flex gap-2">
         <input
-          type="url"
+          type="text"
+          inputMode="url"
           value={link}
           disabled={full}
-          onChange={(e) => setLink(e.target.value)}
+          onChange={(e) => {
+            setLink(e.target.value);
+            if (error) setError("");
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
               addLink();
             }
           }}
+          aria-invalid={Boolean(linkInlineError)}
           placeholder={uploadContext ? "Atau tempel link (Google Docs, Drive, dll.)" : "Tempel link (Google Drive, dll.)"}
-          className={compact ? compactInputClass : inputClass}
+          className={`${compact ? compactInputClass : inputClass} ${
+            linkInlineError ? "border-red-400 focus:border-red-500 focus:ring-red-500/20" : ""
+          }`}
         />
         <button
           type="button"
           onClick={addLink}
-          disabled={full || !link.trim()}
+          disabled={full || !normalizedLink}
           className={`shrink-0 rounded-lg border border-slate-300 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 ${
             compact ? "px-2.5 py-1.5 text-xs" : "px-3 py-2 text-sm"
           }`}
@@ -308,6 +359,10 @@ export default function FileOrLinkInput({
           Tambah
         </button>
       </div>
+      {linkInlineError && <p className="text-xs text-red-700">{linkInlineError}</p>}
+      {!linkInlineError && normalizedLink?.autoPrefixed && (
+        <p className="truncate text-xs text-brand-700">{normalizedLink.url}</p>
+      )}
       <p className="text-xs text-slate-500">
         Maksimal {maxFiles} lampiran.
         {uploadContext

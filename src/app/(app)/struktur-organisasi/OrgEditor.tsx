@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { BRAND_HEX } from "@/lib/brand";
 import { ACCENT_RE, CARD_COLOR_FIELDS, cardColors, structureKey, type CardColorKey, type OrgEmployee, type OrgPerson, type OrgPillar, type OrgUnit } from "@/lib/org";
 import { saveOrgStructure } from "./actions";
@@ -209,17 +210,19 @@ export default function OrgEditor(props: Props) {
                         <span className="w-10 text-xs font-bold text-slate-500">{u.dept_code}</span>
                         <button type="button" className={smallBtn} disabled={!g.id || i === 0} onClick={() => moveUnit(u.dept_code, -1)} aria-label="Naikkan">↑</button>
                         <button type="button" className={smallBtn} disabled={!g.id || i === list.length - 1} onClick={() => moveUnit(u.dept_code, 1)} aria-label="Turunkan">↓</button>
-                        <select
-                          value={u.pillar_id ?? ""}
-                          onChange={(e) => patchUnit(u.dept_code, { pillar_id: e.target.value || null })}
-                          aria-label={`Kolom ${u.dept_code}`}
-                          className={`${inputClass} w-auto min-w-0 flex-1`}
-                        >
-                          {pillars.map((p, k) => (
-                            <option key={p.id} value={p.id}>{pillarLabel(p, k)}</option>
-                          ))}
-                          <option value="">Tidak ditampilkan</option>
-                        </select>
+                        <div className="min-w-0 flex-1">
+                          <SearchableSelect
+                            value={u.pillar_id ?? ""}
+                            onChange={(v) => patchUnit(u.dept_code, { pillar_id: v || null })}
+                            searchable={false}
+                            ariaLabel={`Kolom ${u.dept_code}`}
+                            className={inputClass}
+                            options={[
+                              ...pillars.map((p, k) => ({ value: p.id, label: pillarLabel(p, k) })),
+                              { value: "", label: "Tidak ditampilkan" },
+                            ]}
+                          />
+                        </div>
                       </div>
                       <div className="mt-2 grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_auto_2fr]">
                         <label className="flex flex-col gap-1 text-xs text-slate-600">
@@ -290,26 +293,38 @@ export default function OrgEditor(props: Props) {
             const emp = empById.get(p.employee_id);
             return (
               <li key={p.key} className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 p-2 sm:grid-cols-[2fr_1.5fr_2fr_auto] sm:items-end">
-                <label className="flex flex-col gap-1 text-xs text-slate-600">
-                  Karyawan
-                  <select value={p.employee_id} onChange={(e) => patchPerson(p.key, { employee_id: e.target.value })} className={inputClass}>
-                    <option value="">- pilih -</option>
-                    {props.employees.map((e) => (
-                      <option key={e.id} value={e.id} disabled={e.id !== p.employee_id && people.some((x) => x.employee_id === e.id)}>
-                        {e.full_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs text-slate-600">
-                  Memimpin kartu
-                  <select value={p.lead_dept ?? ""} onChange={(e) => patchPerson(p.key, { lead_dept: e.target.value || null })} className={inputClass}>
-                    <option value="">- tidak -</option>
-                    {shownUnits.map((u) => (
-                      <option key={u.dept_code} value={u.dept_code}>{u.display_name}</option>
-                    ))}
-                  </select>
-                </label>
+                <div className="flex flex-col gap-1 text-xs text-slate-600">
+                  <span>Karyawan</span>
+                  <SearchableSelect
+                    value={p.employee_id}
+                    onChange={(v) => patchPerson(p.key, { employee_id: v })}
+                    ariaLabel="Karyawan"
+                    searchPlaceholder="Cari karyawan..."
+                    className={inputClass}
+                    options={[
+                      { value: "", label: "- pilih -" },
+                      ...props.employees.map((e) => ({
+                        value: e.id,
+                        label: e.full_name,
+                        disabled: e.id !== p.employee_id && people.some((x) => x.employee_id === e.id),
+                      })),
+                    ]}
+                  />
+                </div>
+                <div className="flex flex-col gap-1 text-xs text-slate-600">
+                  <span>Memimpin kartu</span>
+                  <SearchableSelect
+                    value={p.lead_dept ?? ""}
+                    onChange={(v) => patchPerson(p.key, { lead_dept: v || null })}
+                    ariaLabel="Memimpin kartu"
+                    searchPlaceholder="Cari departemen..."
+                    className={inputClass}
+                    options={[
+                      { value: "", label: "- tidak -" },
+                      ...shownUnits.map((u) => ({ value: u.dept_code, label: u.display_name })),
+                    ]}
+                  />
+                </div>
                 <label className="flex flex-col gap-1 text-xs text-slate-600">
                   Jabatan tampilan
                   <input

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { HANDOVER_LABEL, HANDOVER_PARTS, type HandoverPart } from "@/lib/handover";
 import { handoverWork } from "../actions";
 
@@ -41,20 +42,20 @@ export default function HandoverForm({
   return (
     <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
       <h2 className="font-semibold text-slate-900">Pindahkan ke</h2>
-      <select
+      <SearchableSelect
         value={to}
-        onChange={(e) => setTo(e.target.value)}
+        onChange={setTo}
         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base"
-        aria-label="Penerima"
-      >
-        <option value="">Pilih karyawan aktif…</option>
-        {people.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.full_name}
-            {p.dept_code ? ` (${p.dept_code})` : ""}
-          </option>
-        ))}
-      </select>
+        ariaLabel="Penerima"
+        searchPlaceholder="Cari karyawan aktif…"
+        options={[
+          { value: "", label: "Pilih karyawan aktif…" },
+          ...people.map((p) => ({
+            value: p.id,
+            label: `${p.full_name}${p.dept_code ? ` (${p.dept_code})` : ""}`,
+          })),
+        ]}
+      />
       <div className="flex flex-col gap-1.5 text-sm">
         {available.map((p) => (
           <label key={p} className="flex items-center gap-2">

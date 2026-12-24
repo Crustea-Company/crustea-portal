@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import DraftBanner from "@/components/DraftBanner";
+import SearchableSelect, { type SelectOption } from "@/components/SearchableSelect";
 import { useFormDraft } from "@/lib/use-form-draft";
 import type { Employee } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
@@ -360,37 +361,37 @@ export default function TaskForm({
           </label>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 font-medium text-slate-700">
-              Departemen
-              <select
+            <div className="flex flex-col gap-1 font-medium text-slate-700">
+              <span>Departemen</span>
+              <SearchableSelect
+                ariaLabel="Departemen"
                 value={input.dept_code}
-                onChange={(e) => set("dept_code", e.target.value)}
+                onChange={(v) => set("dept_code", v)}
                 disabled={deptOptions.length <= 1}
+                searchPlaceholder="Cari departemen…"
                 className={inputClass}
-              >
-                {deptOptions.map((d) => (
-                  <option key={d.code} value={d.code}>
-                    {d.code} · {d.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={deptOptions.map((d) => ({
+                  value: d.code,
+                  label: `${d.code} · ${d.name}`,
+                }))}
+              />
+            </div>
             {mode === "one_off" || task ? (
               <>
-                <label className="flex flex-col gap-1 font-medium text-slate-700">
-                  Status
-                  <select
+                <div className="flex flex-col gap-1 font-medium text-slate-700">
+                  <span>Status</span>
+                  <SearchableSelect
+                    ariaLabel="Status"
+                    searchable={false}
                     value={input.status}
-                    onChange={(e) => set("status", e.target.value as TaskInput["status"])}
+                    onChange={(v) => set("status", v as TaskInput["status"])}
                     className={inputClass}
-                  >
-                    {STATUS_ORDER.map((s) => (
-                      <option key={s} value={s}>
-                        {STATUS_LABEL[s]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={STATUS_ORDER.map((s) => ({
+                      value: s,
+                      label: STATUS_LABEL[s],
+                    }))}
+                  />
+                </div>
                 <label className="flex flex-col gap-1 font-medium text-slate-700">
                   Tanggal mulai
                   <input
@@ -409,57 +410,61 @@ export default function TaskForm({
                     className={inputClass}
                   />
                 </label>
-                <label className="flex flex-col gap-1 font-medium text-slate-700">
-                  Periode
-                  <select
-                    value={input.sprint_id ?? ""}
-                    onChange={(e) => set("sprint_id", e.target.value ? Number(e.target.value) : null)}
+                <div className="flex flex-col gap-1 font-medium text-slate-700">
+                  <span>Periode</span>
+                  <SearchableSelect
+                    ariaLabel="Periode"
+                    value={input.sprint_id != null ? String(input.sprint_id) : ""}
+                    onChange={(v) => set("sprint_id", v ? Number(v) : null)}
+                    searchPlaceholder="Cari periode…"
                     className={inputClass}
-                  >
-                    <option value="">Tanpa periode</option>
-                    {sprints.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({formatDate(s.start_date)} - {formatDate(s.end_date)})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={[
+                      { value: "", label: "Tanpa periode" },
+                      ...sprints.map((s) => ({
+                        value: String(s.id),
+                        label: `${s.name} (${formatDate(s.start_date)} - ${formatDate(s.end_date)})`,
+                      })),
+                    ]}
+                  />
+                </div>
               </>
             ) : (
-              <label className="flex flex-col gap-1 font-medium text-slate-700">
-                Frekuensi pengulangan
-                <select
+              <div className="flex flex-col gap-1 font-medium text-slate-700">
+                <span>Frekuensi pengulangan</span>
+                <SearchableSelect
+                  ariaLabel="Frekuensi pengulangan"
+                  searchable={false}
                   value={recFreq}
-                  onChange={(e) => setRecFreq(e.target.value as RecurrenceFrequency)}
+                  onChange={(v) => setRecFreq(v as RecurrenceFrequency)}
                   className={inputClass}
-                >
-                  {RECURRENCE_FREQUENCIES.map((f) => (
-                    <option key={f} value={f}>
-                      {FREQUENCY_LABEL[f]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={RECURRENCE_FREQUENCIES.map((f) => ({
+                    value: f,
+                    label: FREQUENCY_LABEL[f],
+                  }))}
+                />
+              </div>
             )}
             {(sortedPrograms.length > 0 || input.program_id) && (
-              <label className="flex flex-col gap-1 font-medium text-slate-700">
-                Proyek / Ruang Kerja
-                <select
+              <div className="flex flex-col gap-1 font-medium text-slate-700">
+                <span>Proyek / Ruang Kerja</span>
+                <SearchableSelect
+                  ariaLabel="Proyek / Ruang Kerja"
                   value={input.program_id ?? ""}
-                  onChange={(e) => set("program_id", e.target.value || null)}
+                  onChange={(v) => set("program_id", v || null)}
+                  searchPlaceholder="Cari proyek/ruang kerja…"
                   className={inputClass}
-                >
-                  <option value="">Tanpa proyek / ruang kerja</option>
-                  {input.program_id && !sortedPrograms.some((p) => p.id === input.program_id) && (
-                    <option value={input.program_id}>(proyek saat ini)</option>
-                  )}
-                  {sortedPrograms.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.dept_code && p.dept_code !== input.dept_code ? `${p.dept_code} · ${p.name}` : p.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={[
+                    { value: "", label: "Tanpa proyek / ruang kerja" },
+                    ...(input.program_id && !sortedPrograms.some((p) => p.id === input.program_id)
+                      ? [{ value: input.program_id, label: "(proyek saat ini)" }]
+                      : []),
+                    ...sortedPrograms.map((p) => ({
+                      value: p.id,
+                      label: p.dept_code && p.dept_code !== input.dept_code ? `${p.dept_code} · ${p.name}` : p.name,
+                    })),
+                  ]}
+                />
+              </div>
             )}
             <label className="flex items-center gap-2 self-end rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-700">
               <input
@@ -582,20 +587,20 @@ export default function TaskForm({
                 </label>
               </div>
 
-              <label className="flex flex-col gap-1 font-semibold text-slate-700">
-                Jika jatuh di akhir pekan / hari libur
-                <select
+              <div className="flex flex-col gap-1 font-semibold text-slate-700">
+                <span>Jika jatuh di akhir pekan / hari libur</span>
+                <SearchableSelect
+                  ariaLabel="Jika jatuh di akhir pekan / hari libur"
+                  searchable={false}
                   value={recShift}
-                  onChange={(e) => setRecShift(e.target.value as HolidayShift)}
+                  onChange={(v) => setRecShift(v as HolidayShift)}
                   className={inputClass}
-                >
-                  {(Object.keys(SHIFT_HOLIDAY_LABEL) as HolidayShift[]).map((k) => (
-                    <option key={k} value={k}>
-                      {SHIFT_HOLIDAY_LABEL[k]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={(Object.keys(SHIFT_HOLIDAY_LABEL) as HolidayShift[]).map((k) => ({
+                    value: k,
+                    label: SHIFT_HOLIDAY_LABEL[k],
+                  }))}
+                />
+              </div>
 
               <label className="flex flex-col gap-1 font-semibold text-slate-700">
                 Sub-tugas / Checklist bawaan <span className="font-normal text-slate-500">(1 baris = 1 item, opsional)</span>
@@ -652,29 +657,27 @@ export default function TaskForm({
                   Disarankan · Opsional
                 </span>
               </div>
-              <select
-                aria-label="KPI Terkait"
-                value={input.kpi_item_id ?? ""}
-                onChange={(e) => set("kpi_item_id", e.target.value ? Number(e.target.value) : null)}
+              <SearchableSelect
+                ariaLabel="KPI Terkait"
+                value={input.kpi_item_id != null ? String(input.kpi_item_id) : ""}
+                onChange={(v) => set("kpi_item_id", v ? Number(v) : null)}
+                searchPlaceholder="Cari KPI…"
                 className={`${inputClass} border-brand-300`}
-              >
-                <option value="">— Belum dihubungkan ke KPI —</option>
-                {input.kpi_item_id != null && !kpis.some((k) => k.id === input.kpi_item_id) && (
-                  <option value={input.kpi_item_id}>(KPI saat ini)</option>
-                )}
-                {groupKpiChoices(kpis, input.dept_code).map((g) => (
-                  <optgroup
-                    key={g.dept}
-                    label={g.isPrimary ? `KPI Departemen ${g.dept} (utama)` : `KPI Departemen ${g.dept}`}
-                  >
-                    {g.items.map((k) => (
-                      <option key={k.id} value={k.id}>
-                        {kpiChoiceLabel(k)}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "— Belum dihubungkan ke KPI —" },
+                  ...(input.kpi_item_id != null && !kpis.some((k) => k.id === input.kpi_item_id)
+                    ? [{ value: String(input.kpi_item_id), label: "(KPI saat ini)" }]
+                    : []),
+                  ...groupKpiChoices(kpis, input.dept_code).flatMap((g) => {
+                    const groupLabel = g.isPrimary ? `KPI Departemen ${g.dept} (utama)` : `KPI Departemen ${g.dept}`;
+                    return g.items.map((k): SelectOption => ({
+                      value: String(k.id),
+                      label: kpiChoiceLabel(k),
+                      group: groupLabel,
+                    }));
+                  }),
+                ]}
+              />
               <p className="mt-1 text-[11px] text-brand-800/90">
                 Hubungkan tugas ini ke KPI agar progres tugas dan jam log kerja otomatis terpantau di halaman KPI.
               </p>

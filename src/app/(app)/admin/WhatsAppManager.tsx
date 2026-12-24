@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDateTime } from "@/lib/format";
 import { WA_MODULE_LABEL, type WaChannelRow } from "@/lib/wa-digest";
 import type { WahaGroup, WahaSessionStatus } from "@/lib/waha";
@@ -280,26 +281,25 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
 
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   {groups.length > 0 && (
-                    <label className="flex flex-col gap-1 text-xs text-slate-700 sm:col-span-2">
+                    <div className="flex flex-col gap-1 text-xs text-slate-700 sm:col-span-2">
                       <span className="font-medium">Pilih dari daftar grup WA bot</span>
-                      <select
+                      <SearchableSelect
+                        ariaLabel="Pilih dari daftar grup WA bot"
                         value={groups.some((g) => g.id === d.group_id) ? d.group_id : ""}
-                        onChange={(e) => {
-                          const picked = groups.find((g) => g.id === e.target.value);
+                        onChange={(v) => {
+                          const picked = groups.find((g) => g.id === v);
                           if (picked) {
                             patchDraft(dept.code, { group_id: picked.id, group_name: picked.name });
                           }
                         }}
+                        searchPlaceholder="Cari grup WhatsApp…"
                         className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900"
-                      >
-                        <option value="">— Pilih grup WhatsApp —</option>
-                        {groups.map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        options={[
+                          { value: "", label: "— Pilih grup WhatsApp —" },
+                          ...groups.map((g) => ({ value: g.id, label: g.name })),
+                        ]}
+                      />
+                    </div>
                   )}
 
                   <label className="flex flex-col gap-1 text-xs text-slate-700">

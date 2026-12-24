@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { createQuarter } from "../actions";
 
@@ -68,15 +69,22 @@ export default function NewQuarter({ defaultYear, defaultQuarter }: { defaultYea
             Tahun
             <input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className={inputClass} />
           </label>
-          <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-            Kuartal
-            <select value={quarter} onChange={(e) => setQuarter(Number(e.target.value))} className={inputClass}>
-              <option value={1}>Q1 (Jan–Mar)</option>
-              <option value={2}>Q2 (Apr–Jun)</option>
-              <option value={3}>Q3 (Jul–Sep)</option>
-              <option value={4}>Q4 (Okt–Des)</option>
-            </select>
-          </label>
+          <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+            <span>Kuartal</span>
+            <SearchableSelect
+              ariaLabel="Kuartal"
+              searchable={false}
+              value={String(quarter)}
+              onChange={(v) => setQuarter(Number(v))}
+              className={inputClass}
+              options={[
+                { value: "1", label: "Q1 (Jan–Mar)" },
+                { value: "2", label: "Q2 (Apr–Jun)" },
+                { value: "3", label: "Q3 (Jul–Sep)" },
+                { value: "4", label: "Q4 (Okt–Des)" },
+              ]}
+            />
+          </div>
         </div>
 
         <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">

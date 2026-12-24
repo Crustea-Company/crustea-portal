@@ -258,8 +258,8 @@ export function sortCustomers(list: CustomerRow[], sort: CustomerSort): Customer
 
 export type CustomerFilter = {
   q: string;
-  sales: string; // id PIC sales
-  leadStage: string; // tahap lead (salah satu lead pelanggan ada di tahap ini)
+  sales: string | string[]; // id PIC sales
+  leadStage: string | string[]; // tahap lead (salah satu lead pelanggan ada di tahap ini)
   activity: "" | "30" | "90" | "365" | "lama"; // aktif dalam N hari / tidak aktif > 1 tahun
   duplicateOnly: boolean;
 };
@@ -288,10 +288,12 @@ export function customerSearchText(c: CustomerRow): string {
 
 export function filterCustomerRows(list: CustomerRow[], f: CustomerFilter, today: string): CustomerRow[] {
   const terms = searchTerms(f.q);
+  const salesList = Array.isArray(f.sales) ? f.sales : f.sales ? [f.sales] : [];
+  const stageList = Array.isArray(f.leadStage) ? f.leadStage : f.leadStage ? [f.leadStage] : [];
   return list.filter((c) => {
     if (f.duplicateOnly && !c.duplicate) return false;
-    if (f.sales && !c.salesIds.includes(f.sales)) return false;
-    if (f.leadStage && !c.leads.some((l) => l.stage === f.leadStage)) return false;
+    if (salesList.length > 0 && !salesList.some((id) => c.salesIds.includes(id))) return false;
+    if (stageList.length > 0 && !c.leads.some((l) => stageList.includes(l.stage))) return false;
     if (f.activity) {
       const age = daysBetween(c.lastActivity, today);
       if (f.activity === "lama" ? age <= 365 : age > Number(f.activity)) return false;

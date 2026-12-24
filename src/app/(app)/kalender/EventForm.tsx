@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import AutoUrlInput from "@/components/AutoUrlInput";
+import SearchableSelect from "@/components/SearchableSelect";
 import type { Employee } from "@/lib/auth";
 import type { EmployeeLite } from "@/lib/tasks";
 import { EVENT_VISIBILITY, jakartaParts, type CalEvent, type EventVisibility } from "@/lib/calendar";
@@ -158,44 +160,42 @@ export default function EventForm({
             <span>
               Link meeting <span className="font-normal text-slate-500">(Google Meet/Zoom, boleh kosong)</span>
             </span>
-            <input
-              type="url"
+            <AutoUrlInput
+              ariaLabel="Link meeting"
               value={input.meet_url}
-              onChange={(e) => set("meet_url", e.target.value)}
+              onChange={(v) => set("meet_url", v)}
               placeholder="https://meet.google.com/..."
               className={inputClass}
             />
           </label>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className={label}>
-              Siapa yang melihat
-              <select value={input.visibility} onChange={(e) => set("visibility", e.target.value as EventVisibility)} className={inputClass}>
-                {visOptions.map((v) => (
-                  <option key={v} value={v}>
-                    {EVENT_VISIBILITY[v].label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className={label}>
+              <span>Siapa yang melihat</span>
+              <SearchableSelect
+                value={input.visibility}
+                onChange={(v) => set("visibility", v as EventVisibility)}
+                searchable={false}
+                ariaLabel="Siapa yang melihat"
+                className={inputClass}
+                options={visOptions.map((v) => ({ value: v, label: EVENT_VISIBILITY[v].label }))}
+              />
+            </div>
             {input.visibility === "dept" && (
-              <label className={label}>
-                Departemen
-                <select
+              <div className={label}>
+                <span>Departemen</span>
+                <SearchableSelect
                   value={input.dept_code}
-                  onChange={(e) => set("dept_code", e.target.value)}
+                  onChange={(v) => set("dept_code", v)}
                   disabled={!anyDept}
+                  ariaLabel="Departemen"
+                  searchPlaceholder="Cari departemen…"
                   className={inputClass}
-                >
-                  {departments
+                  options={departments
                     .filter((d) => anyDept || d.code === me.dept_code)
-                    .map((d) => (
-                      <option key={d.code} value={d.code}>
-                        {d.code} · {d.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
+                    .map((d) => ({ value: d.code, label: `${d.code} · ${d.name}` }))}
+                />
+              </div>
             )}
           </div>
           <p className="-mt-1 text-[13px] text-slate-500 md:text-xs">{EVENT_VISIBILITY[input.visibility].hint}</p>

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
 import {
@@ -9,7 +10,7 @@ import {
   moduleAttachmentsToFormItems,
   type ModuleAttachmentRow,
 } from "@/lib/module-attachments";
-import type { Asset } from "@/lib/sales";
+import type { Asset, ProductOption } from "@/lib/sales";
 import AssetForm from "../AssetForm";
 import { addAssetLog, changeAssetStatus, saveAssetAttachments } from "../actions";
 
@@ -104,27 +105,26 @@ export function AssetPanel({
             <input type="text" value={holder} onChange={(e) => { setHolder(e.target.value); setHolderId(""); }} className={inputClass} />
           </label>
           {people.length > 0 && (
-            <label className={labelClass}>
+            <div className={labelClass}>
               <span>
                 Pemegang karyawan <span className={hintClass}>(boleh kosong)</span>
               </span>
-              <select
+              <SearchableSelect
                 value={holderId}
-                onChange={(e) => {
-                  const p = people.find((x) => x.id === e.target.value);
-                  setHolderId(e.target.value);
+                onChange={(v) => {
+                  const p = people.find((x) => x.id === v);
+                  setHolderId(v);
                   if (p) setHolder(p.full_name);
                 }}
+                ariaLabel="Pemegang karyawan"
+                searchPlaceholder="Cari karyawan…"
                 className={selectClass}
-              >
-                <option value="">Bukan karyawan</option>
-                {people.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.full_name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={[
+                  { value: "", label: "Bukan karyawan" },
+                  ...people.map((p) => ({ value: p.id, label: p.full_name })),
+                ]}
+              />
+            </div>
           )}
           <label className={labelClass}>
             Lokasi penempatan
@@ -136,19 +136,22 @@ export function AssetPanel({
             </span>
             <input type="text" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="https://" className={inputClass} />
           </label>
-          <label className={`${labelClass} sm:col-span-2`}>
+          <div className={`${labelClass} sm:col-span-2`}>
             <span>
               Penjualan terkait <span className={hintClass}>(boleh kosong)</span>
             </span>
-            <select value={leadId} onChange={(e) => setLeadId(e.target.value)} className={selectClass}>
-              <option value="">Tidak ada</option>
-              {leads.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </label>
+            <SearchableSelect
+              value={leadId}
+              onChange={setLeadId}
+              ariaLabel="Penjualan terkait"
+              searchPlaceholder="Cari penjualan…"
+              className={selectClass}
+              options={[
+                { value: "", label: "Tidak ada" },
+                ...leads.map((l) => ({ value: l.id, label: l.label })),
+              ]}
+            />
+          </div>
         </div>
         <div className="pt-1">{btn("Tandai ditempatkan", () => run("placed", { holder, holder_id: holderId || null, location, reference, lead_id: leadId || null }))}</div>
       </div>,
@@ -198,12 +201,14 @@ export function EditAsset({
   employeeId,
   initialAttachments,
   people,
+  products = [],
 }: {
   asset: Asset;
   today: string;
   employeeId: string;
   initialAttachments: ModuleAttachmentRow[];
   people: { id: string; full_name: string }[];
+  products?: ProductOption[];
 }) {
   const [open, setOpen] = useState(false);
   if (!open) {
@@ -221,6 +226,7 @@ export function EditAsset({
         asset={asset}
         initialAttachments={initialAttachments}
         people={people}
+        products={products}
         onDone={() => setOpen(false)}
       />
     </div>
@@ -336,11 +342,18 @@ export function AssetLogForm({
     <div className="flex flex-col gap-2">
       {manage && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <select value={action} onChange={(e) => setAction(e.target.value as typeof action)} aria-label="Jenis catatan" className={inputClass}>
-            <option value="note">Catatan biasa</option>
-            <option value="maintenance">Pemeliharaan</option>
-            <option value="opname">Stock opname</option>
-          </select>
+          <SearchableSelect
+            value={action}
+            onChange={(v) => setAction(v as typeof action)}
+            searchable={false}
+            ariaLabel="Jenis catatan"
+            className={inputClass}
+            options={[
+              { value: "note", label: "Catatan biasa" },
+              { value: "maintenance", label: "Pemeliharaan" },
+              { value: "opname", label: "Stock opname" },
+            ]}
+          />
           {action !== "note" && (
             <input type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Tanggal" className={inputClass} />
           )}

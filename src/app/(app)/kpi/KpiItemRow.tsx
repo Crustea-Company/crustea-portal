@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import FormattedNumberInput from "@/components/FormattedNumberInput";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { formatHours } from "@/lib/ats";
@@ -534,12 +535,11 @@ export default function KpiItemRow({
               <span>
                 Angka realisasi {qLabel(quarter)} {unit && <span className="font-normal text-slate-500">({unit.trim()})</span>}
               </span>
-              <input
-                type="number"
-                step="any"
-                min={0}
+              <FormattedNumberInput
+                allowDecimal
+                ariaLabel={`Angka realisasi ${qLabel(quarter)}`}
                 value={draftValue}
-                onChange={(e) => setDraftValue(e.target.value)}
+                onChange={setDraftValue}
                 placeholder={item.target_value != null ? `Target: ${formatNumber(item.target_value)}` : "Masukkan angka"}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
               />

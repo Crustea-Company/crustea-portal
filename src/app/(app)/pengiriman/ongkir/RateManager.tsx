@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import Highlight from "@/components/Highlight";
+import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatDate, formatNumber } from "@/lib/format";
 import { normalizeText, searchTerms } from "@/lib/search";
@@ -103,19 +104,17 @@ export default function RateManager({
         )}
       </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
-        <select
+        <SearchableSelect
           value={origin}
-          onChange={(e) => setOrigin(e.target.value)}
-          aria-label="Kota asal"
+          onChange={setOrigin}
+          ariaLabel="Kota asal"
+          searchPlaceholder="Cari kota asal…"
           className={inputClass}
-        >
-          <option value="">Semua kota asal</option>
-          {origins.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: "Semua kota asal" },
+            ...origins.map((o) => ({ value: o, label: o })),
+          ]}
+        />
         <input
           type="search"
           value={query}
@@ -313,22 +312,17 @@ function RateForm({
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <label className={labelClass}>
-          Wilayah
-          <select
+        <div className={labelClass}>
+          <span>Wilayah</span>
+          <SearchableSelect
+            ariaLabel="Wilayah"
+            searchable={false}
             value={form.region}
-            onChange={(e) =>
-              set({ region: e.target.value as RateInput["region"] })
-            }
+            onChange={(v) => set({ region: v as RateInput["region"] })}
             className={inputClass}
-          >
-            {Object.entries(REGION_LABEL).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={Object.entries(REGION_LABEL).map(([k, v]) => ({ value: k, label: v }))}
+          />
+        </div>
         <label className={labelClass}>
           Kota asal
           <input
@@ -378,23 +372,20 @@ function RateForm({
             className={inputClass}
           />
         </label>
-        <label className={labelClass}>
-          Kesimpulan
-          <select
+        <div className={labelClass}>
+          <span>Kesimpulan</span>
+          <SearchableSelect
+            ariaLabel="Kesimpulan"
+            searchable={false}
             value={form.conclusion}
-            onChange={(e) =>
-              set({ conclusion: e.target.value as RateInput["conclusion"] })
-            }
+            onChange={(v) => set({ conclusion: v as RateInput["conclusion"] })}
             className={inputClass}
-          >
-            <option value="">-</option>
-            {Object.entries(CONCLUSION_LABEL).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={[
+              { value: "", label: "-" },
+              ...Object.entries(CONCLUSION_LABEL).map(([k, v]) => ({ value: k, label: v })),
+            ]}
+          />
+        </div>
         <div className={`${labelClass} col-span-2 sm:col-span-1`}>
           <label htmlFor={`rate-price-${rate?.id ?? "new"}`}>Harga (Rp)</label>
           <RupiahInput

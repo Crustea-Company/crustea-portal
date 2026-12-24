@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDateTime } from "@/lib/format";
 import {
   PRECHECK_ITEMS,
@@ -176,18 +177,20 @@ export default function AfterSalesPanel({
             </label>
 
             {assets.length > 0 && (
-              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                Perangkat terkait (opsional)
-                <select value={assetId} onChange={(e) => setAssetId(e.target.value)} className={inputCls}>
-                  <option value="">Belum dipilih</option>
-                  {assets.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.code ? `${a.code} · ` : ""}
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                <span>Perangkat terkait (opsional)</span>
+                <SearchableSelect
+                  value={assetId}
+                  onChange={setAssetId}
+                  ariaLabel="Perangkat terkait"
+                  searchPlaceholder="Cari perangkat…"
+                  className={inputCls}
+                  options={[
+                    { value: "", label: "Belum dipilih" },
+                    ...assets.map((a) => ({ value: a.id, label: `${a.code ? `${a.code} · ` : ""}${a.name}` })),
+                  ]}
+                />
+              </div>
             )}
 
             <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
@@ -519,37 +522,48 @@ function TicketCard({
       {editOpen && (
         <form onSubmit={handleUpdate} className="mt-3 flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-              Status
-              <select value={status} onChange={(e) => setStatus(e.target.value as TicketStatus)} className={inputCls}>
-                {(Object.entries(TICKET_STATUSES) as [TicketStatus, { label: string }][]).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-              Level penanganan
-              <select value={level} onChange={(e) => setLevel(e.target.value as TicketLevel)} className={inputCls}>
-                {(Object.entries(TICKET_LEVELS) as [TicketLevel, { label: string }][]).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-              PIC penanganan
-              <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} className={inputCls}>
-                <option value="">Belum ditetapkan</option>
-                {techPeople.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.full_name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+              <span>Status</span>
+              <SearchableSelect
+                value={status}
+                onChange={(v) => setStatus(v as TicketStatus)}
+                searchable={false}
+                ariaLabel="Status"
+                className={inputCls}
+                options={(Object.entries(TICKET_STATUSES) as [TicketStatus, { label: string }][]).map(([k, v]) => ({
+                  value: k,
+                  label: v.label,
+                }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+              <span>Level penanganan</span>
+              <SearchableSelect
+                value={level}
+                onChange={(v) => setLevel(v as TicketLevel)}
+                searchable={false}
+                ariaLabel="Level penanganan"
+                className={inputCls}
+                options={(Object.entries(TICKET_LEVELS) as [TicketLevel, { label: string }][]).map(([k, v]) => ({
+                  value: k,
+                  label: v.label,
+                }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+              <span>PIC penanganan</span>
+              <SearchableSelect
+                value={assignedTo}
+                onChange={setAssignedTo}
+                ariaLabel="PIC penanganan"
+                searchPlaceholder="Cari PIC…"
+                className={inputCls}
+                options={[
+                  { value: "", label: "Belum ditetapkan" },
+                  ...techPeople.map((p) => ({ value: p.id, label: p.full_name })),
+                ]}
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

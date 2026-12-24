@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import type { Employee } from "@/lib/auth";
 import {
   DEPT_DEFAULT_COLOR,
@@ -315,19 +316,16 @@ export default function ProjectWorkspaceModal({
             <div className="flex flex-col gap-1.5">
               <label className={labelClass}>
                 <span>Jenis Proyek</span>
-                <select
+                <SearchableSelect
+                  ariaLabel="Jenis Proyek"
+                  searchable={false}
                   value={type}
-                  onChange={(e) => setType(e.target.value as ProjectType)}
-                  className={fieldClass}
-                >
-                  {[...PIPELINE_PROJECT_TYPES]
+                  onChange={(v) => setType(v as ProjectType)}
+                  options={[...PIPELINE_PROJECT_TYPES]
                     .sort((a, b) => TYPE_LABEL[a].localeCompare(TYPE_LABEL[b], "id"))
-                    .map((t) => (
-                      <option key={t} value={t}>
-                        {TYPE_LABEL[t]}
-                      </option>
-                    ))}
-                </select>
+                    .map((t) => ({ value: t, label: TYPE_LABEL[t] }))}
+                  className={fieldClass}
+                />
               </label>
               <p className="text-[11px] text-slate-500">
                 Butuh mengisi form peluang lengkap atau impor dari template Excel RAB?{" "}
@@ -354,33 +352,35 @@ export default function ProjectWorkspaceModal({
 
             <label className={labelClass}>
               <span>Kelompok Departemen (Folder Sidebar)</span>
-              <select
+              <SearchableSelect
+                ariaLabel="Kelompok Departemen"
+                searchPlaceholder="Cari departemen…"
                 value={deptCode}
-                onChange={(e) => {
-                  const nextDept = e.target.value;
+                onChange={(nextDept) => {
                   setDeptCode(nextDept);
                   if (isNew) setColor(DEPT_DEFAULT_COLOR[nextDept] ?? "brand");
                 }}
+                options={[
+                  ...(canCrossDept ? [{ value: "", label: "Lintas Divisi" }] : []),
+                  ...(isNew ? allowedDepts : sortedDepts).map((d) => ({
+                    value: d.code,
+                    label: `${d.name} (${d.code})`,
+                  })),
+                ]}
                 className={fieldClass}
-              >
-                {canCrossDept && <option value="">Lintas Divisi</option>}
-                {(isNew ? allowedDepts : sortedDepts).map((d) => (
-                  <option key={d.code} value={d.code}>
-                    {d.name} ({d.code})
-                  </option>
-                ))}
-              </select>
+              />
             </label>
 
             <label className={labelClass}>
               <span>PIC / Ketua Utama</span>
-              <select value={picId} onChange={(e) => setPicId(e.target.value)} className={fieldClass}>
-                {activeEmployees.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.full_name}
-                  </option>
-                ))}
-              </select>
+              <SearchableSelect
+                ariaLabel="PIC atau Ketua Utama"
+                searchPlaceholder="Cari nama PIC…"
+                value={picId}
+                onChange={setPicId}
+                options={activeEmployees.map((e) => ({ value: e.id, label: e.full_name }))}
+                className={fieldClass}
+              />
             </label>
 
             {mode === "pipeline" && type === "other" && (
@@ -428,30 +428,31 @@ export default function ProjectWorkspaceModal({
 
             <label className={labelClass}>
               <span>Prioritas</span>
-              <select
-                value={priority}
+              <SearchableSelect
+                ariaLabel="Prioritas"
+                searchable={false}
+                value={String(priority)}
                 disabled={!canChangePrio}
-                onChange={(e) => setPriority(Number(e.target.value))}
+                onChange={(v) => setPriority(Number(v))}
+                options={[1, 2, 3].map((p) => ({ value: String(p), label: PROJECT_PRIORITY_LABEL[p] }))}
                 className={fieldClass}
-              >
-                {[1, 2, 3].map((p) => (
-                  <option key={p} value={p}>
-                    {PROJECT_PRIORITY_LABEL[p]}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
 
             {mode === "workspace" && (
               <label className={labelClass}>
                 <span>Status Ruang Kerja</span>
-                <select value={stage} onChange={(e) => setStage(e.target.value as AquaStage)} className={fieldClass}>
-                  {[...WORKSPACE_STAGES, "cancelled" as const].map((s) => (
-                    <option key={s} value={s}>
-                      {WORKSPACE_STAGE_LABEL[s]}
-                    </option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  ariaLabel="Status Ruang Kerja"
+                  searchable={false}
+                  value={stage}
+                  onChange={(v) => setStage(v as AquaStage)}
+                  options={[...WORKSPACE_STAGES, "cancelled" as const].map((s) => ({
+                    value: s,
+                    label: WORKSPACE_STAGE_LABEL[s],
+                  }))}
+                  className={fieldClass}
+                />
               </label>
             )}
 
@@ -567,18 +568,20 @@ export default function ProjectWorkspaceModal({
 
             {availableToAdd.length > 0 && (
               <div className="flex flex-wrap gap-2 pt-1">
-                <select
+                <SearchableSelect
+                  ariaLabel="Pilih anggota tim"
+                  searchPlaceholder="Cari nama anggota…"
                   value={pickEmp}
-                  onChange={(e) => setPickEmp(e.target.value)}
-                  className="min-w-44 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-brand-600"
-                >
-                  <option value="">+ Pilih anggota tim...</option>
-                  {availableToAdd.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.full_name} {e.dept_code ? `(${e.dept_code})` : ""}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setPickEmp}
+                  options={[
+                    { value: "", label: "+ Pilih anggota tim..." },
+                    ...availableToAdd.map((e) => ({
+                      value: e.id,
+                      label: `${e.full_name}${e.dept_code ? ` (${e.dept_code})` : ""}`,
+                    })),
+                  ]}
+                  className="min-w-44 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 hover:border-brand-400"
+                />
                 <input
                   type="text"
                   value={pickRole}

@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import AutoUrlInput from "@/components/AutoUrlInput";
 import Highlight from "@/components/Highlight";
 import PicGroupCard from "@/components/PicGroupCard";
+import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { groupItemsByPic } from "@/lib/group-by-pic";
 import { deletePendingDriveUpload } from "@/lib/drive-client";
@@ -464,18 +466,14 @@ export default function ContentBoard({
             className="flex-1 rounded-xl border border-slate-300 bg-slate-50/70 px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:bg-white"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <SearchableSelect
               value={sort}
-              onChange={(e) => setSort(e.target.value as DmContentSort)}
-              aria-label="Urutkan konten"
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
-            >
-              {Object.entries(DM_CONTENT_SORTS).map(([k, lbl]) => (
-                <option key={k} value={k}>
-                  Urut: {lbl}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setSort(v as DmContentSort)}
+              options={Object.entries(DM_CONTENT_SORTS).map(([k, lbl]) => ({ value: k, label: `Urut: ${lbl}` }))}
+              searchable={false}
+              ariaLabel="Urutkan konten"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+            />
 
             <button
               type="button"
@@ -512,66 +510,58 @@ export default function ContentBoard({
         {/* Panel Filter buka-tutup */}
         {filterOpen && (
           <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Pilar konten</span>
-              <select
+              <SearchableSelect
                 value={pillarFilter}
-                onChange={(e) => setPillarFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua pilar</option>
-                {DM_PILLAR_KEYS.map((k) => (
-                  <option key={k} value={k}>
-                    {DM_PILLAR_LABEL[k]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+                onChange={setPillarFilter}
+                options={[
+                  { value: "", label: "Semua pilar" },
+                  ...DM_PILLAR_KEYS.map((k) => ({ value: k, label: DM_PILLAR_LABEL[k] })),
+                ]}
+                searchPlaceholder="Cari pilar…"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+              />
+            </div>
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Platform / Format</span>
-              <select
+              <SearchableSelect
                 value={platformFilter}
-                onChange={(e) => setPlatformFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua platform</option>
-                {DM_PLATFORMS.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+                onChange={setPlatformFilter}
+                options={[
+                  { value: "", label: "Semua platform" },
+                  ...DM_PLATFORMS.map((p) => ({ value: p, label: p })),
+                ]}
+                searchPlaceholder="Cari platform…"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+              />
+            </div>
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Status tahap</span>
-              <select
+              <SearchableSelect
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua status</option>
-                {DM_STATUS_KEYS.map((k) => (
-                  <option key={k} value={k}>
-                    {DM_STATUS_INFO[k].label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+                onChange={setStatusFilter}
+                options={[
+                  { value: "", label: "Semua status" },
+                  ...DM_STATUS_KEYS.map((k) => ({ value: k, label: DM_STATUS_INFO[k].label })),
+                ]}
+                searchable={false}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+              />
+            </div>
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>PIC Konten / Desain</span>
-              <select
+              <SearchableSelect
                 value={picFilter}
-                onChange={(e) => setPicFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua PIC</option>
-                {picOptions.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={setPicFilter}
+                options={[
+                  { value: "", label: "Semua PIC" },
+                  ...picOptions.map((p) => ({ value: p, label: p })),
+                ]}
+                searchPlaceholder="Cari PIC…"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+              />
+            </div>
           </div>
         )}
       </section>
@@ -882,19 +872,15 @@ export default function ContentBoard({
 
                         {canManage && (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <select
+                            <SearchableSelect
                               value={it.status}
                               disabled={isBusy}
-                              aria-label={`Ubah status ${it.title}`}
-                              onChange={(e) => void handleQuickStatus(it, e.target.value as DmContentStatus)}
-                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 outline-none focus:border-brand-600 disabled:opacity-50"
-                            >
-                              {DM_STATUS_KEYS.map((k) => (
-                                <option key={k} value={k}>
-                                  {DM_STATUS_INFO[k].label}
-                                </option>
-                              ))}
-                            </select>
+                              ariaLabel={`Ubah status ${it.title}`}
+                              onChange={(v) => void handleQuickStatus(it, v as DmContentStatus)}
+                              options={DM_STATUS_KEYS.map((k) => ({ value: k, label: DM_STATUS_INFO[k].label }))}
+                              searchable={false}
+                              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700"
+                            />
                             <button
                               type="button"
                               disabled={isBusy}
@@ -989,20 +975,17 @@ export default function ContentBoard({
                           {it.pic_content_label && <span className="truncate">{it.pic_content_label}</span>}
                         </div>
                         {canManage && (
-                          <select
-                            value={it.status}
-                            disabled={busyId === it.id}
-                            aria-label={`Pindah status ${it.title}`}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => void handleQuickStatus(it, e.target.value as DmContentStatus)}
-                            className="mt-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 outline-none focus:border-brand-600"
-                          >
-                            {DM_STATUS_KEYS.map((k) => (
-                              <option key={k} value={k}>
-                                → {DM_STATUS_INFO[k].label}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="mt-1" onClick={(e) => e.stopPropagation()}>
+                            <SearchableSelect
+                              value={it.status}
+                              disabled={busyId === it.id}
+                              ariaLabel={`Pindah status ${it.title}`}
+                              onChange={(v) => void handleQuickStatus(it, v as DmContentStatus)}
+                              options={DM_STATUS_KEYS.map((k) => ({ value: k, label: `→ ${DM_STATUS_INFO[k].label}` }))}
+                              searchable={false}
+                              className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700"
+                            />
+                          </div>
                         )}
                       </div>
                     ))}
@@ -1090,19 +1073,15 @@ export default function ContentBoard({
                             </div>
                             <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                               {canManage && (
-                                <select
+                                <SearchableSelect
                                   value={it.status}
                                   disabled={busyId === it.id}
-                                  aria-label={`Pindah status ${it.title}`}
-                                  onChange={(e) => void handleQuickStatus(it, e.target.value as DmContentStatus)}
-                                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 outline-none focus:border-brand-600"
-                                >
-                                  {DM_STATUS_KEYS.map((k) => (
-                                    <option key={k} value={k}>
-                                      → {DM_STATUS_INFO[k].label}
-                                    </option>
-                                  ))}
-                                </select>
+                                  ariaLabel={`Pindah status ${it.title}`}
+                                  onChange={(v) => void handleQuickStatus(it, v as DmContentStatus)}
+                                  options={DM_STATUS_KEYS.map((k) => ({ value: k, label: `→ ${DM_STATUS_INFO[k].label}` }))}
+                                  searchable={false}
+                                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
+                                />
                               )}
                             </div>
                           </div>
@@ -1405,12 +1384,12 @@ export default function ContentBoard({
               </label>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>Jenis *</span>
-                  <select
+                  <SearchableSelect
                     value={form.content_kind}
-                    onChange={(e) => {
-                      const nextKind = e.target.value as DmContentKind;
+                    onChange={(v) => {
+                      const nextKind = v as DmContentKind;
                       setForm((prev) => ({
                         ...prev,
                         content_kind: nextKind,
@@ -1418,45 +1397,33 @@ export default function ContentBoard({
                         platforms: nextKind === "article" ? ["Website / Blog"] : prev.platforms,
                       }));
                     }}
+                    options={Object.entries(DM_CONTENT_KINDS).map(([k, lbl]) => ({ value: k, label: lbl }))}
+                    searchable={false}
                     className={inputClass}
-                  >
-                    {Object.entries(DM_CONTENT_KINDS).map(([k, lbl]) => (
-                      <option key={k} value={k}>
-                        {lbl}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  />
+                </div>
 
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>Pilar Konten *</span>
-                  <select
+                  <SearchableSelect
                     value={form.pillar}
-                    onChange={(e) => setForm({ ...form, pillar: e.target.value as DmPillar })}
+                    onChange={(v) => setForm({ ...form, pillar: v as DmPillar })}
+                    options={DM_PILLAR_KEYS.map((k) => ({ value: k, label: DM_PILLAR_LABEL[k] }))}
+                    searchPlaceholder="Cari pilar…"
                     className={inputClass}
-                  >
-                    {DM_PILLAR_KEYS.map((k) => (
-                      <option key={k} value={k}>
-                        {DM_PILLAR_LABEL[k]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  />
+                </div>
 
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>Status *</span>
-                  <select
+                  <SearchableSelect
                     value={form.status}
-                    onChange={(e) => setForm({ ...form, status: e.target.value as DmContentStatus })}
+                    onChange={(v) => setForm({ ...form, status: v as DmContentStatus })}
+                    options={DM_STATUS_KEYS.map((k) => ({ value: k, label: DM_STATUS_INFO[k].label }))}
+                    searchable={false}
                     className={inputClass}
-                  >
-                    {DM_STATUS_KEYS.map((k) => (
-                      <option key={k} value={k}>
-                        {DM_STATUS_INFO[k].label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  />
+                </div>
               </div>
 
               {/* Multi-platform checkboxes */}
@@ -1495,63 +1462,63 @@ export default function ContentBoard({
                   />
                 </label>
 
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>PIC Konten / Postingan / Penulis</span>
-                  <select
+                  <SearchableSelect
                     value={form.pic_content_id}
-                    onChange={(e) => setForm({ ...form, pic_content_id: e.target.value })}
+                    onChange={(v) => setForm({ ...form, pic_content_id: v })}
+                    options={[
+                      { value: "", label: form.pic_content_label ? `(${form.pic_content_label})` : "Pilih karyawan…" },
+                      ...employees.map((emp) => ({
+                        value: emp.id,
+                        label: `${emp.full_name}${emp.dept_code ? ` (${emp.dept_code})` : ""}`,
+                      })),
+                    ]}
+                    searchPlaceholder="Cari karyawan…"
                     className={inputClass}
-                  >
-                    <option value="">{form.pic_content_label ? `(${form.pic_content_label})` : "Pilih karyawan…"}</option>
-                    {employees.map((emp) => (
-                      <option key={emp.id} value={emp.id}>
-                        {emp.full_name} {emp.dept_code ? `(${emp.dept_code})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  />
+                </div>
 
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>PIC Desain / Video</span>
-                  <select
+                  <SearchableSelect
                     value={form.pic_design_id}
-                    onChange={(e) => setForm({ ...form, pic_design_id: e.target.value })}
+                    onChange={(v) => setForm({ ...form, pic_design_id: v })}
+                    options={[
+                      { value: "", label: form.pic_design_label ? `(${form.pic_design_label})` : "Pilih karyawan…" },
+                      ...employees.map((emp) => ({
+                        value: emp.id,
+                        label: `${emp.full_name}${emp.dept_code ? ` (${emp.dept_code})` : ""}`,
+                      })),
+                    ]}
+                    searchPlaceholder="Cari karyawan…"
                     className={inputClass}
-                  >
-                    <option value="">{form.pic_design_label ? `(${form.pic_design_label})` : "Pilih karyawan…"}</option>
-                    {employees.map((emp) => (
-                      <option key={emp.id} value={emp.id}>
-                        {emp.full_name} {emp.dept_code ? `(${emp.dept_code})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  />
+                </div>
               </div>
 
               {form.content_kind === "article" && (
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>Bahasa artikel</span>
-                  <select
+                  <SearchableSelect
                     value={form.language}
-                    onChange={(e) => setForm({ ...form, language: e.target.value as DmLanguage | "" })}
+                    onChange={(v) => setForm({ ...form, language: v as DmLanguage | "" })}
+                    options={[
+                      { value: "", label: "Pilih bahasa…" },
+                      ...DM_LANGUAGES.map((l) => ({ value: l, label: l })),
+                    ]}
+                    searchable={false}
                     className={inputClass}
-                  >
-                    <option value="">Pilih bahasa…</option>
-                    {DM_LANGUAGES.map((l) => (
-                      <option key={l} value={l}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  />
+                </div>
               )}
 
               <label className={labelClass}>
                 <span>Link Desain / Draft Dokumen (Canva, Google Docs, Drive)</span>
-                <input
-                  type="url"
+                <AutoUrlInput
+                  ariaLabel="Link Desain atau Draft Dokumen"
                   value={form.design_url}
-                  onChange={(e) => setForm({ ...form, design_url: e.target.value })}
+                  onChange={(v) => setForm({ ...form, design_url: v })}
                   placeholder="https://www.canva.com/... atau https://docs.google.com/..."
                   className={inputClass}
                 />
@@ -1631,18 +1598,20 @@ export default function ContentBoard({
                   {form.platforms.map((plat) => (
                     <label key={plat} className="flex flex-col gap-1 text-xs text-slate-600 sm:flex-row sm:items-center">
                       <span className="w-36 shrink-0 font-medium">{plat}</span>
-                      <input
-                        type="url"
-                        value={form.published_links[plat] ?? ""}
-                        onChange={(e) =>
-                          setForm({
-                            ...form,
-                            published_links: { ...form.published_links, [plat]: e.target.value },
-                          })
-                        }
-                        placeholder={`https://... link tayang ${plat}`}
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-brand-600"
-                      />
+                      <div className="min-w-0 flex-1">
+                        <AutoUrlInput
+                          ariaLabel={`Link tayang ${plat}`}
+                          value={form.published_links[plat] ?? ""}
+                          onChange={(v) =>
+                            setForm({
+                              ...form,
+                              published_links: { ...form.published_links, [plat]: v },
+                            })
+                          }
+                          placeholder={`https://... link tayang ${plat}`}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-brand-600"
+                        />
+                      </div>
                     </label>
                   ))}
                 </div>
@@ -1738,20 +1707,16 @@ export default function ContentBoard({
               </label>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>Jenis</span>
-                  <select
+                  <SearchableSelect
                     value={reqForm.content_kind}
-                    onChange={(e) => setReqForm({ ...reqForm, content_kind: e.target.value as DmContentKind })}
+                    onChange={(v) => setReqForm({ ...reqForm, content_kind: v as DmContentKind })}
+                    options={Object.entries(DM_CONTENT_KINDS).map(([k, lbl]) => ({ value: k, label: lbl }))}
+                    searchable={false}
                     className={inputClass}
-                  >
-                    {Object.entries(DM_CONTENT_KINDS).map(([k, lbl]) => (
-                      <option key={k} value={k}>
-                        {lbl}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  />
+                </div>
 
                 <label className={labelClass}>
                   <span>Target tanggal tayang (opsional)</span>
@@ -1802,10 +1767,10 @@ export default function ContentBoard({
 
               <label className={labelClass}>
                 <span>Link bahan / referensi (Google Drive, Docs, Canva — opsional)</span>
-                <input
-                  type="url"
+                <AutoUrlInput
+                  ariaLabel="Link bahan atau referensi"
                   value={reqForm.design_url}
-                  onChange={(e) => setReqForm({ ...reqForm, design_url: e.target.value })}
+                  onChange={(v) => setReqForm({ ...reqForm, design_url: v })}
                   placeholder="https://..."
                   className={inputClass}
                 />

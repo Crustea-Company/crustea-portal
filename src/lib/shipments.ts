@@ -179,6 +179,7 @@ export const needsNota = (s: Pick<Shipment, "stage"> & { paid_by?: PaidBy | null
 export const isOpen = (s: Pick<Shipment, "stage">) => !["received", "done", "cancelled"].includes(s.stage);
 
 export const SHIPMENT_TABS = {
+  all: "Semua",
   open: "Berjalan",
   requested: "Menunggu ongkir",
   booked: "Booking",
@@ -191,6 +192,8 @@ export type ShipmentTab = keyof typeof SHIPMENT_TABS;
 
 export function inShipmentTab(tab: ShipmentTab, s: Pick<Shipment, "stage"> & { paid_by?: PaidBy | null }): boolean {
   switch (tab) {
+    case "all":
+      return true;
     case "open":
       return isOpen(s);
     case "requested":

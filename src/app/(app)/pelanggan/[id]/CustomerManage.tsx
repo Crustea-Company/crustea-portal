@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { mergeCustomers, updateCustomer } from "../actions";
 
 const inputClass =
@@ -26,10 +27,10 @@ export default function CustomerManage({
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [note, setNote] = useState(initialNote);
-  const [target, setTarget] = useState("");
+  const [targetId, setTargetId] = useState("");
   const [pending, setPending] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const into = others.find((o) => o.name.toLowerCase() === target.trim().toLowerCase());
+  const into = others.find((o) => o.id === targetId);
 
   async function save() {
     setPending(true);
@@ -75,21 +76,21 @@ export default function CustomerManage({
       </div>
 
       <div className="flex flex-col gap-2 border-t border-slate-100 pt-3">
-        <label className={labelClass}>
-          Gabungkan ke pelanggan lain (nama ganda)
-          <input
-            list="pelanggan-lain"
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            placeholder="Ketik lalu pilih nama pelanggan tujuan"
+        <div className={labelClass}>
+          <span>Gabungkan ke pelanggan lain (nama ganda)</span>
+          <SearchableSelect
+            value={targetId}
+            onChange={setTargetId}
+            ariaLabel="Gabungkan ke pelanggan lain"
+            placeholder="Pilih pelanggan tujuan…"
+            searchPlaceholder="Cari pelanggan tujuan…"
             className={inputClass}
+            options={[
+              { value: "", label: "Pilih pelanggan tujuan…" },
+              ...others.map((o) => ({ value: o.id, label: o.name })),
+            ]}
           />
-          <datalist id="pelanggan-lain">
-            {others.map((o) => (
-              <option key={o.id} value={o.name} />
-            ))}
-          </datalist>
-        </label>
+        </div>
         <div>
           <button type="button" disabled={pending || !into} onClick={merge} className={`${BTN} border border-red-300 bg-white text-red-700 hover:bg-red-50`}>
             Gabungkan

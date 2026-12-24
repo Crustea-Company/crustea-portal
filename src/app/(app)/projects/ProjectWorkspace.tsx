@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import type { Employee } from "@/lib/auth";
 import { formatDate, formatNumber } from "@/lib/format";
 import {
@@ -1260,45 +1261,43 @@ export default function ProjectWorkspace({
                             : "hidden"
                         } md:contents`}
                       >
-                        <select
-                          aria-label="Filter departemen"
+                        <SearchableSelect
+                          ariaLabel="Filter departemen"
+                          searchPlaceholder="Cari departemen…"
                           value={deptFilter}
-                          onChange={(e) => setDeptFilter(e.target.value)}
-                          className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 md:flex-none"
-                        >
-                          <option value="">Semua Departemen</option>
-                          <option value="__cross__">Lintas Divisi</option>
-                          {sortedDepts.map((d) => (
-                            <option key={d.code} value={d.code}>
-                              {d.name}
-                            </option>
-                          ))}
-                        </select>
-                        <select
-                          aria-label="Filter jenis proyek"
+                          onChange={setDeptFilter}
+                          options={[
+                            { value: "", label: "Semua Departemen" },
+                            { value: "__cross__", label: "Lintas Divisi" },
+                            ...sortedDepts.map((d) => ({ value: d.code, label: d.name })),
+                          ]}
+                          className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 hover:border-slate-300 md:flex-none"
+                        />
+                        <SearchableSelect
+                          ariaLabel="Filter jenis proyek"
+                          searchable={false}
                           value={typeFilter}
-                          onChange={(e) => setTypeFilter(e.target.value as ProjectType | "")}
-                          className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 md:flex-none"
-                        >
-                          <option value="">Semua Jenis</option>
-                          {[...PROJECT_TYPES]
-                            .sort((a, b) => TYPE_LABEL[a].localeCompare(TYPE_LABEL[b], "id"))
-                            .map((t) => (
-                              <option key={t} value={t}>
-                                {TYPE_LABEL[t]}
-                              </option>
-                            ))}
-                        </select>
-                        <select
-                          aria-label="Filter status proyek"
+                          onChange={(v) => setTypeFilter(v as ProjectType | "")}
+                          options={[
+                            { value: "", label: "Semua Jenis" },
+                            ...[...PROJECT_TYPES]
+                              .sort((a, b) => TYPE_LABEL[a].localeCompare(TYPE_LABEL[b], "id"))
+                              .map((t) => ({ value: t, label: TYPE_LABEL[t] })),
+                          ]}
+                          className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 hover:border-slate-300 md:flex-none"
+                        />
+                        <SearchableSelect
+                          ariaLabel="Filter status proyek"
+                          searchable={false}
                           value={allViewStatus}
-                          onChange={(e) => setAllViewStatus(e.target.value as "active" | "closed" | "all")}
-                          className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-                        >
-                          <option value="active">Aktif</option>
-                          <option value="closed">Selesai &amp; Batal</option>
-                          <option value="all">Semua</option>
-                        </select>
+                          onChange={(v) => setAllViewStatus(v as "active" | "closed" | "all")}
+                          options={[
+                            { value: "active", label: "Aktif" },
+                            { value: "closed", label: "Selesai & Batal" },
+                            { value: "all", label: "Semua" },
+                          ]}
+                          className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 hover:border-slate-300"
+                        />
                       </div>
                     </div>
                   );

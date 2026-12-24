@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
@@ -178,16 +179,17 @@ export default function StagePanel({
               </span>
               <input type="time" value={recvTime} onChange={(e) => setRecvTime(e.target.value)} className={inputClass} />
             </label>
-            <label className={`${labelClass} col-span-2 sm:col-span-1`}>
-              Kondisi barang
-              <select value={condition} onChange={(e) => setCondition(e.target.value as Condition)} className={inputClass}>
-                {Object.entries(CONDITION_LABEL).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className={`${labelClass} col-span-2 sm:col-span-1`}>
+              <span>Kondisi barang</span>
+              <SearchableSelect
+                value={condition}
+                onChange={(v) => setCondition(v as Condition)}
+                searchable={false}
+                ariaLabel="Kondisi barang"
+                className={inputClass}
+                options={Object.entries(CONDITION_LABEL).map(([k, v]) => ({ value: k, label: v }))}
+              />
+            </div>
           </div>
           <div className={labelClass}>
             <span>

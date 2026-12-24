@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import MentionTextarea from "@/components/MentionTextarea";
+import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { deletePendingDriveUpload } from "@/lib/drive-client";
 import type { MentionPerson } from "@/lib/mentions";
@@ -173,17 +174,20 @@ export function StagePanel({
     const backward = next !== "" && stageRank(next) < rank;
     blocks.push(
       <div key="move" className="flex flex-col gap-2 rounded-xl bg-slate-50 p-3">
-        <label className={lblCls}>
-          Pindah ke tahap
-          <select value={next} onChange={(e) => setNext(e.target.value as LeadStage)} className={fieldCls}>
-            {moves.map((s) => (
-              <option key={s} value={s}>
-                {stageRank(s) < rank ? "↩ " : ""}
-                {STAGE_LABEL[s]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className={lblCls}>
+          <span>Pindah ke tahap</span>
+          <SearchableSelect
+            value={next}
+            onChange={(v) => setNext(v as LeadStage)}
+            searchable={false}
+            ariaLabel="Pindah ke tahap"
+            className={fieldCls}
+            options={moves.map((s) => ({
+              value: s,
+              label: `${stageRank(s) < rank ? "↩ " : ""}${STAGE_LABEL[s]}`,
+            }))}
+          />
+        </div>
         {next === "quotation" && (
           <div className="anim-fade-in flex flex-col gap-1.5 text-xs md:text-sm text-slate-700">
             <p className="rounded-lg bg-brand-50 px-2.5 py-1.5 text-brand-900">
@@ -380,21 +384,18 @@ export function StagePanel({
           {showQuickUpload && (
             <div className="mt-2.5 flex flex-col gap-2 border-t border-slate-200/80 pt-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-700">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-700">
                   <span>Simpan ke kelompok:</span>
-                  <select
+                  <SearchableSelect
                     value={quickGroup}
                     disabled={quickItems.length > 0}
-                    onChange={(e) => setQuickGroupOverride(e.target.value as SalesDocGroupKey)}
+                    onChange={(v) => setQuickGroupOverride(v as SalesDocGroupKey)}
+                    searchable={false}
+                    ariaLabel="Simpan ke kelompok"
                     className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 outline-none focus:border-brand-600 disabled:bg-slate-100 disabled:text-slate-500"
-                  >
-                    {SALES_DOC_GROUPS.map((g) => (
-                      <option key={g.key} value={g.key}>
-                        {g.shortLabel}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={SALES_DOC_GROUPS.map((g) => ({ value: g.key, label: g.shortLabel }))}
+                  />
+                </div>
               </div>
               <p className="text-[11px] text-slate-600">
                 Disarankan: {SALES_DOC_GROUP_MAP[quickGroup].recommendedDocs}

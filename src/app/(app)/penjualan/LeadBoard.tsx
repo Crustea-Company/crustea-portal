@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import PicGroupCard from "@/components/PicGroupCard";
+import SearchableMultiSelect from "@/components/SearchableMultiSelect";
+import SearchableSelect from "@/components/SearchableSelect";
 import SalesPaymentPanel from "@/components/sales/SalesPaymentPanel";
 import { formatDate, formatNumber } from "@/lib/format";
 import { groupItemsByPic } from "@/lib/group-by-pic";
@@ -36,6 +38,7 @@ import {
 } from "@/lib/sales-payments";
 import { ORDER_CHANNELS } from "@/lib/sales-order";
 import BulkLeadSheet from "./BulkLeadSheet";
+import LeadForm, { leadToFormInitial, type LeadFormOptions } from "./LeadForm";
 import { markLeadPaidWithSync } from "./actions";
 import { StagePanel } from "./[id]/StagePanel";
 
@@ -162,6 +165,7 @@ function ExpandedLeadBody({
   lead: l,
   payments,
   names,
+  formProps,
   today,
   meId,
   manager,
@@ -175,6 +179,7 @@ function ExpandedLeadBody({
   lead: Lead;
   payments: LeadPayment[];
   names: Map<string, string>;
+  formProps: LeadFormOptions;
   today: string;
   meId: string;
   manager: boolean;
@@ -185,6 +190,8 @@ function ExpandedLeadBody({
   onCollapse: () => void;
   onFeedback: (ok: boolean, text: string) => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const editFormRef = useRef<HTMLDivElement>(null);
   const closed = l.stage !== "lost" && stageRank(l.stage) >= WON_RANK;
   const items = l.items.map((it) => ({ ...it, label: itemLabel(it, l.notes, names) }));
   const prog = computeLeadPaymentProgress(l, payments);
@@ -222,7 +229,32 @@ function ExpandedLeadBody({
           onFeedback={onFeedback}
         />
 
-        {/* 2. Info lengkap lead & tabel produk */}
+        {/* 2. Info lengkap lead & tabel produk (atau editor inline) */}
+        {editing ? (
+          <div ref={editFormRef} className="anim-page-in flex flex-col gap-3 rounded-xl border-2 border-brand-600/35 bg-white p-3.5">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+              <p className="text-sm font-bold text-slate-900">Ubah data lead · {l.number}</p>
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+            </div>
+            <LeadForm
+              meId={meId}
+              today={today}
+              {...formProps}
+              initial={leadToFormInitial(l)}
+              onDone={() => {
+                setEditing(false);
+                onFeedback(true, `${l.number} · Data lead diperbarui.`);
+              }}
+              onCancel={() => setEditing(false)}
+            />
+          </div>
+        ) : (
         <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
           <dl className="grid grid-cols-2 gap-x-5 gap-y-2.5 text-xs sm:grid-cols-4 md:text-sm">
             <InfoItem label="Sumber">
@@ -285,6 +317,7 @@ function ExpandedLeadBody({
             <p className="whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700 md:text-sm">{l.notes}</p>
           )}
         </div>
+        )}
 
         {/* 3. Ubah tahap cepat (persis ReviewPanel compact di Review Finance) */}
         <StagePanel
@@ -317,12 +350,23 @@ function ExpandedLeadBody({
             Lihat detail, dokumen &amp; riwayat lengkap
           </Link>
           {canEdit && (
-            <Link
-              href={`/penjualan/${l.id}/ubah`}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-brand-600 hover:text-brand-800 md:text-sm"
+            <button
+              type="button"
+              onClick={() => {
+                const next = !editing;
+                setEditing(next);
+                if (next) {
+                  requestAnimationFrame(() => editFormRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+                }
+              }}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition md:text-sm ${
+                editing
+                  ? "border-brand-600 bg-brand-50 text-brand-800 hover:bg-brand-100"
+                  : "border-slate-300 bg-white text-slate-700 hover:border-brand-600 hover:text-brand-800"
+              }`}
             >
-              Ubah data lead
-            </Link>
+              {editing ? "Tutup ubah data" : "Ubah data lead"}
+            </button>
           )}
           <a
             href={`/penjualan/${l.id}`}
@@ -349,6 +393,7 @@ export default function LeadBoard({
   isTechOps,
   canUploadAnyDoc,
   employees,
+  formProps,
   meName,
   today,
   initial,
@@ -363,6 +408,7 @@ export default function LeadBoard({
   isTechOps: boolean;
   canUploadAnyDoc: boolean;
   employees: { id: string; full_name: string }[];
+  formProps: LeadFormOptions;
   meName: string;
   today: string;
   initial: BoardInitial;
@@ -372,9 +418,13 @@ export default function LeadBoard({
   const [tab, setTab] = useState<SalesWorkbenchTab>(initial.tab);
   const [mine, setMine] = useState(initial.mine);
   const [q, setQ] = useState(initial.q);
-  const [stage, setStage] = useState(ALL_STAGES.includes(initial.stage as LeadStage) ? initial.stage : "");
-  const [tech, setTech] = useState(initial.tech in TECH_FAMILIES ? initial.tech : "");
-  const [pic, setPic] = useState(initial.pic);
+  const [stages, setStages] = useState<LeadStage[]>(() =>
+    initial.stage ? (initial.stage.split(",").filter((s) => ALL_STAGES.includes(s as LeadStage)) as LeadStage[]) : [],
+  );
+  const [techs, setTechs] = useState<TechFamily[]>(() =>
+    initial.tech ? (initial.tech.split(",").filter((t) => t in TECH_FAMILIES) as TechFamily[]) : [],
+  );
+  const [pics, setPics] = useState<string[]>(() => (initial.pic ? initial.pic.split(",").filter(Boolean) : []));
   const [payFilter, setPayFilter] = useState<"" | "belum" | "dp" | "lunas">("");
   const [sort, setSort] = useState<Sort>(initial.sort in SORTS ? (initial.sort as Sort) : "kerja");
   const [view, setView] = useState<ViewMode>("table");
@@ -407,13 +457,13 @@ export default function LeadBoard({
     set("tab", tab === "prospek" ? null : tab);
     set("saya", mine ? "1" : null);
     set("q", q.trim() || null);
-    set("tahap", stage || null);
-    set("tek", tech || null);
-    set("pic", pic || null);
+    set("tahap", stages.length > 0 ? stages.join(",") : null);
+    set("tek", techs.length > 0 ? techs.join(",") : null);
+    set("pic", pics.length > 0 ? pics.join(",") : null);
     set("urut", sort === "kerja" ? null : sort);
     const qs = p.toString();
     window.history.replaceState(window.history.state, "", qs ? `?${qs}` : window.location.pathname);
-  }, [tab, mine, q, stage, tech, pic, sort]);
+  }, [tab, mine, q, stages, techs, pics, sort]);
 
   const chooseView = (next: ViewMode) => {
     setView(next);
@@ -426,7 +476,7 @@ export default function LeadBoard({
 
   const switchTab = (next: SalesWorkbenchTab) => {
     setTab(next);
-    setStage("");
+    setStages([]);
     setPayFilter("");
   };
 
@@ -477,8 +527,8 @@ export default function LeadBoard({
     const terms = searchTerms(q);
     return leads.filter((l) => {
       if (mine && l.sales_id !== meId && l.referral_id !== meId) return false;
-      if (tech && !techFamilies(l).includes(tech as TechFamily)) return false;
-      if (pic && l.sales_id !== pic) return false;
+      if (techs.length > 0 && !techs.some((t) => techFamilies(l).includes(t))) return false;
+      if (pics.length > 0 && !pics.includes(l.sales_id)) return false;
       if (terms.length) {
         const payText = (paymentsByLead[l.id] ?? []).map((p) => p.description).join(" ");
         const hay = normalizeText(
@@ -488,7 +538,7 @@ export default function LeadBoard({
       }
       return true;
     });
-  }, [leads, paymentsByLead, mine, meId, tech, pic, q, names]);
+  }, [leads, paymentsByLead, mine, meId, techs, pics, q, names]);
 
   const tabStats = useMemo(() => {
     const out = {} as Record<SalesWorkbenchTab, { count: number; total: number }>;
@@ -513,7 +563,7 @@ export default function LeadBoard({
     const rows = base.filter((l) => {
       const pays = paymentsByLead[l.id] ?? [];
       if (!matchesSalesTab(l, pays, tab)) return false;
-      if (stage && l.stage !== stage) return false;
+      if (stages.length > 0 && !stages.includes(l.stage)) return false;
       if (payFilter) {
         const prog = computeLeadPaymentProgress(l, pays);
         if (payFilter === "lunas" && prog.state !== "paid") return false;
@@ -567,12 +617,12 @@ export default function LeadBoard({
       default:
         return by((a, b) => b.lead_date.localeCompare(a.lead_date));
     }
-  }, [base, paymentsByLead, tab, stage, payFilter, sort]);
+  }, [base, paymentsByLead, tab, stages, payFilter, sort]);
 
   const stageChoices = ALL_STAGES.filter((s) =>
     base.some((l) => l.stage === s && matchesSalesTab(l, paymentsByLead[l.id] ?? [], tab)),
   );
-  const filtered = Boolean(q.trim() || stage || tech || pic || mine || payFilter);
+  const filtered = Boolean(q.trim() || stages.length > 0 || techs.length > 0 || pics.length > 0 || mine || payFilter);
   const currentTabMeta = SALES_WORKBENCH_TABS.find((t) => t.key === tab)!;
 
   const groupedByPic = useMemo(() => {
@@ -728,32 +778,41 @@ export default function LeadBoard({
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 lg:col-span-2"
           />
 
-          <select value={stage} onChange={(e) => setStage(e.target.value)} aria-label="Filter tahap" className={selectClass}>
-            <option value="">Semua tahap</option>
-            {stageChoices.map((s) => (
-              <option key={s} value={s}>
-                {STAGE_LABEL[s]}
-              </option>
-            ))}
-          </select>
+          <SearchableMultiSelect
+            values={stages}
+            onChange={(vals) => setStages(vals as LeadStage[])}
+            placeholder="Semua tahap"
+            selectedLabel={(n) => `${n} tahap`}
+            ariaLabel="Filter tahap"
+            searchable={false}
+            className={selectClass}
+            options={stageChoices.map((s) => ({ value: s, label: STAGE_LABEL[s] }))}
+          />
 
-          <select value={tech} onChange={(e) => setTech(e.target.value)} aria-label="Filter teknologi" className={selectClass}>
-            <option value="">Semua teknologi</option>
-            {(Object.keys(TECH_FAMILIES) as TechFamily[]).map((t) => (
-              <option key={t} value={t}>
-                {TECH_FAMILIES[t]}
-              </option>
-            ))}
-          </select>
+          <SearchableMultiSelect
+            values={techs}
+            onChange={(vals) => setTechs(vals as TechFamily[])}
+            placeholder="Semua teknologi"
+            selectedLabel={(n) => `${n} teknologi`}
+            ariaLabel="Filter teknologi"
+            searchable={false}
+            className={selectClass}
+            options={(Object.keys(TECH_FAMILIES) as TechFamily[]).map((t) => ({
+              value: t,
+              label: TECH_FAMILIES[t],
+            }))}
+          />
 
-          <select value={pic} onChange={(e) => setPic(e.target.value)} aria-label="Filter PIC sales" className={selectClass}>
-            <option value="">Semua PIC sales</option>
-            {people.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+          <SearchableMultiSelect
+            values={pics}
+            onChange={setPics}
+            placeholder="Semua PIC sales"
+            selectedLabel={(n) => `${n} PIC sales`}
+            ariaLabel="Filter PIC sales"
+            searchPlaceholder="Cari PIC sales…"
+            className={selectClass}
+            options={people.map(([id, name]) => ({ value: id, label: name }))}
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
@@ -802,9 +861,9 @@ export default function LeadBoard({
                 type="button"
                 onClick={() => {
                   setQ("");
-                  setStage("");
-                  setTech("");
-                  setPic("");
+                  setStages([]);
+                  setTechs([]);
+                  setPics([]);
                   setMine(false);
                   setPayFilter("");
                 }}
@@ -816,18 +875,17 @@ export default function LeadBoard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <SearchableSelect
               value={sort}
-              onChange={(e) => setSort(e.target.value as Sort)}
-              aria-label="Urutkan daftar"
+              onChange={(v) => setSort(v as Sort)}
+              ariaLabel="Urutkan daftar"
+              searchable={false}
               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-            >
-              {(Object.keys(SORTS) as Sort[]).map((s) => (
-                <option key={s} value={s}>
-                  {SORTS[s]}
-                </option>
-              ))}
-            </select>
+              options={(Object.keys(SORTS) as Sort[]).map((s) => ({
+                value: s,
+                label: SORTS[s],
+              }))}
+            />
 
             <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-xs">
               <button
@@ -1025,6 +1083,7 @@ export default function LeadBoard({
                               lead={l}
                               payments={pays}
                               names={names}
+                              formProps={formProps}
                               today={today}
                               meId={meId}
                               manager={manager}
@@ -1153,6 +1212,7 @@ export default function LeadBoard({
                       lead={l}
                       payments={pays}
                       names={names}
+                      formProps={formProps}
                       today={today}
                       meId={meId}
                       manager={manager}
@@ -1279,6 +1339,7 @@ export default function LeadBoard({
                             lead={l}
                             payments={pays}
                             names={names}
+                            formProps={formProps}
                             today={today}
                             meId={meId}
                             manager={manager}

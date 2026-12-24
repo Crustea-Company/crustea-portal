@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { HEALTH, PRIORITY_LABEL, PROGRAM_STATUS, type Health, type Milestone, type Program, type ProgramStatus } from "@/lib/programs";
 import { formatDate } from "@/lib/format";
 import {
@@ -85,31 +86,29 @@ export function ProgramForm({
         <textarea rows={3} value={f.description} onChange={(e) => set({ description: e.target.value })} className={inputClass} />
       </label>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <label className={labelClass}>
-          Prioritas
-          <select
-            value={f.priority}
+        <div className={labelClass}>
+          <span>Prioritas</span>
+          <SearchableSelect
+            value={String(f.priority)}
             disabled={!canPrioritize}
-            onChange={(e) => set({ priority: Number(e.target.value) })}
+            onChange={(v) => set({ priority: Number(v) })}
+            searchable={false}
+            ariaLabel="Prioritas"
             className={`${inputClass} disabled:bg-slate-100`}
-          >
-            {[1, 2, 3].map((p) => (
-              <option key={p} value={p}>
-                {PRIORITY_LABEL[p]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={labelClass}>
-          Status
-          <select value={f.status} onChange={(e) => set({ status: e.target.value as ProgramStatus })} className={inputClass}>
-            {Object.entries(PROGRAM_STATUS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={[1, 2, 3].map((p) => ({ value: String(p), label: PRIORITY_LABEL[p] }))}
+          />
+        </div>
+        <div className={labelClass}>
+          <span>Status</span>
+          <SearchableSelect
+            value={f.status}
+            onChange={(v) => set({ status: v as ProgramStatus })}
+            searchable={false}
+            ariaLabel="Status"
+            className={inputClass}
+            options={Object.entries(PROGRAM_STATUS).map(([k, v]) => ({ value: k, label: v }))}
+          />
+        </div>
         <label className={labelClass}>
           Mulai
           <input type="date" value={f.start_date} onChange={(e) => set({ start_date: e.target.value })} className={inputClass} />
@@ -141,19 +140,17 @@ export function ProgramForm({
             </button>
           </div>
         ))}
-        <select
+        <SearchableSelect
           value=""
-          onChange={(e) => e.target.value && set({ people: [...f.people, { employee_id: e.target.value, role: "", is_lead: f.people.length === 0 }] })}
+          onChange={(v) => v && set({ people: [...f.people, { employee_id: v, role: "", is_lead: f.people.length === 0 }] })}
+          ariaLabel="Tambah anggota"
+          searchPlaceholder="Cari anggota..."
           className={inputClass}
-          aria-label="Tambah anggota"
-        >
-          <option value="">+ Tambah anggota</option>
-          {free.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.full_name}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: "+ Tambah anggota" },
+            ...free.map((p) => ({ value: p.id, label: p.full_name })),
+          ]}
+        />
       </fieldset>
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
@@ -220,19 +217,15 @@ export function PriorityControls({ id, priority }: { id: string; priority: numbe
       <button type="button" disabled={pending} onClick={() => run(() => moveProgram(id, 1))} className={btn} aria-label="Turunkan urutan">
         ↓
       </button>
-      <select
-        value={priority}
+      <SearchableSelect
+        value={String(priority)}
         disabled={pending}
-        onChange={(e) => run(() => setPriority(id, Number(e.target.value)))}
-        aria-label="Prioritas"
+        onChange={(v) => run(() => setPriority(id, Number(v)))}
+        searchable={false}
+        ariaLabel="Prioritas"
         className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm"
-      >
-        {[1, 2, 3].map((p) => (
-          <option key={p} value={p}>
-            {PRIORITY_LABEL[p]}
-          </option>
-        ))}
-      </select>
+        options={[1, 2, 3].map((p) => ({ value: String(p), label: PRIORITY_LABEL[p] }))}
+      />
       {error && <span className="text-xs text-red-700">{error}</span>}
     </div>
   );
@@ -296,14 +289,17 @@ export function Milestones({
         >
           <input required value={m.title} onChange={(e) => setM({ ...m, title: e.target.value })} placeholder="Milestone baru (mis. Doorprize siap)" className={inputClass} />
           <input type="date" value={m.due_date} onChange={(e) => setM({ ...m, due_date: e.target.value })} className={inputClass} aria-label="Tenggat" />
-          <select value={m.pic_id} onChange={(e) => setM({ ...m, pic_id: e.target.value })} className={inputClass} aria-label="PIC milestone">
-            <option value="">PIC (boleh kosong)</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.full_name}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={m.pic_id}
+            onChange={(v) => setM({ ...m, pic_id: v })}
+            ariaLabel="PIC milestone"
+            searchPlaceholder="Cari PIC..."
+            className={inputClass}
+            options={[
+              { value: "", label: "PIC (boleh kosong)" },
+              ...people.map((p) => ({ value: p.id, label: p.full_name })),
+            ]}
+          />
           <button type="submit" disabled={pending} className={primary}>
             Tambah
           </button>

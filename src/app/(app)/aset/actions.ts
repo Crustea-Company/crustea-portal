@@ -24,6 +24,7 @@ type SimpleResult = { ok: true } | { ok: false; message: string };
 export type AssetInput = {
   name: string;
   category: AssetCategory;
+  product_code?: string; // opsional, merujuk ke products.code (migrasi 123)
   received_on: string;
   location: string;
   holder: string;
@@ -88,6 +89,9 @@ export async function saveAsset(
     input.data_plan_expires_on !== undefined ||
     input.ownership_type !== undefined;
 
+  const hasProductPayload = input.product_code !== undefined;
+  const productCode = input.product_code?.trim() || null;
+
   const iotRow: Record<string, unknown> = {};
   if (hasIotPayload) {
     const exp = input.data_plan_expires_on?.trim() || null;
@@ -103,7 +107,8 @@ export async function saveAsset(
     iotRow.ownership_type = isOwnershipType(input.ownership_type) ? input.ownership_type : null;
   }
 
-  const row = { ...baseRow, ...iotRow };
+  const productRow: Record<string, unknown> = hasProductPayload ? { product_code: productCode } : {};
+  const row = { ...baseRow, ...iotRow, ...productRow };
   const supabase = await createClient();
   const runWrite = async (payload: Record<string, unknown>) =>
     id
@@ -111,17 +116,31 @@ export async function saveAsset(
       : await supabase.from("assets").insert(payload).select("id, code");
 
   let { data, error } = await runWrite(row);
-  if (error && error.code === "42703" && hasIotPayload) {
-    const usedIot = Object.values(iotRow).some((v) => v !== null);
-    if (usedIot) {
-      return {
-        ok: false,
-        message: "Kolom perangkat IoT/SIM belum tersedia di database. Jalankan migrasi 111 di Supabase terlebih dahulu.",
-      };
+  if (error && error.code === "42703" && (hasIotPayload || hasProductPayload)) {
+    const missingProduct = /product_code/i.test(error.message ?? "");
+    if (missingProduct) {
+      if (productCode) {
+        return {
+          ok: false,
+          message: "Kolom Produk / Model belum tersedia di database. Jalankan migrasi 123 di Supabase terlebih dahulu.",
+        };
+      }
+      const retry = await runWrite({ ...baseRow, ...iotRow });
+      data = retry.data;
+      error = retry.error;
     }
-    const retry = await runWrite(baseRow);
-    data = retry.data;
-    error = retry.error;
+    if (error && error.code === "42703" && hasIotPayload) {
+      const usedIot = Object.values(iotRow).some((v) => v !== null);
+      if (usedIot) {
+        return {
+          ok: false,
+          message: "Kolom perangkat IoT/SIM belum tersedia di database. Jalankan migrasi 111 di Supabase terlebih dahulu.",
+        };
+      }
+      const retry = await runWrite(baseRow);
+      data = retry.data;
+      error = retry.error;
+    }
   }
   if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
   if (!data?.length) return { ok: false, message: "Hanya TechOps / Finance yang bisa mengubah data aset." };

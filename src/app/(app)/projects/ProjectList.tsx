@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import Highlight from "@/components/Highlight";
 import PicGroupCard from "@/components/PicGroupCard";
+import SearchableSelect from "@/components/SearchableSelect";
 import { groupItemsByPic } from "@/lib/group-by-pic";
 import {
   PROJECT_TYPES,
@@ -241,18 +242,17 @@ export default function ProjectList({
               </button>
             </div>
 
-            <select
+            <SearchableSelect
               value={sort}
-              onChange={(e) => setSort(e.target.value as ProjectSort)}
-              aria-label="Urutkan proyek"
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
-            >
-              {(Object.entries(PROJECT_SORTS) as [ProjectSort, string][]).map(([k, lbl]) => (
-                <option key={k} value={k}>
-                  Urut: {lbl}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setSort(v as ProjectSort)}
+              ariaLabel="Urutkan proyek"
+              searchable={false}
+              options={(Object.entries(PROJECT_SORTS) as [ProjectSort, string][]).map(([k, lbl]) => ({
+                value: k,
+                label: `Urut: ${lbl}`,
+              }))}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-brand-400"
+            />
 
             <button
               type="button"
@@ -284,50 +284,47 @@ export default function ProjectList({
           <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-3">
             <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Jenis proyek</span>
-              <select
+              <SearchableSelect
+                ariaLabel="Jenis proyek"
+                searchable={false}
                 value={type}
-                onChange={(e) => setType(e.target.value as ProjectType | "")}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua jenis</option>
-                {PROJECT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {TYPE_LABEL[t]}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setType(v as ProjectType | "")}
+                options={[
+                  { value: "", label: "Semua jenis" },
+                  ...PROJECT_TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t] })),
+                ]}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:border-brand-400"
+              />
             </label>
 
             <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Tahap</span>
-              <select
+              <SearchableSelect
+                ariaLabel="Tahap proyek"
+                searchable={false}
                 value={stageFilter}
-                onChange={(e) => setStageFilter(e.target.value as AquaStage | "")}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua tahap</option>
-                {availableStages.map((s) => (
-                  <option key={s} value={s}>
-                    {STAGE_LABEL[s]}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setStageFilter(v as AquaStage | "")}
+                options={[
+                  { value: "", label: "Semua tahap" },
+                  ...availableStages.map((s) => ({ value: s, label: STAGE_LABEL[s] })),
+                ]}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:border-brand-400"
+              />
             </label>
 
             <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>PIC</span>
-              <select
+              <SearchableSelect
+                ariaLabel="PIC proyek"
+                searchPlaceholder="Cari nama PIC…"
                 value={picId}
-                onChange={(e) => setPicId(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua PIC</option>
-                {pics.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
+                onChange={setPicId}
+                options={[
+                  { value: "", label: "Semua PIC" },
+                  ...pics.map(([id, name]) => ({ value: id, label: name })),
+                ]}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:border-brand-400"
+              />
             </label>
           </div>
         )}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import SearchableSelect from "@/components/SearchableSelect";
 import type { createClient } from "@/lib/supabase/server";
 import { periodLabel, periodLabelWithRange } from "@/lib/ats";
 import { loadPayroll } from "@/lib/payroll-data";
@@ -51,18 +52,15 @@ export default async function PayrollRecap({
         <label htmlFor="periode" className="text-slate-600">
           Periode
         </label>
-        <select
+        <SearchableSelect
           id="periode"
           name="periode"
+          ariaLabel="Periode"
           defaultValue={selected}
+          searchPlaceholder="Cari periode…"
           className="rounded-lg border border-slate-300 bg-white px-2 py-1.5"
-        >
-          {periods.map((p) => (
-            <option key={p} value={p}>
-              {periodLabel(p)}
-            </option>
-          ))}
-        </select>
+          options={periods.map((p) => ({ value: p, label: periodLabel(p) }))}
+        />
         <button
           type="submit"
           className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-100"

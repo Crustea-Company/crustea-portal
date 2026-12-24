@@ -250,9 +250,13 @@ export function filterTemplates(
   opts: {
     view: TemplateViewTab;
     category?: string;
+    categories?: string[];
     dept?: string;
+    depts?: string[];
     status?: string;
+    statuses?: string[];
     platform?: string;
+    platforms?: string[];
     onlyWithReviewNote?: boolean;
     q?: string;
     sort?: TemplateSort;
@@ -260,6 +264,12 @@ export function filterTemplates(
 ): CompanyTemplate[] {
   const terms = searchTerms(opts.q ?? "");
   const hasQuery = terms.length > 0;
+  const catList = opts.categories?.length ? opts.categories : opts.category ? [opts.category] : [];
+  const deptList = opts.depts?.length ? opts.depts : opts.dept ? [opts.dept] : [];
+  const statusList = opts.statuses?.length ? opts.statuses : opts.status ? [opts.status] : [];
+  const platformList = (opts.platforms?.length ? opts.platforms : opts.platform ? [opts.platform] : []).map((p) =>
+    p.toLowerCase(),
+  );
 
   return sortTemplates(
     list.filter((item) => {
@@ -268,18 +278,15 @@ export function filterTemplates(
         if (opts.view === "active" && item.status === "archived") return false;
         if (opts.view === "archived" && item.status !== "archived") return false;
       }
-      if (opts.status && isTemplateStatus(opts.status) && item.status !== opts.status) return false;
-      if (opts.category && isTemplateCategory(opts.category) && item.category !== opts.category) return false;
-      if (opts.dept) {
-        if (opts.dept === "UMUM") {
-          if (item.dept_code !== null) return false;
-        } else if (item.dept_code !== opts.dept) {
-          return false;
-        }
+      if (statusList.length > 0 && !statusList.includes(item.status)) return false;
+      if (catList.length > 0 && !catList.includes(item.category)) return false;
+      if (deptList.length > 0) {
+        const matchesDept = deptList.some((d) => (d === "UMUM" ? item.dept_code === null : item.dept_code === d));
+        if (!matchesDept) return false;
       }
-      if (opts.platform) {
+      if (platformList.length > 0) {
         const effPlatform = item.platform || (item.external_url ? detectPlatformFromUrl(item.external_url) : "Google Drive");
-        if (effPlatform.toLowerCase() !== opts.platform.toLowerCase()) return false;
+        if (!platformList.includes(effPlatform.toLowerCase())) return false;
       }
       if (opts.onlyWithReviewNote && !(item.review_note ?? "").trim()) return false;
       if (hasQuery) {

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import SearchableSelect, { type SelectOption } from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
 import { ASSET_STATUS_LABEL } from "@/lib/sales";
@@ -276,23 +277,25 @@ export default function ShipmentForm({
         />
       </label>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start">
-        <label className={labelClass}>
+        <div className={labelClass}>
           <span>
             Lead penjualan{" "}
             <span className={hintClass}>(closing, opsional)</span>
           </span>
-          <select
+          <SearchableSelect
+            ariaLabel="Lead penjualan"
             value={form.lead_id}
-            onChange={(e) => pickLead(e.target.value)}
+            onChange={pickLead}
+            searchPlaceholder="Cari lead penjualan…"
             className={inputClass}
-          >
-            <option value="">Tidak terkait penjualan</option>
-            {leads.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.number} · {l.customer} · {l.stageLabel}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "Tidak terkait penjualan" },
+              ...leads.map((l) => ({
+                value: l.id,
+                label: `${l.number} · ${l.customer} · ${l.stageLabel}`,
+              })),
+            ]}
+          />
           {lead && !lead.paid && (
             <span className="rounded-lg bg-brand-50 px-2 py-1 text-xs font-normal text-brand-900">
               Lead ini belum Lunas (Closing / DP). Pengiriman tetap boleh
@@ -300,24 +303,26 @@ export default function ShipmentForm({
               pelunasan.
             </span>
           )}
-        </label>
-        <label className={labelClass}>
+        </div>
+        <div className={labelClass}>
           <span>
             Proyek <span className={hintClass}>(opsional)</span>
           </span>
-          <select
+          <SearchableSelect
+            ariaLabel="Proyek"
             value={form.project_id}
-            onChange={(e) => set({ project_id: e.target.value })}
+            onChange={(v) => set({ project_id: v })}
+            searchPlaceholder="Cari proyek…"
             className={inputClass}
-          >
-            <option value="">Tidak terkait proyek</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.number} · {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            options={[
+              { value: "", label: "Tidak terkait proyek" },
+              ...projects.map((p) => ({
+                value: p.id,
+                label: `${p.number} · ${p.name}`,
+              })),
+            ]}
+          />
+        </div>
       </div>
 
       <fieldset className="flex flex-col gap-2">
@@ -370,23 +375,19 @@ export default function ShipmentForm({
                 placeholder="Jml"
                 className={inputClass}
               />
-              <select
+              <SearchableSelect
                 value={it.unit ?? ""}
-                onChange={(e) => setItem(i, { unit: e.target.value })}
-                aria-label={`Satuan alat ${i + 1}`}
+                onChange={(v) => setItem(i, { unit: v })}
+                ariaLabel={`Satuan alat ${i + 1}`}
+                searchable={false}
                 className={inputClass}
-              >
-                {[...new Set([...ITEM_UNITS, it.unit ?? ""])]
+                options={[...new Set([...ITEM_UNITS, it.unit ?? ""])]
                   .filter(Boolean)
-                  .map((u) => (
-                    <option key={u} value={u}>
-                      {u}
-                    </option>
-                  ))}
-              </select>
+                  .map((u) => ({ value: u, label: u }))}
+              />
               <div className="col-span-2 flex flex-col gap-1 sm:col-span-3">
                 <div className="flex items-center gap-2">
-                  <select
+                  <SearchableSelect
                     value={
                       it.stock_item_id
                         ? `stock:${it.stock_item_id}`
@@ -394,37 +395,29 @@ export default function ShipmentForm({
                           ? `asset:${it.asset_id}`
                           : ""
                     }
-                    onChange={(e) => pickSource(i, e.target.value)}
+                    onChange={(v) => pickSource(i, v)}
                     disabled={!!it.stock_move_id || (!canLinkStockAssets && !!it.deduct_stock)}
-                    aria-label={`Sumber alat ${i + 1}`}
+                    ariaLabel={`Sumber alat ${i + 1}`}
+                    searchPlaceholder="Cari barang stok atau aset…"
                     className={`${inputClass} min-w-0 flex-1 text-sm`}
-                  >
-                    <option value="">
-                      Sumber: lainnya (tanpa stok/aset)
-                    </option>
-                    {stockItems.length > 0 && (
-                      <optgroup label="Barang stok">
-                        {stockItems.map((x) => (
-                          <option key={x.id} value={`stock:${x.id}`}>
-                            {x.code} · {x.name} (stok: {formatNumber(x.onHand)} {x.unit})
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {/* Selain TechOps/F&A/admin: hanya aset yang sudah ditautkan pengelola (untuk ditampilkan). */}
-                    {assetOptions.length > 0 && (
-                      <optgroup label="Aset Crustea">
-                        {assetOptions.map((a) => (
-                          <option key={a.id} value={`asset:${a.id}`}>
-                            {a.code ?? "Belum ada kode"} · {a.name}
-                            {a.status !== "registered" ? ` [${ASSET_STATUS_LABEL[a.status]}]` : ""}
-                            {a.location ? ` · ${a.location}` : ""}
-                            {a.activeShipment ? ` (sedang dikirim di ${a.activeShipment.number})` : ""}
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                  </select>
+                    options={[
+                      { value: "", label: "Sumber: lainnya (tanpa stok/aset)" },
+                      ...stockItems.map(
+                        (x): SelectOption => ({
+                          value: `stock:${x.id}`,
+                          label: `${x.code} · ${x.name} (stok: ${formatNumber(x.onHand)} ${x.unit})`,
+                          group: "Barang stok",
+                        }),
+                      ),
+                      ...assetOptions.map(
+                        (a): SelectOption => ({
+                          value: `asset:${a.id}`,
+                          label: `${a.code ?? "Belum ada kode"} · ${a.name}${a.status !== "registered" ? ` [${ASSET_STATUS_LABEL[a.status]}]` : ""}${a.location ? ` · ${a.location}` : ""}${a.activeShipment ? ` (sedang dikirim di ${a.activeShipment.number})` : ""}`,
+                          group: "Aset Crustea",
+                        }),
+                      ),
+                    ]}
+                  />
                   {form.items.length > 1 && !it.stock_move_id && (
                     <button
                       type="button"
@@ -532,19 +525,20 @@ export default function ShipmentForm({
             className={inputClass}
           />
         </label>
-        <label className={labelClass}>
-          Satuan berat
-          <select
+        <div className={labelClass}>
+          <span>Satuan berat</span>
+          <SearchableSelect
+            ariaLabel="Satuan berat"
+            searchable={false}
             value={form.weight_unit}
-            onChange={(e) =>
-              set({ weight_unit: e.target.value as "kg" | "koli" })
-            }
+            onChange={(v) => set({ weight_unit: v as "kg" | "koli" })}
             className={inputClass}
-          >
-            <option value="kg">kg</option>
-            <option value="koli">koli</option>
-          </select>
-        </label>
+            options={[
+              { value: "kg", label: "kg" },
+              { value: "koli", label: "koli" },
+            ]}
+          />
+        </div>
         <label className={`${labelClass} col-span-2 sm:col-span-1`}>
           <span>
             Rencana kirim <span className={hintClass}>(opsional)</span>
@@ -730,19 +724,17 @@ export function RateFinder({
   return (
     <div className="flex flex-col gap-2">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-[12rem_minmax(0,1fr)]">
-        <select
+        <SearchableSelect
           value={origin}
-          onChange={(e) => setOrigin(e.target.value)}
-          aria-label="Kota asal"
+          onChange={setOrigin}
+          ariaLabel="Kota asal"
+          searchPlaceholder="Cari kota asal…"
           className={inputClass}
-        >
-          <option value="">Semua kota asal</option>
-          {origins.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: "Semua kota asal" },
+            ...origins.map((o) => ({ value: o, label: o })),
+          ]}
+        />
         <input
           type="search"
           value={dest}

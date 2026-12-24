@@ -54,32 +54,42 @@ export function signOAuthState(adminId: string, secret = process.env.DRIVE_TOKEN
   return `${body}.${sig}`;
 }
 
-export function verifyOAuthState(
+export function extractVerifiedOAuthStateUid(
   state: string | null | undefined,
-  expectedAdminId: string,
   secret = process.env.DRIVE_TOKEN_SECRET ?? "",
   now = Date.now(),
-): boolean {
-  if (!state || !driveTokenSecretConfigured(secret)) return false;
+): string | null {
+  if (!state || !driveTokenSecretConfigured(secret)) return null;
   const dot = state.indexOf(".");
-  if (dot <= 0 || dot === state.length - 1) return false;
+  if (dot <= 0 || dot === state.length - 1) return null;
   const body = state.slice(0, dot);
   const sig = state.slice(dot + 1);
   const expectedSig = createHmac("sha256", deriveKey(secret)).update(body).digest("base64url");
   const sigBuf = Buffer.from(sig, "utf8");
   const expBuf = Buffer.from(expectedSig, "utf8");
-  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) return false;
+  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) return null;
 
   try {
     const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as {
       uid?: unknown;
       iat?: unknown;
     };
-    if (parsed.uid !== expectedAdminId) return false;
-    if (typeof parsed.iat !== "number" || !Number.isFinite(parsed.iat)) return false;
+    if (typeof parsed.uid !== "string" || !parsed.uid.trim()) return null;
+    if (typeof parsed.iat !== "number" || !Number.isFinite(parsed.iat)) return null;
     const age = now - parsed.iat;
-    return age >= -60_000 && age <= OAUTH_STATE_TTL_MS;
+    if (age < -60_000 || age > OAUTH_STATE_TTL_MS) return null;
+    return parsed.uid;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function verifyOAuthState(
+  state: string | null | undefined,
+  expectedAdminId: string,
+  secret = process.env.DRIVE_TOKEN_SECRET ?? "",
+  now = Date.now(),
+): boolean {
+  const uid = extractVerifiedOAuthStateUid(state, secret, now);
+  return uid !== null && uid === expectedAdminId;
 }

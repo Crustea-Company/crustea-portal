@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
+import SearchableMultiSelect from "@/components/SearchableMultiSelect";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate, formatNumber } from "@/lib/format";
 import { ASSET_STATUS_LABEL, ASSET_STATUS_STYLE, LEAD_STAGES, STAGE_LABEL, STAGE_STYLE, type LeadStage } from "@/lib/sales";
 import { SHIPMENT_STAGE_LABEL, SHIPMENT_STAGE_STYLE } from "@/lib/shipments";
@@ -365,8 +367,12 @@ export default function CustomerBoard({
     CUSTOMER_TABS.some((t) => t.key === initial.tab) ? (initial.tab as CustomerTab) : "semua",
   );
   const [q, setQ] = useState(initial.q);
-  const [sales, setSales] = useState(initial.sales);
-  const [leadStage, setLeadStage] = useState(ALL_LEAD_STAGES.includes(initial.leadStage as LeadStage) ? initial.leadStage : "");
+  const [sales, setSales] = useState<string[]>(() => (initial.sales ? initial.sales.split(",").filter(Boolean) : []));
+  const [leadStages, setLeadStages] = useState<string[]>(() =>
+    initial.leadStage
+      ? initial.leadStage.split(",").filter((s) => ALL_LEAD_STAGES.includes(s as LeadStage))
+      : [],
+  );
   const [activity, setActivity] = useState<CustomerFilter["activity"]>(
     initial.activity in ACTIVITY ? (initial.activity as CustomerFilter["activity"]) : "",
   );
@@ -392,17 +398,17 @@ export default function CustomerBoard({
     const set = (k: string, v: string | null) => (v ? p.set(k, v) : p.delete(k));
     set("tab", tab === "semua" ? null : tab);
     set("q", q.trim() || null);
-    set("pic", sales || null);
-    set("tahap", leadStage || null);
+    set("pic", sales.length > 0 ? sales.join(",") : null);
+    set("tahap", leadStages.length > 0 ? leadStages.join(",") : null);
     set("aktif", activity || null);
     set("mirip", duplicateOnly ? "1" : null);
     set("urut", sort === "aktif" ? null : sort);
     const qs = p.toString();
     window.history.replaceState(window.history.state, "", qs ? `?${qs}` : window.location.pathname);
-  }, [tab, q, sales, leadStage, activity, duplicateOnly, sort]);
+  }, [tab, q, sales, leadStages, activity, duplicateOnly, sort]);
 
   // Kembali ke halaman pertama daftar setiap kali pilihan berubah.
-  useEffect(() => setLimit(PAGE), [tab, q, sales, leadStage, activity, duplicateOnly, sort]);
+  useEffect(() => setLimit(PAGE), [tab, q, sales, leadStages, activity, duplicateOnly, sort]);
 
   const chooseView = (next: ViewMode) => {
     setView(next);
@@ -431,8 +437,8 @@ export default function CustomerBoard({
 
   // Filter bersama (sebelum tab) untuk angka pada kartu tab.
   const base = useMemo(
-    () => filterCustomerRows(rows, { q, sales, leadStage, activity, duplicateOnly }, today),
-    [rows, q, sales, leadStage, activity, duplicateOnly, today],
+    () => filterCustomerRows(rows, { q, sales, leadStage: leadStages, activity, duplicateOnly }, today),
+    [rows, q, sales, leadStages, activity, duplicateOnly, today],
   );
 
   const tabStats = useMemo(() => {
@@ -470,14 +476,14 @@ export default function CustomerBoard({
     }),
     [list],
   );
-  const filtered = Boolean(q.trim() || sales || leadStage || activity || duplicateOnly);
+  const filtered = Boolean(q.trim() || sales.length > 0 || leadStages.length > 0 || activity || duplicateOnly);
   const allOpen = shown.length > 0 && shown.every((c) => expanded.has(c.id));
   const currentTab = CUSTOMER_TABS.find((t) => t.key === tab)!;
 
   const resetFilters = () => {
     setQ("");
-    setSales("");
-    setLeadStage("");
+    setSales([]);
+    setLeadStages([]);
     setActivity("");
     setDuplicateOnly(false);
   };
@@ -556,34 +562,37 @@ export default function CustomerBoard({
             aria-label="Cari pelanggan"
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 lg:col-span-2"
           />
-          <select value={sales} onChange={(e) => setSales(e.target.value)} aria-label="Filter PIC sales" className={selectClass}>
-            <option value="">Semua PIC sales</option>
-            {people.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <select value={leadStage} onChange={(e) => setLeadStage(e.target.value)} aria-label="Filter tahap lead" className={selectClass}>
-            <option value="">Semua tahap lead</option>
-            {stageChoices.map((s) => (
-              <option key={s} value={s}>
-                Punya lead: {STAGE_LABEL[s]}
-              </option>
-            ))}
-          </select>
-          <select
-            value={activity}
-            onChange={(e) => setActivity(e.target.value as CustomerFilter["activity"])}
-            aria-label="Filter aktivitas terakhir"
+          <SearchableMultiSelect
+            values={sales}
+            onChange={setSales}
+            placeholder="Semua PIC sales"
+            selectedLabel={(n) => `${n} PIC sales`}
+            ariaLabel="Filter PIC sales"
+            searchPlaceholder="Cari PIC sales…"
             className={selectClass}
-          >
-            {(Object.keys(ACTIVITY) as (keyof typeof ACTIVITY)[]).map((k) => (
-              <option key={k || "all"} value={k}>
-                {ACTIVITY[k]}
-              </option>
-            ))}
-          </select>
+            options={people.map(([id, name]) => ({ value: id, label: name }))}
+          />
+          <SearchableMultiSelect
+            values={leadStages}
+            onChange={setLeadStages}
+            placeholder="Semua tahap lead"
+            selectedLabel={(n) => `${n} tahap lead`}
+            ariaLabel="Filter tahap lead"
+            searchPlaceholder="Cari tahap lead…"
+            className={selectClass}
+            options={stageChoices.map((s) => ({ value: s, label: `Punya lead: ${STAGE_LABEL[s]}` }))}
+          />
+          <SearchableSelect
+            value={activity}
+            onChange={(v) => setActivity(v as CustomerFilter["activity"])}
+            searchable={false}
+            ariaLabel="Filter aktivitas terakhir"
+            className={selectClass}
+            options={(Object.keys(ACTIVITY) as (keyof typeof ACTIVITY)[]).map((k) => ({
+              value: k,
+              label: ACTIVITY[k],
+            }))}
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
@@ -601,18 +610,17 @@ export default function CustomerBoard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <SearchableSelect
               value={sort}
-              onChange={(e) => setSort(e.target.value as CustomerSort)}
-              aria-label="Urutkan daftar"
+              onChange={(v) => setSort(v as CustomerSort)}
+              searchable={false}
+              ariaLabel="Urutkan daftar"
               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-            >
-              {(Object.keys(CUSTOMER_SORTS) as CustomerSort[]).map((s) => (
-                <option key={s} value={s}>
-                  Urut: {CUSTOMER_SORTS[s]}
-                </option>
-              ))}
-            </select>
+              options={(Object.keys(CUSTOMER_SORTS) as CustomerSort[]).map((s) => ({
+                value: s,
+                label: `Urut: ${CUSTOMER_SORTS[s]}`,
+              }))}
+            />
 
             <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-xs">
               {(["table", "cards"] as const).map((v) => (

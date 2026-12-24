@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { STATUS_LABEL, needsNote, nextStatuses, type FeedbackStatus } from "@/lib/feedback";
 import { addFeedbackNote, changeFeedbackStatus, updateCommunityPost } from "../../actions";
 
@@ -42,16 +43,17 @@ export function ReviewPanel({ id, status, subject }: { id: string; status: Feedb
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <h2 className="font-semibold text-slate-900">Tindak lanjut (Corporate Affairs)</h2>
-      <label className={labelClass}>
-        Ubah status menjadi
-        <select value={to} onChange={(e) => setTo(e.target.value as FeedbackStatus)} className={inputClass}>
-          {options.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABEL[s]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className={labelClass}>
+        <span>Ubah status menjadi</span>
+        <SearchableSelect
+          value={to}
+          onChange={(v) => setTo(v as FeedbackStatus)}
+          searchable={false}
+          ariaLabel="Ubah status menjadi"
+          className={inputClass}
+          options={options.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
+        />
+      </div>
 
       {publishing && (
         <div className="flex flex-col gap-2 rounded-xl border border-brand-200 bg-brand-50 p-3">

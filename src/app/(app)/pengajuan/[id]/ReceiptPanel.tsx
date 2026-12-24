@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { ReceivedItems } from "@/lib/requests";
@@ -154,16 +155,20 @@ export function ReceiptForm({
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_120px]">
             {l.target === "stock" && (
-              <label className={labelClass}>
-                Barang stok
-                <select value={l.item_id} onChange={(e) => update(i, { item_id: e.target.value })} className={inputClass}>
-                  <option value="">Pilih barang</option>
-                  {stockItems.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.code} · {s.name} ({s.unit})
-                    </option>
-                  ))}
-                </select>
+              <div className={labelClass}>
+                <span>Barang stok</span>
+                <SearchableSelect
+                  ariaLabel="Barang stok"
+                  placeholder="Pilih barang"
+                  searchPlaceholder="Cari barang stok…"
+                  value={l.item_id}
+                  onChange={(v) => update(i, { item_id: v })}
+                  className={inputClass}
+                  options={[
+                    { value: "", label: "Pilih barang" },
+                    ...stockItems.map((s) => ({ value: s.id, label: `${s.code} · ${s.name} (${s.unit})` })),
+                  ]}
+                />
                 {stockItems.length === 0 && (
                   <span className="text-xs font-normal text-slate-500">
                     Belum ada barang stok. Tambahkan dulu di{" "}
@@ -173,29 +178,29 @@ export function ReceiptForm({
                     .
                   </span>
                 )}
-              </label>
+              </div>
             )}
             {l.target === "project_stock" && (
-              <label className={labelClass}>
-                Bahan baku proyek
-                <select
+              <div className={labelClass}>
+                <span>Bahan baku proyek</span>
+                <SearchableSelect
+                  ariaLabel="Bahan baku proyek"
+                  placeholder="Pilih bahan"
+                  searchPlaceholder="Cari bahan baku…"
                   value={l.project_item_id}
-                  onChange={(e) => update(i, { project_item_id: e.target.value })}
+                  onChange={(v) => update(i, { project_item_id: v })}
                   className={inputClass}
-                >
-                  <option value="">Pilih bahan</option>
-                  {projectStock.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {projectStockLabel(s)}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "Pilih bahan" },
+                    ...projectStock.map((s) => ({ value: s.id, label: projectStockLabel(s) })),
+                  ]}
+                />
                 {projectStock.length === 0 && (
                   <span className="text-xs font-normal text-slate-500">
                     Belum ada bahan baku proyek. Tambahkan dulu di Project Management {">"} Dashboard realisasi {">"} Stok.
                   </span>
                 )}
-              </label>
+              </div>
             )}
             {l.target === "asset" && (
               <label className={labelClass}>
@@ -242,16 +247,17 @@ export function ReceiptForm({
           )}
           {l.target === "asset" && (
             <div className="anim-fade-in grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <label className={labelClass}>
-                Kategori
-                <select value={l.category} onChange={(e) => update(i, { category: e.target.value })} className={inputClass}>
-                  {Object.entries(categories).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className={labelClass}>
+                <span>Kategori</span>
+                <SearchableSelect
+                  ariaLabel="Kategori"
+                  searchable={false}
+                  value={l.category}
+                  onChange={(v) => update(i, { category: v })}
+                  className={inputClass}
+                  options={Object.entries(categories).map(([k, v]) => ({ value: k, label: v }))}
+                />
+              </div>
               <div className={labelClass}>
                 <label htmlFor={`asset-value-${i}`}>Nilai per unit (Rp)</label>
                 <RupiahInput id={`asset-value-${i}`} value={l.value_each} onChange={(n) => update(i, { value_each: n })} />

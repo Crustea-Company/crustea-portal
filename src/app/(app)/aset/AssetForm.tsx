@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
 import {
@@ -9,7 +10,7 @@ import {
   moduleAttachmentsToFormItems,
   type ModuleAttachmentRow,
 } from "@/lib/module-attachments";
-import { ASSET_CATEGORIES, type Asset, type AssetCategory } from "@/lib/sales";
+import { ASSET_CATEGORIES, type Asset, type AssetCategory, type ProductOption } from "@/lib/sales";
 import {
   CONNECTION_TYPES,
   DATA_PLAN_PAYERS,
@@ -34,6 +35,7 @@ export default function AssetForm({
   asset,
   initialAttachments = [],
   people = [],
+  products = [],
   onDone,
 }: {
   today: string;
@@ -41,12 +43,14 @@ export default function AssetForm({
   asset?: Asset;
   initialAttachments?: ModuleAttachmentRow[];
   people?: { id: string; full_name: string }[];
+  products?: ProductOption[];
   onDone?: () => void;
 }) {
   const router = useRouter();
   const [form, setForm] = useState<AssetInput>({
     name: asset?.name ?? "",
     category: asset?.category ?? "ebii",
+    product_code: asset?.product_code ?? "",
     received_on: asset?.received_on ?? today,
     location: asset?.location ?? "",
     holder: asset?.holder ?? "",
@@ -95,16 +99,35 @@ export default function AssetForm({
         <input type="text" required value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="mis. EBII System unit #3" className={inputClass} />
       </label>
       <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
-        <label className={labelClass}>
-          Kategori
-          <select value={form.category} onChange={(e) => set({ category: e.target.value as AssetCategory })} className={selectClass}>
-            {Object.entries(ASSET_CATEGORIES).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className={labelClass}>
+          <span>Kategori</span>
+          <SearchableSelect
+            ariaLabel="Kategori"
+            value={form.category}
+            onChange={(v) => set({ category: v as AssetCategory })}
+            searchPlaceholder="Cari kategori…"
+            className={selectClass}
+            options={Object.entries(ASSET_CATEGORIES).map(([k, v]) => ({ value: k, label: v }))}
+          />
+        </div>
+        {products.length > 0 && (
+          <div className={labelClass}>
+            <span>
+              Produk / Model <span className={hintClass}>(opsional, dari /produk)</span>
+            </span>
+            <SearchableSelect
+              ariaLabel="Produk / Model"
+              value={form.product_code ?? ""}
+              onChange={(v) => set({ product_code: v })}
+              searchPlaceholder="Cari produk / model…"
+              className={selectClass}
+              options={[
+                { value: "", label: "Tidak terhubung ke produk" },
+                ...products.map((p) => ({ value: p.code, label: p.name })),
+              ]}
+            />
+          </div>
+        )}
         <label className={labelClass}>
           Tanggal serah terima (BAST)
           <input type="date" required max={today} value={form.received_on} onChange={(e) => set({ received_on: e.target.value })} className={selectClass} />
@@ -120,26 +143,25 @@ export default function AssetForm({
           <input type="text" value={form.holder} onChange={(e) => set({ holder: e.target.value, holder_id: "" })} className={inputClass} />
         </label>
         {people.length > 0 && (
-          <label className={`${labelClass} sm:col-span-2`}>
+          <div className={`${labelClass} sm:col-span-2`}>
             <span>
               Pemegang karyawan <span className={hintClass}>(boleh kosong; mengisi kolom di atas)</span>
             </span>
-            <select
+            <SearchableSelect
+              ariaLabel="Pemegang karyawan"
               value={form.holder_id ?? ""}
-              onChange={(e) => {
-                const p = people.find((x) => x.id === e.target.value);
-                set({ holder_id: e.target.value, ...(p ? { holder: p.full_name } : {}) });
+              onChange={(v) => {
+                const p = people.find((x) => x.id === v);
+                set({ holder_id: v, ...(p ? { holder: p.full_name } : {}) });
               }}
+              searchPlaceholder="Cari karyawan…"
               className={selectClass}
-            >
-              <option value="">Bukan karyawan / belum ada</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={[
+                { value: "", label: "Bukan karyawan / belum ada" },
+                ...people.map((p) => ({ value: p.id, label: p.full_name })),
+              ]}
+            />
+          </div>
         )}
       </div>
       {asset && asset.status !== "received" && (
@@ -193,36 +215,34 @@ export default function AssetForm({
               className={inputClass}
             />
           </label>
-          <label className={labelClass}>
-            Status kepemilikan perangkat
-            <select
+          <div className={labelClass}>
+            <span>Status kepemilikan perangkat</span>
+            <SearchableSelect
+              ariaLabel="Status kepemilikan perangkat"
+              searchable={false}
               value={form.ownership_type ?? ""}
-              onChange={(e) => set({ ownership_type: e.target.value as OwnershipType | "" })}
+              onChange={(v) => set({ ownership_type: v as OwnershipType | "" })}
               className={selectClass}
-            >
-              <option value="">Belum dipilih</option>
-              {(Object.entries(OWNERSHIP_TYPES) as [OwnershipType, string][]).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={labelClass}>
-            Jenis koneksi
-            <select
+              options={[
+                { value: "", label: "Belum dipilih" },
+                ...(Object.entries(OWNERSHIP_TYPES) as [OwnershipType, string][]).map(([k, v]) => ({ value: k, label: v })),
+              ]}
+            />
+          </div>
+          <div className={labelClass}>
+            <span>Jenis koneksi</span>
+            <SearchableSelect
+              ariaLabel="Jenis koneksi"
+              searchable={false}
               value={form.connection_type ?? ""}
-              onChange={(e) => set({ connection_type: e.target.value as ConnectionType | "" })}
+              onChange={(v) => set({ connection_type: v as ConnectionType | "" })}
               className={selectClass}
-            >
-              <option value="">Belum dipilih</option>
-              {(Object.entries(CONNECTION_TYPES) as [ConnectionType, string][]).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={[
+                { value: "", label: "Belum dipilih" },
+                ...(Object.entries(CONNECTION_TYPES) as [ConnectionType, string][]).map(([k, v]) => ({ value: k, label: v })),
+              ]}
+            />
+          </div>
           <label className={labelClass}>
             Operator SIM
             <input
@@ -252,21 +272,20 @@ export default function AssetForm({
               className={selectClass}
             />
           </label>
-          <label className={`${labelClass} sm:col-span-2`}>
-            Penanggung biaya paket data
-            <select
+          <div className={`${labelClass} sm:col-span-2`}>
+            <span>Penanggung biaya paket data</span>
+            <SearchableSelect
+              ariaLabel="Penanggung biaya paket data"
+              searchable={false}
               value={form.data_plan_payer ?? ""}
-              onChange={(e) => set({ data_plan_payer: e.target.value as DataPlanPayer | "" })}
+              onChange={(v) => set({ data_plan_payer: v as DataPlanPayer | "" })}
               className={selectClass}
-            >
-              <option value="">Belum dipilih</option>
-              {(Object.entries(DATA_PLAN_PAYERS) as [DataPlanPayer, string][]).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={[
+                { value: "", label: "Belum dipilih" },
+                ...(Object.entries(DATA_PLAN_PAYERS) as [DataPlanPayer, string][]).map(([k, v]) => ({ value: k, label: v })),
+              ]}
+            />
+          </div>
         </div>
       </details>
       <div className={labelClass}>

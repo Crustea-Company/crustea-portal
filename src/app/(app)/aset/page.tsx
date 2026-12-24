@@ -9,6 +9,7 @@ import {
   ASSET_TABS,
   canManageAssets,
   toAsset,
+  uniqueProducts,
   type AssetCategory,
   type AssetTab,
 } from "@/lib/sales";
@@ -26,6 +27,10 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
   const sp = await searchParams;
   const tab: AssetTab = one(sp.tab) in ASSET_TABS ? (one(sp.tab) as AssetTab) : "all";
   const category: AssetCategory | "" = one(sp.kategori) in ASSET_CATEGORIES ? (one(sp.kategori) as AssetCategory) : "";
+  const productCodes = one(sp.produk)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   const location = one(sp.lokasi);
   const q = one(sp.q);
   const holderId = /^[0-9a-f-]{36}$/i.test(one(sp.pemegang)) ? one(sp.pemegang) : "";
@@ -34,15 +39,17 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
   const sort: AssetSort = isAssetSort(rawSort) ? rawSort : kuotaSoon ? "kuota_asc" : "terbaru";
 
   const supabase = await createClient();
-  const [me, { data }, peopleRes] = await Promise.all([
+  const [me, { data }, peopleRes, productsRes] = await Promise.all([
     getCurrentEmployee(),
-    // "*" agar kolom request_id (migrasi 034) dan kolom IoT (migrasi 111) ikut terbaca bila ada.
+    // "*" agar kolom request_id (migrasi 034), kolom IoT (migrasi 111), dan product_code (migrasi 123) ikut terbaca bila ada.
     fetchAll(() => supabase.from("assets").select("*").order("created_at", { ascending: false })),
     supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name"),
+    supabase.from("products").select("code, name, valid_from").order("valid_from"),
   ]);
   const today = todayJakarta();
   const assets = (data as unknown as Record<string, unknown>[]).map(toAsset);
   const people = (peopleRes.data ?? []) as { id: string; full_name: string }[];
+  const products = uniqueProducts((productsRes.data ?? []) as { code: string; name: string }[]);
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6">
@@ -64,11 +71,13 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
       <AssetList
         assets={assets}
         people={people}
+        products={products}
         today={today}
         canManage={canManageAssets(me!)}
         exportedBy={me!.full_name}
         initialTab={tab}
         initialCategory={category}
+        initialProductCodes={productCodes}
         initialLocation={location}
         initialHolderId={holderId}
         initialKuotaSoon={kuotaSoon}

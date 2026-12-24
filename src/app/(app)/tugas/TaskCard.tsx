@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import Highlight from "@/components/Highlight";
+import SearchableSelect from "@/components/SearchableSelect";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { Employee } from "@/lib/auth";
@@ -143,22 +144,18 @@ export default function TaskCard({
 
       <div className={`flex flex-wrap items-center gap-1.5 text-xs ${compact ? "mt-2" : "mt-3"}`}>
         {editable ? (
-          <select
-            aria-label="Ubah status"
+          <SearchableSelect
+            ariaLabel="Ubah status"
             value={task.status}
-            onChange={(e) => {
-              const status = e.target.value as TaskStatus;
+            onChange={(v) => {
+              const status = v as TaskStatus;
               ctx.onChangeStatus(task, status);
               if (status === "pending") setPanel("reminder");
             }}
-            className={`rounded-full border px-2.5 py-1 font-semibold ${STATUS_STYLE[task.status]}`}
-          >
-            {STATUS_ORDER.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABEL[s]}
-              </option>
-            ))}
-          </select>
+            options={STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
+            searchable={false}
+            className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[task.status]}`}
+          />
         ) : (
           <span className={`rounded-full border px-2.5 py-1 font-semibold ${STATUS_STYLE[task.status]}`}>
             {STATUS_LABEL[task.status]}

@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentEmployee } from "@/lib/auth";
+import { getRealCurrentEmployee } from "@/lib/auth";
 import { completeGoogleDriveOAuth } from "@/lib/gdrive";
-import { verifyOAuthState } from "@/lib/gdrive-crypto";
+import { extractVerifiedOAuthStateUid, verifyOAuthState } from "@/lib/gdrive-crypto";
+import { createServiceClient } from "@/lib/supabase/service";
 
 export const runtime = "nodejs";
 const STATE_COOKIE = "crustea_gdrive_state";
@@ -30,11 +31,6 @@ export async function GET(request: NextRequest) {
     return res;
   };
 
-  const me = await getCurrentEmployee();
-  if (!me || me.app_role !== "admin") {
-    return redirectAdmin({ drive_error: "Hanya admin yang boleh menyelesaikan penyambungan Google Drive." });
-  }
-
   const googleErr = request.nextUrl.searchParams.get("error");
   if (googleErr) {
     const msg =
@@ -48,15 +44,52 @@ export async function GET(request: NextRequest) {
   const state = request.nextUrl.searchParams.get("state")?.trim();
   const cookieState = request.cookies.get(STATE_COOKIE)?.value;
 
-  if (!code || !state || !cookieState || state !== cookieState || !verifyOAuthState(state, me.id)) {
-    return redirectAdmin({ drive_error: "Sesi penyambungan tidak valid atau sudah kedaluwarsa. Silakan coba klik Hubungkan lagi." });
+  if (!code || !state || !cookieState || state !== cookieState) {
+    return redirectAdmin({
+      drive_error: "Sesi penyambungan tidak valid atau sudah kedaluwarsa. Silakan coba klik Hubungkan lagi.",
+    });
+  }
+
+  // Utamakan pemeriksaan sesi admin asli (bukan peran pratinjau).
+  let adminId: string | null = null;
+  const me = await getRealCurrentEmployee();
+  if (me) {
+    if (me.app_role !== "admin") {
+      return redirectAdmin({ drive_error: "Hanya admin yang boleh menyelesaikan penyambungan Google Drive." });
+    }
+    if (!verifyOAuthState(state, me.id)) {
+      return redirectAdmin({
+        drive_error: "Sesi penyambungan tidak valid atau sudah kedaluwarsa. Silakan coba klik Hubungkan lagi.",
+      });
+    }
+    adminId = me.id;
+  } else {
+    // Fallback aman bila cookie sesi Supabase tidak ikut terbaca saat redirect lintas-domain dari Google:
+    // verifikasi tanda tangan HMAC state + cocokkan ID admin aktif langsung di database.
+    const stateUid = extractVerifiedOAuthStateUid(state);
+    const svc = stateUid ? createServiceClient() : null;
+    if (stateUid && svc) {
+      const { data } = await svc
+        .from("employees")
+        .select("id, app_role, is_active")
+        .eq("id", stateUid)
+        .eq("is_active", true)
+        .maybeSingle();
+      if (data && data.app_role === "admin") {
+        adminId = data.id as string;
+      }
+    }
+  }
+
+  if (!adminId) {
+    return redirectAdmin({ drive_error: "Hanya admin yang boleh menyelesaikan penyambungan Google Drive." });
   }
 
   const redirectUri = `${origin}/api/admin/drive/callback`;
   const result = await completeGoogleDriveOAuth({
     code,
     redirectUri,
-    adminEmployeeId: me.id,
+    adminEmployeeId: adminId,
   });
 
   if (!result.ok) {

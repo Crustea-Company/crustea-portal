@@ -2,6 +2,8 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import FormattedNumberInput from "@/components/FormattedNumberInput";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate, formatNumber } from "@/lib/format";
 import {
   CULTIVATION_TYPES,
@@ -187,33 +189,25 @@ export default function FieldCalculator({
           <div className="grid gap-3 sm:grid-cols-2 lg:col-span-7">
             <div>
               <label className={labelCls}>Komoditas</label>
-              <select
+              <SearchableSelect
                 value={budInput.commodity}
-                onChange={(e) => applyCommodityPreset(e.target.value)}
+                onChange={(v) => applyCommodityPreset(v)}
+                options={SURVEY_COMMODITIES.map((c) => ({ value: c, label: c }))}
+                searchPlaceholder="Cari komoditas…"
                 className={inputCls}
-              >
-                {SURVEY_COMMODITIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <div>
               <label className={labelCls}>Jenis Budidaya</label>
-              <select
+              <SearchableSelect
                 value={budInput.cultivation_type}
-                onChange={(e) =>
-                  setBudInput({ ...budInput, cultivation_type: e.target.value as BudidayaCalcInput["cultivation_type"] })
+                onChange={(v) =>
+                  setBudInput({ ...budInput, cultivation_type: v as BudidayaCalcInput["cultivation_type"] })
                 }
+                options={Object.entries(CULTIVATION_TYPES).map(([k, lbl]) => ({ value: k, label: lbl }))}
+                searchable={false}
                 className={inputCls}
-              >
-                {Object.entries(CULTIVATION_TYPES).map(([k, lbl]) => (
-                  <option key={k} value={k}>
-                    {lbl}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <div>
               <label className={labelCls}>Jumlah Kolam</label>
@@ -228,23 +222,21 @@ export default function FieldCalculator({
             </div>
             <div>
               <label className={labelCls}>Luas per Kolam (m²)</label>
-              <input
-                type="number"
-                min={1}
-                step="any"
+              <FormattedNumberInput
+                allowDecimal
+                ariaLabel="Luas per Kolam"
                 value={budInput.pond_area_m2}
-                onChange={(e) => setBudInput({ ...budInput, pond_area_m2: numVal(e.target.value) })}
+                onChange={(v) => setBudInput({ ...budInput, pond_area_m2: numVal(v) })}
                 className={inputCls}
               />
             </div>
             <div>
               <label className={labelCls}>Padat Tebar (ekor/m²)</label>
-              <input
-                type="number"
-                min={0}
-                step="any"
+              <FormattedNumberInput
+                allowDecimal
+                ariaLabel="Padat Tebar"
                 value={budInput.stocking_density}
-                onChange={(e) => setBudInput({ ...budInput, stocking_density: numVal(e.target.value) })}
+                onChange={(v) => setBudInput({ ...budInput, stocking_density: numVal(v) })}
                 className={inputCls}
               />
             </div>
@@ -295,55 +287,55 @@ export default function FieldCalculator({
             </div>
             <div>
               <label className={labelCls}>Pilihan Aerator</label>
-              <select
+              <SearchableSelect
                 value={budInput.aerator_choice}
-                onChange={(e) => setBudInput({ ...budInput, aerator_choice: e.target.value as AeratorChoice })}
+                onChange={(v) => setBudInput({ ...budInput, aerator_choice: v as AeratorChoice })}
+                options={[
+                  { value: "auto", label: "Otomatis sesuai biomassa kolam" },
+                  { value: "brush", label: "Aerator Brush (1.200 kg/unit)" },
+                  { value: "mini", label: "Aerator Mini (357,14 kg/unit)" },
+                ]}
+                searchable={false}
                 className={inputCls}
-              >
-                <option value="auto">Otomatis sesuai biomassa kolam</option>
-                <option value="brush">Aerator Brush (1.200 kg/unit)</option>
-                <option value="mini">Aerator Mini (357,14 kg/unit)</option>
-              </select>
+              />
             </div>
             <div>
               <label className={labelCls}>Harga Benih (Rp/ekor)</label>
-              <input
-                type="number"
-                min={0}
+              <FormattedNumberInput
+                prefix="Rp"
+                ariaLabel="Harga Benih"
                 value={budInput.seed_price_rp}
-                onChange={(e) => setBudInput({ ...budInput, seed_price_rp: numVal(e.target.value) })}
+                onChange={(v) => setBudInput({ ...budInput, seed_price_rp: numVal(v) })}
                 className={inputCls}
               />
             </div>
             <div>
               <label className={labelCls}>Harga Pakan (Rp/kg)</label>
-              <input
-                type="number"
-                min={0}
+              <FormattedNumberInput
+                prefix="Rp"
+                ariaLabel="Harga Pakan"
                 value={budInput.feed_price_rp}
-                onChange={(e) => setBudInput({ ...budInput, feed_price_rp: numVal(e.target.value) })}
+                onChange={(v) => setBudInput({ ...budInput, feed_price_rp: numVal(v) })}
                 className={inputCls}
               />
             </div>
             <div>
               <label className={labelCls}>Biaya Listrik / Bulan (Rp)</label>
-              <input
-                type="number"
-                min={0}
-                step={50000}
+              <FormattedNumberInput
+                prefix="Rp"
+                ariaLabel="Biaya Listrik per Bulan"
                 value={budInput.monthly_electricity_rp}
-                onChange={(e) => setBudInput({ ...budInput, monthly_electricity_rp: numVal(e.target.value) })}
+                onChange={(v) => setBudInput({ ...budInput, monthly_electricity_rp: numVal(v) })}
                 className={inputCls}
               />
             </div>
             <div>
               <label className={labelCls}>Harga Jual Panen (Rp/kg)</label>
-              <input
-                type="number"
-                min={0}
-                step={500}
+              <FormattedNumberInput
+                prefix="Rp"
+                ariaLabel="Harga Jual Panen"
                 value={budInput.sell_price_rp}
-                onChange={(e) => setBudInput({ ...budInput, sell_price_rp: numVal(e.target.value) })}
+                onChange={(v) => setBudInput({ ...budInput, sell_price_rp: numVal(v) })}
                 className={inputCls}
               />
             </div>
@@ -503,43 +495,34 @@ export default function FieldCalculator({
 
             <div>
               <label className={labelCls}>Kota / Wilayah (PSH)</label>
-              <select
+              <SearchableSelect
                 value={pltsInput.city_id}
-                onChange={(e) => setPltsInput({ ...pltsInput, city_id: e.target.value, custom_psh: null })}
+                onChange={(v) => setPltsInput({ ...pltsInput, city_id: v, custom_psh: null })}
+                options={PLTS_CITIES.map((c) => ({ value: c.id, label: `${c.label} · PSH ${c.psh}` }))}
+                searchPlaceholder="Cari kota/wilayah…"
                 className={inputCls}
-              >
-                {PLTS_CITIES.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label} · PSH {c.psh}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <div>
               <label className={labelCls}>Tipe Modul Surya (Wp)</label>
-              <select
-                value={pltsInput.module_wp}
-                onChange={(e) => setPltsInput({ ...pltsInput, module_wp: Number(e.target.value) })}
+              <SearchableSelect
+                value={String(pltsInput.module_wp)}
+                onChange={(v) => setPltsInput({ ...pltsInput, module_wp: Number(v) })}
+                options={PLTS_MODULE_WP_OPTIONS.map((wp) => ({ value: String(wp), label: `${wp} Wp` }))}
+                searchPlaceholder="Cari daya modul…"
                 className={inputCls}
-              >
-                {PLTS_MODULE_WP_OPTIONS.map((wp) => (
-                  <option key={wp} value={wp}>
-                    {wp} Wp
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             {pltsInput.input_mode === "tagihan" ? (
               <>
                 <div>
                   <label className={labelCls}>Tagihan Listrik / Bulan (Rp)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={50000}
+                  <FormattedNumberInput
+                    prefix="Rp"
+                    ariaLabel="Tagihan Listrik per Bulan"
                     value={pltsInput.monthly_bill_rp}
-                    onChange={(e) => setPltsInput({ ...pltsInput, monthly_bill_rp: numVal(e.target.value) })}
+                    onChange={(v) => setPltsInput({ ...pltsInput, monthly_bill_rp: numVal(v) })}
                     className={inputCls}
                   />
                 </div>
@@ -560,12 +543,10 @@ export default function FieldCalculator({
               <>
                 <div>
                   <label className={labelCls}>Total Beban Listrik (Watt)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={50}
+                  <FormattedNumberInput
+                    ariaLabel="Total Beban Listrik"
                     value={pltsInput.load_watt}
-                    onChange={(e) => setPltsInput({ ...pltsInput, load_watt: numVal(e.target.value) })}
+                    onChange={(v) => setPltsInput({ ...pltsInput, load_watt: numVal(v) })}
                     className={inputCls}
                   />
                 </div>
@@ -588,73 +569,59 @@ export default function FieldCalculator({
 
             <div>
               <label className={labelCls}>Golongan Tarif PLN</label>
-              <select
+              <SearchableSelect
                 value={pltsInput.tariff_group}
-                onChange={(e) => setPltsInput({ ...pltsInput, tariff_group: e.target.value })}
+                onChange={(v) => setPltsInput({ ...pltsInput, tariff_group: v })}
+                options={Object.entries(PLTS_TARIFF_RATES).map(([g, rate]) => ({
+                  value: g,
+                  label: `${g} · Rp ${formatNumber(rate)}/kWh`,
+                }))}
+                searchPlaceholder="Cari golongan tarif…"
                 className={inputCls}
-              >
-                {Object.entries(PLTS_TARIFF_RATES).map(([g, rate]) => (
-                  <option key={g} value={g}>
-                    {g} · Rp {formatNumber(rate)}/kWh
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <div>
               <label className={labelCls}>Daya Terpasang PLN</label>
-              <select
+              <SearchableSelect
                 value={pltsInput.pln_va}
-                onChange={(e) => setPltsInput({ ...pltsInput, pln_va: e.target.value })}
+                onChange={(v) => setPltsInput({ ...pltsInput, pln_va: v })}
+                options={PLN_VA_OPTIONS.map((va) => ({ value: va, label: va }))}
+                searchPlaceholder="Cari daya PLN…"
                 className={inputCls}
-              >
-                {PLN_VA_OPTIONS.map((va) => (
-                  <option key={va} value={va}>
-                    {va}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>
               <label className={labelCls}>Fase Listrik</label>
-              <select
+              <SearchableSelect
                 value={pltsInput.phase}
-                onChange={(e) => setPltsInput({ ...pltsInput, phase: e.target.value as PlnPhase })}
+                onChange={(v) => setPltsInput({ ...pltsInput, phase: v as PlnPhase })}
+                options={Object.entries(PLN_PHASES).map(([k, lbl]) => ({ value: k, label: lbl }))}
+                searchable={false}
                 className={inputCls}
-              >
-                {Object.entries(PLN_PHASES).map(([k, lbl]) => (
-                  <option key={k} value={k}>
-                    {lbl}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <div>
               <label className={labelCls}>Jenis Atap / Lahan</label>
-              <select
+              <SearchableSelect
                 value={pltsInput.roof_type}
-                onChange={(e) => setPltsInput({ ...pltsInput, roof_type: e.target.value })}
+                onChange={(v) => setPltsInput({ ...pltsInput, roof_type: v })}
+                options={Object.entries(ROOF_OR_LAND_TYPES).map(([k, lbl]) => ({ value: k, label: lbl }))}
+                searchable={false}
                 className={inputCls}
-              >
-                {Object.entries(ROOF_OR_LAND_TYPES).map(([k, lbl]) => (
-                  <option key={k} value={k}>
-                    {lbl}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>
               <label className={labelCls}>Luas Atap / Lahan Tersedia (m², opsional)</label>
-              <input
-                type="number"
-                min={0}
-                step="any"
+              <FormattedNumberInput
+                allowDecimal
+                ariaLabel="Luas Atap atau Lahan Tersedia"
                 value={pltsInput.roof_area_m2 ?? ""}
-                onChange={(e) =>
+                onChange={(v) =>
                   setPltsInput({
                     ...pltsInput,
-                    roof_area_m2: e.target.value.trim() ? numVal(e.target.value) : null,
+                    roof_area_m2: v.trim() ? numVal(v) : null,
                   })
                 }
                 placeholder="Kosongkan jika belum diukur"
@@ -785,22 +752,18 @@ export default function FieldCalculator({
         <div className="mt-4 flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:flex-row sm:items-end">
           <div className="flex-1">
             <label className={labelCls}>Simpan hasil kalkulasi ini ke riwayat kunjungan survei</label>
-            <select
+            <SearchableSelect
               value={targetSurveyId}
-              onChange={(e) => setTargetSurveyId(e.target.value)}
-              className={inputCls}
+              onChange={setTargetSurveyId}
               disabled={surveys.length === 0}
-            >
-              {surveys.length === 0 ? (
-                <option value="">Belum ada catatan survei — buat di tab Riwayat Lokasi dulu</option>
-              ) : (
-                surveys.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {locNameMap.get(s.location_id) ?? "Lokasi"} · {formatDate(s.survey_date)}
-                  </option>
-                ))
-              )}
-            </select>
+              placeholder="Belum ada catatan survei — buat di tab Riwayat Lokasi dulu"
+              searchPlaceholder="Cari kunjungan survei…"
+              options={surveys.map((s) => ({
+                value: s.id,
+                label: `${locNameMap.get(s.location_id) ?? "Lokasi"} · ${formatDate(s.survey_date)}`,
+              }))}
+              className={inputCls}
+            />
           </div>
           <button
             type="button"

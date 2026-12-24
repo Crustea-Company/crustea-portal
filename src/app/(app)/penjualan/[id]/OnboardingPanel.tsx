@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
   buildOnboardingSchedule,
@@ -187,18 +188,21 @@ export default function OnboardingPanel({
               {isEditing && (
                 <div className="mt-2.5 flex flex-col gap-2 rounded-lg border border-brand-200 bg-white p-3">
                   {m.supportsBenefit && (
-                    <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                      Status pemastian manfaat (opsional)
-                      <select
+                    <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                      <span>Status pemastian manfaat (opsional)</span>
+                      <SearchableSelect
                         value={benefit}
-                        onChange={(e) => setBenefit(e.target.value as BenefitStatus | "")}
+                        onChange={(v) => setBenefit(v as BenefitStatus | "")}
+                        searchable={false}
+                        ariaLabel="Status pemastian manfaat"
                         className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-normal outline-none focus:border-brand-600"
-                      >
-                        <option value="">Belum ditetapkan</option>
-                        <option value="terbukti">Terbukti (ada perbaikan vs baseline)</option>
-                        <option value="belum_terbukti">Belum terbukti (perlu kalibrasi/pelatihan ulang)</option>
-                      </select>
-                    </label>
+                        options={[
+                          { value: "", label: "Belum ditetapkan" },
+                          { value: "terbukti", label: "Terbukti (ada perbaikan vs baseline)" },
+                          { value: "belum_terbukti", label: "Belum terbukti (perlu kalibrasi/pelatihan ulang)" },
+                        ]}
+                      />
+                    </div>
                   )}
                   <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
                     Catatan hasil pengecekan

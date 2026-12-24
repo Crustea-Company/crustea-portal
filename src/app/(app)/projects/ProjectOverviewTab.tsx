@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import type { Employee } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
@@ -207,19 +208,18 @@ export default function ProjectOverviewTab({
             )}
           </div>
           {canPrio && (
-            <select
-              aria-label="Ubah prioritas proyek"
-              value={project.priority ?? 2}
+            <SearchableSelect
+              ariaLabel="Ubah prioritas proyek"
+              searchable={false}
+              value={String(project.priority ?? 2)}
               disabled={pending}
-              onChange={(e) => handlePriorityChange(Number(e.target.value))}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700"
-            >
-              {[1, 2, 3].map((p) => (
-                <option key={p} value={p}>
-                  Ubah prioritas: {PROJECT_PRIORITY_LABEL[p]}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => handlePriorityChange(Number(v))}
+              options={[1, 2, 3].map((p) => ({
+                value: String(p),
+                label: `Ubah prioritas: ${PROJECT_PRIORITY_LABEL[p]}`,
+              }))}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-slate-300"
+            />
           )}
         </div>
 
@@ -353,19 +353,17 @@ export default function ProjectOverviewTab({
               onChange={(e) => setMsDue(e.target.value)}
               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-brand-600"
             />
-            <select
-              aria-label="PIC milestone"
+            <SearchableSelect
+              ariaLabel="PIC milestone"
+              searchPlaceholder="Cari nama PIC…"
               value={msPic}
-              onChange={(e) => setMsPic(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-brand-600"
-            >
-              <option value="">Tanpa PIC</option>
-              {activeEmployees.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.full_name}
-                </option>
-              ))}
-            </select>
+              onChange={setMsPic}
+              options={[
+                { value: "", label: "Tanpa PIC" },
+                ...activeEmployees.map((e) => ({ value: e.id, label: e.full_name })),
+              ]}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 hover:border-brand-400"
+            />
             <button
               type="submit"
               disabled={pending || !msTitle.trim()}

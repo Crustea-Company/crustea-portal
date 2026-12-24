@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
+import SearchableMultiSelect from "@/components/SearchableMultiSelect";
+import SearchableSelect from "@/components/SearchableSelect";
 import PaymentProgressPanel from "@/components/requests/PaymentProgressPanel";
 import RequestStatusBadge, { SlaLabel } from "@/components/requests/RequestStatusBadge";
 import { ReviewPanel } from "@/app/(app)/pengajuan/[id]/ReviewPanel";
@@ -490,8 +492,14 @@ export default function ReviewBrowser({
   const router = useRouter();
   const isReviewer = canReviewRequests(actor);
   const [tab, setTab] = useState<ReviewWorkbenchTab>(initialTab);
-  const [kind, setKind] = useState<RequestKind | "">(initialKind);
-  const [month, setMonth] = useState<string>(initialMonth);
+  const [kinds, setKinds] = useState<RequestKind[]>(() =>
+    initialKind
+      ? (initialKind.split(",").filter((k) => k in KIND_LABEL) as RequestKind[])
+      : [],
+  );
+  const [months, setMonths] = useState<string[]>(() =>
+    initialMonth ? initialMonth.split(",").filter(Boolean) : [],
+  );
   const [tfFilter, setTfFilter] = useState<"" | "belum" | "sebagian" | "lunas">("");
   const [ceoOnly, setCeoOnly] = useState<boolean>(initialStatusFilter === "ceo_review");
   const [groupByPerson, setGroupByPerson] = useState<boolean>(false);
@@ -527,10 +535,10 @@ export default function ReviewBrowser({
 
   useEffect(() => {
     const qs = new URLSearchParams({ tab });
-    if (kind) qs.set("jenis", kind);
-    if (month) qs.set("bulan", month);
+    if (kinds.length > 0) qs.set("jenis", kinds.join(","));
+    if (months.length > 0) qs.set("bulan", months.join(","));
     window.history.replaceState(null, "", `/pengajuan/review?${qs.toString()}`);
-  }, [tab, kind, month]);
+  }, [tab, kinds, months]);
 
   const chooseView = (next: ViewMode) => {
     setView(next);
@@ -550,11 +558,11 @@ export default function ReviewBrowser({
   const scopedByKindMonth = useMemo(
     () =>
       allRows.filter((r) => {
-        if (kind && r.kind !== kind) return false;
-        if (month && !matchesMonth(r, month)) return false;
+        if (kinds.length > 0 && !kinds.includes(r.kind)) return false;
+        if (months.length > 0 && !months.some((m) => matchesMonth(r, m))) return false;
         return true;
       }),
-    [allRows, kind, month],
+    [allRows, kinds, months],
   );
 
   const monthOptions = useMemo(() => availableMonths(allRows), [allRows]);
@@ -760,12 +768,12 @@ export default function ReviewBrowser({
     try {
       const wb = await buildReviewWorkbook(visible, {
         statusLabel: currentTabMeta.label,
-        kindLabel: kind ? KIND_LABEL[kind] : "Semua jenis",
-        query: [month && `Bulan ${formatMonthLabel(month)}`, query.trim()].filter(Boolean).join(" · "),
+        kindLabel: kinds.length > 0 ? kinds.map((k) => KIND_LABEL[k]).join(", ") : "Semua jenis",
+        query: [months.length > 0 && `Bulan ${months.map(formatMonthLabel).join(", ")}`, query.trim()].filter(Boolean).join(" · "),
         exportedAt: formatDateTime(new Date().toISOString()),
         siteOrigin: typeof window !== "undefined" ? window.location.origin : "",
       });
-      await download(wb, reviewExportFileName(tab, kind, today));
+      await download(wb, reviewExportFileName(tab, kinds.length === 1 ? kinds[0] : "", today));
     } catch {
       notify(false, "Gagal menyiapkan file Excel. Coba klik lagi.");
     } finally {
@@ -900,52 +908,42 @@ export default function ReviewBrowser({
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
           />
 
-          <select
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as RequestKind | "");
+          <SearchableMultiSelect
+            values={kinds}
+            onChange={(vals) => {
+              setKinds(vals as RequestKind[]);
               setSelected(new Set());
             }}
-            aria-label="Filter jenis pengajuan"
+            searchable={false}
+            placeholder="Semua jenis pengajuan"
+            selectedLabel={(n) => `${n} jenis pengajuan`}
+            ariaLabel="Filter jenis pengajuan"
             className={selectClass}
-          >
-            <option value="">Semua jenis pengajuan</option>
-            {(Object.entries(KIND_LABEL) as [RequestKind, string][]).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
+            options={(Object.entries(KIND_LABEL) as [RequestKind, string][]).map(([value, label]) => ({ value, label }))}
+          />
 
-          <select
-            value={month}
-            onChange={(e) => {
-              setMonth(e.target.value);
+          <SearchableMultiSelect
+            values={months}
+            onChange={(vals) => {
+              setMonths(vals);
               setSelected(new Set());
             }}
-            aria-label="Filter bulan"
+            placeholder="Semua bulan"
+            selectedLabel={(n) => `${n} bulan`}
+            ariaLabel="Filter bulan"
+            searchPlaceholder="Cari bulan…"
             className={selectClass}
-          >
-            <option value="">Semua bulan</option>
-            {monthOptions.map((ym) => (
-              <option key={ym} value={ym}>
-                {formatMonthLabel(ym)}
-              </option>
-            ))}
-          </select>
+            options={monthOptions.map((ym) => ({ value: ym, label: formatMonthLabel(ym) }))}
+          />
 
-          <select
+          <SearchableSelect
             value={SORT_CHOICES.some((c) => c.value === sortSelectValue) ? sortSelectValue : "default"}
-            onChange={(e) => handleSortSelect(e.target.value)}
-            aria-label="Urutkan daftar"
+            onChange={handleSortSelect}
+            searchable={false}
+            ariaLabel="Urutkan daftar"
             className={selectClass}
-          >
-            {SORT_CHOICES.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+            options={SORT_CHOICES.map((c) => ({ value: c.value, label: c.label }))}
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
@@ -1071,7 +1069,7 @@ export default function ReviewBrowser({
               <span className="font-bold text-amber-800">sisa belum TF Rp{formatNumber(totalRemainingVisible)}</span>
             </>
           )}
-          {month && ` · ${formatMonthLabel(month)}`}
+          {months.length > 0 && ` · ${months.map(formatMonthLabel).join(", ")}`}
         </p>
         <p className="text-slate-500">Klik baris untuk membuka rincian nota, checklist poin, dan catatan progres.</p>
       </div>

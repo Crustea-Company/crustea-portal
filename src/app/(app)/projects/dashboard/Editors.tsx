@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import DraftBanner from "@/components/DraftBanner";
+import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { useFormDraft } from "@/lib/use-form-draft";
 import RupiahInput from "@/components/requests/RupiahInput";
@@ -99,18 +100,14 @@ const ErrorText = ({ text }: { text: string }) => (text ? <p className="rounded-
 export function ProjectPicker({ current, projects }: { current: string; projects: { id: string; number: string; name: string }[] }) {
   const router = useRouter();
   return (
-    <select
-      aria-label="Pilih proyek"
+    <SearchableSelect
+      ariaLabel="Pilih proyek"
+      searchPlaceholder="Cari proyek…"
       value={current}
-      onChange={(e) => router.push(`/projects/dashboard?proyek=${e.target.value}`)}
-      className="max-w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-brand-600"
-    >
-      {projects.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.number} · {p.name}
-        </option>
-      ))}
-    </select>
+      onChange={(val) => router.push(`/projects/dashboard?proyek=${val}`)}
+      options={projects.map((p) => ({ value: p.id, label: `${p.number} · ${p.name}` }))}
+      className="max-w-full min-w-[13rem] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800 hover:border-brand-400"
+    />
   );
 }
 
@@ -259,18 +256,25 @@ export function JournalEditor({
 
   function open(t: Tx | null) {
     setError("");
+    // Ubah transaksi: buka/tutup inline tepat di bawah barisnya (tanpa melompat ke atas).
+    if (t && editId === t.id) {
+      setForm(null);
+      setEditId(null);
+      setTxAttachments([]);
+      return;
+    }
     setEditId(t?.id ?? null);
     setForm(t ? txToForm(t) : emptyTx(today));
     setTxAttachments(t ? moduleAttachmentsToFormItems(attachmentsByTx[t.id] ?? [], employeeId, t.proof) : []);
-    setTimeout(() => topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+    if (!t) {
+      setTimeout(() => topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+    }
   }
 
-  return (
-    <section className="flex flex-col gap-2.5">
-      <div ref={topRef} />
-      {form && (
-        <form
-          className={card}
+  const renderTxForm = (inline = false) =>
+    form ? (
+      <form
+        className={inline ? "flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3 shadow-xs" : card}
           onSubmit={(e) => {
             e.preventDefault();
             if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
@@ -313,17 +317,14 @@ export function JournalEditor({
             </label>
             <label className={labelClass}>
               Jenis
-              <select
+              <SearchableSelect
+                ariaLabel="Jenis transaksi"
+                searchable={false}
                 value={form.kind}
-                onChange={(e) => setForm((f) => (f ? { ...f, kind: e.target.value as TxKind, budget_line_id: "" } : f))}
+                onChange={(v) => setForm((f) => (f ? { ...f, kind: v as TxKind, budget_line_id: "" } : f))}
+                options={(Object.keys(TX_KIND_LABEL) as TxKind[]).map((k) => ({ value: k, label: TX_KIND_LABEL[k] }))}
                 className={inputClass}
-              >
-                {(Object.keys(TX_KIND_LABEL) as TxKind[]).map((k) => (
-                  <option key={k} value={k}>
-                    {TX_KIND_LABEL[k]}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
             <label className={labelClass}>
               Kategori
@@ -357,14 +358,17 @@ export function JournalEditor({
           {form.kind !== "capital_in" && (
             <label className={labelClass}>
               Pos anggaran
-              <select value={form.budget_line_id} onChange={(e) => set("budget_line_id", e.target.value)} className={inputClass}>
-                <option value="">{isOutflow(form.kind) ? "— Di luar anggaran —" : "— Tanpa pos target —"}</option>
-                {lines.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.grp} · {b.item} ({rp(b.amount)})
-                  </option>
-                ))}
-              </select>
+              <SearchableSelect
+                ariaLabel="Pos anggaran"
+                searchPlaceholder="Cari pos anggaran…"
+                value={form.budget_line_id}
+                onChange={(v) => set("budget_line_id", v)}
+                options={[
+                  { value: "", label: isOutflow(form.kind) ? "— Di luar anggaran —" : "— Tanpa pos target —" },
+                  ...lines.map((b) => ({ value: b.id, label: `${b.grp} · ${b.item} (${rp(b.amount)})` })),
+                ]}
+                className={inputClass}
+              />
             </label>
           )}
           <div className="grid gap-3 sm:grid-cols-3">
@@ -412,10 +416,17 @@ export function JournalEditor({
           <div className="grid gap-3 sm:grid-cols-3">
             <label className={labelClass}>
               Status pembayaran
-              <select value={form.status} onChange={(e) => set("status", e.target.value as "paid" | "unpaid")} className={inputClass}>
-                <option value="paid">Lunas</option>
-                <option value="unpaid">Belum dibayar</option>
-              </select>
+              <SearchableSelect
+                ariaLabel="Status pembayaran"
+                searchable={false}
+                value={form.status}
+                onChange={(v) => set("status", v as "paid" | "unpaid")}
+                options={[
+                  { value: "paid", label: "Lunas" },
+                  { value: "unpaid", label: "Belum dibayar" },
+                ]}
+                className={inputClass}
+              />
             </label>
             <label className={`${labelClass} sm:col-span-2`}>
               Catatan internal <span className="text-xs font-normal text-slate-500">(tidak terlihat investor)</span>
@@ -452,7 +463,12 @@ export function JournalEditor({
             </button>
           </div>
         </form>
-      )}
+    ) : null;
+
+  return (
+    <section className="flex flex-col gap-2.5">
+      <div ref={topRef} />
+      {form && !editId && renderTxForm(false)}
       {!form && <ErrorText text={error} />}
 
       <div className={card}>
@@ -460,7 +476,7 @@ export function JournalEditor({
           <h2 className="text-sm font-semibold text-slate-900">
             Jurnal transaksi <span className="font-normal text-slate-400">({formatNumber(transactions.length)})</span>
           </h2>
-          {canEdit && !form && (
+          {canEdit && (!form || Boolean(editId)) && (
             <div className="flex flex-wrap items-center gap-1.5">
               {aquaculture && <ImportJournal projectId={projectId} budget={budget} />}
               <button type="button" onClick={() => open(null)} className={PRIMARY}>
@@ -476,6 +492,8 @@ export function JournalEditor({
           internal
           projectId={projectId}
           attachmentsByTx={attachmentsByTx}
+          editingTxId={editId}
+          renderEditForm={() => renderTxForm(true)}
           onEdit={canEdit ? (t) => open(t) : undefined}
           onDelete={
             canEdit
@@ -680,10 +698,17 @@ function InlineQuickTxForm({
         </label>
         <label className={`${labelClass} sm:col-span-2`}>
           Status
-          <select value={f.status} onChange={(e) => setField("status", e.target.value as "paid" | "unpaid")} className={inputClass}>
-            <option value="paid">Lunas</option>
-            <option value="unpaid">Belum</option>
-          </select>
+          <SearchableSelect
+            ariaLabel="Status pembayaran"
+            searchable={false}
+            value={f.status}
+            onChange={(v) => setField("status", v as "paid" | "unpaid")}
+            options={[
+              { value: "paid", label: "Lunas" },
+              { value: "unpaid", label: "Belum" },
+            ]}
+            className={inputClass}
+          />
         </label>
       </div>
 
@@ -837,11 +862,11 @@ export function InteractiveBudgetSection({
               <details className="group overflow-hidden rounded-xl border border-slate-200 transition-colors hover:border-slate-300">
                 <summary className="flex cursor-pointer list-none flex-col gap-1.5 px-3 py-2 hover:bg-slate-50/80 [&::-webkit-details-marker]:hidden">
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="inline-block text-[10px] text-slate-400 transition-transform duration-150 group-open:rotate-90" aria-hidden>
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <span className="inline-block shrink-0 text-[10px] text-slate-400 transition-transform duration-150 group-open:rotate-90" aria-hidden>
                         ▶
                       </span>
-                      <span className="truncate text-sm font-semibold text-slate-900">{g.grp}</span>
+                      <span className="break-words text-sm font-semibold text-slate-900">{g.grp}</span>
                       <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${BUDGET_KIND_BADGE[g.kind]}`}>
                         {BUDGET_KIND_LABEL[g.kind]}
                       </span>
@@ -865,7 +890,96 @@ export function InteractiveBudgetSection({
                   </div>
                 </summary>
 
-                <div className="overflow-x-auto border-t border-slate-100 bg-slate-50/30">
+                {/* Tampilan HP: kartu pos 1 layar tanpa geser samping */}
+                <div className="divide-y divide-slate-100 border-t border-slate-100 bg-white sm:hidden">
+                  {g.lines.map(({ line, actual: lineActual, unpaid }) => {
+                    const lineRatio = line.amount > 0 ? lineActual / line.amount : null;
+                    const lineOver = g.kind !== "income" && lineActual > line.amount;
+                    const lineRem = line.amount - lineActual;
+                    const meta = [line.note, line.qty ? `${qtyText(line.qty)} ${line.uom ?? ""} × ${rp(line.price)}` : null].filter(Boolean).join(" · ");
+                    const isOpen = quickLineId === line.id;
+                    return (
+                      <div key={line.id} className={`px-3 py-2.5 transition-colors ${isOpen ? "bg-brand-50/35" : "bg-white"}`}>
+                        <p className="text-xs font-semibold text-slate-900">{line.item}</p>
+                        {(meta || unpaid > 0) && (
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {meta}
+                            {unpaid > 0 && <span className="font-medium text-amber-700">{meta ? " · " : ""}belum lunas {rp(unpaid)}</span>}
+                          </p>
+                        )}
+                        <div className="mt-2 grid grid-cols-3 gap-2 rounded-lg bg-slate-50/90 px-2.5 py-1.5 text-[11px]">
+                          <div>
+                            <p className="text-[10px] text-slate-400">Anggaran</p>
+                            <p className="font-semibold tabular-nums text-slate-800">{rp(line.amount)}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-slate-400">Realisasi</p>
+                            <p className={`tabular-nums ${lineOver ? "font-semibold text-red-700" : "font-medium text-slate-900"}`}>
+                              {lineActual ? rp(lineActual) : <span className="text-slate-300">-</span>}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-[10px] text-slate-400">Serapan</p>
+                            <p className={`tabular-nums ${lineOver ? "font-semibold text-red-700" : "font-medium text-slate-700"}`}>
+                              {pct(lineRatio)}
+                            </p>
+                            {line.amount > 0 && (
+                              <div className="ml-auto mt-0.5 h-1 w-12 overflow-hidden rounded-full bg-slate-200/80" aria-hidden>
+                                <div
+                                  className={`h-full rounded-full ${barCls(lineActual, line.amount)}`}
+                                  style={{ width: `${Math.min(100, (lineRatio ?? 0) * 100)}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <span className="text-[11px] tabular-nums text-slate-500">
+                            Sisa:{" "}
+                            <strong className={lineRem < 0 && g.kind !== "income" ? "text-red-700" : "text-slate-700"}>
+                              {rp(lineRem)}
+                            </strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMsg("");
+                              setQuickLineId(isOpen ? null : line.id);
+                            }}
+                            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              isOpen ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-800 hover:bg-brand-100"
+                            }`}
+                          >
+                            {isOpen ? "Tutup" : "+ Catat"}
+                          </button>
+                        </div>
+                        {isOpen && (
+                          <div className="mt-2.5">
+                            <InlineQuickTxForm
+                              projectId={projectId}
+                              projectName={projectName}
+                              employeeId={employeeId}
+                              line={line}
+                              actualAmount={lineActual}
+                              suggestions={suggestions}
+                              aquaculture={aquaculture}
+                              incomeToTarget={incomeToTarget}
+                              today={today}
+                              onCancel={() => setQuickLineId(null)}
+                              onSaved={(m) => {
+                                setQuickLineId(null);
+                                setMsg(m);
+                              }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Tampilan tablet & desktop: tabel ringkas */}
+                <div className="hidden overflow-x-auto border-t border-slate-100 bg-slate-50/30 sm:block">
                   <table className="w-full min-w-[32rem] text-xs">
                     <thead className="bg-slate-50/80 text-left text-[11px] text-slate-500">
                       <tr>
@@ -1054,6 +1168,14 @@ export function BudgetEditor({
   const [q, setQ] = useState("");
   const [kindFilter, setKindFilter] = useState<BudgetKind | "">("");
   const [grouped, setGrouped] = useState(true);
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
+  const toggleGroup = (key: string) =>
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const { pending, error, setError, run } = useRun();
   const groups = [...new Set(budget.map((b) => b.grp))];
   const nextSort = (budget.reduce((m, b) => Math.max(m, b.sort), 0) || 0) + 10;
@@ -1131,6 +1253,107 @@ export function BudgetEditor({
 
   const colCount = canEdit ? 7 : 6;
 
+  const renderQuickForm = (b: BudgetLine, act: number) => (
+    <InlineQuickTxForm
+      projectId={projectId}
+      projectName={projectName}
+      employeeId={employeeId}
+      line={b}
+      actualAmount={act}
+      suggestions={suggestions}
+      aquaculture={aquaculture}
+      incomeToTarget={incomeToTarget}
+      today={today}
+      onCancel={() => setExpandedRow(null)}
+      onSaved={(m) => {
+        setExpandedRow(null);
+        setQuickMsg(m);
+      }}
+    />
+  );
+
+  const renderEditForm = (b: BudgetLine) =>
+    editForm ? (
+      <form
+        className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xs"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => saveBudgetLine(projectId, toInput(editForm), b.id), () => {
+            setExpandedRow(null);
+            setEditForm(null);
+          });
+        }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-slate-900">Ubah pos anggaran</p>
+          <button
+            type="button"
+            onClick={() => (setExpandedRow(null), setEditForm(null))}
+            className="rounded px-1.5 py-0.5 text-[11px] text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+          >
+            ✕ Tutup
+          </button>
+        </div>
+        <div className="grid items-end gap-2 sm:grid-cols-12">
+          <label className={`${labelClass} sm:col-span-3`}>
+            Jenis
+            <SearchableSelect
+              ariaLabel="Jenis pos"
+              searchable={false}
+              value={editForm.kind}
+              onChange={(v) => setEdit("kind", v as BudgetKind)}
+              options={(Object.keys(BUDGET_KIND_LABEL) as BudgetKind[]).map((k) => ({ value: k, label: BUDGET_KIND_LABEL[k] }))}
+              className={inputClass}
+            />
+          </label>
+          <label className={`${labelClass} sm:col-span-4`}>
+            Kelompok
+            <input list="budget-groups" required value={editForm.grp} onChange={(e) => setEdit("grp", e.target.value)} className={inputClass} />
+          </label>
+          <label className={`${labelClass} sm:col-span-3`}>
+            Item
+            <input required value={editForm.item} onChange={(e) => setEdit("item", e.target.value)} className={inputClass} />
+          </label>
+          <label className={`${labelClass} sm:col-span-2`}>
+            Urutan
+            <input inputMode="numeric" value={editForm.sort} onChange={(e) => setEdit("sort", e.target.value.replace(/[^\d]/g, ""))} className={inputClass} />
+          </label>
+        </div>
+        <div className="grid items-end gap-2 sm:grid-cols-12">
+          <label className={`${labelClass} sm:col-span-2`}>
+            Jumlah
+            <input inputMode="decimal" value={editForm.qty} onChange={(e) => setEdit("qty", e.target.value)} className={inputClass} />
+          </label>
+          <label className={`${labelClass} sm:col-span-2`}>
+            Satuan
+            <input value={editForm.uom} onChange={(e) => setEdit("uom", e.target.value)} className={inputClass} />
+          </label>
+          <label className={`${labelClass} sm:col-span-4`}>
+            Harga satuan
+            <RupiahInput value={editForm.price} onChange={(n) => setEdit("price", n)} />
+          </label>
+          <label className={`${labelClass} sm:col-span-4`}>
+            Keterangan
+            <input value={editForm.note} onChange={(e) => setEdit("note", e.target.value)} placeholder="Opsional" className={inputClass} />
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <p className="text-xs text-slate-600">
+            Total pos: <span className="font-semibold tabular-nums text-slate-900">{rp((parseNum(editForm.qty) ?? 0) * editForm.price)}</span>
+          </p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => (setExpandedRow(null), setEditForm(null))} className={NEUTRAL}>
+              Batal
+            </button>
+            <button type="submit" disabled={pending} className={PRIMARY}>
+              {pending ? "Menyimpan…" : "Simpan pos"}
+            </button>
+          </div>
+        </div>
+        <ErrorText text={error} />
+      </form>
+    ) : null;
+
   const renderPosRow = (b: BudgetLine, showGroupPrefix: boolean) => {
     const act = actual.get(b.id) ?? 0;
     const rem = b.amount - act;
@@ -1153,11 +1376,8 @@ export function BudgetEditor({
               <span className="font-medium text-slate-900">{b.item}</span>
               {b.note && <span className="text-[11px] text-slate-400">· {b.note}</span>}
             </div>
-            <p className="text-[11px] tabular-nums text-slate-400 sm:hidden">
-              {formatNumber(b.qty)} {b.uom ?? ""} × {rp(b.price)}
-            </p>
           </td>
-          <td className="hidden whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-500 sm:table-cell">
+          <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-500">
             {formatNumber(b.qty)} {b.uom ?? ""} × {rp(b.price)}
           </td>
           <td className="whitespace-nowrap px-2 py-1.5 text-right font-medium tabular-nums text-slate-800">{rp(b.amount)}</td>
@@ -1198,7 +1418,7 @@ export function BudgetEditor({
                   isEditOpen ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"
                 }`}
               >
-                Ubah
+                {isEditOpen ? "Tutup" : "Ubah"}
               </button>
               <button
                 type="button"
@@ -1215,109 +1435,113 @@ export function BudgetEditor({
         {isQuickOpen && (
           <tr className="bg-brand-50/25">
             <td colSpan={colCount} className="px-3 py-2.5">
-              <InlineQuickTxForm
-                projectId={projectId}
-                projectName={projectName}
-                employeeId={employeeId}
-                line={b}
-                actualAmount={act}
-                suggestions={suggestions}
-                aquaculture={aquaculture}
-                incomeToTarget={incomeToTarget}
-                today={today}
-                onCancel={() => setExpandedRow(null)}
-                onSaved={(m) => {
-                  setExpandedRow(null);
-                  setQuickMsg(m);
-                }}
-              />
+              {renderQuickForm(b, act)}
             </td>
           </tr>
         )}
         {isEditOpen && editForm && (
           <tr className="bg-slate-50/90">
             <td colSpan={colCount} className="px-3 py-2.5">
-              <form
-                className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xs"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  run(() => saveBudgetLine(projectId, toInput(editForm), b.id), () => {
-                    setExpandedRow(null);
-                    setEditForm(null);
-                  });
-                }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-slate-900">Ubah pos anggaran</p>
-                  <button
-                    type="button"
-                    onClick={() => (setExpandedRow(null), setEditForm(null))}
-                    className="rounded px-1.5 py-0.5 text-[11px] text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-                  >
-                    ✕ Tutup
-                  </button>
-                </div>
-                <div className="grid items-end gap-2 sm:grid-cols-12">
-                  <label className={`${labelClass} sm:col-span-3`}>
-                    Jenis
-                    <select value={editForm.kind} onChange={(e) => setEdit("kind", e.target.value as BudgetKind)} className={inputClass}>
-                      {(Object.keys(BUDGET_KIND_LABEL) as BudgetKind[]).map((k) => (
-                        <option key={k} value={k}>
-                          {BUDGET_KIND_LABEL[k]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className={`${labelClass} sm:col-span-4`}>
-                    Kelompok
-                    <input list="budget-groups" required value={editForm.grp} onChange={(e) => setEdit("grp", e.target.value)} className={inputClass} />
-                  </label>
-                  <label className={`${labelClass} sm:col-span-3`}>
-                    Item
-                    <input required value={editForm.item} onChange={(e) => setEdit("item", e.target.value)} className={inputClass} />
-                  </label>
-                  <label className={`${labelClass} sm:col-span-2`}>
-                    Urutan
-                    <input inputMode="numeric" value={editForm.sort} onChange={(e) => setEdit("sort", e.target.value.replace(/[^\d]/g, ""))} className={inputClass} />
-                  </label>
-                </div>
-                <div className="grid items-end gap-2 sm:grid-cols-12">
-                  <label className={`${labelClass} sm:col-span-2`}>
-                    Jumlah
-                    <input inputMode="decimal" value={editForm.qty} onChange={(e) => setEdit("qty", e.target.value)} className={inputClass} />
-                  </label>
-                  <label className={`${labelClass} sm:col-span-2`}>
-                    Satuan
-                    <input value={editForm.uom} onChange={(e) => setEdit("uom", e.target.value)} className={inputClass} />
-                  </label>
-                  <label className={`${labelClass} sm:col-span-4`}>
-                    Harga satuan
-                    <RupiahInput value={editForm.price} onChange={(n) => setEdit("price", n)} />
-                  </label>
-                  <label className={`${labelClass} sm:col-span-4`}>
-                    Keterangan
-                    <input value={editForm.note} onChange={(e) => setEdit("note", e.target.value)} placeholder="Opsional" className={inputClass} />
-                  </label>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                  <p className="text-xs text-slate-600">
-                    Total pos: <span className="font-semibold tabular-nums text-slate-900">{rp((parseNum(editForm.qty) ?? 0) * editForm.price)}</span>
-                  </p>
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => (setExpandedRow(null), setEditForm(null))} className={NEUTRAL}>
-                      Batal
-                    </button>
-                    <button type="submit" disabled={pending} className={PRIMARY}>
-                      {pending ? "Menyimpan…" : "Simpan pos"}
-                    </button>
-                  </div>
-                </div>
-                <ErrorText text={error} />
-              </form>
+              {renderEditForm(b)}
             </td>
           </tr>
         )}
       </Fragment>
+    );
+  };
+
+  // Tampilan ringkas khusus layar HP: tanpa geser samping, semua angka & tombol Catat/Ubah/Hapus muat dalam 1 layar.
+  const renderPosMobileCard = (b: BudgetLine, showGroupPrefix: boolean) => {
+    const act = actual.get(b.id) ?? 0;
+    const ratio = b.amount > 0 ? act / b.amount : null;
+    const over = b.kind !== "income" && act > b.amount;
+    const warn = !over && b.kind !== "income" && ratio !== null && ratio >= 0.85;
+    const barColor = over ? "bg-red-500" : warn ? "bg-amber-500" : "bg-brand-600";
+    const isQuickOpen = expandedRow?.id === b.id && expandedRow.mode === "quick";
+    const isEditOpen = expandedRow?.id === b.id && expandedRow.mode === "edit";
+    const isExpanded = isQuickOpen || isEditOpen;
+
+    return (
+      <div
+        key={b.id}
+        className={`border-t border-slate-100 px-3 py-2.5 transition-colors ${isExpanded ? "bg-brand-50/35" : "bg-white"}`}
+      >
+        {/* Nama pos + keterangan */}
+        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+          {showGroupPrefix && (
+            <span className={`rounded px-1.5 py-0.25 text-[10px] font-semibold ${BUDGET_KIND_BADGE[b.kind]}`}>{b.grp}</span>
+          )}
+          <span className="text-xs font-semibold text-slate-900">{b.item}</span>
+          {b.note && <span className="text-[11px] text-slate-400">· {b.note}</span>}
+        </div>
+        <p className="mt-0.5 text-[11px] tabular-nums text-slate-400">
+          {formatNumber(b.qty)} {b.uom ?? ""} × {rp(b.price)}
+        </p>
+
+        {/* Anggaran · Realisasi · Serapan sejajar rapi dalam 1 layar */}
+        <div className="mt-2 grid grid-cols-3 gap-2 rounded-lg bg-slate-50/90 px-2.5 py-1.5 text-[11px]">
+          <div>
+            <p className="text-[10px] text-slate-400">Anggaran</p>
+            <p className="font-semibold tabular-nums text-slate-800">{rp(b.amount)}</p>
+          </div>
+          <div>
+            <p className="text-[10px] text-slate-400">Realisasi</p>
+            <p className={`tabular-nums ${over ? "font-semibold text-red-700" : "font-medium text-slate-900"}`}>
+              {act ? rp(act) : <span className="text-slate-300">-</span>}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-[10px] text-slate-400">Serapan</p>
+            <p className={`tabular-nums ${over ? "font-semibold text-red-700" : warn ? "font-medium text-amber-800" : "font-medium text-slate-700"}`}>
+              {pct(ratio)}
+            </p>
+            {b.amount > 0 && (
+              <div className="ml-auto mt-0.5 h-1 w-12 overflow-hidden rounded-full bg-slate-200/80" aria-hidden>
+                <div className={`h-full rounded-full ${barColor}`} style={{ width: `${Math.min(100, (ratio ?? 0) * 100)}%` }} />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Tombol Catat, Ubah, Hapus langsung tampil sejajar tanpa geser layar */}
+        {canEdit && (
+          <div className="mt-2 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => toggleQuickAdd(b)}
+              className={`flex-1 rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition-colors ${
+                isQuickOpen ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-800 hover:bg-brand-100"
+              }`}
+            >
+              {isQuickOpen ? "Tutup" : "+ Catat"}
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleEdit(b)}
+              className={`flex-1 rounded-lg border px-2.5 py-1.5 text-center text-xs font-medium transition-colors ${
+                isEditOpen
+                  ? "border-slate-800 bg-slate-800 text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {isEditOpen ? "Tutup" : "Ubah"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm(`Hapus pos "${b.item}"? Transaksi yang memakai pos ini menjadi "di luar anggaran".`)) run(() => deleteBudgetLine(b.id));
+              }}
+              className="rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+            >
+              Hapus
+            </button>
+          </div>
+        )}
+
+        {/* Form Catat & Ubah keduanya muncul langsung di bawah posnya */}
+        {isQuickOpen && <div className="mt-2.5">{renderQuickForm(b, act)}</div>}
+        {isEditOpen && editForm && <div className="mt-2.5">{renderEditForm(b)}</div>}
+      </div>
     );
   };
 
@@ -1365,13 +1589,14 @@ export function BudgetEditor({
           <div className="grid items-end gap-2.5 sm:grid-cols-3">
             <label className={labelClass}>
               Jenis
-              <select value={addForm.kind} onChange={(e) => setAdd("kind", e.target.value as BudgetKind)} className={inputClass}>
-                {(Object.keys(BUDGET_KIND_LABEL) as BudgetKind[]).map((k) => (
-                  <option key={k} value={k}>
-                    {BUDGET_KIND_LABEL[k]}
-                  </option>
-                ))}
-              </select>
+              <SearchableSelect
+                ariaLabel="Jenis pos"
+                searchable={false}
+                value={addForm.kind}
+                onChange={(v) => setAdd("kind", v as BudgetKind)}
+                options={(Object.keys(BUDGET_KIND_LABEL) as BudgetKind[]).map((k) => ({ value: k, label: BUDGET_KIND_LABEL[k] }))}
+                className={inputClass}
+              />
             </label>
             <label className={labelClass}>
               Kelompok
@@ -1485,19 +1710,17 @@ export function BudgetEditor({
                 aria-label="Cari pos anggaran"
                 className="min-w-[10rem] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 outline-none hover:border-slate-300 focus:border-brand-600 sm:max-w-[14rem]"
               />
-              <select
-                aria-label="Filter jenis pos"
+              <SearchableSelect
+                ariaLabel="Filter jenis pos"
+                searchable={false}
                 value={kindFilter}
-                onChange={(e) => setKindFilter(e.target.value as BudgetKind | "")}
-                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 outline-none hover:border-slate-300 focus:border-brand-600"
-              >
-                <option value="">Semua jenis</option>
-                {(Object.keys(BUDGET_KIND_LABEL) as BudgetKind[]).map((k) => (
-                  <option key={k} value={k}>
-                    {BUDGET_KIND_LABEL[k]}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setKindFilter(v as BudgetKind | "")}
+                options={[
+                  { value: "", label: "Semua jenis" },
+                  ...(Object.keys(BUDGET_KIND_LABEL) as BudgetKind[]).map((k) => ({ value: k, label: BUDGET_KIND_LABEL[k] })),
+                ]}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:border-slate-300"
+              />
               {hasFilter && (
                 <button
                   type="button"
@@ -1530,58 +1753,121 @@ export function BudgetEditor({
                 Tidak ada pos anggaran yang cocok dengan pencarian.
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full min-w-[28rem] text-xs">
-                  <thead className="bg-slate-50/90 text-left text-[11px] text-slate-500">
-                    <tr>
-                      <th className="px-2.5 py-1.5 font-medium">Pos / Item</th>
-                      <th className="hidden px-2 py-1.5 text-right font-medium sm:table-cell">Vol × harga</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Anggaran</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Realisasi</th>
-                      <th className="hidden px-2 py-1.5 text-right font-medium md:table-cell">Sisa</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Serapan</th>
-                      {canEdit && <th className="w-[5.5rem] px-2 py-1.5 text-right font-medium">Aksi</th>}
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white">
-                    {grouped
-                      ? groupedRows.map((g) => {
-                          const gRem = g.totalBudget - g.totalActual;
-                          const gRatio = g.totalBudget > 0 ? g.totalActual / g.totalBudget : null;
-                          const gOver = g.kind !== "income" && g.totalActual > g.totalBudget;
-                          return (
-                            <Fragment key={g.key}>
-                              <tr className="border-t border-slate-200 bg-slate-50/90 text-[11px] font-semibold">
-                                <td className="px-2.5 py-1.5">
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className="text-slate-800">{g.grp}</span>
-                                    <span className={`rounded px-1.5 py-0.25 text-[10px] font-semibold ${BUDGET_KIND_BADGE[g.kind]}`}>
-                                      {BUDGET_KIND_LABEL[g.kind]}
-                                    </span>
-                                    <span className="font-normal text-slate-400">{g.items.length} pos</span>
-                                  </div>
-                                </td>
-                                <td className="hidden sm:table-cell" />
-                                <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-800">{rp(g.totalBudget)}</td>
-                                <td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${gOver ? "text-red-700" : "text-slate-900"}`}>
-                                  {g.totalActual ? rp(g.totalActual) : "-"}
-                                </td>
-                                <td className={`hidden whitespace-nowrap px-2 py-1.5 text-right tabular-nums md:table-cell ${gRem < 0 && g.kind !== "income" ? "text-red-700" : "text-slate-700"}`}>
-                                  {rp(gRem)}
-                                </td>
-                                <td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${gOver ? "text-red-700" : "text-slate-700"}`}>
-                                  {pct(gRatio)}
-                                </td>
-                                {canEdit && <td className="px-2 py-1.5" />}
-                              </tr>
-                              {g.items.map((b) => renderPosRow(b, false))}
-                            </Fragment>
-                          );
-                        })
-                      : filteredBudget.map((b) => renderPosRow(b, true))}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                {/* Tampilan HP: kartu ringkas 1 layar + tiap kelompok bisa dibuka/tutup */}
+                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white sm:hidden">
+                  {grouped
+                    ? groupedRows.map((g, idx) => {
+                        const gRatio = g.totalBudget > 0 ? g.totalActual / g.totalBudget : null;
+                        const gOver = g.kind !== "income" && g.totalActual > g.totalBudget;
+                        const isOpen = !collapsedGroups.has(g.key);
+                        return (
+                          <Fragment key={g.key}>
+                            <button
+                              type="button"
+                              onClick={() => toggleGroup(g.key)}
+                              aria-expanded={isOpen}
+                              className={`flex w-full flex-col gap-1 text-left ${idx > 0 ? "border-t border-slate-200" : ""} bg-slate-50/90 px-3 py-2 hover:bg-slate-100/80`}
+                            >
+                              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-semibold">
+                                <span
+                                  className={`inline-block shrink-0 text-[10px] text-slate-400 transition-transform duration-150 ${isOpen ? "rotate-90" : ""}`}
+                                  aria-hidden
+                                >
+                                  ▶
+                                </span>
+                                <span className="break-words text-slate-900">{g.grp}</span>
+                                <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${BUDGET_KIND_BADGE[g.kind]}`}>
+                                  {BUDGET_KIND_LABEL[g.kind]}
+                                </span>
+                                <span className="ml-auto shrink-0 font-normal text-slate-400">{g.items.length} pos</span>
+                              </div>
+                              <p className="flex flex-wrap items-center gap-x-2 pl-3.5 text-[11px] tabular-nums text-slate-600">
+                                <span>
+                                  Anggaran <strong className="text-slate-800">{rp(g.totalBudget)}</strong>
+                                </span>
+                                <span>·</span>
+                                <span>
+                                  Realisasi{" "}
+                                  <strong className={gOver ? "text-red-700" : "text-slate-800"}>
+                                    {g.totalActual ? rp(g.totalActual) : "-"}
+                                  </strong>
+                                </span>
+                                <span>·</span>
+                                <strong className={gOver ? "text-red-700" : "text-slate-800"}>{pct(gRatio)}</strong>
+                              </p>
+                            </button>
+                            {isOpen && g.items.map((b) => renderPosMobileCard(b, false))}
+                          </Fragment>
+                        );
+                      })
+                    : filteredBudget.map((b) => renderPosMobileCard(b, true))}
+                </div>
+
+                {/* Tampilan tablet & desktop: tabel ringkas + tiap kelompok bisa dibuka/tutup */}
+                <div className="hidden overflow-x-auto rounded-xl border border-slate-200 sm:block">
+                  <table className="w-full min-w-[28rem] text-xs">
+                    <thead className="bg-slate-50/90 text-left text-[11px] text-slate-500">
+                      <tr>
+                        <th className="px-2.5 py-1.5 font-medium">Pos / Item</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Vol × harga</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Anggaran</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Realisasi</th>
+                        <th className="hidden px-2 py-1.5 text-right font-medium md:table-cell">Sisa</th>
+                        <th className="px-2 py-1.5 text-right font-medium">Serapan</th>
+                        {canEdit && <th className="w-[5.5rem] px-2 py-1.5 text-right font-medium">Aksi</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white">
+                      {grouped
+                        ? groupedRows.map((g) => {
+                            const gRem = g.totalBudget - g.totalActual;
+                            const gRatio = g.totalBudget > 0 ? g.totalActual / g.totalBudget : null;
+                            const gOver = g.kind !== "income" && g.totalActual > g.totalBudget;
+                            const isOpen = !collapsedGroups.has(g.key);
+                            return (
+                              <Fragment key={g.key}>
+                                <tr
+                                  onClick={() => toggleGroup(g.key)}
+                                  className="cursor-pointer border-t border-slate-200 bg-slate-50/90 text-[11px] font-semibold hover:bg-slate-100/80"
+                                >
+                                  <td className="px-2.5 py-1.5">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span
+                                        className={`inline-block shrink-0 text-[10px] text-slate-400 transition-transform duration-150 ${isOpen ? "rotate-90" : ""}`}
+                                        aria-hidden
+                                      >
+                                        ▶
+                                      </span>
+                                      <span className="text-slate-800">{g.grp}</span>
+                                      <span className={`rounded px-1.5 py-0.25 text-[10px] font-semibold ${BUDGET_KIND_BADGE[g.kind]}`}>
+                                        {BUDGET_KIND_LABEL[g.kind]}
+                                      </span>
+                                      <span className="font-normal text-slate-400">{g.items.length} pos</span>
+                                    </div>
+                                  </td>
+                                  <td />
+                                  <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-800">{rp(g.totalBudget)}</td>
+                                  <td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${gOver ? "text-red-700" : "text-slate-900"}`}>
+                                    {g.totalActual ? rp(g.totalActual) : "-"}
+                                  </td>
+                                  <td className={`hidden whitespace-nowrap px-2 py-1.5 text-right tabular-nums md:table-cell ${gRem < 0 && g.kind !== "income" ? "text-red-700" : "text-slate-700"}`}>
+                                    {rp(gRem)}
+                                  </td>
+                                  <td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${gOver ? "text-red-700" : "text-slate-700"}`}>
+                                    {pct(gRatio)}
+                                  </td>
+                                  {canEdit && <td className="px-2 py-1.5" />}
+                                </tr>
+                                {isOpen && g.items.map((b) => renderPosRow(b, false))}
+                              </Fragment>
+                            );
+                          })
+                        : filteredBudget.map((b) => renderPosRow(b, true))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </>
         )}
@@ -1783,20 +2069,17 @@ export function StockEditor({
             </label>
             <label className={labelClass}>
               {move.kind === "in" ? "Bahan" : move.kind === "adjust" ? "Barang" : "Produk"}
-              <select
+              <SearchableSelect
+                ariaLabel={move.kind === "in" ? "Bahan" : move.kind === "adjust" ? "Barang" : "Produk"}
+                searchPlaceholder="Cari barang…"
                 value={move.item_id}
-                onChange={(e) => {
-                  const it = byId.get(e.target.value);
-                  setMove((f) => (f ? { ...f, item_id: e.target.value, income: it && f.qty ? Math.round((parseNum(f.qty) ?? 0) * it.sale_price) : f.income } : f));
+                onChange={(val) => {
+                  const it = byId.get(val);
+                  setMove((f) => (f ? { ...f, item_id: val, income: it && f.qty ? Math.round((parseNum(f.qty) ?? 0) * it.sale_price) : f.income } : f));
                 }}
+                options={choices.map((i) => ({ value: i.id, label: `${stockItemLabel(i)} (${i.unit})` }))}
                 className={inputClass}
-              >
-                {choices.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {stockItemLabel(i)} ({i.unit})
-                  </option>
-                ))}
-              </select>
+              />
             </label>
             <label className={labelClass}>
               {move.kind === "adjust" ? "Selisih opname (boleh minus)" : `Jumlah (${chosen?.unit ?? ""})`}
@@ -1816,13 +2099,14 @@ export function StockEditor({
             <div className="grid gap-3 sm:grid-cols-2">
               <label className={labelClass}>
                 Bahan baku yang dipakai
-                <select value={move.material_item_id} onChange={(e) => setM("material_item_id", e.target.value)} className={inputClass}>
-                  {materials.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {stockItemLabel(i)}
-                    </option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  ariaLabel="Bahan baku yang dipakai"
+                  searchPlaceholder="Cari bahan baku…"
+                  value={move.material_item_id}
+                  onChange={(v) => setM("material_item_id", v)}
+                  options={materials.map((i) => ({ value: i.id, label: stockItemLabel(i) }))}
+                  className={inputClass}
+                />
               </label>
               <label className={labelClass}>
                 Bahan terpakai ({byId.get(move.material_item_id)?.unit ?? "kg"})
@@ -1899,17 +2183,20 @@ export function StockEditor({
             <div className="grid gap-3 sm:grid-cols-4">
               <label className={labelClass}>
                 Jenis
-                <select
+                <SearchableSelect
+                  ariaLabel="Jenis barang"
+                  searchable={false}
                   value={itemForm.kind}
-                  onChange={(e) => {
-                    const kind = e.target.value as "material" | "product";
+                  onChange={(v) => {
+                    const kind = v as "material" | "product";
                     setItemForm((f) => (f ? { ...f, kind, unit: kind === "material" ? "kg" : "toples" } : f));
                   }}
+                  options={[
+                    { value: "material", label: "Bahan baku" },
+                    { value: "product", label: "Produk jadi" },
+                  ]}
                   className={inputClass}
-                >
-                  <option value="material">Bahan baku</option>
-                  <option value="product">Produk jadi</option>
-                </select>
+                />
               </label>
               <label className={labelClass}>
                 Nama / rasa
@@ -1938,21 +2225,20 @@ export function StockEditor({
               {itemForm.kind === "product" && (
                 <label className={labelClass}>
                   Kode di Master produk (opsional)
-                  <select
+                  <SearchableSelect
+                    ariaLabel="Kode di Master produk"
+                    searchPlaceholder="Cari produk…"
                     value={itemForm.product_code}
-                    onChange={(e) => setItemForm((f) => (f ? { ...f, product_code: e.target.value } : f))}
+                    onChange={(v) => setItemForm((f) => (f ? { ...f, product_code: v } : f))}
+                    options={[
+                      { value: "", label: "Belum ditautkan" },
+                      ...(itemForm.product_code && !productName.has(itemForm.product_code)
+                        ? [{ value: itemForm.product_code, label: itemForm.product_code }]
+                        : []),
+                      ...masterProducts.map((p) => ({ value: p.code, label: `${p.name} (${p.code})` })),
+                    ]}
                     className={inputClass}
-                  >
-                    <option value="">Belum ditautkan</option>
-                    {itemForm.product_code && !productName.has(itemForm.product_code) && (
-                      <option value={itemForm.product_code}>{itemForm.product_code}</option>
-                    )}
-                    {masterProducts.map((p) => (
-                      <option key={p.code} value={p.code}>
-                        {p.name} ({p.code})
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </label>
               )}
             </div>

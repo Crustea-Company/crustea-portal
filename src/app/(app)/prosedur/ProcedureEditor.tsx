@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import ProcedureReader from "@/components/ProcedureReader";
+import SearchableSelect from "@/components/SearchableSelect";
 import { VISUAL_BLOCK_TEMPLATES } from "@/lib/procedure-visuals";
 import { saveProcedure, type ProcedureInput } from "./actions";
 
@@ -90,17 +91,20 @@ export default function ProcedureEditor({
           />
           <span className="text-xs font-normal text-slate-500">Boleh kosong (mis. SOP-CA-09, APP-01, atau FAQ).</span>
         </label>
-        <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
-          Departemen
-          <select value={input.dept_code} onChange={(e) => set("dept_code", e.target.value)} className={field}>
-            <option value="">Umum (semua departemen)</option>
-            {departments.map((d) => (
-              <option key={d.code} value={d.code}>
-                {d.code} · {d.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+          <span>Departemen</span>
+          <SearchableSelect
+            value={input.dept_code}
+            onChange={(v) => set("dept_code", v)}
+            ariaLabel="Departemen"
+            searchPlaceholder="Cari departemen..."
+            className={field}
+            options={[
+              { value: "", label: "Umum (semua departemen)" },
+              ...departments.map((d) => ({ value: d.code, label: `${d.code} · ${d.name}` })),
+            ]}
+          />
+        </div>
         <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
           Urutan tampil
           <input

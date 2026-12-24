@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import AutoUrlInput from "@/components/AutoUrlInput";
 import Highlight from "@/components/Highlight";
+import SearchableSelect from "@/components/SearchableSelect";
 import { normalizeText, searchTerms } from "@/lib/search";
 import {
   DM_COMMUNITY_STATUS_INFO,
@@ -282,30 +284,34 @@ export default function DirectoryView({
 
           <div className="flex flex-wrap items-center gap-2">
             {tab === "influencer" ? (
-              <select
+              <SearchableSelect
                 value={infSort}
-                onChange={(e) => setInfSort(e.target.value as typeof infSort)}
-                aria-label="Urutkan influencer"
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
-              >
-                <option value="followers_desc">Urut: Followers terbanyak</option>
-                <option value="followers_asc">Urut: Followers terendah</option>
-                <option value="name_asc">Urut: Nama A–Z</option>
-                <option value="name_desc">Urut: Nama Z–A</option>
-                <option value="updated_desc">Urut: Terbaru diubah</option>
-              </select>
+                onChange={(v) => setInfSort(v as typeof infSort)}
+                ariaLabel="Urutkan influencer"
+                searchable={false}
+                options={[
+                  { value: "followers_desc", label: "Urut: Followers terbanyak" },
+                  { value: "followers_asc", label: "Urut: Followers terendah" },
+                  { value: "name_asc", label: "Urut: Nama A–Z" },
+                  { value: "name_desc", label: "Urut: Nama Z–A" },
+                  { value: "updated_desc", label: "Urut: Terbaru diubah" },
+                ]}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+              />
             ) : (
-              <select
+              <SearchableSelect
                 value={commSort}
-                onChange={(e) => setCommSort(e.target.value as typeof commSort)}
-                aria-label="Urutkan grup komunitas"
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
-              >
-                <option value="name_asc">Urut: Nama A–Z</option>
-                <option value="name_desc">Urut: Nama Z–A</option>
-                <option value="status">Urut: Status join</option>
-                <option value="updated_desc">Urut: Terbaru diubah</option>
-              </select>
+                onChange={(v) => setCommSort(v as typeof commSort)}
+                ariaLabel="Urutkan grup komunitas"
+                searchable={false}
+                options={[
+                  { value: "name_asc", label: "Urut: Nama A–Z" },
+                  { value: "name_desc", label: "Urut: Nama Z–A" },
+                  { value: "status", label: "Urut: Status join" },
+                  { value: "updated_desc", label: "Urut: Terbaru diubah" },
+                ]}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+              />
             )}
 
             <button
@@ -341,43 +347,35 @@ export default function DirectoryView({
 
         {filterOpen && (
           <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-3">
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Status</span>
-              <select
+              <SearchableSelect
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua status</option>
-                {tab === "influencer"
-                  ? Object.entries(DM_INFLUENCER_STATUS_INFO).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v.label}
-                      </option>
-                    ))
-                  : Object.entries(DM_COMMUNITY_STATUS_INFO).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v.label}
-                      </option>
-                    ))}
-              </select>
-            </label>
+                onChange={setStatusFilter}
+                searchable={false}
+                options={[
+                  { value: "", label: "Semua status" },
+                  ...(tab === "influencer"
+                    ? Object.entries(DM_INFLUENCER_STATUS_INFO).map(([k, v]) => ({ value: k, label: v.label }))
+                    : Object.entries(DM_COMMUNITY_STATUS_INFO).map(([k, v]) => ({ value: k, label: v.label }))),
+                ]}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+              />
+            </div>
 
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Platform</span>
-              <select
+              <SearchableSelect
                 value={platformFilter}
-                onChange={(e) => setPlatformFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua platform</option>
-                {platformOptions.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={setPlatformFilter}
+                searchPlaceholder="Cari platform…"
+                options={[
+                  { value: "", label: "Semua platform" },
+                  ...platformOptions.map((p) => ({ value: p, label: p })),
+                ]}
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+              />
+            </div>
 
             {tab === "influencer" && (
               <label className="flex items-center gap-2 self-end rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">
@@ -737,34 +735,40 @@ export default function DirectoryView({
                 <input type="text" required value={infForm.name} onChange={(e) => setInfForm({ ...infForm, name: e.target.value })} className={inputClass} />
               </label>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>Platform</span>
-                  <select value={infForm.platform} onChange={(e) => setInfForm({ ...infForm, platform: e.target.value })} className={inputClass}>
-                    <option value="Facebook">Facebook</option>
-                    <option value="Instagram">Instagram</option>
-                    <option value="LinkedIn">LinkedIn</option>
-                    <option value="TikTok">TikTok</option>
-                    <option value="YouTube">YouTube</option>
-                  </select>
-                </label>
+                  <SearchableSelect
+                    value={infForm.platform}
+                    onChange={(v) => setInfForm({ ...infForm, platform: v })}
+                    searchable={false}
+                    options={[
+                      { value: "Facebook", label: "Facebook" },
+                      { value: "Instagram", label: "Instagram" },
+                      { value: "LinkedIn", label: "LinkedIn" },
+                      { value: "TikTok", label: "TikTok" },
+                      { value: "YouTube", label: "YouTube" },
+                    ]}
+                    className={inputClass}
+                  />
+                </div>
                 <label className={labelClass}>
                   <span>Followers</span>
                   <input type="text" value={infForm.followers} onChange={(e) => setInfForm({ ...infForm, followers: e.target.value })} placeholder="mis. 21.6K" className={inputClass} />
                 </label>
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>Status</span>
-                  <select value={infForm.status} onChange={(e) => setInfForm({ ...infForm, status: e.target.value as DmInfluencerStatus })} className={inputClass}>
-                    {Object.entries(DM_INFLUENCER_STATUS_INFO).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <SearchableSelect
+                    value={infForm.status}
+                    onChange={(v) => setInfForm({ ...infForm, status: v as DmInfluencerStatus })}
+                    searchable={false}
+                    options={Object.entries(DM_INFLUENCER_STATUS_INFO).map(([k, v]) => ({ value: k, label: v.label }))}
+                    className={inputClass}
+                  />
+                </div>
               </div>
               <label className={labelClass}>
                 <span>Link Profil</span>
-                <input type="url" value={infForm.profile_url} onChange={(e) => setInfForm({ ...infForm, profile_url: e.target.value })} placeholder="https://..." className={inputClass} />
+                <AutoUrlInput ariaLabel="Link Profil" value={infForm.profile_url} onChange={(v) => setInfForm({ ...infForm, profile_url: v })} placeholder="https://..." className={inputClass} />
               </label>
               <label className={labelClass}>
                 <span>Niche / Fokus Konten</span>
@@ -799,29 +803,35 @@ export default function DirectoryView({
                 <input type="text" required value={commForm.name} onChange={(e) => setCommForm({ ...commForm, name: e.target.value })} className={inputClass} />
               </label>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>Platform</span>
-                  <select value={commForm.platform} onChange={(e) => setCommForm({ ...commForm, platform: e.target.value })} className={inputClass}>
-                    <option value="Facebook">Facebook</option>
-                    <option value="LinkedIn">LinkedIn</option>
-                    <option value="Telegram">Telegram</option>
-                    <option value="WhatsApp">WhatsApp</option>
-                  </select>
-                </label>
-                <label className={labelClass}>
+                  <SearchableSelect
+                    value={commForm.platform}
+                    onChange={(v) => setCommForm({ ...commForm, platform: v })}
+                    searchable={false}
+                    options={[
+                      { value: "Facebook", label: "Facebook" },
+                      { value: "LinkedIn", label: "LinkedIn" },
+                      { value: "Telegram", label: "Telegram" },
+                      { value: "WhatsApp", label: "WhatsApp" },
+                    ]}
+                    className={inputClass}
+                  />
+                </div>
+                <div className={labelClass}>
                   <span>Status</span>
-                  <select value={commForm.status} onChange={(e) => setCommForm({ ...commForm, status: e.target.value as DmCommunityStatus })} className={inputClass}>
-                    {Object.entries(DM_COMMUNITY_STATUS_INFO).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <SearchableSelect
+                    value={commForm.status}
+                    onChange={(v) => setCommForm({ ...commForm, status: v as DmCommunityStatus })}
+                    searchable={false}
+                    options={Object.entries(DM_COMMUNITY_STATUS_INFO).map(([k, v]) => ({ value: k, label: v.label }))}
+                    className={inputClass}
+                  />
+                </div>
               </div>
               <label className={labelClass}>
                 <span>Link Grup</span>
-                <input type="url" value={commForm.group_url} onChange={(e) => setCommForm({ ...commForm, group_url: e.target.value })} placeholder="https://..." className={inputClass} />
+                <AutoUrlInput ariaLabel="Link Grup" value={commForm.group_url} onChange={(v) => setCommForm({ ...commForm, group_url: v })} placeholder="https://..." className={inputClass} />
               </label>
               <label className={labelClass}>
                 <span>Fokus / Isi Grup</span>

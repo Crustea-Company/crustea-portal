@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDateTime } from "@/lib/format";
 import {
   readStatusOf,
@@ -249,19 +250,17 @@ function ReadMonitorModal({
               </button>
             </div>
 
-            <select
+            <SearchableSelect
               value={deptFilter}
-              onChange={(e) => setDeptFilter(e.target.value)}
-              aria-label="Filter departemen karyawan"
-              className="h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 outline-none focus:border-brand-600"
-            >
-              <option value="all">Semua departemen ({employees.length})</option>
-              {deptList.map((d) => (
-                <option key={d} value={d}>
-                  Dept {d}
-                </option>
-              ))}
-            </select>
+              onChange={setDeptFilter}
+              ariaLabel="Filter departemen karyawan"
+              searchPlaceholder="Cari departemen..."
+              className="h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700"
+              options={[
+                { value: "all", label: `Semua departemen (${employees.length})` },
+                ...deptList.map((d) => ({ value: d, label: `Dept ${d}` })),
+              ]}
+            />
           </div>
 
           {listProcs.length === 0 ? (
@@ -273,27 +272,26 @@ function ReadMonitorModal({
             <>
               {/* Pilih prosedur */}
               <div className="mt-4">
-                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                  Pilih SOP yang dipantau
-                  <select
+                <div className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                  <span>Pilih SOP yang dipantau</span>
+                  <SearchableSelect
                     value={activeProc?.id ?? ""}
-                    onChange={(e) => setSelectedId(e.target.value)}
-                    className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900 outline-none focus:border-brand-600"
-                  >
-                    {listProcs.map((p) => {
+                    onChange={setSelectedId}
+                    ariaLabel="Pilih SOP yang dipantau"
+                    searchPlaceholder="Cari SOP..."
+                    className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900"
+                    options={listProcs.map((p) => {
                       const pReads = readMap.get(p.id);
                       const count = employees.filter(
                         (e) => readStatusOf(p.revision, pReads?.get(e.id)) === "read",
                       ).length;
-                      return (
-                        <option key={p.id} value={p.id}>
-                          {p.sop_code ? `[${p.sop_code}] ` : ""}
-                          {p.title} — {count}/{employees.length} sudah baca
-                        </option>
-                      );
+                      return {
+                        value: p.id,
+                        label: `${p.sop_code ? `[${p.sop_code}] ` : ""}${p.title} — ${count}/${employees.length} sudah baca`,
+                      };
                     })}
-                  </select>
-                </label>
+                  />
+                </div>
               </div>
 
               {activeProc && (
@@ -509,20 +507,17 @@ function BannerEditorModal({
                 />
               </label>
 
-              <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                Tema warna
-                <select
+              <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                <span>Tema warna</span>
+                <SearchableSelect
                   value={theme}
-                  onChange={(e) => setTheme(e.target.value as BannerTheme)}
-                  className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-brand-600"
-                >
-                  {THEME_CHOICES.map((t) => (
-                    <option key={t.value} value={t.value}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  onChange={(v) => setTheme(v as BannerTheme)}
+                  searchable={false}
+                  ariaLabel="Tema warna"
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-normal"
+                  options={THEME_CHOICES.map((t) => ({ value: t.value, label: t.label }))}
+                />
+              </div>
             </div>
 
             <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">

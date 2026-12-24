@@ -2,9 +2,9 @@
 // HANYA untuk kode server (jangan diimpor dari komponen "use client").
 // Tanpa pustaka tambahan: memakai fetch & node:crypto standar Node.js.
 //
-// Izin (scope) yang dipakai: https://www.googleapis.com/auth/drive.file
-// Artinya aplikasi HANYA bisa menyentuh folder/file yang dibuat oleh Crustea Portal sendiri
-// di bawah folder induk "Crustea Portal" dan tidak bisa membaca file pribadi lain di Drive.
+// Izin (scope) yang dipakai: Google Drive (drive) & Google Sheets (spreadsheets)
+// agar portal bisa mengunggah lampiran ke folder lama (mis. Kontrak Kerja & PKS/MOU/NDA)
+// sekaligus membaca dan menulis sinkronisasi ke Google Sheets Penomoran Surat & Tracker Legal.
 
 import { createServiceClient } from "@/lib/supabase/service";
 import { decryptDriveSecret, driveTokenSecretConfigured, encryptDriveSecret } from "@/lib/gdrive-crypto";
@@ -14,8 +14,12 @@ const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const DRIVE_API_BASE = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3";
-const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const DRIVE_SCOPE = [
+  "https://www.googleapis.com/auth/drive",
+  "https://www.googleapis.com/auth/spreadsheets",
+].join(" ");
 const FOLDER_MIME = "application/vnd.google-apps.folder";
+const CONFIG_CACHE_PREFIX = "__cfg:";
 
 export type DriveConnectionRow = {
   id: boolean;
@@ -284,6 +288,17 @@ export async function completeGoogleDriveOAuth(input: {
     const encrypted = encryptDriveSecret(refreshToken);
     const nowIso = new Date().toISOString();
 
+    // Pertahankan pengaturan khusus (mis. ID folder & Google Sheets Legal) saat admin sambung ulang.
+    const prevRow = await loadConnectionRow();
+    const preservedConfig: Record<string, string> = {};
+    if (prevRow.ok && prevRow.row?.folder_cache) {
+      for (const [k, v] of Object.entries(prevRow.row.folder_cache)) {
+        if (k.startsWith(CONFIG_CACHE_PREFIX) && typeof v === "string") {
+          preservedConfig[k] = v;
+        }
+      }
+    }
+
     const { error } = await svc.from("drive_connection").upsert(
       {
         id: true,
@@ -291,7 +306,7 @@ export async function completeGoogleDriveOAuth(input: {
         account_name: about.name,
         encrypted_refresh_token: encrypted,
         root_folder_id: rootFolderId,
-        folder_cache: {},
+        folder_cache: preservedConfig,
         quota_limit_bytes: about.limitBytes,
         quota_usage_bytes: about.usageBytes,
         quota_checked_at: nowIso,
@@ -489,7 +504,9 @@ async function ensureFolderPath(
   // Pastikan root masih ada (kalau admin sempat menghapus folder induk di Drive).
   if (!(await folderStillActive(accessToken, rootId))) {
     rootId = await findOrCreateFolder(accessToken, DRIVE_ROOT_FOLDER_NAME, null);
-    for (const k of Object.keys(cache)) delete cache[k];
+    for (const k of Object.keys(cache)) {
+      if (!k.startsWith(CONFIG_CACHE_PREFIX)) delete cache[k];
+    }
     dirty = true;
   }
 
@@ -667,4 +684,179 @@ export async function trashGoogleDriveFile(driveFileId: string): Promise<{ ok: t
   } catch (e) {
     return { ok: false, message: (e as Error).message };
   }
+}
+
+// Ambil access token aktif Google (dipakai juga oleh penghubung Google Sheets di server).
+export async function getGoogleAccessToken(): Promise<string> {
+  const { accessToken } = await getAccessTokenAndRow();
+  return accessToken;
+}
+
+// Baca pengaturan key-value yang tersimpan aman di drive_connection.folder_cache (prefix __cfg:).
+export async function getDriveConfigMap(): Promise<Record<string, string>> {
+  const loaded = await loadConnectionRow();
+  if (!loaded.ok || !loaded.row?.folder_cache) return {};
+  const result: Record<string, string> = {};
+  for (const [k, v] of Object.entries(loaded.row.folder_cache)) {
+    if (k.startsWith(CONFIG_CACHE_PREFIX) && typeof v === "string") {
+      result[k.slice(CONFIG_CACHE_PREFIX.length)] = v;
+    }
+  }
+  return result;
+}
+
+// Simpan pengaturan key-value (mis. ID folder Drive & ID Google Sheets Legal) tanpa mengubah cache folder lain.
+export async function saveDriveConfigMap(
+  updates: Record<string, string>,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const svc = createServiceClient();
+  if (!svc) return { ok: false, message: "SUPABASE_SECRET_KEY belum diatur di server." };
+  const loaded = await loadConnectionRow();
+  if (!loaded.ok) return { ok: false, message: loaded.error };
+  if (!loaded.row) {
+    return { ok: false, message: "Google Drive belum dihubungkan. Hubungkan dulu akun Gmail pusat di atas." };
+  }
+
+  const nextCache: Record<string, string> = { ...(loaded.row.folder_cache ?? {}) };
+  for (const [k, v] of Object.entries(updates)) {
+    const trimmed = v.trim();
+    const storageKey = `${CONFIG_CACHE_PREFIX}${k}`;
+    if (trimmed) {
+      nextCache[storageKey] = trimmed;
+    } else {
+      delete nextCache[storageKey];
+    }
+  }
+
+  const { error } = await svc
+    .from("drive_connection")
+    .update({ folder_cache: nextCache, updated_at: new Date().toISOString() })
+    .eq("id", true);
+  if (error) return { ok: false, message: error.message };
+  return { ok: true };
+}
+
+// Verifikasi akses baca & tulis ke folder Google Drive yang sudah ada sebelumnya.
+export async function verifyDriveFolderAccess(folderId: string): Promise<{
+  ok: boolean;
+  name?: string;
+  canWrite?: boolean;
+  message: string;
+}> {
+  const id = folderId.trim();
+  if (!id) return { ok: false, message: "ID folder belum diisi." };
+  try {
+    const accessToken = await getGoogleAccessToken();
+    const res = await fetch(
+      `${DRIVE_API_BASE}/files/${encodeURIComponent(id)}?fields=id,name,mimeType,trashed,capabilities(canAddChildren)&supportsAllDrives=true`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(15_000),
+        cache: "no-store",
+      },
+    );
+    if (!res.ok) {
+      const err = await readGoogleError(res);
+      if (res.status === 404) {
+        return {
+          ok: false,
+          message:
+            "Folder tidak ditemukan atau belum bisa diakses. Pastikan akun Gmail pusat sudah diberi akses Editor dan kamu sudah klik 'Ganti / Sambung Ulang Akun' di atas.",
+        };
+      }
+      return { ok: false, message: `Gagal memeriksa folder: ${err}` };
+    }
+    const data = (await res.json()) as {
+      id?: string;
+      name?: string;
+      mimeType?: string;
+      trashed?: boolean;
+      capabilities?: { canAddChildren?: boolean };
+    };
+    if (data.trashed) {
+      return { ok: false, name: data.name, message: `Folder "${data.name ?? id}" sedang berada di Sampah (Trash).` };
+    }
+    if (data.mimeType !== FOLDER_MIME) {
+      return { ok: false, name: data.name, message: `ID yang dimasukkan bukan folder Google Drive (melainkan file "${data.name ?? id}").` };
+    }
+    const canWrite = Boolean(data.capabilities?.canAddChildren);
+    if (!canWrite) {
+      return {
+        ok: false,
+        name: data.name,
+        canWrite: false,
+        message: `Folder "${data.name ?? id}" hanya bisa dibaca. Ubah izin akun Gmail pusat menjadi Editor.`,
+      };
+    }
+    return {
+      ok: true,
+      name: data.name ?? id,
+      canWrite: true,
+      message: `Folder "${data.name ?? id}" siap dipakai (izin Editor aktif).`,
+    };
+  } catch (e) {
+    return { ok: false, message: (e as Error).message };
+  }
+}
+
+// Unggah file langsung ke folder Google Drive yang sudah ada berdasarkan ID folder tujuan.
+export async function uploadToGoogleDriveFolder(input: {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  body: ReadableStream<Uint8Array> | Uint8Array;
+  targetFolderId: string;
+}): Promise<{ driveFileId: string; webViewLink: string }> {
+  const folderId = input.targetFolderId.trim();
+  if (!folderId) throw new Error("ID folder tujuan Google Drive belum diatur.");
+
+  const accessToken = await getGoogleAccessToken();
+
+  const initRes = await fetch(
+    `${DRIVE_UPLOAD_BASE}/files?uploadType=resumable&supportsAllDrives=true&fields=id,webViewLink`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Upload-Content-Type": input.mimeType,
+        "X-Upload-Content-Length": String(input.sizeBytes),
+      },
+      body: JSON.stringify({
+        name: input.fileName,
+        parents: [folderId],
+      }),
+      signal: AbortSignal.timeout(20_000),
+    },
+  );
+  if (!initRes.ok) {
+    throw new Error(`Gagal memulai unggahan ke folder Google Drive: ${await readGoogleError(initRes)}`);
+  }
+  const uploadUrl = initRes.headers.get("location");
+  if (!uploadUrl) throw new Error("Google Drive tidak mengembalikan alamat sesi unggahan.");
+
+  const putInit: RequestInit & { duplex?: "half" } = {
+    method: "PUT",
+    headers: {
+      "Content-Type": input.mimeType,
+      "Content-Length": String(input.sizeBytes),
+    },
+    body: input.body as BodyInit,
+    signal: AbortSignal.timeout(120_000),
+  };
+  if (!(input.body instanceof Uint8Array)) {
+    putInit.duplex = "half";
+  }
+
+  const uploadRes = await fetch(uploadUrl, putInit);
+  if (!uploadRes.ok) {
+    throw new Error(`Gagal mengirim file ke folder Google Drive: ${await readGoogleError(uploadRes)}`);
+  }
+  const created = (await uploadRes.json()) as { id?: string; webViewLink?: string };
+  if (!created.id) throw new Error("Google Drive tidak mengembalikan ID file hasil unggahan.");
+
+  return {
+    driveFileId: created.id,
+    webViewLink: created.webViewLink ?? `https://drive.google.com/file/d/${created.id}/view`,
+  };
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { VOLUME_DIVISORS, volumetricKg } from "@/lib/shipments";
 
 const inputClass =
@@ -37,16 +38,17 @@ export default function VolumeCalc() {
           <input type="number" min={0} inputMode="decimal" value={actual || ""} onChange={num(setActual)} className={inputClass} />
         </label>
       </div>
-      <label className={labelClass}>
-        Ekspedisi (pembagi volume)
-        <select value={div} onChange={(e) => setDiv(Number(e.target.value))} className={inputClass}>
-          {VOLUME_DIVISORS.map((d) => (
-            <option key={d.value} value={d.value}>
-              {d.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className={labelClass}>
+        <span>Ekspedisi (pembagi volume)</span>
+        <SearchableSelect
+          ariaLabel="Ekspedisi (pembagi volume)"
+          searchable={false}
+          value={String(div)}
+          onChange={(v) => setDiv(Number(v))}
+          className={inputClass}
+          options={VOLUME_DIVISORS.map((d) => ({ value: String(d.value), label: d.label }))}
+        />
+      </div>
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-xl bg-slate-50 p-3">
           <p className="text-xs text-slate-500">Berat volume</p>

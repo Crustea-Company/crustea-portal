@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { REVENUE_STATUS, type Revenue } from "@/lib/kpi";
 import { deleteRevenue, saveRevenue, type RevenueInput } from "../actions";
@@ -159,18 +160,21 @@ export default function RevenueEditor({
           </div>
         </div>
 
-        <label className={labelClass}>
-          Alokasi (sumber target)
-          <select value={form.allocation} onChange={(e) => set({ allocation: e.target.value })} className={inputClass}>
-            <option value="">Belum dipilih / lainnya</option>
-            {options.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
+        <div className={labelClass}>
+          <span>Alokasi (sumber target)</span>
+          <SearchableSelect
+            ariaLabel="Alokasi sumber target"
+            searchPlaceholder="Cari sumber target…"
+            value={form.allocation}
+            onChange={(v) => set({ allocation: v })}
+            className={inputClass}
+            options={[
+              { value: "", label: "Belum dipilih / lainnya" },
+              ...options.map((l) => ({ value: l, label: l })),
+            ]}
+          />
           <span className="text-xs font-normal text-slate-500">Penjualan teknologi tidak perlu dicatat di sini karena otomatis dari Pipeline penjualan.</span>
-        </label>
+        </div>
 
         {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 

@@ -1,5 +1,6 @@
 "use client";
 
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatNumber } from "@/lib/format";
 import { chargeLineLabel, chargeWhen, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
 import type { RequestKind } from "@/lib/requests";
@@ -25,41 +26,44 @@ export default function ProjectChargeInput({
       <legend className="px-1 text-sm font-medium text-slate-700">
         Biaya proyek? <span className="font-normal text-slate-500">(opsional)</span>
       </legend>
-      <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-        Dibebankan ke proyek
-        <select
+      <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+        <span>Dibebankan ke proyek</span>
+        <SearchableSelect
           value={value.project_id}
-          onChange={(e) => onChange({ project_id: e.target.value, budget_line_id: "" })}
+          onChange={(v) => onChange({ project_id: v, budget_line_id: "" })}
+          ariaLabel="Dibebankan ke proyek"
+          searchPlaceholder="Cari proyek…"
           className={inputClass}
-        >
-          <option value="">Bukan biaya proyek</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.number ? `${p.number} · ` : ""}
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </label>
+          options={[
+            { value: "", label: "Bukan biaya proyek" },
+            ...projects.map((p) => ({
+              value: p.id,
+              label: `${p.number ? `${p.number} · ` : ""}${p.name}`,
+            })),
+          ]}
+        />
+      </div>
       {project && (
-        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-          Pos anggaran
-          <select
+        <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+          <span>Pos anggaran</span>
+          <SearchableSelect
             value={value.budget_line_id}
-            onChange={(e) => onChange({ ...value, budget_line_id: e.target.value })}
+            onChange={(v) => onChange({ ...value, budget_line_id: v })}
+            ariaLabel="Pos anggaran"
+            searchPlaceholder="Cari pos anggaran…"
             className={inputClass}
-          >
-            <option value="">Di luar anggaran / belum tahu</option>
-            {project.lines.map((l) => (
-              <option key={l.id} value={l.id}>
-                {chargeLineLabel(l)} (anggaran Rp{formatNumber(l.amount)}){l.kind === "capex" ? " · Capex" : ""}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "Di luar anggaran / belum tahu" },
+              ...project.lines.map((l) => ({
+                value: l.id,
+                label: `${chargeLineLabel(l)} (anggaran Rp${formatNumber(l.amount)})${l.kind === "capex" ? " · Capex" : ""}`,
+              })),
+            ]}
+          />
           {project.lines.length === 0 && (
             <span className="font-normal text-slate-500">Proyek ini belum punya anggaran; biaya dicatat di luar anggaran.</span>
           )}
-        </label>
+        </div>
       )}
       {project && (
         <p className="text-sm text-slate-500">

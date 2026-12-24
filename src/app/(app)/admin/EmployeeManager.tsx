@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate } from "@/lib/format";
 import { saveEmployee, setEmployeeActive, type EmployeeInput } from "./actions";
 
@@ -97,24 +98,32 @@ export default function EmployeeManager({
           placeholder="Cari nama atau email..."
           className={inputClass}
         />
-        <select aria-label="Departemen" value={dept} onChange={(e) => setDept(e.target.value)} className={inputClass}>
-          <option value="">Semua departemen</option>
-          {departments.map((d) => (
-            <option key={d.code} value={d.code}>
-              {d.code} · {d.name}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Status aktif"
-          value={show}
-          onChange={(e) => setShow(e.target.value as typeof show)}
+        <SearchableSelect
+          ariaLabel="Departemen"
+          value={dept}
+          onChange={setDept}
+          searchPlaceholder="Cari departemen…"
           className={inputClass}
-        >
-          <option value="active">Hanya aktif</option>
-          <option value="inactive">Hanya nonaktif</option>
-          <option value="all">Semua</option>
-        </select>
+          options={[
+            { value: "", label: "Semua departemen" },
+            ...departments.map((d) => ({
+              value: d.code,
+              label: `${d.code} · ${d.name}`,
+            })),
+          ]}
+        />
+        <SearchableSelect
+          ariaLabel="Status aktif"
+          searchable={false}
+          value={show}
+          onChange={(v) => setShow(v as typeof show)}
+          className={inputClass}
+          options={[
+            { value: "active", label: "Hanya aktif" },
+            { value: "inactive", label: "Hanya nonaktif" },
+            { value: "all", label: "Semua" },
+          ]}
+        />
       </div>
 
       {message && (
@@ -343,16 +352,20 @@ function EmployeeForm({
             <input required value={input.full_name} onChange={(e) => set("full_name", e.target.value)} className={inputClass} />
           </label>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 font-medium text-slate-700">
-              Departemen
-              <select value={input.dept_code} onChange={(e) => set("dept_code", e.target.value)} className={inputClass}>
-                {departments.map((d) => (
-                  <option key={d.code} value={d.code}>
-                    {d.code} · {d.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex flex-col gap-1 font-medium text-slate-700">
+              <span>Departemen</span>
+              <SearchableSelect
+                ariaLabel="Departemen"
+                value={input.dept_code}
+                onChange={(v) => set("dept_code", v)}
+                searchPlaceholder="Cari departemen…"
+                className={inputClass}
+                options={departments.map((d) => ({
+                  value: d.code,
+                  label: `${d.code} · ${d.name}`,
+                }))}
+              />
+            </div>
             <label className="flex flex-col gap-1 font-medium text-slate-700">
               Jabatan
               <input value={input.job_title} onChange={(e) => set("job_title", e.target.value)} className={inputClass} />
@@ -371,49 +384,52 @@ function EmployeeForm({
                 {employee && !employee.joined_at ? " Kosong = dianggap karyawan lama." : ""}
               </span>
             </label>
-            <label className="flex flex-col gap-1 font-medium text-slate-700">
-              Status kerja
-              <select
+            <div className="flex flex-col gap-1 font-medium text-slate-700">
+              <span>Status kerja</span>
+              <SearchableSelect
+                ariaLabel="Status kerja"
+                searchable={false}
                 value={input.emp_status}
-                onChange={(e) => set("emp_status", e.target.value as EmployeeInput["emp_status"])}
+                onChange={(v) => set("emp_status", v as EmployeeInput["emp_status"])}
                 className={inputClass}
-              >
-                {(Object.keys(STATUS_LABEL) as EmployeeInput["emp_status"][]).map((s) => (
-                  <option key={s} value={s}>
-                    {STATUS_LABEL[s]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 font-medium text-slate-700">
-              Golongan jabatan (tarif dinas)
-              <select value={input.grade} onChange={(e) => set("grade", e.target.value)} className={inputClass}>
-                <option value="">Otomatis dari peran & status</option>
-                {grades.map((g) => (
-                  <option key={g.grade} value={g.grade}>
-                    {g.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 font-medium text-slate-700">
-              Peran aplikasi
-              <select
+                options={(Object.keys(STATUS_LABEL) as EmployeeInput["emp_status"][]).map((s) => ({
+                  value: s,
+                  label: STATUS_LABEL[s],
+                }))}
+              />
+            </div>
+            <div className="flex flex-col gap-1 font-medium text-slate-700">
+              <span>Golongan jabatan (tarif dinas)</span>
+              <SearchableSelect
+                ariaLabel="Golongan jabatan (tarif dinas)"
+                value={input.grade}
+                onChange={(v) => set("grade", v)}
+                searchPlaceholder="Cari golongan…"
+                className={inputClass}
+                options={[
+                  { value: "", label: "Otomatis dari peran & status" },
+                  ...grades.map((g) => ({ value: g.grade, label: g.label })),
+                ]}
+              />
+            </div>
+            <div className="flex flex-col gap-1 font-medium text-slate-700">
+              <span>Peran aplikasi</span>
+              <SearchableSelect
+                ariaLabel="Peran aplikasi"
+                searchable={false}
                 value={input.app_role}
-                onChange={(e) => set("app_role", e.target.value as EmployeeInput["app_role"])}
+                onChange={(v) => set("app_role", v as EmployeeInput["app_role"])}
                 disabled={isSelf}
                 className={inputClass}
-              >
-                {(Object.keys(ROLE_LABEL) as EmployeeInput["app_role"][]).map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABEL[r]}
-                  </option>
-                ))}
-              </select>
+                options={(Object.keys(ROLE_LABEL) as EmployeeInput["app_role"][]).map((r) => ({
+                  value: r,
+                  label: ROLE_LABEL[r],
+                }))}
+              />
               {isSelf && (
                 <span className="text-xs font-normal text-slate-500">Peran akun Anda sendiri tidak bisa diubah.</span>
               )}
-            </label>
+            </div>
           </div>
           {employee && input.emp_status !== employee.emp_status && (
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">

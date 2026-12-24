@@ -17,6 +17,7 @@ import { loadTravelSetup } from "@/lib/travel-data";
 import { handoverSummary } from "@/lib/handover";
 import { getWahaStatus } from "@/lib/waha";
 import { getDriveStatus } from "@/lib/gdrive";
+import { loadLegalGoogleConfig } from "@/lib/gsheets";
 import type { WaChannelRow } from "@/lib/wa-digest";
 
 export const metadata: Metadata = { title: "Admin - Crustea Portal" };
@@ -125,6 +126,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     waOutboxRes,
     wahaStatus,
     driveStatus,
+    legalGoogleConfig,
   ] = await Promise.all([
     supabase.from("periods").select("period_month, locked_at"),
     // Satu baris per karyawan per periode: lewat 1.000 baris setelah ~3 tahun, jadi ambil semua halaman (audit S-6).
@@ -159,6 +161,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       : Promise.resolve({ data: [], error: null }),
     tab === "whatsapp" ? getWahaStatus() : Promise.resolve(null),
     tab === "drive" ? getDriveStatus(false) : Promise.resolve(null),
+    tab === "drive" ? loadLegalGoogleConfig() : Promise.resolve(undefined),
   ]);
 
   const error = periodsRes.error ?? snapshotsRes.error ?? employeesRes.error ?? departmentsRes.error ?? auditRes.error;
@@ -371,6 +374,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                 connectedAt: null,
               }
             }
+            initialLegalConfig={legalGoogleConfig}
             notice={
               params.drive === "terhubung"
                 ? {

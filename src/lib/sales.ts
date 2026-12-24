@@ -369,11 +369,25 @@ export const ASSET_STATUS_STYLE: Record<AssetStatus, string> = {
   disposed: "bg-slate-200 text-slate-600",
 };
 
+export type ProductOption = { code: string; name: string };
+
+// Ambil daftar unik produk terbaru per code (input diurutkan valid_from ascending), lalu urutkan A-Z.
+export function uniqueProducts(rows: { code: string; name: string }[]): ProductOption[] {
+  const byCode = new Map<string, string>();
+  for (const r of rows) {
+    if (r.code) byCode.set(r.code, r.name);
+  }
+  return [...byCode.entries()]
+    .map(([code, name]) => ({ code, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "id"));
+}
+
 export type Asset = {
   id: string;
   code: string | null;
   name: string;
   category: AssetCategory;
+  product_code?: string | null; // penghubung opsional ke master /produk (migrasi 123)
   status: AssetStatus;
   status_since: string;
   received_on: string;
@@ -431,6 +445,7 @@ export const ASSET_COLUMNS =
 export function toAsset(row: Record<string, unknown>): Asset {
   return {
     ...(row as unknown as Asset),
+    product_code: typeof row.product_code === "string" ? row.product_code : null,
     value: row.value === null ? null : Number(row.value),
     device_uid: typeof row.device_uid === "string" ? row.device_uid : null,
     connection_type: isConnectionType(row.connection_type) ? row.connection_type : null,

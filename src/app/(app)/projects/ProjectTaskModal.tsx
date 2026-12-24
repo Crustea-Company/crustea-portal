@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import MentionText from "@/components/MentionText";
+import SearchableSelect from "@/components/SearchableSelect";
 import MentionTextarea from "@/components/MentionTextarea";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import type { Employee } from "@/lib/auth";
@@ -314,18 +315,14 @@ export default function ProjectTaskModal({
               <div className="flex flex-1 items-center gap-1.5">
                 {editable ? (
                   <>
-                    <select
-                      aria-label="Status tugas"
+                    <SearchableSelect
+                      ariaLabel="Status tugas"
+                      searchable={false}
                       value={task.status}
-                      onChange={(e) => patchTask({ status: e.target.value as TaskStatus })}
+                      onChange={(v) => patchTask({ status: v as TaskStatus })}
+                      options={STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
                       className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[task.status]}`}
-                    >
-                      {STATUS_ORDER.map((s) => (
-                        <option key={s} value={s}>
-                          {STATUS_LABEL[s]}
-                        </option>
-                      ))}
-                    </select>
+                    />
                     <button
                       type="button"
                       title={task.status === "done" ? "Buka kembali" : "Tandai Selesai"}
@@ -496,39 +493,35 @@ export default function ProjectTaskModal({
             {/* Ruang Kerja / Proyek */}
             <div className="flex items-center gap-2">
               <span className="w-20 shrink-0 font-medium text-slate-500">Proyek</span>
-              <select
-                aria-label="Ruang kerja atau proyek"
+              <SearchableSelect
+                ariaLabel="Ruang kerja atau proyek"
+                searchPlaceholder="Cari proyek…"
                 disabled={!editable}
                 value={task.project_id ?? ""}
-                onChange={(e) => patchTask({ project_id: e.target.value || null })}
-                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 disabled:bg-slate-100"
-              >
-                <option value="">Tanpa proyek</option>
-                {sortedProjects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => patchTask({ project_id: v || null })}
+                options={[
+                  { value: "", label: "Tanpa proyek" },
+                  ...sortedProjects.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 hover:border-slate-300 disabled:bg-slate-100"
+              />
             </div>
 
             {/* Periode / Sprint */}
             <div className="flex items-center gap-2">
               <span className="w-20 shrink-0 font-medium text-slate-500">Periode</span>
-              <select
-                aria-label="Periode sprint"
+              <SearchableSelect
+                ariaLabel="Periode sprint"
+                searchPlaceholder="Cari periode…"
                 disabled={!editable}
                 value={task.sprint_id != null ? String(task.sprint_id) : ""}
-                onChange={(e) => patchTask({ sprint_id: e.target.value ? Number(e.target.value) : null })}
-                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 disabled:bg-slate-100"
-              >
-                <option value="">Tanpa periode</option>
-                {sprints.map((s) => (
-                  <option key={s.id} value={String(s.id)}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => patchTask({ sprint_id: v ? Number(v) : null })}
+                options={[
+                  { value: "", label: "Tanpa periode" },
+                  ...sprints.map((s) => ({ value: String(s.id), label: s.name })),
+                ]}
+                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 hover:border-slate-300 disabled:bg-slate-100"
+              />
             </div>
           </div>
 

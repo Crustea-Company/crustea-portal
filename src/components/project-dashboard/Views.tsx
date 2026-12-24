@@ -149,11 +149,11 @@ export function BudgetSection({ report }: { report: BudgetReport }) {
               <details className="group overflow-hidden rounded-xl border border-slate-200 transition-colors hover:border-slate-300">
                 <summary className="flex cursor-pointer list-none flex-col gap-1.5 px-3 py-2 hover:bg-slate-50/80 [&::-webkit-details-marker]:hidden">
                   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="inline-block text-[10px] text-slate-400 transition-transform duration-150 group-open:rotate-90" aria-hidden>
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <span className="inline-block shrink-0 text-[10px] text-slate-400 transition-transform duration-150 group-open:rotate-90" aria-hidden>
                         ▶
                       </span>
-                      <span className="truncate text-sm font-semibold text-slate-900">{g.grp}</span>
+                      <span className="break-words text-sm font-semibold text-slate-900">{g.grp}</span>
                       <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${KIND_BADGE[g.kind] ?? "bg-slate-100 text-slate-600"}`}>
                         {BUDGET_KIND_LABEL[g.kind]}
                       </span>
@@ -175,7 +175,54 @@ export function BudgetSection({ report }: { report: BudgetReport }) {
                   <Bar value={g.actual} max={g.budget} />
                 </summary>
 
-                <div className="overflow-x-auto border-t border-slate-100 bg-slate-50/30">
+                {/* Tampilan HP: kartu ringkas 1 layar tanpa geser samping */}
+                <div className="divide-y divide-slate-100 border-t border-slate-100 bg-white sm:hidden">
+                  {g.lines.map(({ line, actual, unpaid }) => {
+                    const lineRatio = line.amount > 0 ? actual / line.amount : null;
+                    const lineOver = g.kind !== "income" && actual > line.amount;
+                    const lineRem = line.amount - actual;
+                    const meta = [line.note, line.qty ? `${qty(line.qty)} ${line.uom ?? ""} × ${rp(line.price)}` : null].filter(Boolean).join(" · ");
+                    return (
+                      <div key={line.id} className="px-3 py-2.5">
+                        <p className="text-xs font-semibold text-slate-900">{line.item}</p>
+                        {(meta || unpaid > 0) && (
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {meta}
+                            {unpaid > 0 && <span className="font-medium text-amber-700">{meta ? " · " : ""}belum lunas {rp(unpaid)}</span>}
+                          </p>
+                        )}
+                        <div className="mt-2 grid grid-cols-3 gap-2 rounded-lg bg-slate-50/90 px-2.5 py-1.5 text-[11px]">
+                          <div>
+                            <p className="text-[10px] text-slate-400">Anggaran</p>
+                            <p className="font-semibold tabular-nums text-slate-800">{rp(line.amount)}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-slate-400">Realisasi</p>
+                            <p className={`tabular-nums ${lineOver ? "font-semibold text-red-700" : "font-medium text-slate-900"}`}>
+                              {actual ? rp(actual) : <span className="text-slate-300">-</span>}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-[10px] text-slate-400">Serapan</p>
+                            <p className={`tabular-nums ${lineOver ? "font-semibold text-red-700" : "font-medium text-slate-700"}`}>
+                              {pct(lineRatio)}
+                            </p>
+                            {line.amount > 0 && <Bar value={actual} max={line.amount} thin />}
+                          </div>
+                        </div>
+                        <p className="mt-1 text-right text-[11px] tabular-nums text-slate-500">
+                          Sisa:{" "}
+                          <span className={lineRem < 0 && g.kind !== "income" ? "font-semibold text-red-700" : "font-medium text-slate-700"}>
+                            {rp(lineRem)}
+                          </span>
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Tampilan tablet & desktop: tabel ringkas */}
+                <div className="hidden overflow-x-auto border-t border-slate-100 bg-slate-50/30 sm:block">
                   <table className="w-full min-w-[32rem] text-xs">
                     <thead className="bg-slate-50/80 text-left text-[11px] text-slate-500">
                       <tr>

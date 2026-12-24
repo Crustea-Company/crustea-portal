@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import Highlight from "@/components/Highlight";
+import SearchableMultiSelect from "@/components/SearchableMultiSelect";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate, formatNumber } from "@/lib/format";
 import { STOCK_SORTS, sortStockRows, type StockSort } from "@/lib/list-sort";
 import { STOCK_MOVE_LABEL, stockCondition, type StockMoveKind, type StockRow } from "@/lib/sales";
@@ -44,7 +46,7 @@ export type StockMoveRow = {
 };
 
 type KindFilter = "" | "product" | "component";
-type CondFilter = "" | "attention" | "short" | "low" | "ok";
+type CondFilter = "attention" | "short" | "low" | "ok";
 type StatusFilter = "active" | "inactive";
 
 const SMALL_BTN = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100";
@@ -68,7 +70,7 @@ export default function StockList({
 }) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
   const [kindFilter, setKindFilter] = useState<KindFilter>("");
-  const [condFilter, setCondFilter] = useState<CondFilter>("");
+  const [condFilter, setCondFilter] = useState<CondFilter[]>([]);
   const [onlyActiveShip, setOnlyActiveShip] = useState(false);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<StockSort>("kritis");
@@ -118,13 +120,17 @@ export default function StockList({
       if (statusFilter === "active" ? !r.item.is_active : r.item.is_active) return false;
       if (kindFilter === "product" && !r.item.product_code) return false;
       if (kindFilter === "component" && r.item.product_code) return false;
-      if (condFilter) {
+      if (condFilter.length > 0) {
         const c = stockCondition(r);
         const isShort = r.onHand < 0 || r.onHand < r.demand;
-        if (condFilter === "attention" && !c.attention) return false;
-        if (condFilter === "short" && !isShort) return false;
-        if (condFilter === "low" && (!c.attention || isShort)) return false;
-        if (condFilter === "ok" && c.attention) return false;
+        const ok = condFilter.some((cf) => {
+          if (cf === "attention") return c.attention;
+          if (cf === "short") return isShort;
+          if (cf === "low") return c.attention && !isShort;
+          if (cf === "ok") return !c.attention;
+          return false;
+        });
+        if (!ok) return false;
       }
       if (onlyActiveShip && !(shipmentsByItem.get(r.item.id)?.length)) return false;
       if (!terms.length) return true;
@@ -138,7 +144,7 @@ export default function StockList({
 
   const activeFilterCount =
     (kindFilter ? 1 : 0) +
-    (condFilter ? 1 : 0) +
+    (condFilter.length > 0 ? 1 : 0) +
     (onlyActiveShip ? 1 : 0) +
     (statusFilter === "inactive" ? 1 : 0);
   const hasChanges = activeFilterCount > 0 || Boolean(query.trim()) || sort !== "kritis";
@@ -146,7 +152,7 @@ export default function StockList({
   function resetFilters() {
     setQuery("");
     setKindFilter("");
-    setCondFilter("");
+    setCondFilter([]);
     setOnlyActiveShip(false);
     setStatusFilter("active");
     setSort("kritis");
@@ -159,20 +165,20 @@ export default function StockList({
         <StatButton
           label="Barang aktif"
           value={active.length}
-          active={statusFilter === "active" && !condFilter && sort !== "diperbarui"}
+          active={statusFilter === "active" && condFilter.length === 0 && sort !== "diperbarui"}
           onClick={() => {
             setStatusFilter("active");
-            setCondFilter("");
+            setCondFilter([]);
           }}
         />
         <StatButton
           label="Kurang untuk pipeline"
           value={shortCount}
           tone={shortCount ? "red" : undefined}
-          active={statusFilter === "active" && condFilter === "short"}
+          active={statusFilter === "active" && condFilter.length === 1 && condFilter[0] === "short"}
           onClick={() => {
             setStatusFilter("active");
-            setCondFilter((prev) => (prev === "short" ? "" : "short"));
+            setCondFilter((prev) => (prev.length === 1 && prev[0] === "short" ? [] : ["short"]));
             setSort("kritis");
           }}
         />
@@ -180,10 +186,10 @@ export default function StockList({
           label="Menipis / habis"
           value={lowCount}
           tone={lowCount ? "orange" : undefined}
-          active={statusFilter === "active" && condFilter === "low"}
+          active={statusFilter === "active" && condFilter.length === 1 && condFilter[0] === "low"}
           onClick={() => {
             setStatusFilter("active");
-            setCondFilter((prev) => (prev === "low" ? "" : "low"));
+            setCondFilter((prev) => (prev.length === 1 && prev[0] === "low" ? [] : ["low"]));
             setSort("kritis");
           }}
         />
@@ -214,18 +220,17 @@ export default function StockList({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <SearchableSelect
               value={sort}
-              onChange={(e) => setSort(e.target.value as StockSort)}
-              aria-label="Urutkan stok"
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
-            >
-              {(Object.entries(STOCK_SORTS) as [StockSort, string][]).map(([k, lbl]) => (
-                <option key={k} value={k}>
-                  Urut: {lbl}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setSort(v as StockSort)}
+              searchable={false}
+              ariaLabel="Urutkan stok"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+              options={(Object.entries(STOCK_SORTS) as [StockSort, string][]).map(([k, lbl]) => ({
+                value: k,
+                label: `Urut: ${lbl}`,
+              }))}
+            />
 
             <button
               type="button"
@@ -255,46 +260,56 @@ export default function StockList({
 
         {filterOpen && (
           <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Jenis barang</span>
-              <select
+              <SearchableSelect
                 value={kindFilter}
-                onChange={(e) => setKindFilter(e.target.value as KindFilter)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua jenis</option>
-                <option value="component">Komponen</option>
-                <option value="product">Produk jual</option>
-              </select>
-            </label>
+                onChange={(v) => setKindFilter(v as KindFilter)}
+                searchable={false}
+                ariaLabel="Jenis barang"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                options={[
+                  { value: "", label: "Semua jenis" },
+                  { value: "component", label: "Komponen" },
+                  { value: "product", label: "Produk jual" },
+                ]}
+              />
+            </div>
 
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Kondisi stok</span>
-              <select
-                value={condFilter}
-                onChange={(e) => setCondFilter(e.target.value as CondFilter)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua kondisi</option>
-                <option value="attention">Perlu perhatian ({attentionRows.length})</option>
-                <option value="short">Kurang untuk pipeline / minus ({shortCount})</option>
-                <option value="low">Menipis / habis ({lowCount})</option>
-                <option value="ok">Cukup</option>
-              </select>
-            </label>
+              <SearchableMultiSelect
+                values={condFilter}
+                onChange={(vals) => setCondFilter(vals as CondFilter[])}
+                searchable={false}
+                placeholder="Semua kondisi"
+                selectedLabel={(n) => `${n} kondisi`}
+                ariaLabel="Kondisi stok"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                options={[
+                  { value: "attention", label: `Perlu perhatian (${attentionRows.length})` },
+                  { value: "short", label: `Kurang untuk pipeline / minus (${shortCount})` },
+                  { value: "low", label: `Menipis / habis (${lowCount})` },
+                  { value: "ok", label: "Cukup" },
+                ]}
+              />
+            </div>
 
             {inactiveCount > 0 && (
-              <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+              <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
                 <span>Status barang</span>
-                <select
+                <SearchableSelect
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-                >
-                  <option value="active">Aktif ({active.length})</option>
-                  <option value="inactive">Tidak dipakai ({inactiveCount})</option>
-                </select>
-              </label>
+                  onChange={(v) => setStatusFilter(v as StatusFilter)}
+                  searchable={false}
+                  ariaLabel="Status barang"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                  options={[
+                    { value: "active", label: `Aktif (${active.length})` },
+                    { value: "inactive", label: `Tidak dipakai (${inactiveCount})` },
+                  ]}
+                />
+              </div>
             )}
 
             <label className="flex cursor-pointer items-center gap-2 self-end rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">

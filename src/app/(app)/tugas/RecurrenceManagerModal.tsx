@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
+import SearchableSelect, { type SelectOption } from "@/components/SearchableSelect";
 import type { Employee } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { groupKpiChoices, kpiChoiceLabel, type KpiChoice } from "@/lib/kpi-choices";
@@ -369,19 +370,20 @@ export default function RecurrenceManagerModal({
         {/* Bilah filter & tombol tambah */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-5 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label="Filter departemen jadwal rutin"
+            <SearchableSelect
+              ariaLabel="Filter departemen jadwal rutin"
               value={deptFilter}
-              onChange={(e) => setDeptFilter(e.target.value)}
+              onChange={setDeptFilter}
+              searchPlaceholder="Cari departemen…"
               className="h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 outline-none focus:border-brand-600"
-            >
-              <option value="">Semua departemen</option>
-              {departments.map((d) => (
-                <option key={d.code} value={d.code}>
-                  {d.code} · {d.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "Semua departemen" },
+                ...departments.map((d) => ({
+                  value: d.code,
+                  label: `${d.code} · ${d.name}`,
+                })),
+              ]}
+            />
             <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
               {(
                 [
@@ -468,36 +470,36 @@ export default function RecurrenceManagerModal({
               </label>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                  Departemen
-                  <select
+                <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                  <span>Departemen</span>
+                  <SearchableSelect
+                    ariaLabel="Departemen"
                     value={form.dept_code}
-                    onChange={(e) => setField("dept_code", e.target.value)}
+                    onChange={(v) => setField("dept_code", v)}
                     disabled={formDeptOptions.length <= 1}
+                    searchPlaceholder="Cari departemen…"
                     className={inputClass}
-                  >
-                    {formDeptOptions.map((d) => (
-                      <option key={d.code} value={d.code}>
-                        {d.code} · {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={formDeptOptions.map((d) => ({
+                      value: d.code,
+                      label: `${d.code} · ${d.name}`,
+                    }))}
+                  />
+                </div>
 
-                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                  Frekuensi pengulangan
-                  <select
+                <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                  <span>Frekuensi pengulangan</span>
+                  <SearchableSelect
+                    ariaLabel="Frekuensi pengulangan"
+                    searchable={false}
                     value={form.frequency}
-                    onChange={(e) => setField("frequency", e.target.value as RecurrenceFrequency)}
+                    onChange={(v) => setField("frequency", v as RecurrenceFrequency)}
                     className={inputClass}
-                  >
-                    {RECURRENCE_FREQUENCIES.map((f) => (
-                      <option key={f} value={f}>
-                        {FREQUENCY_LABEL[f]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={RECURRENCE_FREQUENCIES.map((f) => ({
+                      value: f,
+                      label: FREQUENCY_LABEL[f],
+                    }))}
+                  />
+                </div>
               </div>
 
               {/* Pengaturan kontekstual sesuai frekuensi */}
@@ -610,20 +612,20 @@ export default function RecurrenceManagerModal({
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                  Jika jatuh di akhir pekan / hari libur
-                  <select
+                <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                  <span>Jika jatuh di akhir pekan / hari libur</span>
+                  <SearchableSelect
+                    ariaLabel="Jika jatuh di akhir pekan / hari libur"
+                    searchable={false}
                     value={form.shift_holiday}
-                    onChange={(e) => setField("shift_holiday", e.target.value as HolidayShift)}
+                    onChange={(v) => setField("shift_holiday", v as HolidayShift)}
                     className={inputClass}
-                  >
-                    {(Object.keys(SHIFT_HOLIDAY_LABEL) as HolidayShift[]).map((k) => (
-                      <option key={k} value={k}>
-                        {SHIFT_HOLIDAY_LABEL[k]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={(Object.keys(SHIFT_HOLIDAY_LABEL) as HolidayShift[]).map((k) => ({
+                      value: k,
+                      label: SHIFT_HOLIDAY_LABEL[k],
+                    }))}
+                  />
+                </div>
 
                 <label className="flex items-center gap-2 self-end rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700">
                   <input
@@ -699,46 +701,49 @@ export default function RecurrenceManagerModal({
 
               {/* Proyek / Ruang Kerja */}
               {programs.length > 0 && (
-                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                  Proyek / Ruang Kerja
-                  <select
+                <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                  <span>Proyek / Ruang Kerja</span>
+                  <SearchableSelect
+                    ariaLabel="Proyek / Ruang Kerja"
                     value={form.program_id ?? ""}
-                    onChange={(e) => setField("program_id", e.target.value || null)}
+                    onChange={(v) => setField("program_id", v || null)}
+                    searchPlaceholder="Cari proyek/ruang kerja…"
                     className={inputClass}
-                  >
-                    <option value="">— Tanpa proyek / ruang kerja —</option>
-                    {programs.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={[
+                      { value: "", label: "— Tanpa proyek / ruang kerja —" },
+                      ...programs.map((p) => ({
+                        value: p.id,
+                        label: p.name,
+                      })),
+                    ]}
+                  />
+                </div>
               )}
 
               {kpis.length > 0 && (
-                <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                  KPI Terkait <span className="font-normal text-slate-500">(opsional)</span>
-                  <select
-                    value={form.kpi_item_id ?? ""}
-                    onChange={(e) => setField("kpi_item_id", e.target.value ? Number(e.target.value) : null)}
+                <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                  <span>
+                    KPI Terkait <span className="font-normal text-slate-500">(opsional)</span>
+                  </span>
+                  <SearchableSelect
+                    ariaLabel="KPI Terkait"
+                    value={form.kpi_item_id != null ? String(form.kpi_item_id) : ""}
+                    onChange={(v) => setField("kpi_item_id", v ? Number(v) : null)}
+                    searchPlaceholder="Cari KPI…"
                     className={inputClass}
-                  >
-                    <option value="">— Belum dihubungkan ke KPI —</option>
-                    {groupKpiChoices(kpis, form.dept_code).map((g) => (
-                      <optgroup
-                        key={g.dept}
-                        label={g.isPrimary ? `KPI Departemen ${g.dept} (utama)` : `KPI Departemen ${g.dept}`}
-                      >
-                        {g.items.map((k) => (
-                          <option key={k.id} value={k.id}>
-                            {kpiChoiceLabel(k)}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                </label>
+                    options={[
+                      { value: "", label: "— Belum dihubungkan ke KPI —" },
+                      ...groupKpiChoices(kpis, form.dept_code).flatMap((g) => {
+                        const groupLabel = g.isPrimary ? `KPI Departemen ${g.dept} (utama)` : `KPI Departemen ${g.dept}`;
+                        return g.items.map((k): SelectOption => ({
+                          value: String(k.id),
+                          label: kpiChoiceLabel(k),
+                          group: groupLabel,
+                        }));
+                      }),
+                    ]}
+                  />
+                </div>
               )}
 
               <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">

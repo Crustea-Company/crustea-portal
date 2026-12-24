@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import TaskStatusFilterButtons from "@/components/TaskStatusFilterButtons";
 import type { Employee } from "@/lib/auth";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -631,17 +632,19 @@ export default function ProjectTaskViews({
             } md:contents`}
           >
             {mode === "list" && (
-              <select
-                aria-label="Kelompokkan daftar tugas"
+              <SearchableSelect
+                ariaLabel="Kelompokkan daftar tugas"
+                searchable={false}
                 value={groupBy}
-                onChange={(e) => setGroupBy(e.target.value as GroupMode)}
-                className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-              >
-                <option value="none">Grup: Tanpa grup</option>
-                {!project && <option value="project">Grup: Per Proyek</option>}
-                <option value="status">Grup: Per Status</option>
-                <option value="pic">Grup: Per PIC</option>
-              </select>
+                onChange={(v) => setGroupBy(v as GroupMode)}
+                options={[
+                  { value: "none", label: "Grup: Tanpa grup" },
+                  ...(!project ? [{ value: "project", label: "Grup: Per Proyek" }] : []),
+                  { value: "status", label: "Grup: Per Status" },
+                  { value: "pic", label: "Grup: Per PIC" },
+                ]}
+                className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 hover:border-slate-300"
+              />
             )}
 
             <TaskStatusFilterButtons
@@ -654,54 +657,48 @@ export default function ProjectTaskViews({
             />
 
           {!project && sortedAllProjects.length > 0 && (
-            <select
-              aria-label="Filter proyek"
+            <SearchableSelect
+              ariaLabel="Filter proyek"
+              searchPlaceholder="Cari proyek…"
               value={projectFilter}
-              onChange={(e) => setProjectFilter(e.target.value)}
-              className="h-8 max-w-44 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-            >
-              <option value="">Semua proyek</option>
-              <option value="tanpa">Tanpa proyek</option>
-              {sortedAllProjects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={setProjectFilter}
+              options={[
+                { value: "", label: "Semua proyek" },
+                { value: "tanpa", label: "Tanpa proyek" },
+                ...sortedAllProjects.map((p) => ({ value: p.id, label: p.name })),
+              ]}
+              className="h-8 max-w-44 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 hover:border-slate-300"
+            />
           )}
 
           {sortedSprints.length > 0 && (
-            <select
-              aria-label="Filter periode bi-weekly"
+            <SearchableSelect
+              ariaLabel="Filter periode bi-weekly"
+              searchPlaceholder="Cari periode…"
               value={sprintFilter}
-              onChange={(e) => setSprintFilter(e.target.value)}
-              className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-            >
-              <option value="">Semua periode</option>
-              <option value="berjalan">Periode berjalan</option>
-              <option value="tanpa">Tanpa periode</option>
-              {sortedSprints.map((s) => (
-                <option key={s.id} value={String(s.id)}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              onChange={setSprintFilter}
+              options={[
+                { value: "", label: "Semua periode" },
+                { value: "berjalan", label: "Periode berjalan" },
+                { value: "tanpa", label: "Tanpa periode" },
+                ...sortedSprints.map((s) => ({ value: String(s.id), label: s.name })),
+              ]}
+              className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 hover:border-slate-300"
+            />
           )}
 
-          <select
-            aria-label="Filter PIC"
+          <SearchableSelect
+            ariaLabel="Filter PIC"
+            searchPlaceholder="Cari nama PIC…"
             value={picFilter}
-            onChange={(e) => setPicFilter(e.target.value)}
-            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-          >
-            <option value="">Semua PIC</option>
-            <option value="saya">Tugas Saya</option>
-            {activeEmployees.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.full_name}
-              </option>
-            ))}
-          </select>
+            onChange={setPicFilter}
+            options={[
+              { value: "", label: "Semua PIC" },
+              { value: "saya", label: "Tugas Saya" },
+              ...activeEmployees.map((e) => ({ value: e.id, label: e.full_name })),
+            ]}
+            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 hover:border-slate-300"
+          />
 
           <button
             type="button"
@@ -1320,18 +1317,14 @@ export default function ProjectTaskViews({
                               {/* Status inline */}
                               <td className="pl-2 pr-4 py-2">
                                 {editable ? (
-                                  <select
-                                    aria-label={`Status ${t.title}`}
+                                  <SearchableSelect
+                                    ariaLabel={`Status ${t.title}`}
+                                    searchable={false}
                                     value={t.status}
-                                    onChange={(e) => handlePatch(t, { status: e.target.value as TaskStatus })}
+                                    onChange={(v) => handlePatch(t, { status: v as TaskStatus })}
+                                    options={STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
                                     className={`w-full cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[t.status]}`}
-                                  >
-                                    {STATUS_ORDER.map((s) => (
-                                      <option key={s} value={s}>
-                                        {STATUS_LABEL[s]}
-                                      </option>
-                                    ))}
-                                  </select>
+                                  />
                                 ) : (
                                   <span
                                     className={`inline-block rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[t.status]}`}
@@ -1502,18 +1495,14 @@ export default function ProjectTaskViews({
                             </button>
                           </div>
                           {editable ? (
-                            <select
-                              aria-label={`Status ${t.title}`}
+                            <SearchableSelect
+                              ariaLabel={`Status ${t.title}`}
+                              searchable={false}
                               value={t.status}
-                              onChange={(e) => handlePatch(t, { status: e.target.value as TaskStatus })}
+                              onChange={(v) => handlePatch(t, { status: v as TaskStatus })}
+                              options={STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
                               className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[t.status]}`}
-                            >
-                              {STATUS_ORDER.map((s) => (
-                                <option key={s} value={s}>
-                                  {STATUS_LABEL[s]}
-                                </option>
-                              ))}
-                            </select>
+                            />
                           ) : (
                             <span
                               className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[t.status]}`}
@@ -1614,19 +1603,17 @@ export default function ProjectTaskViews({
                 className="min-w-48 flex-1 text-sm text-slate-900 outline-none placeholder:text-slate-400"
               />
               {!project && (
-                <select
-                  aria-label="Pilih ruang kerja tujuan"
+                <SearchableSelect
+                  ariaLabel="Pilih ruang kerja tujuan"
+                  searchPlaceholder="Cari proyek…"
                   value={quickProjectId}
-                  onChange={(e) => setQuickProjectId(e.target.value)}
-                  className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs text-slate-700"
-                >
-                  <option value="">Pilih proyek...</option>
-                  {sortedActiveProjects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setQuickProjectId}
+                  options={[
+                    { value: "", label: "Pilih proyek..." },
+                    ...sortedActiveProjects.map((p) => ({ value: p.id, label: p.name })),
+                  ]}
+                  className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs text-slate-700 hover:border-slate-300"
+                />
               )}
               <button
                 type="submit"
@@ -1844,18 +1831,14 @@ export default function ProjectTaskViews({
                         )}
                         {editable && (
                           <div className="mt-2 pt-2 border-t border-slate-100">
-                            <select
-                              aria-label={`Pindah status ${t.title}`}
+                            <SearchableSelect
+                              ariaLabel={`Pindah status ${t.title}`}
+                              searchable={false}
                               value={t.status}
-                              onChange={(e) => handlePatch(t, { status: e.target.value as TaskStatus })}
-                              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700"
-                            >
-                              {STATUS_ORDER.map((s) => (
-                                <option key={s} value={s}>
-                                  → {STATUS_LABEL[s]}
-                                </option>
-                              ))}
-                            </select>
+                              onChange={(v) => handlePatch(t, { status: v as TaskStatus })}
+                              options={STATUS_ORDER.map((s) => ({ value: s, label: `→ ${STATUS_LABEL[s]}` }))}
+                              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:border-slate-300"
+                            />
                           </div>
                         )}
                       </article>

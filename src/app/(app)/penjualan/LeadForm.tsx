@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import type { ReferralOwner } from "@/lib/commission";
 import { formatNumber } from "@/lib/format";
-import { LEAD_SOURCES, MAX_LEAD_ITEMS, type LeadInput, type LeadItem, type LeadSource } from "@/lib/sales";
+import { LEAD_SOURCES, MAX_LEAD_ITEMS, isLeadLocked, type Lead, type LeadInput, type LeadItem, type LeadSource } from "@/lib/sales";
 import {
   DATA_CONSENT_OPTIONS,
   ORDER_CHANNELS,
@@ -23,15 +24,45 @@ const inputClass =
 const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
 const hintClass = "font-normal text-slate-500";
 
-export type LeadFormProps = {
-  meId: string;
-  today: string;
+export type LeadFormOptions = {
   products: { code: string; name: string }[];
   referrals: ReferralOwner[];
   people: { id: string; full_name: string }[]; // pilihan Order Owner / PIC sales
   projects?: { id: string; number: string; name: string; type: string }[];
-  initial?: { id: string; input: LeadInput; locked: boolean }; // locked = sudah closing
 };
+
+export type LeadFormProps = LeadFormOptions & {
+  meId: string;
+  today: string;
+  initial?: { id: string; input: LeadInput; locked: boolean }; // locked = sudah closing
+  onDone?: (id: string) => void;
+  onCancel?: () => void;
+  defaultOpenSection?: "pond_specs" | "consent";
+};
+
+export function leadToFormInitial(lead: Lead): NonNullable<LeadFormProps["initial"]> {
+  return {
+    id: lead.id,
+    locked: isLeadLocked(lead),
+    input: {
+      lead_date: lead.lead_date,
+      source: lead.source,
+      referral_code: lead.referral_code ?? "",
+      customer: lead.customer,
+      contact: lead.contact ?? "",
+      location: lead.location ?? "",
+      items: lead.items,
+      sales_id: lead.sales_id,
+      notes: lead.notes ?? "",
+      order_channel: lead.order_channel,
+      project_id: lead.project_id ?? "",
+      pond_specs: lead.pond_specs,
+      data_consent_status: lead.data_consent_status,
+      data_consent_at: lead.data_consent_at ?? "",
+      data_consent_note: lead.data_consent_note ?? "",
+    },
+  };
+}
 
 export default function LeadForm({
   meId,
@@ -41,6 +72,9 @@ export default function LeadForm({
   people,
   projects = [],
   initial,
+  onDone,
+  onCancel,
+  defaultOpenSection,
 }: LeadFormProps) {
   const router = useRouter();
   const [form, setForm] = useState<LeadInput>(
@@ -90,6 +124,12 @@ export default function LeadForm({
       setPending(false);
       return;
     }
+    if (onDone) {
+      setPending(false);
+      onDone(res.id);
+      router.refresh();
+      return;
+    }
     router.push(`/penjualan/${res.id}`);
     router.refresh();
   }
@@ -108,59 +148,62 @@ export default function LeadForm({
             className={inputClass}
           />
         </label>
-        <label className={labelClass}>
-          Sumber lead
-          <select value={form.source} onChange={(e) => set({ source: e.target.value as LeadSource })} className={inputClass}>
-            {Object.entries(LEAD_SOURCES).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className={labelClass}>
+          <span>Sumber lead</span>
+          <SearchableSelect
+            ariaLabel="Sumber lead"
+            value={form.source}
+            onChange={(v) => set({ source: v as LeadSource })}
+            searchPlaceholder="Cari sumber lead…"
+            className={inputClass}
+            options={Object.entries(LEAD_SOURCES).map(([k, v]) => ({ value: k, label: v }))}
+          />
+        </div>
       </div>
 
       {/* Jalur Order & Tautan Proyek (SOP Order hingga After Sales) */}
       <div className="grid grid-cols-1 gap-3 rounded-xl border border-brand-200/80 bg-brand-50/40 p-3.5 sm:grid-cols-2">
-        <label className={labelClass}>
-          Jalur order
-          <select
+        <div className={labelClass}>
+          <span>Jalur order</span>
+          <SearchableSelect
+            ariaLabel="Jalur order"
+            searchable={false}
             value={channel}
-            onChange={(e) => set({ order_channel: e.target.value as OrderChannel })}
+            onChange={(v) => set({ order_channel: v as OrderChannel })}
             className={inputClass}
-          >
-            {(Object.entries(ORDER_CHANNELS) as [OrderChannel, (typeof ORDER_CHANNELS)[OrderChannel]][]).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v.label}
-              </option>
-            ))}
-          </select>
+            options={(Object.entries(ORDER_CHANNELS) as [OrderChannel, (typeof ORDER_CHANNELS)[OrderChannel]][]).map(([k, v]) => ({
+              value: k,
+              label: v.label,
+            }))}
+          />
           <span className="text-xs font-normal text-slate-600">{channelInfo.hint}</span>
-        </label>
+        </div>
 
-        <label className={labelClass}>
+        <div className={labelClass}>
           <span>
             Proyek tertaut{" "}
             <span className={hintClass}>
               {channel === "csr_grant" || channel === "p4g" ? "(disarankan untuk program/P4G)" : "(opsional)"}
             </span>
           </span>
-          <select
+          <SearchableSelect
+            ariaLabel="Proyek tertaut"
             value={form.project_id ?? ""}
-            onChange={(e) => set({ project_id: e.target.value })}
+            onChange={(v) => set({ project_id: v })}
+            searchPlaceholder="Cari proyek…"
             className={inputClass}
-          >
-            <option value="">Tidak ditautkan ke proyek</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.number} · {p.name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "Tidak ditautkan ke proyek" },
+              ...projects.map((p) => ({
+                value: p.id,
+                label: `${p.number} · ${p.name}`,
+              })),
+            ]}
+          />
           <span className="text-xs font-normal text-slate-600">
             Menghubungkan order teknologi ini dengan program CSR, Hibah, atau P4G di Project Management.
           </span>
-        </label>
+        </div>
       </div>
 
       <label className={labelClass}>
@@ -211,26 +254,27 @@ export default function LeadForm({
         </label>
       </div>
 
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 text-sm font-medium text-slate-700">
           Produk yang diminati <span className={hintClass}>(satu baris per produk; nilai = total baris itu, Rp excl. VAT, perkiraan dulu)</span>
         </legend>
         {form.items.map((it, i) => (
-          <div key={i} className="grid grid-cols-[1fr_5rem] gap-2 rounded-xl border border-slate-200 p-2 sm:grid-cols-[minmax(0,1fr)_5.5rem_11rem_auto]">
-            <select
+          <div key={i} className="grid min-w-0 grid-cols-[minmax(0,1fr)_5rem] gap-2 rounded-xl border border-slate-200 p-2 sm:grid-cols-[minmax(0,1fr)_5.5rem_11rem_auto]">
+            <SearchableSelect
               disabled={locked}
               value={it.product_code ?? ""}
-              onChange={(e) => setItem(i, { product_code: e.target.value || null })}
-              aria-label={`Produk ${i + 1}`}
+              onChange={(v) => setItem(i, { product_code: v || null })}
+              ariaLabel={`Produk ${i + 1}`}
+              searchPlaceholder="Cari produk…"
               className={inputClass}
-            >
-              <option value="">Belum tahu</option>
-              {products.map((p) => (
-                <option key={p.code} value={p.code}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "Belum tahu" },
+                ...products.map((p) => ({
+                  value: p.code,
+                  label: p.name,
+                })),
+              ]}
+            />
             <input
               type="number"
               required
@@ -285,24 +329,25 @@ export default function LeadForm({
         )}
       </fieldset>
 
-      <label className={labelClass}>
+      <div className={labelClass}>
         <span>
           Order Owner — {channelInfo.ownerRole}{" "}
           <span className={hintClass}>(satu-satunya pintu kontak ke customer)</span>
         </span>
-        <select value={form.sales_id} onChange={(e) => set({ sales_id: e.target.value })} className={inputClass}>
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.full_name}
-            </option>
-          ))}
-        </select>
-      </label>
+        <SearchableSelect
+          ariaLabel="Order Owner"
+          value={form.sales_id}
+          onChange={(v) => set({ sales_id: v })}
+          searchPlaceholder="Cari Order Owner…"
+          className={inputClass}
+          options={people.map((p) => ({ value: p.id, label: p.full_name }))}
+        />
+      </div>
 
       {/* Bagian lipat 1: Data Teknis & Baseline Tambak (SOP Tahap 1 & 2) */}
       <details
         id="data-teknis"
-        open={hasPondSpecs(specs)}
+        open={defaultOpenSection === "pond_specs" || hasPondSpecs(specs)}
         className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
       >
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-slate-800 [&::-webkit-details-marker]:hidden">
@@ -346,21 +391,20 @@ export default function LeadForm({
             </label>
           </div>
 
-          <label className={labelClass}>
-            Sumber &amp; fasa listrik
-            <select
+          <div className={labelClass}>
+            <span>Sumber &amp; fasa listrik</span>
+            <SearchableSelect
+              ariaLabel="Sumber dan fasa listrik"
+              searchable={false}
               value={specs.power_source ?? ""}
-              onChange={(e) => setSpec({ power_source: e.target.value })}
+              onChange={(v) => setSpec({ power_source: v })}
               className={inputClass}
-            >
-              <option value="">Belum diisi</option>
-              {POWER_SOURCES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={[
+                { value: "", label: "Belum diisi" },
+                ...POWER_SOURCES.map((s) => ({ value: s, label: s })),
+              ]}
+            />
+          </div>
           <label className={labelClass}>
             Kapasitas daya / MCB
             <input
@@ -372,21 +416,20 @@ export default function LeadForm({
             />
           </label>
 
-          <label className={`${labelClass} sm:col-span-2`}>
-            Kualitas sinyal seluler di lokasi
-            <select
+          <div className={`${labelClass} sm:col-span-2`}>
+            <span>Kualitas sinyal seluler di lokasi</span>
+            <SearchableSelect
+              ariaLabel="Kualitas sinyal seluler di lokasi"
+              searchable={false}
               value={specs.signal_quality ?? ""}
-              onChange={(e) => setSpec({ signal_quality: e.target.value })}
+              onChange={(v) => setSpec({ signal_quality: v })}
               className={inputClass}
-            >
-              <option value="">Belum diisi</option>
-              {SIGNAL_QUALITIES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={[
+                { value: "", label: "Belum diisi" },
+                ...SIGNAL_QUALITIES.map((s) => ({ value: s, label: s })),
+              ]}
+            />
+          </div>
 
           <label className={labelClass}>
             Baseline biaya energi / siklus
@@ -414,7 +457,7 @@ export default function LeadForm({
       {/* Bagian lipat 2: Persetujuan Penggunaan Data & Konten (UU PDP) */}
       <details
         id="persetujuan-data"
-        open={consentStatus !== "pending"}
+        open={defaultOpenSection === "consent" || consentStatus !== "pending"}
         className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
       >
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-slate-800 [&::-webkit-details-marker]:hidden">
@@ -425,28 +468,25 @@ export default function LeadForm({
           {DATA_CONSENT_OPTIONS[consentStatus].note}
         </p>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className={labelClass}>
-            Status persetujuan tertulis
-            <select
+          <div className={labelClass}>
+            <span>Status persetujuan tertulis</span>
+            <SearchableSelect
+              ariaLabel="Status persetujuan tertulis"
+              searchable={false}
               value={consentStatus}
-              onChange={(e) =>
+              onChange={(v) =>
                 set({
-                  data_consent_status: e.target.value as DataConsentStatus,
+                  data_consent_status: v as DataConsentStatus,
                   data_consent_at:
-                    e.target.value === "pending" ? "" : (form.data_consent_at || today),
+                    v === "pending" ? "" : (form.data_consent_at || today),
                 })
               }
               className={inputClass}
-            >
-              {(Object.entries(DATA_CONSENT_OPTIONS) as [DataConsentStatus, (typeof DATA_CONSENT_OPTIONS)[DataConsentStatus]][]).map(
-                ([k, v]) => (
-                  <option key={k} value={k}>
-                    {v.label}
-                  </option>
-                ),
+              options={(Object.entries(DATA_CONSENT_OPTIONS) as [DataConsentStatus, (typeof DATA_CONSENT_OPTIONS)[DataConsentStatus]][]).map(
+                ([k, v]) => ({ value: k, label: v.label }),
               )}
-            </select>
-          </label>
+            />
+          </div>
           <label className={labelClass}>
             Tanggal persetujuan / pencabutan
             <input
@@ -479,13 +519,25 @@ export default function LeadForm({
       </label>
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
-      >
-        {pending ? "Menyimpan..." : initial ? "Simpan perubahan" : "Simpan lead"}
-      </button>
+      <div className={onCancel ? "flex flex-wrap items-center justify-end gap-2" : "flex"}>
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={pending}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            Batal
+          </button>
+        )}
+        <button
+          type="submit"
+          disabled={pending}
+          className={`rounded-lg bg-brand-700 px-4 font-semibold text-white hover:bg-brand-800 disabled:opacity-60 ${onCancel ? "py-2.5 text-sm" : "w-full py-3"}`}
+        >
+          {pending ? "Menyimpan..." : initial ? "Simpan perubahan" : "Simpan lead"}
+        </button>
+      </div>
     </form>
   );
 }

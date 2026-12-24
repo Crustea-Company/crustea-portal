@@ -16,6 +16,7 @@ import {
   canManageAssets,
   daysSince,
   toAsset,
+  uniqueProducts,
   type AssetEvent,
 } from "@/lib/sales";
 import {
@@ -68,7 +69,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
   const today = todayJakarta();
   // Semua query bersamaan (audit S-19; dulu pilihan lead & lead penempatan dimuat berurutan setelah aset).
   // Pilihan lead hanya dipakai TechOps saat aset Terdaftar/Rusak; disaring setelah status aset diketahui.
-  const [assetRes, eventRes, leadOptionsRes, peopleRes, shipmentRes, customer, assetAttachments] = await Promise.all([
+  const [assetRes, eventRes, leadOptionsRes, peopleRes, productsRes, shipmentRes, customer, assetAttachments] = await Promise.all([
     // lead = lokasi klien tempat aset ditempatkan (ikut dalam query aset, tanpa query terpisah).
     supabase.from("assets").select("*, lead:sales_leads(number, customer)").eq("id", id).maybeSingle(),
     supabase
@@ -89,6 +90,8 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
     canManageAssets(me) || isTechOps(me)
       ? supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name")
       : null,
+    // Daftar produk / model dari master /produk.
+    supabase.from("products").select("code, name, valid_from").order("valid_from"),
     // Riwayat pengiriman yang membawa aset ini.
     supabase
       .from("shipment_items")
@@ -101,6 +104,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
     loadModuleAttachments(supabase, { module: "asset", recordIds: [id] }),
   ]);
   const people = (peopleRes?.data ?? []) as { id: string; full_name: string }[];
+  const products = uniqueProducts((productsRes.data ?? []) as { code: string; name: string }[]);
   if (!assetRes.data) notFound();
   const { lead: placed, ...assetRow } = assetRes.data as Record<string, unknown> & {
     lead: { number: string; customer: string } | null;
@@ -167,6 +171,9 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
           <span className="font-mono font-semibold text-slate-700">{asset.code ?? "Belum ada kode"}</span>
           <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${ASSET_STATUS_STYLE[asset.status]}`}>{ASSET_STATUS_LABEL[asset.status]}</span>
           <span>· {ASSET_CATEGORIES[asset.category]}</span>
+          {asset.product_code && (
+            <span>· {products.find((p) => p.code === asset.product_code)?.name ?? asset.product_code}</span>
+          )}
           <span>· {daysSince(asset.status_since)} hari di status ini</span>
         </div>
         <h1 className="text-xl font-bold text-slate-900">{asset.name}</h1>
@@ -212,6 +219,13 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {asset.product_code && (
+            <Field label="Produk / Model">
+              <Link href="/produk" className="text-brand-700 hover:underline">
+                {products.find((p) => p.code === asset.product_code)?.name ?? asset.product_code}
+              </Link>
+            </Field>
+          )}
           <Field label="Tanggal serah terima (BAST)">{formatDate(asset.received_on)}</Field>
           <Field label="Tanggal registrasi">{formatDate(asset.registered_on)}</Field>
           <Field label="Lokasi">{asset.location || "-"}</Field>
@@ -339,6 +353,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
             employeeId={me.id}
             initialAttachments={generalAttachments}
             people={people}
+            products={products}
           />
           {isShippableAssetStatus(asset.status) && (
             <Link

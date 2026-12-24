@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import DraftBanner from "@/components/DraftBanner";
+import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { useWorkTimer } from "@/components/WorkTimerProvider";
 import { togglePinActivityShortcut } from "@/app/(app)/timer-actions";
@@ -191,20 +192,19 @@ function LinkSelect({
   return (
     <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
       {label} <span className="font-normal text-slate-500">(boleh kosong)</span>
-      <select
+      <SearchableSelect
         name={name}
+        ariaLabel={label}
+        searchPlaceholder={`Cari ${label.toLowerCase()}…`}
         value={isControlled ? value : undefined}
         defaultValue={isControlled ? undefined : (current?.id ?? "")}
-        onChange={onChange ? (e) => onChange(e.target.value) : undefined}
+        onChange={onChange}
+        options={[
+          { value: "", label: "Tidak ada" },
+          ...list.map((o) => ({ value: o.id, label: o.label })),
+        ]}
         className={inputClass}
-      >
-        <option value="">Tidak ada</option>
-        {list.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      />
     </label>
   );
 }
@@ -317,33 +317,30 @@ function EditLogFields({
                   {kpiFromTask ? "Otomatis dari Tugas" : "Disarankan · Opsional"}
                 </span>
               </div>
-              <select
+              <SearchableSelect
                 name="kpi_item_id"
-                aria-label="KPI Terkait"
+                ariaLabel="KPI Terkait"
+                searchPlaceholder="Cari KPI…"
                 value={kpiId}
-                onChange={(e) => {
-                  setKpiId(e.target.value);
+                onChange={(val) => {
+                  setKpiId(val);
                   setKpiFromTask(false);
                 }}
+                options={[
+                  { value: "", label: "— Belum dihubungkan ke KPI —" },
+                  ...(kpiId && !choices.kpis.some((k) => String(k.id) === kpiId)
+                    ? [{ value: kpiId, label: "(KPI saat ini)" }]
+                    : []),
+                  ...groupKpiChoices(choices.kpis, choices.myDept).flatMap((g) =>
+                    g.items.map((k) => ({
+                      value: String(k.id),
+                      label: kpiChoiceLabel(k),
+                      group: g.isPrimary ? `KPI Departemen Anda (${g.dept})` : `KPI Departemen ${g.dept}`,
+                    })),
+                  ),
+                ]}
                 className={`${inputClass} border-brand-300 text-sm`}
-              >
-                <option value="">— Belum dihubungkan ke KPI —</option>
-                {kpiId && !choices.kpis.some((k) => String(k.id) === kpiId) && (
-                  <option value={kpiId}>(KPI saat ini)</option>
-                )}
-                {groupKpiChoices(choices.kpis, choices.myDept).map((g) => (
-                  <optgroup
-                    key={g.dept}
-                    label={g.isPrimary ? `KPI Departemen Anda (${g.dept})` : `KPI Departemen ${g.dept}`}
-                  >
-                    {g.items.map((k) => (
-                      <option key={k.id} value={k.id}>
-                        {kpiChoiceLabel(k)}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
+              />
             </div>
           )}
           <LinkSelect name="project_id" label="Proyek" options={choices.projects} current={currentProject ?? null} />
@@ -509,6 +506,20 @@ export default function LogForm({
   };
 
   const handleTogglePin = (item: ActivityShortcutItem) => {
+    const prevShortcuts = shortcuts;
+    const nextPinned = item.source !== "pinned";
+    // Optimistic UI: ubah status bintang langsung di layar, kembalikan otomatis jika server gagal.
+    setShortcuts((curr) => {
+      const updated = curr.map((s) =>
+        s.key === item.key
+          ? { ...s, source: (nextPinned ? "pinned" : "recent") as ActivityShortcutItem["source"] }
+          : s,
+      );
+      return [
+        ...updated.filter((s) => s.source === "pinned"),
+        ...updated.filter((s) => s.source !== "pinned"),
+      ];
+    });
     startPinTransition(async () => {
       const res = await togglePinActivityShortcut({
         pinnedId: item.pinnedId,
@@ -518,7 +529,10 @@ export default function LogForm({
         projectId: item.project_id,
         kpiItemId: item.kpi_item_id,
       });
-      if (!res.ok) return setPinMsg({ ok: false, text: res.message });
+      if (!res.ok) {
+        setShortcuts(prevShortcuts);
+        return setPinMsg({ ok: false, text: res.message });
+      }
       setShortcuts(res.shortcuts);
       setPinMsg({ ok: true, text: res.message });
     });
@@ -553,6 +567,31 @@ export default function LogForm({
       });
     } finally {
       setStartingTimer(false);
+    }
+  };
+
+  // Validasi langsung (Inline Validation) & rapikan menit >= 60 otomatis (Postel's Law).
+  const parsedHours = Number(hours) || 0;
+  const parsedMinutes = Number(minutes) || 0;
+  const totalDurationMins = parsedHours * 60 + parsedMinutes;
+  const dateError = logDate && logDate > today ? "Tanggal tidak boleh melebihi hari ini." : "";
+  const durationError =
+    parsedHours < 0 || parsedMinutes < 0
+      ? "Jam dan menit tidak boleh negatif."
+      : totalDurationMins > 1440
+        ? "Total durasi maksimal 24 jam (1.440 menit) per log."
+        : (hours.trim() !== "" || minutes.trim() !== "") && totalDurationMins === 0
+          ? "Isi durasi minimal 1 menit."
+          : "";
+
+  const normalizeOverflowMinutes = () => {
+    const m = Math.floor(Number(minutes) || 0);
+    if (m >= 60) {
+      const extraHours = Math.floor(m / 60);
+      const remMins = m % 60;
+      const nextHours = Math.max(0, Math.floor(Number(hours) || 0)) + extraHours;
+      setHours(String(nextHours));
+      setMinutes(remMins > 0 ? String(remMins) : "0");
     }
   };
 
@@ -677,8 +716,10 @@ export default function LogForm({
               onChange={(e) => setLogDate(e.target.value)}
               max={today}
               required
-              className={inputClass}
+              aria-invalid={Boolean(dateError)}
+              className={`${inputClass} ${dateError ? "border-red-400 focus:border-red-500 focus:ring-red-500/20" : ""}`}
             />
+            {dateError && <span className="text-xs font-normal text-red-700">{dateError}</span>}
           </label>
           <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
             Durasi
@@ -694,24 +735,34 @@ export default function LogForm({
                 aria-label="Jam"
                 value={hours}
                 onChange={(e) => setHours(e.target.value)}
-                className={numberClass}
+                aria-invalid={Boolean(durationError)}
+                className={`${numberClass} ${durationError ? "border-red-400 focus:border-red-500 focus:ring-red-500/20" : ""}`}
               />
               <span className="text-slate-500">jam</span>
               <input
                 type="number"
                 name="minutes"
                 min={0}
-                max={59}
+                max={1440}
                 step={1}
                 inputMode="numeric"
                 placeholder="0"
                 aria-label="Menit"
                 value={minutes}
                 onChange={(e) => setMinutes(e.target.value)}
-                className={numberClass}
+                onBlur={normalizeOverflowMinutes}
+                aria-invalid={Boolean(durationError)}
+                className={`${numberClass} ${durationError ? "border-red-400 focus:border-red-500 focus:ring-red-500/20" : ""}`}
               />
               <span className="text-slate-500">menit</span>
             </div>
+            {durationError ? (
+              <span className="text-xs font-normal text-red-700">{durationError}</span>
+            ) : parsedMinutes >= 60 ? (
+              <span className="text-xs font-normal text-brand-700">
+                {formatDuration(totalDurationMins)}
+              </span>
+            ) : null}
           </div>
         </div>
       </div>
@@ -760,33 +811,30 @@ export default function LogForm({
                   {kpiFromTask ? "Otomatis dari Tugas" : "Disarankan · Opsional"}
                 </span>
               </div>
-              <select
+              <SearchableSelect
                 name="kpi_item_id"
-                aria-label="KPI Terkait"
+                ariaLabel="KPI Terkait"
+                searchPlaceholder="Cari KPI…"
                 value={kpiId}
-                onChange={(e) => {
-                  setKpiId(e.target.value);
+                onChange={(val) => {
+                  setKpiId(val);
                   setKpiFromTask(false);
                 }}
+                options={[
+                  { value: "", label: "— Belum dihubungkan ke KPI —" },
+                  ...(kpiId && !choices.kpis.some((k) => String(k.id) === kpiId)
+                    ? [{ value: kpiId, label: "(KPI saat ini)" }]
+                    : []),
+                  ...groupKpiChoices(choices.kpis, choices.myDept).flatMap((g) =>
+                    g.items.map((k) => ({
+                      value: String(k.id),
+                      label: kpiChoiceLabel(k),
+                      group: g.isPrimary ? `KPI Departemen Anda (${g.dept})` : `KPI Departemen ${g.dept}`,
+                    })),
+                  ),
+                ]}
                 className={`${inputClass} border-brand-300 text-sm`}
-              >
-                <option value="">— Belum dihubungkan ke KPI —</option>
-                {kpiId && !choices.kpis.some((k) => String(k.id) === kpiId) && (
-                  <option value={kpiId}>(KPI saat ini)</option>
-                )}
-                {groupKpiChoices(choices.kpis, choices.myDept).map((g) => (
-                  <optgroup
-                    key={g.dept}
-                    label={g.isPrimary ? `KPI Departemen Anda (${g.dept})` : `KPI Departemen ${g.dept}`}
-                  >
-                    {g.items.map((k) => (
-                      <option key={k.id} value={k.id}>
-                        {kpiChoiceLabel(k)}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
+              />
               <p className="mt-1 text-[11px] text-brand-800/90">
                 Bila memilih Tugas yang sudah punya KPI, pilihan ini terisi otomatis. Anda juga bisa memilih KPI langsung.
               </p>
@@ -845,7 +893,7 @@ export default function LogForm({
 
       <button
         type="submit"
-        disabled={pending || uploading}
+        disabled={pending || uploading || Boolean(dateError || durationError)}
         className="rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
       >
         {pending ? "Menyimpan..." : uploading ? "Menunggu unggahan..." : "Simpan log"}

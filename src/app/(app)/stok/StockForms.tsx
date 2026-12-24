@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { STOCK_MOVE_LABEL, type StockItem, type StockMoveKind } from "@/lib/sales";
 import { addStockMove, saveStockItem, type StockItemInput } from "./actions";
 
@@ -60,19 +61,22 @@ export function StockItemForm({ item, products }: { item?: StockItem; products: 
           Nama barang / komponen
           <input type="text" value={form.name} onChange={(e) => set({ name: e.target.value })} className={inputClass} />
         </label>
-        <label className={labelClass}>
+        <div className={labelClass}>
           <span>
-            Produk terkait <span className={hintClass}>(untuk kebutuhan pipeline & work order)</span>
+            Produk terkait <span className={hintClass}>(untuk kebutuhan pipeline &amp; work order)</span>
           </span>
-          <select value={form.product_code} onChange={(e) => set({ product_code: e.target.value })} className={inputClass}>
-            <option value="">Tidak terkait produk (komponen)</option>
-            {products.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <SearchableSelect
+            value={form.product_code}
+            onChange={(v) => set({ product_code: v })}
+            ariaLabel="Produk terkait"
+            searchPlaceholder="Cari produk…"
+            className={inputClass}
+            options={[
+              { value: "", label: "Tidak terkait produk (komponen)" },
+              ...products.map((p) => ({ value: p.code, label: p.name })),
+            ]}
+          />
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <label className={labelClass}>
             Satuan
@@ -157,27 +161,29 @@ export function StockMoveForm({
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {items.length > 1 && (
-          <label className={labelClass}>
-            Barang
-            <select value={itemId} onChange={(e) => setItemId(e.target.value)} className={inputClass}>
-              {items.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.code} · {i.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className={labelClass}>
+            <span>Barang</span>
+            <SearchableSelect
+              value={itemId}
+              onChange={setItemId}
+              ariaLabel="Barang"
+              searchPlaceholder="Cari barang…"
+              className={inputClass}
+              options={items.map((i) => ({ value: i.id, label: `${i.code} · ${i.name}` }))}
+            />
+          </div>
         )}
-        <label className={labelClass}>
-          Jenis
-          <select value={kind} onChange={(e) => setKind(e.target.value as StockMoveKind)} className={inputClass}>
-            {Object.entries(STOCK_MOVE_LABEL).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className={labelClass}>
+          <span>Jenis</span>
+          <SearchableSelect
+            value={kind}
+            onChange={(v) => setKind(v as StockMoveKind)}
+            searchable={false}
+            ariaLabel="Jenis"
+            className={inputClass}
+            options={Object.entries(STOCK_MOVE_LABEL).map(([k, v]) => ({ value: k, label: v }))}
+          />
+        </div>
         <label className={labelClass}>
           <span>
             Jumlah{" "}

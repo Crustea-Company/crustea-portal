@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate, formatNumber } from "@/lib/format";
 import { formatCompactMinutes, type TaskLogSummary } from "@/lib/task-logs";
 import {
@@ -345,18 +346,20 @@ export default function ProjectWorkloadView({
             />
             Tampilkan yang belum ada tugas
           </label>
-          <select
-            aria-label="Urutkan beban kerja"
+          <SearchableSelect
+            ariaLabel="Urutkan beban kerja"
+            searchable={false}
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as WorkloadSort)}
-            className="h-7 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs text-slate-700"
-          >
-            <option value="busiest">Urut: Paling padat</option>
-            <option value="lightest">Urut: Paling longgar</option>
-            <option value="overdue">Urut: Terlambat terbanyak</option>
-            <option value="hours">Urut: Jam tercatat terbanyak</option>
-            <option value="name">Urut: Nama A–Z</option>
-          </select>
+            onChange={(v) => setSortBy(v as WorkloadSort)}
+            options={[
+              { value: "busiest", label: "Urut: Paling padat" },
+              { value: "lightest", label: "Urut: Paling longgar" },
+              { value: "overdue", label: "Urut: Terlambat terbanyak" },
+              { value: "hours", label: "Urut: Jam tercatat terbanyak" },
+              { value: "name", label: "Urut: Nama A–Z" },
+            ]}
+            className="h-7 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs text-slate-700 hover:border-slate-300"
+          />
         </div>
       </div>
 

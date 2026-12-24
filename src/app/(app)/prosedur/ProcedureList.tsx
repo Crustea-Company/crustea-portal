@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import Highlight from "@/components/Highlight";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate } from "@/lib/format";
 import { findRanges, normalizeText, searchTerms } from "@/lib/search";
 import {
@@ -59,12 +60,16 @@ function ProcedureCard({
   deptName,
   showDeptBadge,
   featured = false,
+  isOpen,
+  onToggle,
 }: {
   row: ProcedureRow;
   terms: string[];
   deptName?: string;
   showDeptBadge: boolean;
   featured?: boolean;
+  isOpen: boolean;
+  onToggle: () => void;
 }) {
   const kind = procedureKindOf(row.sop_code);
   const status: ReadStatus = readStatusOf(row.revision, row.my_read);
@@ -72,69 +77,92 @@ function ProcedureCard({
   const previewText = snippet ?? (row.excerpt || "Belum ada ringkasan isi.");
 
   return (
-    <Link
-      href={`/prosedur/${row.id}`}
-      className={`group flex h-full flex-col justify-between rounded-2xl border bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-brand-400 hover:shadow-md ${
-        featured
-          ? row.is_mandatory && status !== "read"
-            ? "border-amber-300 bg-gradient-to-br from-amber-50/50 to-white shadow-xs"
-            : "border-brand-200 bg-gradient-to-br from-brand-50/40 to-white shadow-xs"
-          : "border-slate-200 shadow-2xs"
+    <div
+      className={`overflow-hidden rounded-2xl border bg-white transition ${
+        isOpen
+          ? "border-brand-300 shadow-sm ring-1 ring-brand-200"
+          : featured
+            ? row.is_mandatory && status !== "read"
+              ? "border-amber-300 bg-gradient-to-br from-amber-50/50 to-white shadow-xs hover:border-amber-400"
+              : "border-brand-200 bg-gradient-to-br from-brand-50/40 to-white shadow-xs hover:border-brand-300"
+            : "border-slate-200 shadow-2xs hover:border-brand-300"
       }`}
     >
-      <div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {row.sop_code && (
-            <span className="rounded-md bg-brand-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-brand-800">
-              <Highlight text={row.sop_code} terms={terms} />
-            </span>
-          )}
-          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-            {PROCEDURE_KIND_LABELS[kind]}
-          </span>
-          {showDeptBadge && (
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        className="flex w-full items-start justify-between gap-3 p-3 text-left hover:bg-slate-50/60"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {row.sop_code && (
+              <span className="rounded-md bg-brand-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-brand-800">
+                <Highlight text={row.sop_code} terms={terms} />
+              </span>
+            )}
             <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-              {row.dept_code ? `${row.dept_code}${deptName ? ` · ${deptName}` : ""}` : "Umum"}
+              {PROCEDURE_KIND_LABELS[kind]}
             </span>
-          )}
-          {row.is_mandatory && status !== "read" && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
-              {status === "outdated" ? "Perlu baca ulang" : "Wajib dibaca"}
-            </span>
-          )}
-          {row.is_pinned && !row.is_mandatory && (
-            <span className="rounded-full bg-logo-lime/25 px-2 py-0.5 text-[11px] font-semibold text-brand-900">
-              Unggulan
-            </span>
-          )}
-          {status === "read" && (
-            <span className="ml-auto rounded-full bg-brand-100/80 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
-              ✓ Dibaca
-            </span>
+            {showDeptBadge && (
+              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                {row.dept_code ? `${row.dept_code}${deptName ? ` · ${deptName}` : ""}` : "Umum"}
+              </span>
+            )}
+            {row.is_mandatory && status !== "read" && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                {status === "outdated" ? "Perlu baca ulang" : "Wajib dibaca"}
+              </span>
+            )}
+            {row.is_pinned && !row.is_mandatory && (
+              <span className="rounded-full bg-logo-lime/25 px-2 py-0.5 text-[11px] font-semibold text-brand-900">
+                Unggulan
+              </span>
+            )}
+            {status === "read" && (
+              <span className="rounded-full bg-brand-100/80 px-2 py-0.5 text-[11px] font-semibold text-brand-800">
+                ✓ Dibaca
+              </span>
+            )}
+          </div>
+
+          <h3 className="mt-1.5 text-sm font-semibold leading-snug text-slate-900">
+            <Highlight text={row.title} terms={terms} />
+          </h3>
+
+          {!isOpen && snippet && (
+            <p className="mt-1 line-clamp-1 text-xs text-slate-600">
+              <Highlight text={snippet} terms={terms} />
+            </p>
           )}
         </div>
-
-        <h3 className="mt-2.5 text-[15px] font-bold leading-snug text-slate-900 group-hover:text-brand-800">
-          <Highlight text={row.title} terms={terms} />
-        </h3>
-
-        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600">
-          <Highlight text={previewText} terms={terms} />
-        </p>
-      </div>
-
-      <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-          <span>⏱ {row.read_minutes} mnt</span>
-          {row.has_visuals && <span className="font-semibold text-brand-700">✨ Visual interaktif</span>}
-          {row.has_images && <span>🖼️ Ada ilustrasi</span>}
-          <span>Diperbarui {formatDate(row.updated_at.slice(0, 10))}</span>
-        </div>
-        <span className="shrink-0 font-semibold text-brand-700 group-hover:translate-x-0.5 transition-transform">
-          Baca →
+        <span className="mt-1 shrink-0 text-xs text-slate-400" aria-hidden>
+          {isOpen ? "▴" : "▾"}
         </span>
-      </div>
-    </Link>
+      </button>
+
+      {isOpen && (
+        <div className="border-t border-slate-100 bg-slate-50/70 px-3.5 py-3 text-xs text-slate-700">
+          <p className="leading-relaxed text-slate-600">
+            <Highlight text={previewText} terms={terms} />
+          </p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+            <span>⏱ {row.read_minutes} mnt</span>
+            {row.has_visuals && <span className="font-semibold text-brand-700">✨ Visual interaktif</span>}
+            {row.has_images && <span>🖼️ Ada ilustrasi</span>}
+            <span>Diperbarui {formatDate(row.updated_at.slice(0, 10))}</span>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-2.5">
+            <Link
+              href={`/prosedur/${row.id}`}
+              className="rounded-lg bg-brand-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-900"
+            >
+              Baca prosedur →
+            </Link>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -153,6 +181,10 @@ export default function ProcedureList({
   const [kindFilter, setKindFilter] = useState<ProcedureKind>("all");
   const [sort, setSort] = useState<ProcedureSort>("default");
   const [unreadOnly, setUnreadOnly] = useState(initialUnreadOnly);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [groupOpenMap, setGroupOpenMap] = useState<Record<string, boolean>>({});
+  const [featuredOpen, setFeaturedOpen] = useState(true);
+  const toggleExpand = (key: string) => setExpandedKey((cur) => (cur === key ? null : key));
 
   const terms = useMemo(() => searchTerms(query), [query]);
   const searching = terms.length > 0;
@@ -254,12 +286,21 @@ export default function ProcedureList({
     ].filter((g) => g.items.length > 0);
   }, [visible, departments, sort, deptFilter, deptNameMap, unreadOnly]);
 
+  const autoOpenGroups = searching || deptFilter !== "all" || unreadOnly || groups.length === 1;
+  const isGroupOpen = (key: string) => groupOpenMap[key] ?? autoOpenGroups;
+  const toggleGroup = (key: string) =>
+    setGroupOpenMap((cur) => ({ ...cur, [key]: !(cur[key] ?? autoOpenGroups) }));
+  const allGroupsOpen = groups.length > 0 && groups.every((g) => isGroupOpen(g.key));
+  const toggleAllGroups = () =>
+    setGroupOpenMap(Object.fromEntries(groups.map((g) => [g.key, !allGroupsOpen])));
+
   const resetAll = () => {
     setQuery("");
     setDeptFilter("all");
     setKindFilter("all");
     setSort("default");
     setUnreadOnly(false);
+    setGroupOpenMap({});
   };
 
   return (
@@ -352,21 +393,19 @@ export default function ProcedureList({
               className="h-10 w-full rounded-xl border border-slate-300 bg-slate-50/50 pl-9 pr-4 text-sm outline-none focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
             />
           </div>
-          <label className="relative flex shrink-0 items-center">
-            <span className="sr-only">Urutkan prosedur</span>
-            <select
+          <div className="relative flex shrink-0 items-center">
+            <SearchableSelect
               value={sort}
-              onChange={(e) => setSort(e.target.value as ProcedureSort)}
-              aria-label="Urutkan prosedur"
-              className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 sm:w-auto"
-            >
-              {PROCEDURE_SORT_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  Urutkan: {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={(v) => setSort(v as ProcedureSort)}
+              searchable={false}
+              ariaLabel="Urutkan prosedur"
+              className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 sm:w-auto"
+              options={PROCEDURE_SORT_OPTIONS.map((o) => ({
+                value: o.value,
+                label: `Urutkan: ${o.label}`,
+              }))}
+            />
+          </div>
         </div>
 
         {/* Chip departemen (bisa digeser horizontal di HP) */}
@@ -407,28 +446,51 @@ export default function ProcedureList({
 
       {/* Bagian SOP Unggulan & Wajib Baca (tampil saat tampilan awal tanpa filter) */}
       {!hasFilters && featuredRows.length > 0 && (
-        <section aria-label="SOP Unggulan dan Wajib Baca" className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-amber-100 text-xs text-amber-800" aria-hidden>
-                ★
+        <section
+          aria-label="SOP Unggulan dan Wajib Baca"
+          className="overflow-hidden rounded-2xl border border-amber-200/90 bg-white shadow-sm"
+        >
+          <button
+            type="button"
+            onClick={() => setFeaturedOpen((v) => !v)}
+            aria-expanded={featuredOpen}
+            className={`flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-amber-50/70 ${
+              featuredOpen ? "border-b border-amber-200/80 bg-amber-50/50" : "bg-amber-50/40"
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span
+                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-amber-300 bg-white font-mono text-xs text-amber-800"
+                aria-hidden
+              >
+                {featuredOpen ? "−" : "+"}
               </span>
-              <span>SOP Unggulan &amp; Wajib Baca</span>
-            </h2>
-            <span className="text-xs text-slate-500">{featuredRows.length} prioritas</span>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {featuredRows.map((r) => (
-              <ProcedureCard
-                key={`feat-${r.id}`}
-                row={r}
-                terms={terms}
-                deptName={r.dept_code ? deptNameMap.get(r.dept_code) : undefined}
-                showDeptBadge
-                featured
-              />
-            ))}
-          </div>
+              <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-bold text-slate-900">
+                <span className="text-amber-600" aria-hidden>★</span>
+                <span className="truncate">SOP Unggulan &amp; Wajib Baca</span>
+              </h2>
+            </div>
+            <span className="shrink-0 text-xs font-medium text-amber-900/80">{featuredRows.length} prioritas</span>
+          </button>
+          {featuredOpen && (
+            <div className="grid grid-cols-1 items-start gap-2 p-3 sm:grid-cols-2">
+              {featuredRows.map((r) => {
+                const key = `feat-${r.id}`;
+                return (
+                  <ProcedureCard
+                    key={key}
+                    row={r}
+                    terms={terms}
+                    deptName={r.dept_code ? deptNameMap.get(r.dept_code) : undefined}
+                    showDeptBadge
+                    featured
+                    isOpen={expandedKey === key}
+                    onToggle={() => toggleExpand(key)}
+                  />
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
 
@@ -452,26 +514,69 @@ export default function ProcedureList({
         </div>
       )}
 
-      {/* Daftar kartu per departemen / hasil */}
-      {groups.map((g) => (
-        <section key={g.key} className="flex flex-col gap-3">
-          <div className="flex items-baseline justify-between border-b border-slate-200/80 pb-1.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600">{g.label}</h2>
-            <span className="text-xs text-slate-400">{g.items.length} dokumen</span>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {g.items.map((r) => (
-              <ProcedureCard
-                key={r.id}
-                row={r}
-                terms={terms}
-                deptName={r.dept_code ? deptNameMap.get(r.dept_code) : undefined}
-                showDeptBadge={g.key === "flat"}
-              />
-            ))}
-          </div>
-        </section>
-      ))}
+      {/* Kontrol buka/lipat semua kelompok departemen */}
+      {groups.length > 1 && (
+        <div className="flex items-center justify-between gap-2 px-1 text-xs text-slate-500">
+          <span>
+            {groups.length} kelompok · {visible.length} dokumen
+          </span>
+          <button
+            type="button"
+            onClick={toggleAllGroups}
+            className="font-semibold text-brand-700 hover:underline"
+          >
+            {allGroupsOpen ? "Lipat semua" : "Buka semua"}
+          </button>
+        </div>
+      )}
+
+      {/* Daftar kartu per departemen / hasil (bisa di-expand & collapse) */}
+      <div className="flex flex-col gap-2.5">
+        {groups.map((g) => {
+          const open = isGroupOpen(g.key);
+          return (
+            <section
+              key={g.key}
+              className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+            >
+              <button
+                type="button"
+                onClick={() => toggleGroup(g.key)}
+                aria-expanded={open}
+                className={`flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-slate-100/70 ${
+                  open ? "border-b border-slate-200 bg-slate-50" : "bg-slate-50/70"
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white font-mono text-xs text-slate-600"
+                    aria-hidden
+                  >
+                    {open ? "−" : "+"}
+                  </span>
+                  <h2 className="truncate text-sm font-bold text-slate-900">{g.label}</h2>
+                </div>
+                <span className="shrink-0 text-xs font-medium text-slate-500">{g.items.length} dokumen</span>
+              </button>
+              {open && (
+                <div className="grid grid-cols-1 items-start gap-2 p-3 sm:grid-cols-2">
+                  {g.items.map((r) => (
+                    <ProcedureCard
+                      key={r.id}
+                      row={r}
+                      terms={terms}
+                      deptName={r.dept_code ? deptNameMap.get(r.dept_code) : undefined}
+                      showDeptBadge={g.key === "flat"}
+                      isOpen={expandedKey === r.id}
+                      onToggle={() => toggleExpand(r.id)}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import DraftBanner from "@/components/DraftBanner";
+import SearchableSelect from "@/components/SearchableSelect";
 import { useFormDraft } from "@/lib/use-form-draft";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -169,26 +170,25 @@ export default function TravelForm({
         <p>Tanggal form: {formatDate(today)}</p>
       </div>
 
-      <label className={labelClass}>
-        Ditugaskan oleh
-        <select
+      <div className={labelClass}>
+        <span>Ditugaskan oleh</span>
+        <SearchableSelect
           required
+          ariaLabel="Ditugaskan oleh"
+          placeholder="Pilih penugas"
+          searchPlaceholder="Cari penugas…"
           value={input.assigner_id}
-          onChange={(e) => set("assigner_id", e.target.value)}
+          onChange={(v) => set("assigner_id", v)}
           className={inputClass}
-        >
-          <option value="">Pilih penugas</option>
-          {assigners
-            .filter((a) => a.id !== meId)
-            .map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.full_name}
-                {a.job_title ? ` (${a.job_title})` : ""}
-              </option>
-            ))}
-        </select>
+          options={[
+            { value: "", label: "Pilih penugas" },
+            ...assigners
+              .filter((a) => a.id !== meId)
+              .map((a) => ({ value: a.id, label: `${a.full_name}${a.job_title ? ` (${a.job_title})` : ""}` })),
+          ]}
+        />
         <span className={hintClass}>Penugas akan menyetujui penugasan ini di aplikasi.</span>
-      </label>
+      </div>
 
       <label className={labelClass}>
         Tujuan / lokasi

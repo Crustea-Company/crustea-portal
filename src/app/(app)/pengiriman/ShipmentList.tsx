@@ -1,41 +1,142 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Highlight from "@/components/Highlight";
 import PicGroupCard from "@/components/PicGroupCard";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate, formatNumber } from "@/lib/format";
 import { groupItemsByPic } from "@/lib/group-by-pic";
+import { normalizeText, searchTerms } from "@/lib/search";
 import {
   CONDITION_LABEL,
   SHIPMENT_SORTS,
   SHIPMENT_STAGE_LABEL,
   SHIPMENT_STAGE_STYLE,
+  SHIPMENT_TABS,
+  inShipmentTab,
   itemsLabel,
   paidByText,
   sortShipments,
   type Shipment,
   type ShipmentSort,
+  type ShipmentTab,
 } from "@/lib/shipments";
+import BulkShipmentSheet from "./BulkShipmentSheet";
 
 const rp = (n: number) => `Rp${formatNumber(n)}`;
 const COLS =
   "sm:grid-cols-[56px_minmax(0,1.4fr)_minmax(0,1.1fr)_100px_128px_16px]";
 
-// Daftar pengiriman yang rapat; klik baris untuk melihat tanggal, PIC, pengirim & penerima, ekspedisi, dan bukti.
+const TAB_KEYS = Object.keys(SHIPMENT_TABS) as ShipmentTab[];
+
+// Daftar pengiriman dengan filter, pencarian, dan urutan instan di sisi klien (tanpa reload halaman).
 export default function ShipmentList({
-  list,
-  terms,
+  shipments,
+  initialTab,
+  initialQ,
   initialSort,
+  year,
+  yearCost,
+  receivedThisMonth,
+  canManage,
+  exportedBy,
+  today,
 }: {
-  list: Shipment[];
-  terms: string[];
+  shipments: Shipment[];
+  initialTab: ShipmentTab;
+  initialQ: string;
   initialSort: ShipmentSort;
+  year: string;
+  yearCost: number;
+  receivedThisMonth: number;
+  canManage: boolean;
+  exportedBy: string;
+  today: string;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
+  const [tab, setTab] = useState<ShipmentTab>(initialTab);
+  const [q, setQ] = useState(initialQ);
   const [sort, setSort] = useState<ShipmentSort>(initialSort);
   const [viewMode, setViewMode] = useState<"list" | "pic">("list");
-  const rows = useMemo(() => sortShipments(list, sort), [list, sort]);
+  const [open, setOpen] = useState<string | null>(null);
+
+  const syncUrl = useCallback((nextTab: ShipmentTab, nextQ: string, nextSort: ShipmentSort) => {
+    const url = new URL(window.location.href);
+    if (nextTab === "open") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", nextTab);
+    if (nextQ.trim()) url.searchParams.set("q", nextQ.trim());
+    else url.searchParams.delete("q");
+    if (nextSort === "terbaru") url.searchParams.delete("urut");
+    else url.searchParams.set("urut", nextSort);
+    window.history.replaceState(null, "", url);
+  }, []);
+
+  function changeTab(next: ShipmentTab) {
+    setTab(next);
+    syncUrl(next, q, sort);
+  }
+
+  function toggleStatTab(target: ShipmentTab) {
+    const next: ShipmentTab = tab === target ? "all" : target;
+    changeTab(next);
+  }
+
+  function changeQuery(next: string) {
+    setQ(next);
+    syncUrl(tab, next, sort);
+  }
+
+  function changeSort(next: ShipmentSort) {
+    setSort(next);
+    syncUrl(tab, q, next);
+  }
+
+  function resetFilters() {
+    setTab("all");
+    setQ("");
+    setSort("terbaru");
+    syncUrl("all", "", "terbaru");
+  }
+
+  const tabCounts = useMemo(() => {
+    const map = {} as Record<ShipmentTab, number>;
+    for (const t of TAB_KEYS) {
+      map[t] = shipments.filter((s) => inShipmentTab(t, s)).length;
+    }
+    return map;
+  }, [shipments]);
+
+  const terms = useMemo(() => searchTerms(q), [q]);
+
+  const rows = useMemo(() => {
+    const filtered = shipments
+      .filter((s) => inShipmentTab(tab, s))
+      .filter(
+        (s) =>
+          !terms.length ||
+          terms.every((t) =>
+            normalizeText(
+              [
+                s.number,
+                s.purpose,
+                itemsLabel(s.items),
+                s.sender_name,
+                s.sender_location,
+                s.receiver_name,
+                s.receiver_location,
+                s.courier,
+                s.tracking_no,
+                s.lead?.number,
+                s.requester?.full_name,
+              ]
+                .filter(Boolean)
+                .join(" "),
+            ).includes(t),
+          ),
+      );
+    return sortShipments(filtered, sort);
+  }, [shipments, tab, terms, sort]);
+
   const groupedByPic = useMemo(
     () =>
       viewMode === "pic"
@@ -50,59 +151,157 @@ export default function ShipmentList({
     [viewMode, rows],
   );
 
-  // Urutan disimpan di alamat halaman (?urut=) agar tetap sama saat dimuat ulang atau dibagikan.
-  function changeSort(next: ShipmentSort) {
-    setSort(next);
-    const url = new URL(window.location.href);
-    if (next === "terbaru") url.searchParams.delete("urut");
-    else url.searchParams.set("urut", next);
-    window.history.replaceState(null, "", url);
-  }
+  const hasActiveFilter = tab !== "all" || q.trim().length > 0;
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <span className="text-slate-500">{list.length} pengiriman</span>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setViewMode("list")}
-              aria-pressed={viewMode === "list"}
-              className={`rounded-md px-2.5 py-1 font-semibold ${
-                viewMode === "list" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              Daftar
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("pic")}
-              aria-pressed={viewMode === "pic"}
-              className={`rounded-md px-2.5 py-1 font-semibold ${
-                viewMode === "pic" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
-              }`}
-            >
-              Per PIC
-            </button>
-          </div>
-          <label className="flex items-center gap-2 text-slate-600">
-            Urutkan
-            <select
-              value={sort}
-              onChange={(e) => changeSort(e.target.value as ShipmentSort)}
-              className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-brand-600"
-            >
-              {(Object.keys(SHIPMENT_SORTS) as ShipmentSort[]).map((k) => (
-                <option key={k} value={k}>
-                  {SHIPMENT_SORTS[k]}
-                </option>
-              ))}
-            </select>
-          </label>
+    <div className="flex flex-col gap-3">
+      {/* Kartu ringkasan interaktif */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <StatButton
+          label="Menunggu ongkir / booking"
+          value={formatNumber(tabCounts.requested)}
+          warn={tabCounts.requested > 0}
+          active={tab === "requested"}
+          onClick={() => toggleStatTab("requested")}
+        />
+        <StatButton
+          label="Dalam perjalanan"
+          value={formatNumber(tabCounts.in_transit)}
+          active={tab === "in_transit"}
+          onClick={() => toggleStatTab("in_transit")}
+        />
+        <StatButton
+          label="Nota belum lengkap"
+          value={formatNumber(tabCounts.nota)}
+          warn={tabCounts.nota > 0}
+          active={tab === "nota"}
+          onClick={() => toggleStatTab("nota")}
+        />
+        <div className="h-full rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+          <p className="text-xs text-slate-500">Ongkir {year}</p>
+          <p className="text-lg font-bold tabular-nums text-slate-900">{rp(yearCost)}</p>
+          <p className="text-xs text-slate-500">{formatNumber(receivedThisMonth)} diterima bulan ini</p>
         </div>
       </div>
-      {viewMode === "pic" ? (
+
+      {/* Tab tahap pengiriman (instan) */}
+      <nav
+        className="flex gap-1.5 overflow-x-auto pb-1 text-xs sm:gap-2 sm:text-sm"
+        aria-label="Tahap pengiriman"
+      >
+        {TAB_KEYS.map((t) => {
+          const active = tab === t;
+          return (
+            <button
+              key={t}
+              type="button"
+              onClick={() => changeTab(t)}
+              aria-pressed={active}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium transition-colors ${
+                active
+                  ? "border-brand-700 bg-brand-700 text-white shadow-sm"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+              }`}
+            >
+              <span>{SHIPMENT_TABS[t]}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none ${
+                  active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {formatNumber(tabCounts[t])}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Bilah pencarian instan & kontrol tampilan */}
+      <div className="flex flex-col gap-2">
+        <div className="relative">
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => changeQuery(e.target.value)}
+            placeholder="Cari nomor, alat, keperluan, pengirim, penerima, resi, PIC…"
+            aria-label="Cari pengiriman"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div className="flex flex-wrap items-center gap-2 text-slate-500">
+            <span>
+              <strong className="font-semibold tabular-nums text-slate-800">{formatNumber(rows.length)}</strong>{" "}
+              pengiriman
+              {tab !== "all" ? ` · ${SHIPMENT_TABS[tab]}` : ""}
+            </span>
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="text-xs font-semibold text-brand-700 hover:underline"
+              >
+                Tampilkan semua
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setViewMode("list")}
+                aria-pressed={viewMode === "list"}
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  viewMode === "list" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                Daftar
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("pic")}
+                aria-pressed={viewMode === "pic"}
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  viewMode === "pic" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                Per PIC
+              </button>
+            </div>
+            <div className="flex items-center gap-2 text-slate-600">
+              <span className="text-xs sm:text-sm">Urutkan</span>
+              <SearchableSelect
+                ariaLabel="Urutkan"
+                searchable={false}
+                value={sort}
+                onChange={(v) => changeSort(v as ShipmentSort)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm outline-none focus:border-brand-600"
+                options={(Object.keys(SHIPMENT_SORTS) as ShipmentSort[]).map((k) => ({
+                  value: k,
+                  label: SHIPMENT_SORTS[k],
+                }))}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Isi daftar */}
+      {rows.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-500">
+          <p>Tidak ada pengiriman di filter ini.</p>
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Tampilkan semua pengiriman ({formatNumber(shipments.length)})
+            </button>
+          )}
+        </div>
+      ) : viewMode === "pic" ? (
         <div className="anim-page-in flex flex-col gap-3">
           {groupedByPic.map((g) => {
             const totalCost = g.items.reduce((sum, s) => sum + (s.total_cost ?? 0), 0);
@@ -249,7 +448,55 @@ export default function ShipmentList({
           </ul>
         </div>
       )}
+
+      {canManage && (
+        <details className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm">
+          <summary className="cursor-pointer font-semibold text-slate-900">Catat / ubah banyak pengiriman lewat Excel</summary>
+          <div className="mt-2 flex flex-col gap-2">
+            <p className="text-xs text-slate-500">
+              Ekspor pengiriman yang sedang tampil (ikut tab dan pencarian), ubah atau tambah baris di Excel, lalu impor kembali.
+              Baris baru menjadi permintaan pengiriman (Menunggu ongkir). Tahap tidak bisa diubah lewat file. Ada pratinjau
+              dulu; belum ada yang tersimpan sebelum Anda menekan Terapkan.
+            </p>
+            <BulkShipmentSheet shipments={rows} exportedBy={exportedBy} today={today} />
+          </div>
+        </details>
+      )}
     </div>
+  );
+}
+
+function StatButton({
+  label,
+  value,
+  warn,
+  active,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  warn?: boolean;
+  active?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`h-full w-full rounded-xl border p-3 text-left shadow-sm transition-colors ${
+        active
+          ? "border-brand-600 bg-brand-50/60 ring-2 ring-brand-600/20"
+          : warn
+            ? "border-orange-200 bg-orange-50 hover:border-orange-300"
+            : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+      }`}
+    >
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className={`text-lg font-bold tabular-nums ${active ? "text-brand-800" : warn ? "text-orange-800" : "text-slate-900"}`}>
+        {value}
+      </p>
+    </button>
   );
 }
 
@@ -347,7 +594,7 @@ function Field({
   return (
     <div className="min-w-0">
       <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="truncate text-slate-900">{children}</dd>
+      <dd className="truncate font-medium text-slate-900">{children}</dd>
     </div>
   );
 }
@@ -359,14 +606,14 @@ function ExtLink({
   href: string;
   children: React.ReactNode;
 }) {
-  return /^https?:\/\//i.test(href) ? (
+  return (
     <a
       href={href}
       target="_blank"
       rel="noreferrer"
       className="font-medium text-brand-700 hover:underline"
     >
-      {children}
+      {children} ↗
     </a>
-  ) : null;
+  );
 }

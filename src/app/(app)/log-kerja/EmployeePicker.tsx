@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import SearchableSelect from "@/components/SearchableSelect";
 
 // Khusus admin: memilih karyawan yang log kerjanya ingin dilihat atau dikoreksi.
 export default function EmployeePicker({
@@ -16,19 +17,16 @@ export default function EmployeePicker({
   return (
     <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
       Lihat log karyawan
-      <select
+      <SearchableSelect
+        ariaLabel="Lihat log karyawan"
         value={value}
-        onChange={(e) =>
-          router.push(`/log-kerja?${new URLSearchParams({ karyawan: e.target.value, periode: period })}`)
+        onChange={(val) =>
+          router.push(`/log-kerja?${new URLSearchParams({ karyawan: val, periode: period })}`)
         }
-        className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-600"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+        options={options}
+        searchPlaceholder="Cari nama karyawan…"
+        className="w-full min-w-[14rem] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 hover:border-brand-400"
+      />
     </label>
   );
 }

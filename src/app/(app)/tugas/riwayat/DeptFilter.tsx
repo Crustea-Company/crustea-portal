@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import SearchableSelect from "@/components/SearchableSelect";
 
 export default function DeptFilter({
   value,
@@ -11,18 +12,16 @@ export default function DeptFilter({
 }) {
   const router = useRouter();
   return (
-    <select
-      aria-label="Departemen"
+    <SearchableSelect
+      ariaLabel="Departemen"
       value={value}
-      onChange={(e) => router.push(e.target.value ? `/tugas/riwayat?dept=${e.target.value}` : "/tugas/riwayat")}
-      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-600"
-    >
-      <option value="">Semua departemen</option>
-      {departments.map((d) => (
-        <option key={d.code} value={d.code}>
-          {d.code} · {d.name}
-        </option>
-      ))}
-    </select>
+      onChange={(v) => router.push(v ? `/tugas/riwayat?dept=${v}` : "/tugas/riwayat")}
+      options={[
+        { value: "", label: "Semua departemen" },
+        ...departments.map((d) => ({ value: d.code, label: `${d.code} · ${d.name}` })),
+      ]}
+      searchPlaceholder="Cari departemen…"
+      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800"
+    />
   );
 }

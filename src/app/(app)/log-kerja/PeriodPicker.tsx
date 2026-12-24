@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import SearchableSelect from "@/components/SearchableSelect";
 
 export default function PeriodPicker({
   value,
@@ -13,21 +14,17 @@ export default function PeriodPicker({
 }) {
   const router = useRouter();
   return (
-    <select
-      aria-label="Periode"
+    <SearchableSelect
+      ariaLabel="Periode"
       value={value}
-      onChange={(e) => {
-        const qs = new URLSearchParams({ periode: e.target.value });
+      onChange={(val) => {
+        const qs = new URLSearchParams({ periode: val });
         if (employeeId) qs.set("karyawan", employeeId);
         router.push(`/log-kerja?${qs}`);
       }}
-      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-600"
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+      options={options}
+      searchPlaceholder="Cari periode…"
+      className="min-w-[11rem] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 hover:border-brand-400"
+    />
   );
 }

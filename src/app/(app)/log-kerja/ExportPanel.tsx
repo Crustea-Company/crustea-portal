@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { EmployeeOption } from "@/lib/access";
+import SearchableSelect from "@/components/SearchableSelect";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 disabled:bg-slate-100 disabled:text-slate-400";
@@ -34,15 +35,17 @@ export default function ExportPanel({
         {employees.length > 1 ? (
           <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
             Karyawan
-            <select name="karyawan" defaultValue={meId} className={inputClass}>
-              {employees.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.full_name}
-                  {e.dept_code ? ` (${e.dept_code})` : ""}
-                  {e.is_active ? "" : " - nonaktif"}
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              name="karyawan"
+              ariaLabel="Karyawan"
+              searchPlaceholder="Cari nama karyawan…"
+              defaultValue={meId}
+              options={employees.map((e) => ({
+                value: e.id,
+                label: `${e.full_name}${e.dept_code ? ` (${e.dept_code})` : ""}${e.is_active ? "" : " - nonaktif"}`,
+              }))}
+              className={inputClass}
+            />
           </label>
         ) : (
           <input type="hidden" name="karyawan" value={meId} />
@@ -70,13 +73,15 @@ export default function ExportPanel({
         </div>
 
         {mode === "periode" ? (
-          <select key="periode" name="periode" defaultValue={defaultPeriod} aria-label="Periode" className={`anim-fade-in ${inputClass}`}>
-            {periods.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            key="periode"
+            name="periode"
+            defaultValue={defaultPeriod}
+            ariaLabel="Periode"
+            searchPlaceholder="Cari periode…"
+            options={periods}
+            className={`anim-fade-in ${inputClass}`}
+          />
         ) : (
           <div key="rentang" className="anim-fade-in grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">

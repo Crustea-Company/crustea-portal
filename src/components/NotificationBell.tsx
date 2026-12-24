@@ -63,12 +63,38 @@ export default function NotificationBell({ pushKey }: { pushKey: string | null }
   }, [open]);
 
   async function openItem(n: NotificationItem) {
-    if (!n.read_at) await markNotificationRead(n.id);
+    const prevItems = items;
+    const prevUnread = unread;
     const path = notificationPath(n);
+
+    if (!n.read_at) {
+      const nowIso = new Date().toISOString();
+      setItems((curr) => curr.map((item) => (item.id === n.id ? { ...item, read_at: nowIso } : item)));
+      setUnread((u) => Math.max(0, u - 1));
+    }
+
     if (path === "/") {
+      if (!n.read_at) {
+        try {
+          await markNotificationRead(n.id);
+        } catch {
+          setItems(prevItems);
+          setUnread(prevUnread);
+          return;
+        }
+      }
       refresh();
       return;
     }
+
+    // Kirim penandaan dibaca di latar belakang agar perpindahan halaman tidak tertahan.
+    if (!n.read_at) {
+      void markNotificationRead(n.id).catch(() => {
+        setItems(prevItems);
+        setUnread(prevUnread);
+      });
+    }
+
     const [target, hash] = path.split("#");
     // Tugas: muat ulang penuh supaya halaman Tugas langsung menggulir ke tugasnya.
     // (Kalau alamatnya sama persis, mengganti # saja tidak memuat ulang halaman.)
@@ -81,8 +107,17 @@ export default function NotificationBell({ pushKey }: { pushKey: string | null }
   }
 
   async function readAll() {
-    await markAllNotificationsRead();
-    refresh();
+    const prevItems = items;
+    const prevUnread = unread;
+    const nowIso = new Date().toISOString();
+    setUnread(0);
+    setItems((curr) => curr.map((item) => (item.read_at ? item : { ...item, read_at: nowIso })));
+    try {
+      await markAllNotificationsRead();
+    } catch {
+      setItems(prevItems);
+      setUnread(prevUnread);
+    }
   }
 
   return (

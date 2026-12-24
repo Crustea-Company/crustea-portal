@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import DraftBanner from "@/components/DraftBanner";
 import PicGroupCard from "@/components/PicGroupCard";
+import SearchableSelect from "@/components/SearchableSelect";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { groupItemsByPic } from "@/lib/group-by-pic";
@@ -734,20 +735,25 @@ function LeaveRequestForm({
       </label>
 
       {/* Rekan Pengganti (Backup) */}
-      <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+      <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
         <span>
           Rekan pengganti (backup) <span className="font-normal text-slate-500">(opsional · tampil di Kalender &amp; WA divisi)</span>
         </span>
-        <select value={backupId} onChange={(e) => setBackupId(e.target.value)} className={inputClass}>
-          <option value="">— Tidak ada / belum ditentukan —</option>
-          {peers.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.full_name}
-              {e.dept_code ? ` (${e.dept_code})` : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+        <SearchableSelect
+          value={backupId}
+          onChange={setBackupId}
+          ariaLabel="Rekan pengganti (backup)"
+          searchPlaceholder="Cari karyawan…"
+          className={inputClass}
+          options={[
+            { value: "", label: "— Tidak ada / belum ditentukan —" },
+            ...peers.map((e) => ({
+              value: e.id,
+              label: `${e.full_name}${e.dept_code ? ` (${e.dept_code})` : ""}`,
+            })),
+          ]}
+        />
+      </div>
 
       {/* Lampiran Surat Dokter / Pendukung (Google Drive Privat) */}
       <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">

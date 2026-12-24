@@ -7,6 +7,7 @@ import { checklistProgress } from "@/lib/task-checklist";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Highlight from "@/components/Highlight";
+import SearchableSelect from "@/components/SearchableSelect";
 import TaskStatusFilterButtons from "@/components/TaskStatusFilterButtons";
 import { useWorkTimer } from "@/components/WorkTimerProvider";
 import type { Employee } from "@/lib/auth";
@@ -1101,44 +1102,47 @@ export default function TaskBoard(props: Props) {
             aria-label="Cari tugas"
             className={`${control} min-w-[200px] flex-1`}
           />
-          <select
-            aria-label="Periode"
+          <SearchableSelect
+            ariaLabel="Periode"
             value={filters.sprint}
-            onChange={(e) => changeSprint(e.target.value)}
+            onChange={changeSprint}
+            searchPlaceholder="Cari periode…"
             className={`${control} max-w-[200px]`}
-          >
-            <option value="semua">Semua periode</option>
-            {sprints.map((s) => (
-              <option key={s.id} value={String(s.id)}>
-                {s.name}
-              </option>
-            ))}
-            <option value="tanpa">Tanpa periode</option>
-          </select>
+            options={[
+              { value: "semua", label: "Semua periode" },
+              ...sprints.map((s) => ({
+                value: String(s.id),
+                label: s.name,
+              })),
+              { value: "tanpa", label: "Tanpa periode" },
+            ]}
+          />
           <TaskStatusFilterButtons
             value={filters.status}
             onChange={(next) => set("status", next)}
           />
-          <select
-            aria-label="Urutkan berdasarkan"
+          <SearchableSelect
+            ariaLabel="Urutkan berdasarkan"
+            searchable={false}
             value={`${filters.sort}:${filters.dir}`}
-            onChange={(e) => {
-              const [sort, dir] = e.target.value.split(":") as [TaskSort, SortDir];
+            onChange={(v) => {
+              const [sort, dir] = v.split(":") as [TaskSort, SortDir];
               setFilters((f) => ({ ...f, sort, dir }));
             }}
             className={`${control} max-w-[240px] text-xs font-semibold text-slate-700`}
-          >
-            <option value="deadline:asc">Deadline: Terdekat dulu</option>
-            <option value="deadline:desc">Deadline: Terjauh dulu</option>
-            <option value="newest:asc">Dibuat: Terbaru dulu</option>
-            <option value="newest:desc">Dibuat: Terlama dulu</option>
-            <option value="updated:asc">Diperbarui: Terbaru dulu</option>
-            <option value="updated:desc">Diperbarui: Terlama dulu</option>
-            <option value="title:asc">Judul: A–Z</option>
-            <option value="title:desc">Judul: Z–A</option>
-            <option value="priority:asc">Prioritas: Di atas</option>
-            <option value="priority:desc">Prioritas: Di bawah</option>
-          </select>
+            options={[
+              { value: "deadline:asc", label: "Deadline: Terdekat dulu" },
+              { value: "deadline:desc", label: "Deadline: Terjauh dulu" },
+              { value: "newest:asc", label: "Dibuat: Terbaru dulu" },
+              { value: "newest:desc", label: "Dibuat: Terlama dulu" },
+              { value: "updated:asc", label: "Diperbarui: Terbaru dulu" },
+              { value: "updated:desc", label: "Diperbarui: Terlama dulu" },
+              { value: "title:asc", label: "Judul: A–Z" },
+              { value: "title:desc", label: "Judul: Z–A" },
+              { value: "priority:asc", label: "Prioritas: Di atas" },
+              { value: "priority:desc", label: "Prioritas: Di bawah" },
+            ]}
+          />
 
           <button
             type="button"
@@ -1169,83 +1173,89 @@ export default function TaskBoard(props: Props) {
         {showMoreFilters && (
           <div className="anim-page-in flex flex-col gap-2 border-t border-slate-100 pt-2.5">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <select
-                aria-label="Departemen"
+              <SearchableSelect
+                ariaLabel="Departemen"
                 value={filters.dept}
-                onChange={(e) => changeDept(e.target.value)}
+                onChange={changeDept}
+                searchPlaceholder="Cari departemen…"
                 className={control}
-              >
-                <option value="">Semua departemen</option>
-                {departments.map((d) => (
-                  <option key={d.code} value={d.code}>
-                    {d.code} · {d.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Semua departemen" },
+                  ...departments.map((d) => ({
+                    value: d.code,
+                    label: `${d.code} · ${d.name}`,
+                  })),
+                ]}
+              />
 
-              <select
-                aria-label="Proyek / Ruang Kerja"
+              <SearchableSelect
+                ariaLabel="Proyek / Ruang Kerja"
                 value={filters.program}
-                onChange={(e) => set("program", e.target.value)}
+                onChange={(v) => set("program", v)}
+                searchPlaceholder="Cari proyek/ruang kerja…"
                 className={control}
-              >
-                <option value="">Semua proyek / ruang kerja</option>
-                {programsInScope.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {filters.dept ? p.name : p.dept_code ? `${p.dept_code} · ${p.name}` : p.name}
-                  </option>
-                ))}
-                <option value="__tanpa__">Tanpa proyek</option>
-              </select>
+                options={[
+                  { value: "", label: "Semua proyek / ruang kerja" },
+                  ...programsInScope.map((p) => ({
+                    value: p.id,
+                    label: filters.dept ? p.name : p.dept_code ? `${p.dept_code} · ${p.name}` : p.name,
+                  })),
+                  { value: "__tanpa__", label: "Tanpa proyek" },
+                ]}
+              />
 
-              <select
-                aria-label="PIC"
+              <SearchableSelect
+                ariaLabel="PIC"
                 value={filters.pic}
-                onChange={(e) => set("pic", e.target.value)}
+                onChange={(v) => set("pic", v)}
+                searchPlaceholder="Cari PIC…"
                 className={control}
-              >
-                <option value="">Semua PIC</option>
-                <option value="saya">Saya (PIC / Support)</option>
-                {picOptions.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.full_name}
-                    {e.is_active ? "" : " (nonaktif)"}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Semua PIC" },
+                  { value: "saya", label: "Saya (PIC / Support)" },
+                  ...picOptions.map((e) => ({
+                    value: e.id,
+                    label: `${e.full_name}${e.is_active ? "" : " (nonaktif)"}`,
+                  })),
+                ]}
+              />
 
               {filters.view === "list" && (
-                <select
-                  aria-label="Kelompokkan daftar"
+                <SearchableSelect
+                  ariaLabel="Kelompokkan daftar"
+                  searchable={false}
                   value={groupBy}
-                  onChange={(e) => {
-                    setGroupBy(e.target.value as GroupBy);
+                  onChange={(v) => {
+                    setGroupBy(v as GroupBy);
                     setCollapsed(new Set());
                   }}
                   className={control}
-                >
-                  <option value="program">Kelompok: Proyek / Ruang Kerja</option>
-                  <option value="dept">Kelompok: Departemen</option>
-                  <option value="kpi">Kelompok: KPI</option>
-                  <option value="status">Kelompok: Status</option>
-                  <option value="none">Tanpa kelompok</option>
-                </select>
+                  options={[
+                    { value: "program", label: "Kelompok: Proyek / Ruang Kerja" },
+                    { value: "dept", label: "Kelompok: Departemen" },
+                    { value: "kpi", label: "Kelompok: KPI" },
+                    { value: "status", label: "Kelompok: Status" },
+                    { value: "none", label: "Tanpa kelompok" },
+                  ]}
+                />
               )}
 
               {filters.view === "kanban" && (
-                <select
-                  aria-label="Sekat papan Kanban"
+                <SearchableSelect
+                  ariaLabel="Sekat papan Kanban"
+                  searchable={false}
                   value={kanbanSwimlane}
-                  onChange={(e) => {
-                    setKanbanSwimlane(e.target.value as KanbanSwimlane);
+                  onChange={(v) => {
+                    setKanbanSwimlane(v as KanbanSwimlane);
                     setCollapsed(new Set());
                   }}
                   className={control}
-                >
-                  <option value="none">Sekat: Tanpa sekat</option>
-                  <option value="program">Sekat: Proyek / Ruang Kerja</option>
-                  <option value="dept">Sekat: Departemen</option>
-                </select>
+                  options={[
+                    { value: "none", label: "Sekat: Tanpa sekat" },
+                    { value: "program", label: "Sekat: Proyek / Ruang Kerja" },
+                    { value: "dept", label: "Sekat: Departemen" },
+                  ]}
+                />
               )}
             </div>
 
@@ -2128,18 +2138,18 @@ function TaskListRow({
 
         <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
           {editable ? (
-            <select
-              aria-label={`Ubah status ${task.title}`}
+            <SearchableSelect
+              ariaLabel={`Ubah status ${task.title}`}
+              searchable={false}
               value={task.status}
-              onChange={(e) => onChangeStatus(e.target.value as TaskStatus)}
+              onChange={(v) => onChangeStatus(v as TaskStatus)}
               className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold outline-none ${STATUS_STYLE[task.status]}`}
-            >
-              {STATUS_ORDER.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABEL[s]}
-                </option>
-              ))}
-            </select>
+              menuClassName="min-w-[140px]"
+              options={STATUS_ORDER.map((s) => ({
+                value: s,
+                label: STATUS_LABEL[s],
+              }))}
+            />
           ) : (
             <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[task.status]}`}>
               {STATUS_LABEL[task.status]}
@@ -2452,18 +2462,18 @@ function KanbanCard({
 
       <div className="mt-2 flex items-center justify-between gap-1.5 border-t border-slate-100 pt-2" onClick={(e) => e.stopPropagation()}>
         {editable ? (
-          <select
-            aria-label="Ubah status"
+          <SearchableSelect
+            ariaLabel="Ubah status"
+            searchable={false}
             value={task.status}
-            onChange={(e) => onChangeStatus(e.target.value as TaskStatus)}
+            onChange={(v) => onChangeStatus(v as TaskStatus)}
             className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[task.status]}`}
-          >
-            {STATUS_ORDER.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABEL[s]}
-              </option>
-            ))}
-          </select>
+            menuClassName="min-w-[140px]"
+            options={STATUS_ORDER.map((s) => ({
+              value: s,
+              label: STATUS_LABEL[s],
+            }))}
+          />
         ) : (
           <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[task.status]}`}>
             {STATUS_LABEL[task.status]}

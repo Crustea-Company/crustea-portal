@@ -2,7 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import AutoUrlInput from "@/components/AutoUrlInput";
 import DraftBanner from "@/components/DraftBanner";
+import SearchableSelect from "@/components/SearchableSelect";
 import { useFormDraft } from "@/lib/use-form-draft";
 import RupiahInput from "@/components/requests/RupiahInput";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -302,22 +304,22 @@ export default function CommissionForm({
                 />
               </label>
             </div>
-            <label className={labelClass}>
-              Produk
-              <select
+            <div className={labelClass}>
+              <span>Produk</span>
+              <SearchableSelect
                 required
+                ariaLabel="Produk"
+                placeholder="Pilih produk"
+                searchPlaceholder="Cari produk…"
                 value={l.product_code}
-                onChange={(e) => update(l.key, { product_code: e.target.value })}
+                onChange={(v) => update(l.key, { product_code: v })}
                 className={inputClass}
-              >
-                <option value="">Pilih produk</option>
-                {choices.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={[
+                  { value: "", label: "Pilih produk" },
+                  ...choices.map((p) => ({ value: p.code, label: p.name })),
+                ]}
+              />
+            </div>
             <div className={labelClass}>
               <label htmlFor={`sales-${l.key}`}>
                 Total nominal penjualan <span className={hintClass}>(Rp, excl. VAT)</span>
@@ -366,11 +368,11 @@ export default function CommissionForm({
                   </a>
                 )}
               </div>
-              <input
-                type="url"
+              <AutoUrlInput
+                ariaLabel="Link bukti komisi"
                 required
                 value={l.justification}
-                onChange={(e) => update(l.key, { justification: e.target.value })}
+                onChange={(v) => update(l.key, { justification: v })}
                 placeholder="Atau tempel link https://..."
                 className={inputClass}
               />

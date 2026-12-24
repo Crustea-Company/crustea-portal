@@ -5,6 +5,7 @@ import { useEffect, useState, useTransition } from "react";
 import DraftBanner from "@/components/DraftBanner";
 import MentionText from "@/components/MentionText";
 import MentionTextarea from "@/components/MentionTextarea";
+import SearchableSelect from "@/components/SearchableSelect";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import { useWorkTimer } from "@/components/WorkTimerProvider";
 import type { Employee } from "@/lib/auth";
@@ -344,22 +345,18 @@ export default function TaskDetailDrawer({
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {editable ? (
-                <select
-                  aria-label="Ubah status tugas"
+                <SearchableSelect
+                  ariaLabel="Ubah status tugas"
                   value={task.status}
-                  onChange={(e) => {
-                    const next = e.target.value as TaskStatus;
+                  onChange={(v) => {
+                    const next = v as TaskStatus;
                     onChangeStatus(task, next);
                     if (next === "pending") setSubPanel("reminder");
                   }}
+                  options={STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
+                  searchable={false}
                   className={`rounded-full border px-3 py-1 text-xs font-semibold ${STATUS_STYLE[task.status]}`}
-                >
-                  {STATUS_ORDER.map((s) => (
-                    <option key={s} value={s}>
-                      {STATUS_LABEL[s]}
-                    </option>
-                  ))}
-                </select>
+                />
               ) : (
                 <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${STATUS_STYLE[task.status]}`}>
                   {STATUS_LABEL[task.status]}
@@ -563,23 +560,24 @@ export default function TaskDetailDrawer({
                 <dt className="text-slate-500">Proyek / Ruang Kerja</dt>
                 <dd className="mt-1 flex flex-wrap items-center gap-2">
                   {editable && sortedProjects.length > 0 ? (
-                    <select
-                      aria-label="Ubah proyek / ruang kerja tugas"
+                    <SearchableSelect
+                      ariaLabel="Ubah proyek / ruang kerja tugas"
                       disabled={pending}
                       value={linkedProjectId ?? ""}
-                      onChange={(e) => changeProjectQuick(e.target.value)}
-                      className="max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900 outline-none focus:border-brand-600"
-                    >
-                      <option value="">— Tanpa proyek / ruang kerja —</option>
-                      {linkedProjectId && !sortedProjects.some((p) => p.id === linkedProjectId) && (
-                        <option value={linkedProjectId}>{program ?? "(proyek saat ini)"}</option>
-                      )}
-                      {sortedProjects.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.dept_code && p.dept_code !== task.dept_code ? `${p.dept_code} · ${p.name}` : p.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(v) => changeProjectQuick(v)}
+                      searchPlaceholder="Cari proyek/ruang kerja…"
+                      options={[
+                        { value: "", label: "— Tanpa proyek / ruang kerja —" },
+                        ...(linkedProjectId && !sortedProjects.some((p) => p.id === linkedProjectId)
+                          ? [{ value: linkedProjectId, label: program ?? "(proyek saat ini)" }]
+                          : []),
+                        ...sortedProjects.map((p) => ({
+                          value: p.id,
+                          label: p.dept_code && p.dept_code !== task.dept_code ? `${p.dept_code} · ${p.name}` : p.name,
+                        })),
+                      ]}
+                      className="max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900"
+                    />
                   ) : (
                     <span className="font-medium text-slate-800">{program ?? "–"}</span>
                   )}
@@ -735,26 +733,24 @@ export default function TaskDetailDrawer({
 
             {subPanel === "kpi" && editable && kpis.length > 0 && (
               <div className="anim-page-in flex flex-col gap-2 rounded-lg border border-brand-200 bg-white p-2.5 text-xs">
-                <select
-                  aria-label="Pilih KPI Terkait"
+                <SearchableSelect
+                  ariaLabel="Pilih KPI Terkait"
                   value={pickedKpiId}
-                  onChange={(e) => setPickedKpiId(e.target.value)}
-                  className="w-full rounded-lg border border-brand-300 bg-white px-2.5 py-2 text-xs text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
-                >
-                  <option value="">— Lepas / Tanpa KPI —</option>
-                  {groupKpiChoices(kpis, task.dept_code).map((g) => (
-                    <optgroup
-                      key={g.dept}
-                      label={g.isPrimary ? `KPI Departemen ${g.dept} (utama)` : `KPI Departemen ${g.dept}`}
-                    >
-                      {g.items.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {kpiChoiceLabel(item)}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                  onChange={setPickedKpiId}
+                  searchPlaceholder="Cari KPI…"
+                  options={[
+                    { value: "", label: "— Lepas / Tanpa KPI —" },
+                    ...groupKpiChoices(kpis, task.dept_code).flatMap((g) => {
+                      const group = g.isPrimary ? `KPI Departemen ${g.dept} (utama)` : `KPI Departemen ${g.dept}`;
+                      return g.items.map((item) => ({
+                        value: String(item.id),
+                        label: kpiChoiceLabel(item),
+                        group,
+                      }));
+                    }),
+                  ]}
+                  className="w-full rounded-lg border border-brand-300 bg-white px-2.5 py-2 text-xs text-slate-900"
+                />
                 <div className="flex items-center gap-2">
                   <button
                     type="button"

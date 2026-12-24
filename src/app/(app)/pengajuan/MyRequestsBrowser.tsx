@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import SearchableMultiSelect from "@/components/SearchableMultiSelect";
+import SearchableSelect from "@/components/SearchableSelect";
 import RequestList from "@/components/requests/RequestList";
 import { formatNumber } from "@/lib/format";
 import { REQUEST_SORTS, sortRequests, type RequestSort } from "@/lib/list-sort";
@@ -34,8 +36,8 @@ type Props = {
 
 export default function MyRequestsBrowser({ rows, waiting }: Props) {
   const [q, setQ] = useState("");
-  const [kindFilter, setKindFilter] = useState<RequestKind | "">("");
-  const [statusFilter, setStatusFilter] = useState<RequestStatus | "">("");
+  const [kindFilters, setKindFilters] = useState<RequestKind[]>([]);
+  const [statusFilters, setStatusFilters] = useState<RequestStatus[]>([]);
   const [groupFilter, setGroupFilter] = useState<GroupFilter>("");
   const [sort, setSort] = useState<RequestSort>("terbaru");
   const [filterOpen, setFilterOpen] = useState(false);
@@ -53,8 +55,8 @@ export default function MyRequestsBrowser({ rows, waiting }: Props) {
 
   const filtered = useMemo(() => {
     const matched = rows.filter((r) => {
-      if (kindFilter && r.kind !== kindFilter) return false;
-      if (statusFilter && r.status !== statusFilter) return false;
+      if (kindFilters.length > 0 && !kindFilters.includes(r.kind)) return false;
+      if (statusFilters.length > 0 && !statusFilters.includes(r.status)) return false;
       if (groupFilter === "active" && isFinished(r)) return false;
       if (groupFilter === "done" && !isFinished(r)) return false;
       if (!terms.length) return true;
@@ -64,18 +66,18 @@ export default function MyRequestsBrowser({ rows, waiting }: Props) {
       return terms.every((t) => hay.includes(t));
     });
     return sortRequests(matched, sort);
-  }, [rows, kindFilter, statusFilter, groupFilter, terms, sort]);
+  }, [rows, kindFilters, statusFilters, groupFilter, terms, sort]);
 
   const active = useMemo(() => filtered.filter((r) => !isFinished(r)), [filtered]);
   const done = useMemo(() => filtered.filter(isFinished), [filtered]);
 
-  const activeFilterCount = (kindFilter ? 1 : 0) + (statusFilter ? 1 : 0) + (groupFilter ? 1 : 0);
+  const activeFilterCount = (kindFilters.length > 0 ? 1 : 0) + (statusFilters.length > 0 ? 1 : 0) + (groupFilter ? 1 : 0);
   const hasChanges = activeFilterCount > 0 || Boolean(q.trim()) || sort !== "terbaru";
 
   function resetFilters() {
     setQ("");
-    setKindFilter("");
-    setStatusFilter("");
+    setKindFilters([]);
+    setStatusFilters([]);
     setGroupFilter("");
     setSort("terbaru");
   }
@@ -105,18 +107,17 @@ export default function MyRequestsBrowser({ rows, waiting }: Props) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
+              <SearchableSelect
                 value={sort}
-                onChange={(e) => setSort(e.target.value as RequestSort)}
-                aria-label="Urutkan pengajuan"
+                onChange={(v) => setSort(v as RequestSort)}
+                searchable={false}
+                ariaLabel="Urutkan pengajuan"
                 className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
-              >
-                {(Object.entries(REQUEST_SORTS) as [RequestSort, string][]).map(([k, lbl]) => (
-                  <option key={k} value={k}>
-                    Urut: {lbl}
-                  </option>
-                ))}
-              </select>
+                options={(Object.entries(REQUEST_SORTS) as [RequestSort, string][]).map(([k, lbl]) => ({
+                  value: k,
+                  label: `Urut: ${lbl}`,
+                }))}
+              />
 
               <button
                 type="button"
@@ -146,50 +147,49 @@ export default function MyRequestsBrowser({ rows, waiting }: Props) {
 
           {filterOpen && (
             <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-3">
-              <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+              <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
                 <span>Jenis pengajuan</span>
-                <select
-                  value={kindFilter}
-                  onChange={(e) => setKindFilter(e.target.value as RequestKind | "")}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-                >
-                  <option value="">Semua jenis</option>
-                  {(Object.entries(KIND_LABEL) as [RequestKind, string][]).map(([k, lbl]) => (
-                    <option key={k} value={k}>
-                      {lbl}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <SearchableMultiSelect
+                  values={kindFilters}
+                  onChange={(vals) => setKindFilters(vals as RequestKind[])}
+                  searchable={false}
+                  placeholder="Semua jenis"
+                  selectedLabel={(n) => `${n} jenis`}
+                  ariaLabel="Jenis pengajuan"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                  options={(Object.entries(KIND_LABEL) as [RequestKind, string][]).map(([k, lbl]) => ({ value: k, label: lbl }))}
+                />
+              </div>
 
-              <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+              <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
                 <span>Status</span>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as RequestStatus | "")}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-                >
-                  <option value="">Semua status</option>
-                  {availableStatuses.map((s) => (
-                    <option key={s} value={s}>
-                      {STATUS_LABEL[s]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                <SearchableMultiSelect
+                  values={statusFilters}
+                  onChange={(vals) => setStatusFilters(vals as RequestStatus[])}
+                  searchable={false}
+                  placeholder="Semua status"
+                  selectedLabel={(n) => `${n} status`}
+                  ariaLabel="Status"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                  options={availableStatuses.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
+                />
+              </div>
 
-              <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+              <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
                 <span>Kelompok</span>
-                <select
+                <SearchableSelect
                   value={groupFilter}
-                  onChange={(e) => setGroupFilter(e.target.value as GroupFilter)}
+                  onChange={(v) => setGroupFilter(v as GroupFilter)}
+                  searchable={false}
+                  ariaLabel="Kelompok"
                   className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-                >
-                  <option value="">Berjalan &amp; Selesai</option>
-                  <option value="active">Sedang berjalan saja</option>
-                  <option value="done">Selesai saja</option>
-                </select>
-              </label>
+                  options={[
+                    { value: "", label: "Berjalan & Selesai" },
+                    { value: "active", label: "Sedang berjalan saja" },
+                    { value: "done", label: "Selesai saja" },
+                  ]}
+                />
+              </div>
             </div>
           )}
 

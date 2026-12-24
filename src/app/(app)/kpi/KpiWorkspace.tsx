@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import PicGroupCard from "@/components/PicGroupCard";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatNumber } from "@/lib/format";
 import { groupItemsByPic } from "@/lib/group-by-pic";
 import {
@@ -454,34 +455,34 @@ export default function KpiWorkspace({
             />
           </div>
 
-          <select
+          <SearchableSelect
             value={status}
-            onChange={(e) => setStatus(e.target.value as StatusFilter)}
-            aria-label="Filter status selesai"
+            onChange={(v) => setStatus(v as StatusFilter)}
+            searchable={false}
+            ariaLabel="Filter status selesai"
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-brand-600"
-          >
-            <option value="semua">Status: Semua</option>
-            <option value="belum">Status: Belum selesai</option>
-            <option value="selesai">Status: Selesai</option>
-          </select>
+            options={[
+              { value: "semua", label: "Status: Semua" },
+              { value: "belum", label: "Status: Belum selesai" },
+              { value: "selesai", label: "Status: Selesai" },
+            ]}
+          />
 
-          <select
+          <SearchableSelect
             value={pic}
-            onChange={(e) => {
-              setPic(e.target.value);
-              if (e.target.value) setScope("semua");
+            onChange={(v) => {
+              setPic(v);
+              if (v) setScope("semua");
             }}
-            aria-label="Filter PIC"
+            ariaLabel="Filter PIC"
+            searchPlaceholder="Cari PIC…"
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-brand-600"
-          >
-            <option value="">PIC: Semua orang</option>
-            <option value="departemen">PIC: Departemen</option>
-            {picOptions.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "PIC: Semua orang" },
+              { value: "departemen", label: "PIC: Departemen" },
+              ...picOptions.map(([id, name]) => ({ value: id, label: name })),
+            ]}
+          />
         </div>
 
         {/* Info hasil filter + kontrol buka/tutup semua */}

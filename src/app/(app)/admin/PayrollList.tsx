@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { formatHours, formatPercent } from "@/lib/ats";
 import {
@@ -109,15 +110,17 @@ function AdjustmentEditor({ row, period }: { row: PayrollRow; period: string }) 
         </ul>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
-        <select
+        <SearchableSelect
           value={kind}
-          onChange={(e) => setKind(e.target.value as AdjustmentKind)}
+          onChange={(v) => setKind(v as AdjustmentKind)}
+          searchable={false}
           className={inputClass}
-          aria-label="Jenis"
-        >
-          <option value="deduction">Potongan</option>
-          <option value="addition">Tambahan</option>
-        </select>
+          ariaLabel="Jenis"
+          options={[
+            { value: "deduction", label: "Potongan" },
+            { value: "addition", label: "Tambahan" },
+          ]}
+        />
         <input
           value={label}
           onChange={(e) => setLabel(e.target.value)}
@@ -469,18 +472,15 @@ export default function PayrollList({
         <label htmlFor="urut" className="text-slate-600">
           Urutkan
         </label>
-        <select
+        <SearchableSelect
           id="urut"
+          ariaLabel="Urutkan"
+          searchable={false}
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
+          onChange={setSort}
           className="rounded-lg border border-slate-300 bg-white px-2 py-1.5"
-        >
-          {PAYROLL_SORTS.map((s) => (
-            <option key={s.key} value={s.key}>
-              {s.label}
-            </option>
-          ))}
-        </select>
+          options={PAYROLL_SORTS.map((s) => ({ value: s.key, label: s.label }))}
+        />
         <div className="ml-auto flex flex-wrap gap-2">
           <button
             type="button"

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { PROJECT_TYPES, TYPE_LABEL } from "@/lib/aquaculture";
 import { formatNumber } from "@/lib/format";
@@ -232,15 +233,18 @@ export default function TargetEditor({
                           Nama sumber
                           <input value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} placeholder="Mis. Penjualan alat" className={inputClass} />
                         </label>
-                        <label className={labelClass}>
-                          Divisi PIC
-                          <select value={r.division} onChange={(e) => setRow(i, { division: e.target.value })} className={inputClass}>
-                            {!r.division && <option value="">Pilih divisi</option>}
-                            {TARGET_DIVISIONS.map((d) => (
-                              <option key={d}>{d}</option>
-                            ))}
-                          </select>
-                        </label>
+                        <div className={labelClass}>
+                          <span>Divisi PIC</span>
+                          <SearchableSelect
+                            ariaLabel="Divisi PIC"
+                            searchable={false}
+                            placeholder="Pilih divisi"
+                            value={r.division}
+                            onChange={(v) => setRow(i, { division: v })}
+                            className={inputClass}
+                            options={TARGET_DIVISIONS.map((d) => ({ value: d, label: d }))}
+                          />
+                        </div>
                         <label className={labelClass}>
                           Bobot (%)
                           <input
@@ -341,17 +345,18 @@ export default function TargetEditor({
                                   ✕
                                 </button>
                               </div>
-                              <label className={labelClass}>
+                              <div className={labelClass}>
                                 <span>
                                   Tautkan sumber otomatis{" "}
                                   <span className="font-normal text-slate-500">
                                     (ambil realisasi otomatis dari Produk atau Proyek)
                                   </span>
                                 </span>
-                                <select
+                                <SearchableSelect
+                                  ariaLabel="Tautkan sumber otomatis"
+                                  searchPlaceholder="Cari produk atau proyek…"
                                   value={g.auto_link}
-                                  onChange={(e) => {
-                                    const nextLink = e.target.value;
+                                  onChange={(nextLink) => {
                                     const patch: Partial<StrategyDraft> = { auto_link: nextLink };
                                     if (!g.strategy.trim() && nextLink) {
                                       patch.strategy = suggestedNameForLink(nextLink);
@@ -359,45 +364,33 @@ export default function TargetEditor({
                                     setStrategy(i, k, patch);
                                   }}
                                   className={inputClass}
-                                >
-                                  <option value="">Otomatis dari nama strategi / isi manual</option>
-                                  <optgroup label="Kelompok produk (/produk)">
-                                    {(Object.keys(TECH_FAMILIES) as TechFamily[])
+                                  options={[
+                                    { value: "", label: "Otomatis dari nama strategi / isi manual" },
+                                    ...(Object.keys(TECH_FAMILIES) as TechFamily[])
                                       .filter((f) => f !== "other")
-                                      .map((f) => (
-                                        <option key={`family:${f}`} value={`family:${f}`}>
-                                          Semua {TECH_FAMILIES[f]}
-                                        </option>
-                                      ))}
-                                  </optgroup>
-                                  {products.length > 0 && (
-                                    <optgroup label="Produk spesifik (/produk)">
-                                      {products.map((p) => (
-                                        <option key={`product:${p.code}`} value={`product:${p.code}`}>
-                                          {p.name}
-                                        </option>
-                                      ))}
-                                    </optgroup>
-                                  )}
-                                  <optgroup label="Jenis proyek (/projects)">
-                                    {PROJECT_TYPES.map((pt) => (
-                                      <option key={`project_type:${pt}`} value={`project_type:${pt}`}>
-                                        Semua proyek {TYPE_LABEL[pt]}
-                                      </option>
-                                    ))}
-                                  </optgroup>
-                                  {projects.length > 0 && (
-                                    <optgroup label="Proyek spesifik (/projects)">
-                                      {projects.map((p) => (
-                                        <option key={`project:${p.id}`} value={`project:${p.id}`}>
-                                          {p.number ? `${p.number} · ` : ""}
-                                          {p.name} ({TYPE_LABEL[p.type]})
-                                        </option>
-                                      ))}
-                                    </optgroup>
-                                  )}
-                                </select>
-                              </label>
+                                      .map((f) => ({
+                                        value: `family:${f}`,
+                                        label: `Semua ${TECH_FAMILIES[f]}`,
+                                        group: "Kelompok produk (/produk)",
+                                      })),
+                                    ...products.map((p) => ({
+                                      value: `product:${p.code}`,
+                                      label: p.name,
+                                      group: "Produk spesifik (/produk)",
+                                    })),
+                                    ...PROJECT_TYPES.map((pt) => ({
+                                      value: `project_type:${pt}`,
+                                      label: `Semua proyek ${TYPE_LABEL[pt]}`,
+                                      group: "Jenis proyek (/projects)",
+                                    })),
+                                    ...projects.map((p) => ({
+                                      value: `project:${p.id}`,
+                                      label: `${p.number ? `${p.number} · ` : ""}${p.name} (${TYPE_LABEL[p.type]})`,
+                                      group: "Proyek spesifik (/projects)",
+                                    })),
+                                  ]}
+                                />
+                              </div>
                               <textarea
                                 value={g.note}
                                 rows={1}

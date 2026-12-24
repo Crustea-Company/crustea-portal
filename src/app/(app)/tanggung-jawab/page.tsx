@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import GuideBox from "@/components/GuideBox";
+import SearchableSelect from "@/components/SearchableSelect";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -121,14 +122,20 @@ export default async function TanggungJawabPage({ searchParams }: { searchParams
       <div className="flex flex-col gap-2">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Tanggung jawab</p>
         <form action="/tanggung-jawab" className="flex flex-wrap gap-2">
-          <select name="orang" defaultValue={id} aria-label="Pilih karyawan" className="min-w-56 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base">
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.full_name}
-                {p.dept_code ? ` (${p.dept_code})` : ""}
-              </option>
-            ))}
-          </select>
+          <div className="min-w-56 flex-1">
+            <SearchableSelect
+              key={id}
+              name="orang"
+              defaultValue={id}
+              ariaLabel="Pilih karyawan"
+              searchPlaceholder="Cari karyawan..."
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base"
+              options={people.map((p) => ({
+                value: p.id,
+                label: `${p.full_name}${p.dept_code ? ` (${p.dept_code})` : ""}`,
+              }))}
+            />
+          </div>
           <button type="submit" className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800">
             Lihat
           </button>

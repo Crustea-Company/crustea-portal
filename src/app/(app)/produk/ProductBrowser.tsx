@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate, formatNumber } from "@/lib/format";
 import { PRODUCT_TYPE_LABEL, formatPct, productMetrics, type Product, type ProductMetrics } from "@/lib/commission";
 import ProductEditor from "./ProductEditor";
@@ -228,20 +229,17 @@ export default function ProductBrowser({
           {btn("grid", "Grid")}
           {btn("table", "Tabel")}
         </div>
-        <label className="flex items-center gap-2 text-sm text-slate-700">
-          Urutkan
-          <select
+        <div className="flex items-center gap-2 text-sm text-slate-700">
+          <span>Urutkan</span>
+          <SearchableSelect
             value={sort}
-            onChange={(e) => setSort(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
-          >
-            {SORTS.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={setSort}
+            searchable={false}
+            ariaLabel="Urutkan produk"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            options={SORTS.map((s) => ({ value: s.key, label: s.label }))}
+          />
+        </div>
       </div>
       {view === "table" && canEdit && (
         <p className="-mt-2 text-xs text-slate-500">Untuk mengubah produk, pindah ke tampilan Grid.</p>

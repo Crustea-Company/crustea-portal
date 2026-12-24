@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import type { Employee } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { STATUS_LABEL, STATUS_ORDER, type EmployeeLite, type Sprint, type Task, type TaskStatus } from "@/lib/tasks";
@@ -134,23 +135,32 @@ export default function BulkBar({
           <p className="mb-2 text-sm font-semibold text-slate-800">Ubah {count} tugas terpilih</p>
           <p className="mb-3 text-xs text-slate-500">Isi hanya yang ingin diubah. Kolom yang dibiarkan tidak akan berubah.</p>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <select aria-label="Status baru" className={field} value={status} onChange={(e) => setStatus(e.target.value as "" | TaskStatus)}>
-              <option value="">Status: tidak diubah</option>
-              {STATUS_ORDER.map((s) => (
-                <option key={s} value={s}>
-                  Status: {STATUS_LABEL[s]}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Periode baru" className={field} value={sprint} onChange={(e) => setSprint(e.target.value)}>
-              <option value="">Periode: tidak diubah</option>
-              <option value="tanpa">Periode: tanpa periode</option>
-              {sprints.map((s) => (
-                <option key={s.id} value={String(s.id)}>
-                  {s.name} ({formatDate(s.start_date)} - {formatDate(s.end_date)})
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              ariaLabel="Status baru"
+              className={field}
+              value={status}
+              onChange={(v) => setStatus(v as "" | TaskStatus)}
+              searchable={false}
+              options={[
+                { value: "", label: "Status: tidak diubah" },
+                ...STATUS_ORDER.map((s) => ({ value: s, label: `Status: ${STATUS_LABEL[s]}` })),
+              ]}
+            />
+            <SearchableSelect
+              ariaLabel="Periode baru"
+              className={field}
+              value={sprint}
+              onChange={setSprint}
+              searchPlaceholder="Cari periode…"
+              options={[
+                { value: "", label: "Periode: tidak diubah" },
+                { value: "tanpa", label: "Periode: tanpa periode" },
+                ...sprints.map((s) => ({
+                  value: String(s.id),
+                  label: `${s.name} (${formatDate(s.start_date)} - ${formatDate(s.end_date)})`,
+                })),
+              ]}
+            />
             <label className={`${field} flex items-center gap-2 text-slate-500`}>
               <span className="shrink-0 text-xs">Deadline baru</span>
               <input
@@ -160,25 +170,33 @@ export default function BulkBar({
                 className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none"
               />
             </label>
-            <select aria-label="Prioritas" className={field} value={priority} onChange={(e) => setPriority(e.target.value)}>
-              <option value="">Prioritas: tidak diubah</option>
-              <option value="ya">Prioritas: Ya</option>
-              <option value="tidak">Prioritas: Tidak</option>
-            </select>
-            <select
-              aria-label="Proyek / Ruang Kerja baru"
+            <SearchableSelect
+              ariaLabel="Prioritas"
+              className={field}
+              value={priority}
+              onChange={setPriority}
+              searchable={false}
+              options={[
+                { value: "", label: "Prioritas: tidak diubah" },
+                { value: "ya", label: "Prioritas: Ya" },
+                { value: "tidak", label: "Prioritas: Tidak" },
+              ]}
+            />
+            <SearchableSelect
+              ariaLabel="Proyek / Ruang Kerja baru"
               className={field}
               value={projectId}
-              onChange={(e) => setProjectId(e.target.value)}
-            >
-              <option value="">Proyek / Ruang Kerja: tidak diubah</option>
-              <option value="__clear__">Proyek / Ruang Kerja: lepaskan</option>
-              {projectOptions.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.dept_code ? `${p.dept_code} · ${p.name}` : p.name}
-                </option>
-              ))}
-            </select>
+              onChange={setProjectId}
+              searchPlaceholder="Cari proyek/ruang kerja…"
+              options={[
+                { value: "", label: "Proyek / Ruang Kerja: tidak diubah" },
+                { value: "__clear__", label: "Proyek / Ruang Kerja: lepaskan" },
+                ...projectOptions.map((p) => ({
+                  value: p.id,
+                  label: p.dept_code ? `${p.dept_code} · ${p.name}` : p.name,
+                })),
+              ]}
+            />
           </div>
 
           <div className="mt-3">

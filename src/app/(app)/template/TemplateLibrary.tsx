@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import AutoUrlInput from "@/components/AutoUrlInput";
 import Highlight from "@/components/Highlight";
+import SearchableMultiSelect from "@/components/SearchableMultiSelect";
+import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { deletePendingDriveUpload } from "@/lib/drive-client";
 import { formatDate } from "@/lib/format";
@@ -82,10 +85,12 @@ export default function TemplateLibrary({
 }) {
   const router = useRouter();
   const [view, setView] = useState<TemplateViewTab>(initial.view);
-  const [category, setCategory] = useState<string>(isTemplateCategory(initial.category) ? initial.category : "");
-  const [dept, setDept] = useState<string>(initial.dept);
-  const [statusFilter, setStatusFilter] = useState<string>("");
-  const [platformFilter, setPlatformFilter] = useState<string>("");
+  const [categories, setCategories] = useState<TemplateCategory[]>(
+    isTemplateCategory(initial.category) ? [initial.category] : [],
+  );
+  const [depts, setDepts] = useState<string[]>(initial.dept ? [initial.dept] : []);
+  const [statusFilters, setStatusFilters] = useState<TemplateStatus[]>([]);
+  const [platformFilters, setPlatformFilters] = useState<string[]>([]);
   const [onlyReviewNote, setOnlyReviewNote] = useState(false);
   const [sort, setSort] = useState<TemplateSort>("default");
   const [filterOpen, setFilterOpen] = useState(false);
@@ -131,15 +136,19 @@ export default function TemplateLibrary({
     return [...set].sort((a, b) => a.localeCompare(b, "id"));
   }, [templates]);
 
-  const activeFilterCount = [dept, statusFilter, platformFilter, onlyReviewNote ? "1" : ""].filter(Boolean).length;
+  const activeFilterCount =
+    (depts.length > 0 ? 1 : 0) +
+    (statusFilters.length > 0 ? 1 : 0) +
+    (platformFilters.length > 0 ? 1 : 0) +
+    (onlyReviewNote ? 1 : 0);
 
   // Hitung jumlah per kategori pada tampilan & filter departemen/pencarian saat ini
   const countsByCategory = useMemo(() => {
     const base = filterTemplates(templates, {
       view,
-      dept,
-      status: statusFilter,
-      platform: platformFilter,
+      depts,
+      statuses: statusFilters,
+      platforms: platformFilters,
       onlyWithReviewNote: onlyReviewNote,
       q,
       sort,
@@ -147,27 +156,31 @@ export default function TemplateLibrary({
     const map = new Map<TemplateCategory, number>();
     for (const t of base) map.set(t.category, (map.get(t.category) ?? 0) + 1);
     return { total: base.length, map };
-  }, [templates, view, dept, statusFilter, platformFilter, onlyReviewNote, q, sort]);
+  }, [templates, view, depts, statusFilters, platformFilters, onlyReviewNote, q, sort]);
 
   const visible = useMemo(
     () =>
       filterTemplates(templates, {
         view,
-        category,
-        dept,
-        status: statusFilter,
-        platform: platformFilter,
+        categories,
+        depts,
+        statuses: statusFilters,
+        platforms: platformFilters,
         onlyWithReviewNote: onlyReviewNote,
         q,
         sort,
       }),
-    [templates, view, category, dept, statusFilter, platformFilter, onlyReviewNote, q, sort],
+    [templates, view, categories, depts, statusFilters, platformFilters, onlyReviewNote, q, sort],
   );
+
+  const toggleCategory = (key: TemplateCategory) => {
+    setCategories((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
 
   function openNew() {
     setFormError("");
     setEditingId(null);
-    setForm(emptyDraft(today, isTemplateCategory(category) ? category : "template_form"));
+    setForm(emptyDraft(today, categories.length === 1 ? categories[0] : "template_form"));
     setFormItems([]);
     setEditorOpen(true);
   }
@@ -277,10 +290,10 @@ export default function TemplateLibrary({
 
   const resetFilters = () => {
     setQ("");
-    setCategory("");
-    setDept("");
-    setStatusFilter("");
-    setPlatformFilter("");
+    setCategories([]);
+    setDepts([]);
+    setStatusFilters([]);
+    setPlatformFilters([]);
     setOnlyReviewNote(false);
   };
 
@@ -320,18 +333,17 @@ export default function TemplateLibrary({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <SearchableSelect
               value={sort}
-              onChange={(e) => setSort(e.target.value as TemplateSort)}
-              aria-label="Urutkan template"
-              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-brand-600"
-            >
-              {Object.entries(TEMPLATE_SORTS).map(([k, lbl]) => (
-                <option key={k} value={k}>
-                  Urut: {lbl}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setSort(v as TemplateSort)}
+              searchable={false}
+              ariaLabel="Urutkan template"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700"
+              options={Object.entries(TEMPLATE_SORTS).map(([k, lbl]) => ({
+                value: k,
+                label: `Urut: ${lbl}`,
+              }))}
+            />
 
             <button
               type="button"
@@ -347,7 +359,7 @@ export default function TemplateLibrary({
               <span>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
             </button>
 
-            {(activeFilterCount > 0 || q || category) && (
+            {(activeFilterCount > 0 || q || categories.length > 0) && (
               <button
                 type="button"
                 onClick={resetFilters}
@@ -361,55 +373,54 @@ export default function TemplateLibrary({
 
         {filterOpen && (
           <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Departemen</span>
-              <select
-                value={dept}
-                onChange={(e) => setDept(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua departemen</option>
-                <option value="UMUM">Umum (Lintas Dept)</option>
-                {departments.map((d) => (
-                  <option key={d.code} value={d.code}>
-                    {d.code} · {d.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <SearchableMultiSelect
+                values={depts}
+                onChange={setDepts}
+                placeholder="Semua departemen"
+                selectedLabel={(n) => `${n} departemen`}
+                ariaLabel="Departemen"
+                searchPlaceholder="Cari departemen…"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                options={[
+                  { value: "UMUM", label: "Umum (Lintas Dept)" },
+                  ...departments.map((d) => ({ value: d.code, label: `${d.code} · ${d.name}` })),
+                ]}
+              />
+            </div>
 
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Status dokumen</span>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+              <SearchableMultiSelect
+                values={statusFilters}
+                onChange={(vals) => setStatusFilters(vals as TemplateStatus[])}
+                searchable={false}
                 disabled={view === "archived"}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600 disabled:bg-slate-100 disabled:text-slate-400"
-              >
-                <option value="">Semua status</option>
-                {TEMPLATE_STATUS_KEYS.filter((k) => view === "all" || k !== "archived").map((k) => (
-                  <option key={k} value={k}>
-                    {TEMPLATE_STATUS_INFO[k].label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                placeholder="Semua status"
+                selectedLabel={(n) => `${n} status`}
+                ariaLabel="Status dokumen"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 disabled:bg-slate-100 disabled:text-slate-400"
+                options={TEMPLATE_STATUS_KEYS.filter((k) => view === "all" || k !== "archived").map((k) => ({
+                  value: k,
+                  label: TEMPLATE_STATUS_INFO[k].label,
+                }))}
+              />
+            </div>
 
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Platform</span>
-              <select
-                value={platformFilter}
-                onChange={(e) => setPlatformFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
-              >
-                <option value="">Semua platform</option>
-                {platformOptions.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <SearchableMultiSelect
+                values={platformFilters}
+                onChange={setPlatformFilters}
+                placeholder="Semua platform"
+                selectedLabel={(n) => `${n} platform`}
+                ariaLabel="Platform"
+                searchPlaceholder="Cari platform…"
+                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                options={platformOptions.map((p) => ({ value: p, label: p }))}
+              />
+            </div>
 
             <label className="flex items-center gap-2 self-end rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">
               <input
@@ -438,7 +449,7 @@ export default function TemplateLibrary({
                 type="button"
                 onClick={() => {
                   setView(t.key);
-                  if (t.key === "archived") setStatusFilter("");
+                  if (t.key === "archived") setStatusFilters([]);
                 }}
                 className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   view === t.key && !hasQuery
@@ -462,39 +473,40 @@ export default function TemplateLibrary({
           )}
         </div>
 
-        {/* Filter 9 Kategori */}
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {/* Filter Kategori (hanya tampilkan kategori berisi > 0 agar tidak perlu scroll melewati opsi kosong, bisa pilih lebih dari satu) */}
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
-            onClick={() => setCategory("")}
-            className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-              category === ""
+            onClick={() => setCategories([])}
+            className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+              categories.length === 0
                 ? "bg-brand-700 text-white"
                 : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
             }`}
           >
             Semua kategori ({countsByCategory.total})
           </button>
-          {TEMPLATE_CATEGORIES.map((c) => {
-            const count = countsByCategory.map.get(c.key) ?? 0;
-            const active = category === c.key;
-            return (
-              <button
-                key={c.key}
-                type="button"
-                onClick={() => setCategory(active ? "" : c.key)}
-                className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                  active
-                    ? "bg-brand-700 text-white"
-                    : count === 0
-                      ? "border border-slate-200 bg-slate-50 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          {TEMPLATE_CATEGORIES.filter((c) => (countsByCategory.map.get(c.key) ?? 0) > 0 || categories.includes(c.key)).map(
+            (c) => {
+              const count = countsByCategory.map.get(c.key) ?? 0;
+              const active = categories.includes(c.key);
+              return (
+                <button
+                  key={c.key}
+                  type="button"
+                  onClick={() => toggleCategory(c.key)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                    active
+                      ? "bg-brand-700 text-white"
                       : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                {c.shortLabel} ({count})
-              </button>
-            );
-          })}
+                  }`}
+                >
+                  {active ? "✓ " : ""}
+                  {c.shortLabel} ({count})
+                </button>
+              );
+            },
+          )}
         </div>
       </section>
 
@@ -522,7 +534,7 @@ export default function TemplateLibrary({
               ? `Coba buka tab "Arsip / Referensi (${archivedCount})" atau ketik kata kunci di kotak pencarian.`
               : "Coba ubah kata kunci pencarian atau hapus filter kategori/departemen."}
           </p>
-          {(q || category || dept || statusFilter) && (
+          {(q || categories.length > 0 || depts.length > 0 || statusFilters.length > 0 || platformFilters.length > 0 || onlyReviewNote) && (
             <button
               type="button"
               onClick={resetFilters}
@@ -759,19 +771,18 @@ export default function TemplateLibrary({
 
                       {canManage && (
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <select
+                          <SearchableSelect
                             value={item.status}
                             disabled={isBusy}
-                            aria-label={`Ubah status ${item.title}`}
-                            onChange={(e) => void handleQuickStatus(item, e.target.value as TemplateStatus)}
-                            className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-700 outline-none focus:border-brand-600 disabled:opacity-50"
-                          >
-                            {TEMPLATE_STATUS_KEYS.map((k) => (
-                              <option key={k} value={k}>
-                                {TEMPLATE_STATUS_INFO[k].shortLabel}
-                              </option>
-                            ))}
-                          </select>
+                            searchable={false}
+                            ariaLabel={`Ubah status ${item.title}`}
+                            onChange={(v) => void handleQuickStatus(item, v as TemplateStatus)}
+                            className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-700 disabled:opacity-50"
+                            options={TEMPLATE_STATUS_KEYS.map((k) => ({
+                              value: k,
+                              label: TEMPLATE_STATUS_INFO[k].shortLabel,
+                            }))}
+                          />
                           <button
                             type="button"
                             disabled={isBusy}
@@ -855,23 +866,20 @@ export default function TemplateLibrary({
               </label>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>Kategori *</span>
-                  <select
+                  <SearchableSelect
                     value={form.category}
-                    onChange={(e) => setForm({ ...form, category: e.target.value as TemplateCategory })}
+                    onChange={(v) => setForm({ ...form, category: v as TemplateCategory })}
+                    ariaLabel="Kategori"
+                    searchPlaceholder="Cari kategori…"
                     className={inputClass}
-                  >
-                    {TEMPLATE_CATEGORIES.map((c) => (
-                      <option key={c.key} value={c.key}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={TEMPLATE_CATEGORIES.map((c) => ({ value: c.key, label: c.label }))}
+                  />
                   <span className="font-normal text-[11px] text-slate-500">
                     {TEMPLATE_CATEGORY_MAP[form.category].hint}
                   </span>
-                </label>
+                </div>
 
                 <label className={labelClass}>
                   <span>Topik / Sub-label (opsional)</span>
@@ -887,36 +895,35 @@ export default function TemplateLibrary({
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>Departemen pemilik</span>
-                  <select
+                  <SearchableSelect
                     value={form.dept_code}
-                    onChange={(e) => setForm({ ...form, dept_code: e.target.value })}
+                    onChange={(v) => setForm({ ...form, dept_code: v })}
+                    ariaLabel="Departemen pemilik"
+                    searchPlaceholder="Cari departemen…"
                     className={inputClass}
-                  >
-                    <option value="">Umum (Semua Dept)</option>
-                    {departments.map((d) => (
-                      <option key={d.code} value={d.code}>
-                        {d.code} · {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={[
+                      { value: "", label: "Umum (Semua Dept)" },
+                      ...departments.map((d) => ({ value: d.code, label: `${d.code} · ${d.name}` })),
+                    ]}
+                  />
+                </div>
 
-                <label className={labelClass}>
+                <div className={labelClass}>
                   <span>Status dokumen *</span>
-                  <select
+                  <SearchableSelect
                     value={form.status}
-                    onChange={(e) => setForm({ ...form, status: e.target.value as TemplateStatus })}
+                    onChange={(v) => setForm({ ...form, status: v as TemplateStatus })}
+                    searchable={false}
+                    ariaLabel="Status dokumen"
                     className={inputClass}
-                  >
-                    {TEMPLATE_STATUS_KEYS.map((k) => (
-                      <option key={k} value={k}>
-                        {TEMPLATE_STATUS_INFO[k].label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={TEMPLATE_STATUS_KEYS.map((k) => ({
+                      value: k,
+                      label: TEMPLATE_STATUS_INFO[k].label,
+                    }))}
+                  />
+                </div>
 
                 <label className={labelClass}>
                   <span>Tanggal pembaruan</span>
@@ -943,11 +950,10 @@ export default function TemplateLibrary({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <label className={`${labelClass} sm:col-span-2`}>
                   <span>Link eksternal utama (Canva, Google Docs/Sheets/Slides, dsb.)</span>
-                  <input
-                    type="url"
+                  <AutoUrlInput
+                    ariaLabel="Link eksternal utama"
                     value={form.external_url}
-                    onChange={(e) => {
-                      const nextUrl = e.target.value;
+                    onChange={(nextUrl) => {
                       const auto = detectPlatformFromUrl(nextUrl);
                       setForm((prev) => ({
                         ...prev,

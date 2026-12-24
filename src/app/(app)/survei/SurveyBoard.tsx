@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import AutoUrlInput from "@/components/AutoUrlInput";
+import FormattedNumberInput from "@/components/FormattedNumberInput";
+import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { formatDate, formatNumber } from "@/lib/format";
 import {
@@ -594,45 +597,33 @@ export default function SurveyBoard({
           placeholder="Cari nama tambak, petambak, daerah..."
           className={inputCls}
         />
-        <select
+        <SearchableSelect
           value={filterProvince}
-          onChange={(e) => setFilterProvince(e.target.value)}
+          onChange={setFilterProvince}
+          options={[{ value: "", label: "Semua provinsi" }, ...usedProvinces.map((p) => ({ value: p, label: p }))]} 
+          searchPlaceholder="Cari provinsi…"
+          ariaLabel="Filter provinsi"
           className={inputCls}
-          aria-label="Filter provinsi"
-        >
-          <option value="">Semua provinsi</option>
-          {usedProvinces.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
-        <select
+        />
+        <SearchableSelect
           value={filterCommodity}
-          onChange={(e) => setFilterCommodity(e.target.value)}
+          onChange={setFilterCommodity}
+          options={[{ value: "", label: "Semua komoditas" }, ...usedCommodities.map((c) => ({ value: c, label: c }))]} 
+          searchPlaceholder="Cari komoditas…"
+          ariaLabel="Filter komoditas"
           className={inputCls}
-          aria-label="Filter komoditas"
-        >
-          <option value="">Semua komoditas</option>
-          {usedCommodities.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <select
+        />
+        <SearchableSelect
           value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value)}
+          onChange={setFilterStatus}
+          options={[
+            { value: "", label: "Semua status" },
+            ...Object.entries(SURVEY_LOCATION_STATUSES).map(([k, lbl]) => ({ value: k, label: lbl })),
+          ]}
+          searchable={false}
+          ariaLabel="Filter status"
           className={inputCls}
-          aria-label="Filter status"
-        >
-          <option value="">Semua status</option>
-          {Object.entries(SURVEY_LOCATION_STATUSES).map(([k, lbl]) => (
-            <option key={k} value={k}>
-              {lbl}
-            </option>
-          ))}
-        </select>
+        />
       </div>
 
       {/* Tabel Riwayat Lokasi */}
@@ -1053,18 +1044,14 @@ export default function SurveyBoard({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className={labelCls}>Provinsi *</label>
-                  <select
+                  <SearchableSelect
                     required
                     value={locForm.province}
-                    onChange={(e) => setLocForm({ ...locForm, province: e.target.value })}
+                    onChange={(v) => setLocForm({ ...locForm, province: v })}
+                    options={INDONESIA_PROVINCES.map((p) => ({ value: p, label: p }))}
+                    searchPlaceholder="Cari provinsi…"
                     className={inputCls}
-                  >
-                    {INDONESIA_PROVINCES.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
                 <div>
                   <label className={labelCls}>Kabupaten / Kota</label>
@@ -1089,27 +1076,25 @@ export default function SurveyBoard({
                 </div>
                 <div>
                   <label className={labelCls}>Komoditas Utama</label>
-                  <select
+                  <SearchableSelect
                     value={locForm.primary_commodity}
-                    onChange={(e) => setLocForm({ ...locForm, primary_commodity: e.target.value })}
+                    onChange={(v) => setLocForm({ ...locForm, primary_commodity: v })}
+                    options={[
+                      { value: "", label: "— Pilih komoditas —" },
+                      ...SURVEY_COMMODITIES.map((c) => ({ value: c, label: c })),
+                    ]}
+                    searchPlaceholder="Cari komoditas…"
                     className={inputCls}
-                  >
-                    <option value="">— Pilih komoditas —</option>
-                    {SURVEY_COMMODITIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
               </div>
 
               <div>
                 <label className={labelCls}>Link Google Maps (Share Location dari HP)</label>
-                <input
-                  type="url"
+                <AutoUrlInput
+                  ariaLabel="Link Google Maps"
                   value={locForm.maps_url}
-                  onChange={(e) => handleMapsUrlChange(e.target.value, "modal")}
+                  onChange={(v) => handleMapsUrlChange(v, "modal")}
                   placeholder="https://maps.google.com/..."
                   className={inputCls}
                 />
@@ -1139,50 +1124,42 @@ export default function SurveyBoard({
                 </div>
                 <div>
                   <label className={labelCls}>Status Lokasi</label>
-                  <select
+                  <SearchableSelect
                     value={locForm.status}
-                    onChange={(e) => setLocForm({ ...locForm, status: e.target.value as SurveyLocationStatus })}
+                    onChange={(v) => setLocForm({ ...locForm, status: v as SurveyLocationStatus })}
+                    options={Object.entries(SURVEY_LOCATION_STATUSES).map(([k, lbl]) => ({ value: k, label: lbl }))}
+                    searchable={false}
                     className={inputCls}
-                  >
-                    {Object.entries(SURVEY_LOCATION_STATUSES).map(([k, lbl]) => (
-                      <option key={k} value={k}>
-                        {lbl}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className={labelCls}>Tautkan ke Pelanggan (opsional)</label>
-                  <select
+                  <SearchableSelect
                     value={locForm.customer_id ?? ""}
-                    onChange={(e) => setLocForm({ ...locForm, customer_id: e.target.value })}
+                    onChange={(v) => setLocForm({ ...locForm, customer_id: v })}
+                    options={[
+                      { value: "", label: "— Belum ditautkan —" },
+                      ...customers.map((c) => ({ value: c.id, label: c.name })),
+                    ]}
+                    searchPlaceholder="Cari pelanggan…"
                     className={inputCls}
-                  >
-                    <option value="">— Belum ditautkan —</option>
-                    {customers.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
                 <div>
                   <label className={labelCls}>Tautkan ke Proyek (opsional)</label>
-                  <select
+                  <SearchableSelect
                     value={locForm.project_id ?? ""}
-                    onChange={(e) => setLocForm({ ...locForm, project_id: e.target.value })}
+                    onChange={(v) => setLocForm({ ...locForm, project_id: v })}
+                    options={[
+                      { value: "", label: "— Belum ditautkan —" },
+                      ...projects.map((p) => ({ value: p.id, label: `${p.number ? `${p.number} — ` : ""}${p.name}` })),
+                    ]}
+                    searchPlaceholder="Cari proyek…"
                     className={inputCls}
-                  >
-                    <option value="">— Belum ditautkan —</option>
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.number ? `${p.number} — ` : ""}{p.name}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
               </div>
 
@@ -1306,19 +1283,20 @@ export default function SurveyBoard({
                   {!createLocInline ? (
                     <div>
                       <label className={labelCls}>Pilih Lokasi Tambak *</label>
-                      <select
+                      <SearchableSelect
                         required
                         value={surveyForm.location_id}
-                        onChange={(e) => setSurveyForm({ ...surveyForm, location_id: e.target.value })}
+                        onChange={(v) => setSurveyForm({ ...surveyForm, location_id: v })}
+                        options={[
+                          { value: "", label: "— Pilih lokasi —" },
+                          ...locations.map((l) => ({
+                            value: l.id,
+                            label: `${l.name} (${[l.regency, l.province].filter(Boolean).join(", ")})`,
+                          })),
+                        ]}
+                        searchPlaceholder="Cari lokasi tambak…"
                         className={inputCls}
-                      >
-                        <option value="">— Pilih lokasi —</option>
-                        {locations.map((l) => (
-                          <option key={l.id} value={l.id}>
-                            {l.name} ({[l.regency, l.province].filter(Boolean).join(", ")})
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                   ) : (
                     <div className="grid gap-3 rounded-xl border border-brand-200 bg-brand-50/30 p-3 sm:grid-cols-2">
@@ -1334,18 +1312,14 @@ export default function SurveyBoard({
                       </div>
                       <div>
                         <label className={labelCls}>Provinsi *</label>
-                        <select
+                        <SearchableSelect
                           required
                           value={inlineLocForm.province}
-                          onChange={(e) => setInlineLocForm({ ...inlineLocForm, province: e.target.value })}
+                          onChange={(v) => setInlineLocForm({ ...inlineLocForm, province: v })}
+                          options={INDONESIA_PROVINCES.map((p) => ({ value: p, label: p }))}
+                          searchPlaceholder="Cari provinsi…"
                           className={inputCls}
-                        >
-                          {INDONESIA_PROVINCES.map((p) => (
-                            <option key={p} value={p}>
-                              {p}
-                            </option>
-                          ))}
-                        </select>
+                        />
                       </div>
                       <div>
                         <label className={labelCls}>Kabupaten / Kota</label>
@@ -1367,10 +1341,10 @@ export default function SurveyBoard({
                       </div>
                       <div>
                         <label className={labelCls}>Link Google Maps</label>
-                        <input
-                          type="url"
+                        <AutoUrlInput
+                          ariaLabel="Link Google Maps"
                           value={inlineLocForm.maps_url}
-                          onChange={(e) => handleMapsUrlChange(e.target.value, "inline")}
+                          onChange={(v) => handleMapsUrlChange(v, "inline")}
                           placeholder="Tempel link Share Location"
                           className={inputCls}
                         />
@@ -1391,34 +1365,29 @@ export default function SurveyBoard({
                     </div>
                     <div>
                       <label className={labelCls}>Tujuan Kunjungan</label>
-                      <select
+                      <SearchableSelect
                         value={surveyForm.purpose}
-                        onChange={(e) => setSurveyForm({ ...surveyForm, purpose: e.target.value as SurveyPurpose })}
+                        onChange={(v) => setSurveyForm({ ...surveyForm, purpose: v as SurveyPurpose })}
+                        options={Object.entries(SURVEY_PURPOSES).map(([k, lbl]) => ({ value: k, label: lbl }))}
+                        searchable={false}
                         className={inputCls}
-                      >
-                        {Object.entries(SURVEY_PURPOSES).map(([k, lbl]) => (
-                          <option key={k} value={k}>
-                            {lbl}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className={labelCls}>PIC Survei Utama</label>
-                      <select
+                      <SearchableSelect
                         value={surveyForm.surveyor_id}
-                        onChange={(e) => setSurveyForm({ ...surveyForm, surveyor_id: e.target.value })}
+                        onChange={(v) => setSurveyForm({ ...surveyForm, surveyor_id: v })}
+                        options={employees.map((emp) => ({
+                          value: emp.id,
+                          label: `${emp.full_name}${emp.dept_code ? ` (${emp.dept_code})` : ""}`,
+                        }))}
+                        searchPlaceholder="Cari karyawan…"
                         className={inputCls}
-                      >
-                        {employees.map((emp) => (
-                          <option key={emp.id} value={emp.id}>
-                            {emp.full_name} {emp.dept_code ? `(${emp.dept_code})` : ""}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     <div>
                       <label className={labelCls}>Anggota Tim yang Turun (opsional)</label>
@@ -1483,52 +1452,42 @@ export default function SurveyBoard({
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
                       <label className={labelCls}>Komoditas</label>
-                      <select
+                      <SearchableSelect
                         value={surveyForm.aqua_baseline.commodity ?? ""}
-                        onChange={(e) => updateAqua("commodity", e.target.value || null)}
+                        onChange={(v) => updateAqua("commodity", v || null)}
+                        options={[
+                          { value: "", label: "— Pilih —" },
+                          ...SURVEY_COMMODITIES.map((c) => ({ value: c, label: c })),
+                        ]}
+                        searchPlaceholder="Cari komoditas…"
                         className={inputCls}
-                      >
-                        <option value="">— Pilih —</option>
-                        {SURVEY_COMMODITIES.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     <div>
                       <label className={labelCls}>Jenis Budidaya</label>
-                      <select
+                      <SearchableSelect
                         value={surveyForm.aqua_baseline.cultivation_type ?? ""}
-                        onChange={(e) =>
-                          updateAqua("cultivation_type", (e.target.value || null) as CultivationType | null)
-                        }
+                        onChange={(v) => updateAqua("cultivation_type", (v || null) as CultivationType | null)}
+                        options={[
+                          { value: "", label: "— Pilih —" },
+                          ...Object.entries(CULTIVATION_TYPES).map(([k, lbl]) => ({ value: k, label: lbl })),
+                        ]}
+                        searchable={false}
                         className={inputCls}
-                      >
-                        <option value="">— Pilih —</option>
-                        {Object.entries(CULTIVATION_TYPES).map(([k, lbl]) => (
-                          <option key={k} value={k}>
-                            {lbl}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     <div>
                       <label className={labelCls}>Sistem Budidaya</label>
-                      <select
+                      <SearchableSelect
                         value={surveyForm.aqua_baseline.cultivation_system ?? ""}
-                        onChange={(e) =>
-                          updateAqua("cultivation_system", (e.target.value || null) as CultivationSystem | null)
-                        }
+                        onChange={(v) => updateAqua("cultivation_system", (v || null) as CultivationSystem | null)}
+                        options={[
+                          { value: "", label: "— Pilih —" },
+                          ...Object.entries(CULTIVATION_SYSTEMS).map(([k, lbl]) => ({ value: k, label: lbl })),
+                        ]}
+                        searchable={false}
                         className={inputCls}
-                      >
-                        <option value="">— Pilih —</option>
-                        {Object.entries(CULTIVATION_SYSTEMS).map(([k, lbl]) => (
-                          <option key={k} value={k}>
-                            {lbl}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                   </div>
 
@@ -1547,13 +1506,12 @@ export default function SurveyBoard({
                     </div>
                     <div>
                       <label className={labelCls}>Luas Rata-rata / Kolam (m²)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
+                      <FormattedNumberInput
+                        allowDecimal
+                        ariaLabel="Luas Rata-rata per Kolam"
                         value={surveyForm.aqua_baseline.pond_area_m2 ?? ""}
-                        onChange={(e) => updateAqua("pond_area_m2", numOrNull(e.target.value))}
-                        placeholder="Mis. 1000"
+                        onChange={(v) => updateAqua("pond_area_m2", numOrNull(v))}
+                        placeholder="Mis. 1.000"
                         className={inputCls}
                       />
                     </div>
@@ -1574,12 +1532,11 @@ export default function SurveyBoard({
                   <div className="grid gap-3 sm:grid-cols-4">
                     <div>
                       <label className={labelCls}>Padat Tebar (ekor/m²)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
+                      <FormattedNumberInput
+                        allowDecimal
+                        ariaLabel="Padat Tebar"
                         value={surveyForm.aqua_baseline.stocking_density ?? ""}
-                        onChange={(e) => updateAqua("stocking_density", numOrNull(e.target.value))}
+                        onChange={(v) => updateAqua("stocking_density", numOrNull(v))}
                         placeholder="Mis. 30"
                         className={inputCls}
                       />
@@ -1722,76 +1679,67 @@ export default function SurveyBoard({
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
                       <label className={labelCls}>Sumber Listrik</label>
-                      <select
+                      <SearchableSelect
                         value={surveyForm.tech_baseline.power_source ?? ""}
-                        onChange={(e) => updateTech("power_source", (e.target.value || null) as PowerSource | null)}
+                        onChange={(v) => updateTech("power_source", (v || null) as PowerSource | null)}
+                        options={[
+                          { value: "", label: "— Pilih —" },
+                          ...Object.entries(POWER_SOURCES).map(([k, lbl]) => ({ value: k, label: lbl })),
+                        ]}
+                        searchable={false}
                         className={inputCls}
-                      >
-                        <option value="">— Pilih —</option>
-                        {Object.entries(POWER_SOURCES).map(([k, lbl]) => (
-                          <option key={k} value={k}>
-                            {lbl}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     <div>
                       <label className={labelCls}>Daya Terpasang PLN</label>
-                      <select
+                      <SearchableSelect
                         value={surveyForm.tech_baseline.pln_va ?? ""}
-                        onChange={(e) => updateTech("pln_va", e.target.value || null)}
+                        onChange={(v) => updateTech("pln_va", v || null)}
+                        options={[
+                          { value: "", label: "— Pilih —" },
+                          ...PLN_VA_OPTIONS.map((va) => ({ value: va, label: va })),
+                        ]}
+                        searchPlaceholder="Cari daya PLN…"
                         className={inputCls}
-                      >
-                        <option value="">— Pilih —</option>
-                        {PLN_VA_OPTIONS.map((va) => (
-                          <option key={va} value={va}>
-                            {va}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     <div>
                       <label className={labelCls}>Fase Listrik</label>
-                      <select
+                      <SearchableSelect
                         value={surveyForm.tech_baseline.pln_phase ?? ""}
-                        onChange={(e) => updateTech("pln_phase", (e.target.value || null) as PlnPhase | null)}
+                        onChange={(v) => updateTech("pln_phase", (v || null) as PlnPhase | null)}
+                        options={[
+                          { value: "", label: "— Pilih —" },
+                          ...Object.entries(PLN_PHASES).map(([k, lbl]) => ({ value: k, label: lbl })),
+                        ]}
+                        searchable={false}
                         className={inputCls}
-                      >
-                        <option value="">— Pilih —</option>
-                        {Object.entries(PLN_PHASES).map(([k, lbl]) => (
-                          <option key={k} value={k}>
-                            {lbl}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className={labelCls}>Golongan Tarif PLN</label>
-                      <select
+                      <SearchableSelect
                         value={surveyForm.tech_baseline.pln_tariff_group ?? ""}
-                        onChange={(e) => updateTech("pln_tariff_group", e.target.value || null)}
+                        onChange={(v) => updateTech("pln_tariff_group", v || null)}
+                        options={[
+                          { value: "", label: "— Pilih —" },
+                          ...PLN_TARIFF_GROUPS.map((g) => ({ value: g, label: g })),
+                        ]}
+                        searchPlaceholder="Cari golongan tarif…"
                         className={inputCls}
-                      >
-                        <option value="">— Pilih —</option>
-                        {PLN_TARIFF_GROUPS.map((g) => (
-                          <option key={g} value={g}>
-                            {g}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     <div>
                       <label className={labelCls}>Tagihan Listrik / BBM per Bulan (Rp)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step="10000"
+                      <FormattedNumberInput
+                        prefix="Rp"
+                        ariaLabel="Tagihan Listrik atau BBM per Bulan"
                         value={surveyForm.tech_baseline.monthly_bill_rp ?? ""}
-                        onChange={(e) => updateTech("monthly_bill_rp", numOrNull(e.target.value))}
-                        placeholder="Mis. 2500000"
+                        onChange={(v) => updateTech("monthly_bill_rp", numOrNull(v))}
+                        placeholder="Mis. 2.500.000"
                         className={inputCls}
                       />
                     </div>
@@ -1821,12 +1769,10 @@ export default function SurveyBoard({
                     </div>
                     <div>
                       <label className={labelCls}>Daya / Unit (Watt)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step="10"
+                      <FormattedNumberInput
+                        ariaLabel="Daya per Unit"
                         value={surveyForm.tech_baseline.existing_aerator_watt ?? ""}
-                        onChange={(e) => updateTech("existing_aerator_watt", numOrNull(e.target.value))}
+                        onChange={(v) => updateTech("existing_aerator_watt", numOrNull(v))}
                         placeholder="Mis. 750"
                         className={inputCls}
                       />
@@ -1849,29 +1795,24 @@ export default function SurveyBoard({
                     </div>
                     <div>
                       <label className={labelCls}>Kondisi Atap / Lahan PLTS</label>
-                      <select
+                      <SearchableSelect
                         value={surveyForm.tech_baseline.roof_or_land_type ?? ""}
-                        onChange={(e) =>
-                          updateTech("roof_or_land_type", (e.target.value || null) as RoofOrLandType | null)
-                        }
+                        onChange={(v) => updateTech("roof_or_land_type", (v || null) as RoofOrLandType | null)}
+                        options={[
+                          { value: "", label: "— Pilih —" },
+                          ...Object.entries(ROOF_OR_LAND_TYPES).map(([k, lbl]) => ({ value: k, label: lbl })),
+                        ]}
+                        searchable={false}
                         className={inputCls}
-                      >
-                        <option value="">— Pilih —</option>
-                        {Object.entries(ROOF_OR_LAND_TYPES).map(([k, lbl]) => (
-                          <option key={k} value={k}>
-                            {lbl}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     <div>
                       <label className={labelCls}>Luas Area Panel (m²)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step="any"
+                      <FormattedNumberInput
+                        allowDecimal
+                        ariaLabel="Luas Area Panel"
                         value={surveyForm.tech_baseline.available_area_m2 ?? ""}
-                        onChange={(e) => updateTech("available_area_m2", numOrNull(e.target.value))}
+                        onChange={(v) => updateTech("available_area_m2", numOrNull(v))}
                         placeholder="Mis. 30"
                         className={inputCls}
                       />
@@ -1881,37 +1822,29 @@ export default function SurveyBoard({
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className={labelCls}>Sinyal Internet (untuk EBII IoT)</label>
-                      <select
+                      <SearchableSelect
                         value={surveyForm.tech_baseline.internet_signal ?? ""}
-                        onChange={(e) =>
-                          updateTech("internet_signal", (e.target.value || null) as InternetSignal | null)
-                        }
+                        onChange={(v) => updateTech("internet_signal", (v || null) as InternetSignal | null)}
+                        options={[
+                          { value: "", label: "— Pilih —" },
+                          ...Object.entries(INTERNET_SIGNALS).map(([k, lbl]) => ({ value: k, label: lbl })),
+                        ]}
+                        searchable={false}
                         className={inputCls}
-                      >
-                        <option value="">— Pilih —</option>
-                        {Object.entries(INTERNET_SIGNALS).map(([k, lbl]) => (
-                          <option key={k} value={k}>
-                            {lbl}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                     <div>
                       <label className={labelCls}>Kebutuhan Sistem PLTS</label>
-                      <select
+                      <SearchableSelect
                         value={surveyForm.tech_baseline.plts_system_type ?? ""}
-                        onChange={(e) =>
-                          updateTech("plts_system_type", (e.target.value || null) as PltsSystemType | null)
-                        }
+                        onChange={(v) => updateTech("plts_system_type", (v || null) as PltsSystemType | null)}
+                        options={[
+                          { value: "", label: "— Pilih —" },
+                          ...Object.entries(PLTS_SYSTEM_TYPES).map(([k, lbl]) => ({ value: k, label: lbl })),
+                        ]}
+                        searchable={false}
                         className={inputCls}
-                      >
-                        <option value="">— Pilih —</option>
-                        {Object.entries(PLTS_SYSTEM_TYPES).map(([k, lbl]) => (
-                          <option key={k} value={k}>
-                            {lbl}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
                   </div>
 

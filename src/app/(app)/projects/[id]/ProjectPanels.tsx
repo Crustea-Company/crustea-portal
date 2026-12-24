@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import MentionTextarea from "@/components/MentionTextarea";
+import SearchableSelect from "@/components/SearchableSelect";
 import type { MentionPerson } from "@/lib/mentions";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
@@ -256,18 +257,15 @@ export function StagePanel({
           Mundurkan ke tahap
         </label>
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <SearchableSelect
             id={`back-stage-${id}`}
+            ariaLabel="Mundurkan ke tahap"
+            searchable={false}
             value={back}
-            onChange={(e) => setBack(e.target.value as AquaStage)}
-            className="min-w-48 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
-          >
-            {backOptions.map((s) => (
-              <option key={s} value={s}>
-                {STAGE_LABEL[s]}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => setBack(v as AquaStage)}
+            options={backOptions.map((s) => ({ value: s, label: STAGE_LABEL[s] }))}
+            className="min-w-48 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 hover:border-brand-400"
+          />
           <button
             type="button"
             disabled={pending || !back}
@@ -368,18 +366,15 @@ export function GrantStagePanel({
             Mundurkan ke tahap
           </label>
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <SearchableSelect
               id={`grant-back-stage-${id}`}
+              ariaLabel="Mundurkan ke tahap"
+              searchable={false}
               value={back}
-              onChange={(e) => setBack(e.target.value as AquaStage)}
-              className="min-w-48 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
-            >
-              {backOptions.map((s) => (
-                <option key={s} value={s}>
-                  {STAGE_LABEL[s]}
-                </option>
-              ))}
-            </select>
+              onChange={(v) => setBack(v as AquaStage)}
+              options={backOptions.map((s) => ({ value: s, label: STAGE_LABEL[s] }))}
+              className="min-w-48 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 hover:border-brand-400"
+            />
             <button
               type="button"
               disabled={pending || !back}
@@ -627,13 +622,13 @@ export function IncomeForm({
         {!capital && (
         <label className={labelClass}>
           Label alokasi target
-          <select value={label} onChange={(e) => setLabel(e.target.value)} className={inputClass}>
-            {labels.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            ariaLabel="Label alokasi target"
+            value={label}
+            onChange={setLabel}
+            options={labels.map((l) => ({ value: l, label: l }))}
+            className={inputClass}
+          />
         </label>
         )}
       </div>

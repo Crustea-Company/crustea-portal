@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import FormattedNumberInput from "@/components/FormattedNumberInput";
+import SearchableSelect from "@/components/SearchableSelect";
 import { DEPT_ORDER, type KpiItem } from "@/lib/kpi";
 import { deleteKpiItem, saveKpiItem, type KpiInput } from "./actions";
 
@@ -98,14 +100,17 @@ export default function KpiItemForm({
       <div className="flex flex-col gap-3">
         <p className="text-xs font-semibold text-brand-900">1. Objective & uraian KPI</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[8rem_11rem_1fr]">
-          <label className={labelClass}>
-            Departemen
-            <select value={f.dept_code} onChange={(e) => set({ dept_code: e.target.value })} className={inputClass}>
-              {DEPT_ORDER.filter((d) => options.depts.includes(d)).map((d) => (
-                <option key={d}>{d}</option>
-              ))}
-            </select>
-          </label>
+          <div className={labelClass}>
+            <span>Departemen</span>
+            <SearchableSelect
+              ariaLabel="Departemen"
+              searchable={false}
+              value={f.dept_code}
+              onChange={(v) => set({ dept_code: v })}
+              className={inputClass}
+              options={DEPT_ORDER.filter((d) => options.depts.includes(d)).map((d) => ({ value: d, label: d }))}
+            />
+          </div>
           <label className={labelClass}>
             <span>
               Kode objective <span className={hint}>(mis. BDS-A.1)</span>
@@ -151,37 +156,32 @@ export default function KpiItemForm({
       <div className="flex flex-col gap-3 border-t border-brand-200/60 pt-3">
         <p className="text-xs font-semibold text-brand-900">2. Penanggung jawab (PIC) & target</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className={labelClass}>
-            PIC
-            <select
+          <div className={labelClass}>
+            <span>PIC</span>
+            <SearchableSelect
+              ariaLabel="PIC"
+              placeholder="Pilih PIC"
+              searchPlaceholder="Cari PIC…"
               value={f.pic_type === "department" ? "__dept" : f.pic_id}
-              onChange={(e) =>
-                e.target.value === "__dept" ? set({ pic_type: "department", pic_id: "" }) : set({ pic_type: "person", pic_id: e.target.value })
+              onChange={(v) =>
+                v === "__dept" ? set({ pic_type: "department", pic_id: "" }) : set({ pic_type: "person", pic_id: v })
               }
               className={inputClass}
-            >
-              <option value="" disabled>
-                Pilih PIC
-              </option>
-              <option value="__dept">Departemen {f.dept_code} (semua anggota)</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name}
-                  {p.dept_code ? ` (${p.dept_code})` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+              options={[
+                { value: "__dept", label: `Departemen ${f.dept_code} (semua anggota)` },
+                ...people.map((p) => ({ value: p.id, label: `${p.full_name}${p.dept_code ? ` (${p.dept_code})` : ""}` })),
+              ]}
+            />
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <label className={labelClass}>
               Target angka
-              <input
-                type="number"
-                step="any"
-                min={0}
+              <FormattedNumberInput
+                allowDecimal
+                ariaLabel="Target angka"
                 value={f.target_value ?? ""}
                 placeholder="opsional"
-                onChange={(e) => set({ target_value: e.target.value === "" ? null : Number(e.target.value) })}
+                onChange={(v) => set({ target_value: v === "" ? null : Number(v) })}
                 className={inputClass}
               />
             </label>
@@ -190,13 +190,20 @@ export default function KpiItemForm({
               <input value={f.target_unit} onChange={(e) => set({ target_unit: e.target.value })} placeholder="mis. lead, unit, Rp" className={inputClass} />
             </label>
           </div>
-          <label className={labelClass}>
-            Periode target
-            <select value={f.target_period} onChange={(e) => set({ target_period: e.target.value as KpiInput["target_period"] })} className={inputClass}>
-              <option value="">Tidak ditentukan</option>
-              <option value="quarter">Per kuartal</option>
-            </select>
-          </label>
+          <div className={labelClass}>
+            <span>Periode target</span>
+            <SearchableSelect
+              ariaLabel="Periode target"
+              searchable={false}
+              value={f.target_period}
+              onChange={(v) => set({ target_period: v as KpiInput["target_period"] })}
+              className={inputClass}
+              options={[
+                { value: "", label: "Tidak ditentukan" },
+                { value: "quarter", label: "Per kuartal" },
+              ]}
+            />
+          </div>
           <label className={labelClass}>
             <span>
               Minggu target <span className={hint}>(mis. 9-W1;9-W2)</span>
@@ -210,32 +217,42 @@ export default function KpiItemForm({
       <div className="flex flex-col gap-3 border-t border-brand-200/60 pt-3">
         <p className="text-xs font-semibold text-brand-900">3. Tautan proyek / program &amp; realisasi otomatis (opsional)</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className={labelClass}>
-            Proyek / Program terkait
-            <select value={f.program_id} onChange={(e) => set({ program_id: e.target.value })} className={inputClass}>
-              <option value="">Tanpa proyek / program</option>
-              {options.programs.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-              {f.program_id && !options.programs.some((p) => p.id === f.program_id) && <option value={f.program_id}>Proyek saat ini</option>}
-            </select>
-          </label>
-          <label className={labelClass}>
+          <div className={labelClass}>
+            <span>Proyek / Program terkait</span>
+            <SearchableSelect
+              ariaLabel="Proyek / Program terkait"
+              searchPlaceholder="Cari proyek / program…"
+              value={f.program_id}
+              onChange={(v) => set({ program_id: v })}
+              className={inputClass}
+              options={[
+                { value: "", label: "Tanpa proyek / program" },
+                ...options.programs.map((p) => ({ value: p.id, label: p.name })),
+                ...(f.program_id && !options.programs.some((p) => p.id === f.program_id)
+                  ? [{ value: f.program_id, label: "Proyek saat ini" }]
+                  : []),
+              ]}
+            />
+          </div>
+          <div className={labelClass}>
             <span>
               Ambil angka otomatis dari Target kuartal <span className={hint}>(untuk KPI pendapatan)</span>
             </span>
-            <select value={f.alloc_label} onChange={(e) => set({ alloc_label: e.target.value })} className={inputClass}>
-              <option value="">Diisi manual oleh PIC</option>
-              {options.allocLabels.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-              {f.alloc_label && !options.allocLabels.includes(f.alloc_label) && <option value={f.alloc_label}>{f.alloc_label}</option>}
-            </select>
-          </label>
+            <SearchableSelect
+              ariaLabel="Alokasi target kuartal"
+              searchPlaceholder="Cari sumber target…"
+              value={f.alloc_label}
+              onChange={(v) => set({ alloc_label: v })}
+              className={inputClass}
+              options={[
+                { value: "", label: "Diisi manual oleh PIC" },
+                ...options.allocLabels.map((l) => ({ value: l, label: l })),
+                ...(f.alloc_label && !options.allocLabels.includes(f.alloc_label)
+                  ? [{ value: f.alloc_label, label: f.alloc_label }]
+                  : []),
+              ]}
+            />
+          </div>
         </div>
       </div>
 

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import { CATEGORY_LABEL, TARGET_LABEL, type FeedbackCategory, type FeedbackTarget } from "@/lib/feedback";
 import { submitFeedback } from "../actions";
 
@@ -67,43 +68,55 @@ export default function FeedbackForm({
       </fieldset>
 
       {targetKind === "person" && (
-        <label className={labelClass}>
-          Karyawan
-          <select value={targetEmployee} onChange={(e) => setTargetEmployee(e.target.value)} className={inputClass}>
-            <option value="">— Pilih karyawan —</option>
-            {employees.map((emp) => (
-              <option key={emp.id} value={emp.id}>
-                {emp.full_name}
-                {emp.dept_code ? ` (${emp.dept_code})` : ""}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className={labelClass}>
+          <span>Karyawan</span>
+          <SearchableSelect
+            value={targetEmployee}
+            onChange={setTargetEmployee}
+            ariaLabel="Karyawan"
+            searchPlaceholder="Cari karyawan…"
+            className={inputClass}
+            options={[
+              { value: "", label: "— Pilih karyawan —" },
+              ...employees.map((emp) => ({
+                value: emp.id,
+                label: `${emp.full_name}${emp.dept_code ? ` (${emp.dept_code})` : ""}`,
+              })),
+            ]}
+          />
+        </div>
       )}
       {targetKind === "dept" && (
-        <label className={labelClass}>
-          Departemen
-          <select value={targetDept} onChange={(e) => setTargetDept(e.target.value)} className={inputClass}>
-            <option value="">— Pilih departemen —</option>
-            {departments.map((d) => (
-              <option key={d.code} value={d.code}>
-                {d.code} · {d.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className={labelClass}>
+          <span>Departemen</span>
+          <SearchableSelect
+            value={targetDept}
+            onChange={setTargetDept}
+            ariaLabel="Departemen"
+            searchPlaceholder="Cari departemen…"
+            className={inputClass}
+            options={[
+              { value: "", label: "— Pilih departemen —" },
+              ...departments.map((d) => ({ value: d.code, label: `${d.code} · ${d.name}` })),
+            ]}
+          />
+        </div>
       )}
 
-      <label className={labelClass}>
-        Kategori
-        <select value={category} onChange={(e) => setCategory(e.target.value as FeedbackCategory)} className={inputClass}>
-          {(Object.keys(CATEGORY_LABEL) as FeedbackCategory[]).map((c) => (
-            <option key={c} value={c}>
-              {CATEGORY_LABEL[c]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className={labelClass}>
+        <span>Kategori</span>
+        <SearchableSelect
+          value={category}
+          onChange={(v) => setCategory(v as FeedbackCategory)}
+          searchable={false}
+          ariaLabel="Kategori"
+          className={inputClass}
+          options={(Object.keys(CATEGORY_LABEL) as FeedbackCategory[]).map((c) => ({
+            value: c,
+            label: CATEGORY_LABEL[c],
+          }))}
+        />
+      </div>
 
       <label className={labelClass}>
         Judul singkat

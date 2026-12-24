@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { OTHER_CATEGORIES, PIPELINE_PROJECT_TYPES, TYPE_LABEL, isSimpleType, type ProjectType } from "@/lib/aquaculture";
 import { downloadProjectTemplate, readProjectFile } from "@/lib/project-xlsx";
@@ -190,13 +191,14 @@ export default function ProjectForm({
       </div>
       <label className={labelClass}>
         PIC proyek
-        <select value={form.pic_id} onChange={(e) => set({ pic_id: e.target.value })} className={inputClass}>
-          {people.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.full_name}
-            </option>
-          ))}
-        </select>
+        <SearchableSelect
+          ariaLabel="PIC proyek"
+          searchPlaceholder="Cari nama PIC…"
+          value={form.pic_id}
+          onChange={(v) => set({ pic_id: v })}
+          options={people.map((p) => ({ value: p.id, label: p.full_name }))}
+          className={inputClass}
+        />
       </label>
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
