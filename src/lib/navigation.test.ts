@@ -78,18 +78,15 @@ describe("deteksi halaman aktif & accordion", () => {
 
     expect(gabungan.children!.map((c) => c.label)).toEqual([
       "Ruang kerja & proyek",
-      "Semua tugas",
       "Riwayat tugas",
       "Tanggung jawab",
     ]);
     expect(isChildActive(gabungan.children![0], gabungan.children!, "/projects", emptyParams)).toBe(true);
     expect(isChildActive(gabungan.children![0], gabungan.children!, "/projects/abc", emptyParams)).toBe(true);
     expect(isChildActive(gabungan.children![0], gabungan.children!, "/projects/dashboard", emptyParams)).toBe(true);
-    expect(isChildActive(gabungan.children![0], gabungan.children!, "/projects", new URLSearchParams("tab=tasks"))).toBe(false);
-    expect(isChildActive(gabungan.children![1], gabungan.children!, "/projects", new URLSearchParams("tab=tasks"))).toBe(true);
-    expect(isChildActive(gabungan.children![1], gabungan.children!, "/tugas/riwayat", emptyParams)).toBe(false);
-    expect(isChildActive(gabungan.children![2], gabungan.children!, "/tugas/riwayat", emptyParams)).toBe(true);
-    expect(isChildActive(gabungan.children![3], gabungan.children!, "/tanggung-jawab", emptyParams)).toBe(true);
+    expect(isChildActive(gabungan.children![0], gabungan.children!, "/projects", new URLSearchParams("tab=tasks"))).toBe(true);
+    expect(isChildActive(gabungan.children![1], gabungan.children!, "/tugas/riwayat", emptyParams)).toBe(true);
+    expect(isChildActive(gabungan.children![2], gabungan.children!, "/tanggung-jawab", emptyParams)).toBe(true);
 
     const bisnis = sections.find((s) => s.id === "bisnis-kinerja")!;
     const penjualan = bisnis.items.find((i) => i.id === "penjualan")!;
