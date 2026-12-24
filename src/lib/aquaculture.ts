@@ -4,12 +4,14 @@
 
 type Me = { id: string; dept_code: string | null; app_role: string };
 
-// ---------- Proyek ----------
+// ---------- Proyek & Ruang Kerja ----------
 
-export const PROJECT_TYPES = ["aquagrowth", "mini_ras", "workshop", "training", "grant", "csr", "other"] as const;
+export const PROJECT_TYPES = ["workspace", "aquagrowth", "mini_ras", "workshop", "training", "grant", "csr", "other"] as const;
+export const PIPELINE_PROJECT_TYPES = ["aquagrowth", "mini_ras", "workshop", "training", "grant", "csr", "other"] as const;
 export type ProjectType = (typeof PROJECT_TYPES)[number];
 
 export const TYPE_LABEL: Record<ProjectType, string> = {
+  workspace: "Ruang Kerja / Program",
   aquagrowth: "Aquagrowth",
   mini_ras: "Mini RAS",
   workshop: "Workshop",
@@ -19,11 +21,93 @@ export const TYPE_LABEL: Record<ProjectType, string> = {
   other: "Proyek lain",
 };
 
-// Saran kategori Proyek lain (boleh diketik bebas).
-export const OTHER_CATEGORIES = ["Aquatour", "Webinar", "Smallholder", "Event P4G"];
+export const TYPE_SHORT: Record<ProjectType, string> = {
+  workspace: "Program",
+  aquagrowth: "AQ",
+  mini_ras: "RAS",
+  workshop: "WS",
+  training: "Latih",
+  grant: "Grant",
+  csr: "CSR",
+  other: "Proyek",
+};
 
-// Grant, CSR (migrasi 024) dan Proyek lain (027): tanpa kelayakan finansial/RAB dan kontrak; alur sendiri (stagesOf).
-export const isSimpleType = (t: ProjectType) => t === "grant" || t === "csr" || t === "other";
+// Warna default per departemen saat membuat ruang kerja baru (tetap bebas diganti pengguna).
+export const DEPT_DEFAULT_COLOR: Record<string, ProjectColor> = {
+  AQ: "brand",
+  BDS: "blue",
+  DM: "pink",
+  TO: "orange",
+  FA: "amber",
+  CA: "purple",
+  MGT: "slate",
+};
+
+export const PROJECT_COLORS = ["brand", "blue", "purple", "amber", "pink", "orange", "red", "slate"] as const;
+export type ProjectColor = (typeof PROJECT_COLORS)[number];
+
+export const PROJECT_COLOR_LABEL: Record<ProjectColor, string> = {
+  brand: "Hijau Crustea",
+  blue: "Biru",
+  purple: "Ungu",
+  amber: "Kuning",
+  pink: "Merah Muda",
+  orange: "Oranye",
+  red: "Merah",
+  slate: "Abu-abu",
+};
+
+export const PROJECT_COLOR_DOT: Record<ProjectColor, string> = {
+  brand: "bg-brand-600",
+  blue: "bg-sky-500",
+  purple: "bg-violet-500",
+  amber: "bg-amber-500",
+  pink: "bg-pink-500",
+  orange: "bg-orange-500",
+  red: "bg-red-500",
+  slate: "bg-slate-400",
+};
+
+export const PROJECT_COLOR_BADGE: Record<ProjectColor, string> = {
+  brand: "bg-brand-50 text-brand-800 border-brand-200",
+  blue: "bg-sky-50 text-sky-800 border-sky-200",
+  purple: "bg-violet-50 text-violet-800 border-violet-200",
+  amber: "bg-amber-50 text-amber-800 border-amber-200",
+  pink: "bg-pink-50 text-pink-800 border-pink-200",
+  orange: "bg-orange-50 text-orange-800 border-orange-200",
+  red: "bg-red-50 text-red-700 border-red-200",
+  slate: "bg-slate-100 text-slate-700 border-slate-200",
+};
+
+export const PROJECT_PRIORITY_LABEL: Record<number, string> = { 1: "Tinggi", 2: "Sedang", 3: "Rendah" };
+export const PROJECT_PRIORITY_STYLE: Record<number, string> = {
+  1: "bg-red-100 text-red-700",
+  2: "bg-amber-100 text-amber-800",
+  3: "bg-slate-100 text-slate-700",
+};
+
+export const PROJECT_HEALTH_LABEL = {
+  on_track: "Sesuai jadwal",
+  at_risk: "Berisiko",
+  off_track: "Terlambat",
+} as const;
+export type ProjectHealth = keyof typeof PROJECT_HEALTH_LABEL;
+export const PROJECT_HEALTH_STYLE: Record<ProjectHealth, string> = {
+  on_track: "bg-brand-100 text-brand-800",
+  at_risk: "bg-amber-100 text-amber-800",
+  off_track: "bg-red-100 text-red-700",
+};
+
+// Saran kategori Proyek lain (boleh diketik bebas).
+export const OTHER_CATEGORIES = ["Aquatour", "Webinar", "Smallholder", "Event P4G", "Krasty Food"];
+
+// Ruang Kerja / Program (migrasi 119): ruang kolaborasi ringan fokus tugas, milestone & laporan status.
+export const isWorkspaceType = (t: ProjectType) => t === "workspace";
+
+// Workspace, Grant, CSR (migrasi 024) dan Proyek lain (027): tanpa kelayakan finansial/RAB dan kontrak; alur sendiri (stagesOf).
+export const isSimpleType = (t: ProjectType) => t === "workspace" || t === "grant" || t === "csr" || t === "other";
+
+export const WORKSPACE_STAGES = ["planned", "execution", "on_hold", "completed"] as const;
 
 export const AQUA_STAGES = [
   "opportunity",
@@ -43,12 +127,20 @@ export const GRANT_STAGES = ["opportunity", "proposal", "submitted", "execution"
 // Proyek lain: tanpa "Proposal diajukan" (sama dengan simple_stages() di database).
 export const OTHER_STAGES = ["opportunity", "proposal", "execution", "reporting", "completed"] as const;
 
-export type AquaStage = (typeof AQUA_STAGES)[number] | (typeof GRANT_STAGES)[number] | "cancelled";
+export type AquaStage = (typeof WORKSPACE_STAGES)[number] | (typeof AQUA_STAGES)[number] | (typeof GRANT_STAGES)[number] | "cancelled";
 
 export const stagesOf = (t: ProjectType): readonly AquaStage[] =>
-  t === "other" ? OTHER_STAGES : isSimpleType(t) ? GRANT_STAGES : AQUA_STAGES.filter((s) => s !== "harvest" || t === "aquagrowth" || t === "mini_ras");
+  t === "workspace"
+    ? WORKSPACE_STAGES
+    : t === "other"
+      ? OTHER_STAGES
+      : isSimpleType(t)
+        ? GRANT_STAGES
+        : AQUA_STAGES.filter((s) => s !== "harvest" || t === "aquagrowth" || t === "mini_ras");
 
 export const STAGE_LABEL: Record<AquaStage, string> = {
+  planned: "Direncanakan",
+  on_hold: "Ditunda",
   opportunity: "Identifikasi peluang",
   plan: "Kelayakan & RAB",
   fa_review: "Review F&A",
@@ -66,8 +158,23 @@ export const STAGE_LABEL: Record<AquaStage, string> = {
   reporting: "Laporan & pertanggungjawaban",
 };
 
+export const WORKSPACE_STAGE_LABEL: Record<string, string> = {
+  planned: "Direncanakan",
+  execution: "Berjalan",
+  on_hold: "Ditunda",
+  completed: "Selesai",
+  cancelled: "Batal",
+};
+
+export function stageLabelFor(type: ProjectType, stage: AquaStage): string {
+  if (type === "workspace" && stage in WORKSPACE_STAGE_LABEL) return WORKSPACE_STAGE_LABEL[stage];
+  return STAGE_LABEL[stage] ?? stage;
+}
+
 // Penjelasan singkat tiap tahap dari SOP Aquaculture.
 export const STAGE_HINT: Partial<Record<AquaStage, string>> = {
+  planned: "Ruang kerja sedang direncanakan; susun anggota tim, milestone, dan daftar tugas awal.",
+  on_hold: "Ruang kerja ditunda sementara.",
   opportunity: "Lengkapi data peluang, lalu susun paket kelayakan finansial & RAB.",
   plan: "Susun RAB + kelayakan finansial, lalu kirim ke F&A.",
   fa_review: "Review F&A (catatan lintas tim TechOps/DM boleh ditambahkan di paket).",
@@ -84,6 +191,8 @@ export const STAGE_HINT: Partial<Record<AquaStage, string>> = {
 };
 
 export const STAGE_STYLE: Record<AquaStage, string> = {
+  planned: "bg-slate-100 text-slate-700",
+  on_hold: "bg-violet-100 text-violet-800",
   opportunity: "bg-slate-100 text-slate-700",
   plan: "bg-amber-100 text-amber-800",
   fa_review: "bg-violet-100 text-violet-800",
@@ -106,18 +215,44 @@ export const PLAN_STAGES: AquaStage[] = ["plan", "fa_review", "ceo_review"];
 
 // Urutan gabungan semua alur (untuk perbandingan "sudah melewati tahap X").
 export const STAGE_ORDER: readonly AquaStage[] = [
-  "opportunity", "proposal", "submitted", "plan", "fa_review", "ceo_review", "approved", "negotiation",
-  "contract", "signed", "execution", "reporting", "harvest", "completed",
+  "planned", "opportunity", "proposal", "submitted", "plan", "fa_review", "ceo_review", "approved", "negotiation",
+  "contract", "signed", "execution", "on_hold", "reporting", "harvest", "completed",
 ];
 export const stageRank = (s: AquaStage) => STAGE_ORDER.indexOf(s);
 
 export type Investor = { name: string; capital: number; percent: number };
+
+export type ProjectMember = {
+  employee_id: string;
+  role: string | null;
+  is_lead: boolean;
+  employee: { full_name: string; dept_code?: string | null } | null;
+};
+
+export type ProjectMilestone = {
+  id: number;
+  title: string;
+  due_date: string | null;
+  pic_id: string | null;
+  done_at: string | null;
+  pic: { full_name: string } | null;
+};
+
+export type ProjectUpdate = {
+  id: number;
+  project_id: string;
+  health: ProjectHealth;
+  body: string;
+  created_at: string;
+  author: { full_name: string } | null;
+};
 
 export type AquaProject = {
   id: string;
   number: string;
   type: ProjectType;
   name: string;
+  dept_code?: string | null; // Folder departemen di sidebar (null = Lintas Divisi)
   location: string | null;
   partner: string | null;
   contact: string | null;
@@ -125,6 +260,8 @@ export type AquaProject = {
   description: string | null;
   estimated_value: number;
   estimated_start: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
   pic_id: string;
   stage: AquaStage;
   stage_since: string;
@@ -135,13 +272,24 @@ export type AquaProject = {
   contract_value: number | null;
   cancel_reason: string | null;
   category: string | null; // Proyek lain: Aquatour, Webinar, Smallholder, dll.
+  priority?: number; // 1 Tinggi, 2 Sedang, 3 Rendah
+  sort_order?: number;
+  health?: ProjectHealth;
+  color?: ProjectColor;
   created_at: string;
   updated_at?: string;
   pic?: { full_name: string } | null;
+  project_members?: ProjectMember[];
+  project_milestones?: ProjectMilestone[];
 };
 
 export const PROJECT_COLUMNS =
-  "id, number, type, name, location, partner, contact, source, description, estimated_value, estimated_start, pic_id, stage, stage_since, plan_id, investors, contract_number, contract_signed_on, contract_value, cancel_reason, category, created_at, updated_at, pic:employees!aqua_projects_pic_id_fkey(full_name)";
+  "id, number, type, name, dept_code, location, partner, contact, source, description, estimated_value, estimated_start, start_date, end_date, pic_id, stage, stage_since, plan_id, investors, contract_number, contract_signed_on, contract_value, cancel_reason, category, priority, sort_order, health, color, created_at, updated_at, pic:employees!aqua_projects_pic_id_fkey(full_name)";
+
+export const WORKSPACE_PROJECT_COLUMNS =
+  `${PROJECT_COLUMNS}, ` +
+  "project_members(employee_id, role, is_lead, employee:employees(full_name, dept_code)), " +
+  "project_milestones(id, title, due_date, pic_id, done_at, pic:employees!project_milestones_pic_id_fkey(full_name))";
 
 // Sama dengan is_aqua_editor() di database: departemen AQ, admin, CEO.
 export function isAquaEditor(me: Me): boolean {
@@ -151,6 +299,66 @@ export function isAquaEditor(me: Me): boolean {
 // Sama dengan is_aqua_manager(): head AQ, admin, CEO.
 export function isAquaManager(me: Me): boolean {
   return (me.app_role === "head" && me.dept_code === "AQ") || me.app_role === "admin" || me.app_role === "ceo";
+}
+
+// Hak buat proyek / ruang kerja baru (migrasi 119):
+// Semua karyawan aktif boleh membuat di departemennya sendiri; Head juga boleh Lintas Divisi; Admin/CEO/AQ boleh semua.
+export function canCreateProjectInDept(deptCode: string | null, me: Me): boolean {
+  if (me.app_role === "admin" || me.app_role === "ceo" || me.dept_code === "AQ") return true;
+  if (me.app_role === "head") return deptCode === null || deptCode === me.dept_code;
+  return deptCode !== null && deptCode === me.dept_code;
+}
+
+export function isProjectMember(
+  p: Pick<AquaProject, "pic_id" | "project_members">,
+  me: Pick<Me, "id">,
+): boolean {
+  if (p.pic_id === me.id) return true;
+  return (p.project_members ?? []).some((m) => m.employee_id === me.id);
+}
+
+export function isProjectLead(
+  p: Pick<AquaProject, "pic_id" | "project_members">,
+  me: Pick<Me, "id">,
+): boolean {
+  if (p.pic_id === me.id) return true;
+  return (p.project_members ?? []).some((m) => m.employee_id === me.id && m.is_lead);
+}
+
+// Sama dengan can_manage_project() di migrasi 119.
+export function canManageProject(
+  p: Pick<AquaProject, "pic_id" | "dept_code" | "type" | "project_members">,
+  me: Me,
+): boolean {
+  if (me.app_role === "admin" || me.app_role === "ceo") return true;
+  if (isProjectLead(p, me)) return true;
+  if (me.app_role === "head" && p.dept_code && p.dept_code === me.dept_code) return true;
+  if (me.dept_code === "AQ" && ["aquagrowth", "mini_ras", "workshop", "training"].includes(p.type)) return true;
+  return false;
+}
+
+// Sama dengan can_prioritize_project() di migrasi 119.
+export function canPrioritizeProject(deptCode: string | null | undefined, me: Me): boolean {
+  if (me.app_role === "admin" || me.app_role === "ceo") return true;
+  if (me.app_role === "head" && ["TO", "BDS"].includes(me.dept_code ?? "")) return true;
+  if (me.app_role === "head" && deptCode && deptCode === me.dept_code) return true;
+  return false;
+}
+
+export function sortProjectsByPriority<T extends Pick<AquaProject, "priority" | "sort_order" | "name">>(list: T[]): T[] {
+  return [...list].sort(
+    (a, b) => (a.priority ?? 2) - (b.priority ?? 2) || (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name, "id"),
+  );
+}
+
+export function projectMembersPayload(
+  members: { employee_id: string; role: string; is_lead: boolean }[],
+): { employee_id: string; role: string | null; is_lead: boolean }[] {
+  return [...new Map(members.map((m) => [m.employee_id, m])).values()].map((m) => ({
+    employee_id: m.employee_id,
+    role: m.role.trim() || null,
+    is_lead: m.is_lead,
+  }));
 }
 
 // Label alokasi bawaan dana masuk (target_sources.alloc_label "Aquagrowth Project").

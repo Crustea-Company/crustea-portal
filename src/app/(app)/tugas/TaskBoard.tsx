@@ -106,6 +106,8 @@ type Props = {
   departments: { code: string; name: string }[];
   sprints: Sprint[];
   programs: { id: string; name: string }[];
+  memberProjectIds?: string[];
+  leadProjectIds?: string[];
   kpis?: KpiChoice[];
   workstreams?: TaskWorkstream[];
   workstreamMigrationReady?: boolean;
@@ -174,6 +176,8 @@ function initials(full: string): string {
 
 export default function TaskBoard(props: Props) {
   const { departments, programs, kpis = [], me, today, employees } = props;
+  const memberProjectSet = useMemo(() => new Set(props.memberProjectIds ?? []), [props.memberProjectIds]);
+  const leadProjectSet = useMemo(() => new Set(props.leadProjectIds ?? []), [props.leadProjectIds]);
   const router = useRouter();
 
   const [tasks, setTasks] = useState<Task[]>(props.tasks);
@@ -495,8 +499,8 @@ export default function TaskBoard(props: Props) {
         !filters.program
           ? true
           : filters.program === "__tanpa__"
-            ? !t.program_id
-            : t.program_id === filters.program,
+            ? !(t.project_id ?? t.program_id)
+            : (t.project_id ?? t.program_id) === filters.program,
       )
       .filter((t) => !filters.overdue || isOverdue(t, today))
       .filter((t) => !filters.priorityOnly || t.is_priority)
@@ -665,15 +669,15 @@ export default function TaskBoard(props: Props) {
         .map((p) => ({
           key: `prog:${p.id}`,
           label: p.name,
-          tasks: visible.filter((t) => t.program_id === p.id),
+          tasks: visible.filter((t) => (t.project_id ?? t.program_id) === p.id),
           preset: { isNew: true as const, deptCode: quickDeptCode, programId: p.id },
         }))
         .filter((g) => g.tasks.length > 0);
-      const noProg = visible.filter((t) => !t.program_id);
+      const noProg = visible.filter((t) => !(t.project_id ?? t.program_id));
       if (noProg.length > 0) {
         sections.push({
           key: "prog:__tanpa__",
-          label: "Tanpa program",
+          label: "Tanpa proyek / program",
           tasks: noProg,
           preset: { isNew: true, deptCode: quickDeptCode, programId: null },
         });
@@ -751,15 +755,15 @@ export default function TaskBoard(props: Props) {
         .map((p) => ({
           key: `lane-prog:${p.id}`,
           label: p.name,
-          tasks: visible.filter((t) => t.program_id === p.id),
+          tasks: visible.filter((t) => (t.project_id ?? t.program_id) === p.id),
           preset: { isNew: true as const, deptCode: quickDeptCode, programId: p.id },
         }))
         .filter((g) => g.tasks.length > 0);
-      const noProg = visible.filter((t) => !t.program_id);
+      const noProg = visible.filter((t) => !(t.project_id ?? t.program_id));
       if (noProg.length > 0) {
         lanes.push({
           key: "lane-prog:__tanpa__",
-          label: "Tanpa program",
+          label: "Tanpa proyek / program",
           tasks: noProg,
           preset: { isNew: true, deptCode: quickDeptCode, programId: null },
         });
@@ -843,7 +847,7 @@ export default function TaskBoard(props: Props) {
   }, [allWorkstreamColumns, hideEmptyWsCols, nonEmptyWsColCount, filters.workstream]);
 
   const handleDragStart = (task: Task, e: React.DragEvent) => {
-    if (!canEditTask(task, me)) return;
+    if (!canEditTask(task, me, memberProjectSet)) return;
     setDragTaskId(task.id);
     e.dataTransfer.setData("text/plain", task.id);
     e.dataTransfer.effectAllowed = "move";
@@ -861,7 +865,7 @@ export default function TaskBoard(props: Props) {
     setDragOverKey(null);
     if (!id) return;
     const task = tasks.find((t) => t.id === id);
-    if (!task || !canEditTask(task, me)) return;
+    if (!task || !canEditTask(task, me, memberProjectSet)) return;
     if (task.status !== targetStatus) changeStatus(task, targetStatus);
     if (targetWorkstream !== undefined && workstreamKey(task.workstream) !== workstreamKey(targetWorkstream)) {
       changeWorkstream(task, targetWorkstream);
@@ -875,7 +879,7 @@ export default function TaskBoard(props: Props) {
     setDragOverKey(null);
     if (!id) return;
     const task = tasks.find((t) => t.id === id);
-    if (!task || !canEditTask(task, me)) return;
+    if (!task || !canEditTask(task, me, memberProjectSet)) return;
     changeWorkstream(task, targetWorkstream);
   };
 
@@ -900,7 +904,7 @@ export default function TaskBoard(props: Props) {
       else next.add(id);
       return next;
     });
-  const selectableVisible = visible.filter((t) => canEditTask(t, me));
+  const selectableVisible = visible.filter((t) => canEditTask(t, me, memberProjectSet));
   const selectedTasks = tasks.filter((t) => selected.has(t.id));
 
   const detailTask = detailTaskId ? (tasks.find((t) => t.id === detailTaskId) ?? null) : null;
@@ -1262,13 +1266,13 @@ export default function TaskBoard(props: Props) {
                 onChange={(e) => set("program", e.target.value)}
                 className={control}
               >
-                <option value="">Semua program</option>
+                <option value="">Semua proyek / program</option>
                 {programs.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
                 ))}
-                <option value="__tanpa__">Tanpa program</option>
+                <option value="__tanpa__">Tanpa proyek / program</option>
               </select>
 
               {filters.view === "list" && (
@@ -1283,7 +1287,7 @@ export default function TaskBoard(props: Props) {
                 >
                   <option value="dept">Kelompok: Departemen</option>
                   <option value="kpi">Kelompok: KPI</option>
-                  <option value="program">Kelompok: Program</option>
+                  <option value="program">Kelompok: Proyek / Program</option>
                   <option value="status">Kelompok: Status</option>
                   <option value="workstream">Kelompok: Workstream</option>
                   <option value="none">Tanpa kelompok</option>
@@ -1302,7 +1306,7 @@ export default function TaskBoard(props: Props) {
                 >
                   <option value="none">Sekat: Tanpa sekat</option>
                   <option value="dept">Sekat: Departemen</option>
-                  <option value="program">Sekat: Program</option>
+                  <option value="program">Sekat: Proyek / Program</option>
                   <option value="workstream">Sekat: Workstream</option>
                 </select>
               )}
@@ -1493,6 +1497,7 @@ export default function TaskBoard(props: Props) {
                       <TaskListRow
                         key={t.id}
                         task={t}
+                        memberProjectIds={memberProjectSet}
                         wsMeta={wsMetaOf(t)}
                         recurrenceBadge={recurrenceBadgeOf(t)}
                         hideWorkstreamBadge={groupBy === "workstream"}
@@ -1623,10 +1628,11 @@ export default function TaskBoard(props: Props) {
                       <KanbanCard
                         key={t.id}
                         task={t}
+                        memberProjectIds={memberProjectSet}
                         wsMeta={wsMetaOf(t)}
                         recurrenceBadge={recurrenceBadgeOf(t)}
                         hideWorkstreamBadge
-                        draggable={canEditTask(t, me)}
+                        draggable={canEditTask(t, me, memberProjectSet)}
                         dragging={dragTaskId === t.id}
                         onDragStart={(e) => handleDragStart(t, e)}
                         onDragEnd={handleDragEnd}
@@ -1767,10 +1773,11 @@ export default function TaskBoard(props: Props) {
                               <KanbanCard
                                 key={t.id}
                                 task={t}
+                                memberProjectIds={memberProjectSet}
                                 wsMeta={wsMetaOf(t)}
                                 recurrenceBadge={recurrenceBadgeOf(t)}
                                 hideWorkstreamBadge={kanbanSwimlane === "workstream"}
-                                draggable={canEditTask(t, me)}
+                                draggable={canEditTask(t, me, memberProjectSet)}
                                 dragging={dragTaskId === t.id}
                                 onDragStart={(e) => handleDragStart(t, e)}
                                 onDragEnd={handleDragEnd}
@@ -1838,6 +1845,7 @@ export default function TaskBoard(props: Props) {
               <KanbanCard
                 key={t.id}
                 task={t}
+                memberProjectIds={memberProjectSet}
                 wsMeta={wsMetaOf(t)}
                 recurrenceBadge={recurrenceBadgeOf(t)}
                 notesCount={(notesByTask.get(t.id) ?? []).length}
@@ -1871,6 +1879,8 @@ export default function TaskBoard(props: Props) {
           logSummary={logsByTask.get(detailTask.id)}
           today={today}
           me={me}
+          memberProjectIds={memberProjectSet}
+          leadProjectIds={leadProjectSet}
           employees={employees}
           departments={departments}
           nameOf={nameOf}
@@ -2099,7 +2109,7 @@ export default function TaskBoard(props: Props) {
       {selectMode && (
         <BulkBar
           selectedIds={[...selected]}
-          deletableIds={selectedTasks.filter((t) => canDeleteTask(t, me)).map((t) => t.id)}
+          deletableIds={selectedTasks.filter((t) => canDeleteTask(t, me, leadProjectSet)).map((t) => t.id)}
           visibleCount={selectableVisible.length}
           onSelectAll={() => setSelected(new Set(selectableVisible.map((t) => t.id)))}
           onClear={() => setSelected(new Set())}
@@ -2126,6 +2136,7 @@ export default function TaskBoard(props: Props) {
 
 function TaskListRow({
   task,
+  memberProjectIds,
   wsMeta,
   recurrenceBadge,
   hideWorkstreamBadge = false,
@@ -2148,6 +2159,7 @@ function TaskListRow({
   onTimerClick,
 }: {
   task: Task;
+  memberProjectIds?: Set<string>;
   wsMeta?: TaskWorkstream | null;
   recurrenceBadge?: string | null;
   hideWorkstreamBadge?: boolean;
@@ -2170,7 +2182,7 @@ function TaskListRow({
   onTimerClick: () => void;
 }) {
   const overdue = isOverdue(task, today);
-  const editable = canEditTask(task, me);
+  const editable = canEditTask(task, me, memberProjectIds);
   const pics = task.task_people.filter((p) => p.role === "pic").map((p) => nameOf(p.employee_id));
   const loggedText = formatCompactMinutes(logSummary?.totalMinutes ?? 0);
   const cl = checklistProgress(task.checklist);
@@ -2367,6 +2379,7 @@ function TaskListRow({
 
 function KanbanCard({
   task,
+  memberProjectIds,
   wsMeta,
   recurrenceBadge,
   hideWorkstreamBadge = false,
@@ -2391,6 +2404,7 @@ function KanbanCard({
   onTimerClick,
 }: {
   task: Task;
+  memberProjectIds?: Set<string>;
   wsMeta?: TaskWorkstream | null;
   recurrenceBadge?: string | null;
   hideWorkstreamBadge?: boolean;
@@ -2415,7 +2429,7 @@ function KanbanCard({
   onTimerClick: () => void;
 }) {
   const overdue = isOverdue(task, today);
-  const editable = canEditTask(task, me);
+  const editable = canEditTask(task, me, memberProjectIds);
   const pics = task.task_people.filter((p) => p.role === "pic").map((p) => nameOf(p.employee_id));
   const loggedText = formatCompactMinutes(logSummary?.totalMinutes ?? 0);
   const cl = checklistProgress(task.checklist);

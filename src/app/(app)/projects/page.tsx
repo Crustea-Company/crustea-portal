@@ -1,52 +1,169 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import GuideBox from "@/components/GuideBox";
 import {
   PROJECT_COLUMNS,
   PROJECT_TYPES,
-  STAGE_LABEL,
-  isAquaEditor,
   type AquaProject,
-  type AquaStage,
+  type ProjectMember,
+  type ProjectMilestone,
   type ProjectType,
 } from "@/lib/aquaculture";
 import { getCurrentEmployee } from "@/lib/auth";
-import { isProjectSort, type ProjectSort } from "@/lib/list-sort";
+import { todayJakarta } from "@/lib/format";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
-import ProjectList, { PROJECT_VIEWS, type ProjectView } from "./ProjectList";
+import { TASK_SELECT, type EmployeeLite, type Sprint, type Task, type TaskNote } from "@/lib/tasks";
+import ProjectWorkspace from "./ProjectWorkspace";
 
-export const metadata: Metadata = { title: "Project berjalan - Crustea Portal" };
+export const metadata: Metadata = { title: "Proyek & Program - Crustea Portal" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v.trim() : "");
 
-// Daftar proyek per jenis (Aquagrowth, Mini RAS, Workshop, Pelatihan, Grant, CSR, Proyek lain).
+// Pusat Proyek & Program terpadu bergaya ClickUp (peleburan /program + /projects, migrasi 119).
 export default async function ProjectsPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const rawType = one(sp.jenis);
-  const type: ProjectType | "" = (PROJECT_TYPES as readonly string[]).includes(rawType) ? (rawType as ProjectType) : "";
-  const rawView = one(sp.lihat);
-  const view: ProjectView = rawView in PROJECT_VIEWS ? (rawView as ProjectView) : "aktif";
-  const rawStage = one(sp.tahap);
-  const stage: AquaStage | "" = rawStage in STAGE_LABEL ? (rawStage as AquaStage) : "";
-  const picId = /^[0-9a-f-]{36}$/i.test(one(sp.pic)) ? one(sp.pic) : "";
-  const q = one(sp.q);
-  const rawSort = one(sp.urut);
-  const sort: ProjectSort = isProjectSort(rawSort) ? rawSort : "tahap";
+  const typeFilter: ProjectType | "" = (PROJECT_TYPES as readonly string[]).includes(rawType)
+    ? (rawType as ProjectType)
+    : "";
+  const rawProyek = one(sp.proyek);
+  const initialProjectId =
+    rawProyek === "saya" || /^[0-9a-f-]{36}$/i.test(rawProyek) ? rawProyek : null;
+  const initialTab = one(sp.tab) || null;
+  const rawTugas = one(sp.tugas);
+  const initialTaskId = /^[0-9a-f-]{36}$/i.test(rawTugas) ? rawTugas : null;
 
   const supabase = await createClient();
-  const [me, projectRes, incomeRes, capitalRes] = await Promise.all([
+  // Semua query dijalankan bersamaan (Promise.all) — memuat project_members & project_milestones
+  // secara paralel (bukan nested embed) agar cepat dan tidak bergantung pada cache relasi PostgREST.
+  const [
+    me,
+    projectRes,
+    membersRes,
+    milestonesRes,
+    tasksRes,
+    notesRes,
+    deptsRes,
+    empsRes,
+    sprintsRes,
+    incomeRes,
+    capitalRes,
+  ] = await Promise.all([
     getCurrentEmployee(),
-    fetchAll(() => supabase.from("aqua_projects").select(PROJECT_COLUMNS).order("created_at", { ascending: false })),
-    fetchAll(() => supabase.from("revenues").select("aqua_project_id, amount").not("aqua_project_id", "is", null).eq("status", "paid")),
+    fetchAll(() =>
+      supabase
+        .from("aqua_projects")
+        .select(PROJECT_COLUMNS)
+        .order("created_at", { ascending: false }),
+    ),
+    fetchAll(() =>
+      supabase
+        .from("project_members")
+        .select("project_id, employee_id, role, is_lead"),
+    ),
+    fetchAll(() =>
+      supabase
+        .from("project_milestones")
+        .select("id, project_id, title, due_date, pic_id, done_at"),
+    ),
+    fetchAll<Task>(() =>
+      supabase
+        .from("tasks")
+        .select(TASK_SELECT)
+        .not("project_id", "is", null)
+        .order("id"),
+    ),
+    fetchAll<TaskNote>(() =>
+      supabase
+        .from("task_notes")
+        .select("id, task_id, author_id, body, created_at, updated_at")
+        .order("created_at")
+        .order("id"),
+    ),
+    supabase.from("departments").select("code, name").order("name"),
+    supabase.from("employees").select("id, full_name, dept_code, is_active").order("full_name"),
+    supabase.from("sprints").select("id, name, start_date, end_date").order("id"),
+    fetchAll(() =>
+      supabase
+        .from("revenues")
+        .select("aqua_project_id, amount")
+        .not("aqua_project_id", "is", null)
+        .eq("status", "paid"),
+    ),
     // Aquagrowth: dana masuk = modal investor Lunas di jurnal proyek (audit D-1, migrasi 077).
-    fetchAll(() => supabase.from("project_transactions").select("project_id, amount").eq("kind", "capital_in").eq("status", "paid")),
+    fetchAll(() =>
+      supabase
+        .from("project_transactions")
+        .select("project_id, amount")
+        .eq("kind", "capital_in")
+        .eq("status", "paid"),
+    ),
   ]);
 
-  const all = projectRes.data as unknown as AquaProject[];
-  const aquagrowth = new Set(all.filter((p) => p.type === "aquagrowth").map((p) => p.id));
+  const loadError = projectRes.error ?? tasksRes.error ?? deptsRes.error ?? empsRes.error;
+  if (loadError) {
+    return (
+      <main className="mx-auto max-w-4xl px-4 py-6">
+        <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Gagal memuat Proyek &amp; Program: {loadError.message}. Muat ulang halaman.
+        </p>
+      </main>
+    );
+  }
+
+  const employees = (empsRes.data ?? []) as EmployeeLite[];
+  const empMap = new Map(employees.map((e) => [e.id, e]));
+
+  const membersByProject = new Map<string, ProjectMember[]>();
+  if (!membersRes.error) {
+    for (const m of membersRes.data as { project_id: string; employee_id: string; role: string | null; is_lead: boolean }[]) {
+      const emp = empMap.get(m.employee_id);
+      const entry: ProjectMember = {
+        employee_id: m.employee_id,
+        role: m.role,
+        is_lead: m.is_lead,
+        employee: emp ? { full_name: emp.full_name, dept_code: emp.dept_code } : null,
+      };
+      const list = membersByProject.get(m.project_id);
+      if (list) list.push(entry);
+      else membersByProject.set(m.project_id, [entry]);
+    }
+  }
+
+  const milestonesByProject = new Map<string, ProjectMilestone[]>();
+  if (!milestonesRes.error) {
+    for (const ms of milestonesRes.data as {
+      id: number;
+      project_id: string;
+      title: string;
+      due_date: string | null;
+      pic_id: string | null;
+      done_at: string | null;
+    }[]) {
+      const pic = ms.pic_id ? empMap.get(ms.pic_id) : null;
+      const entry: ProjectMilestone = {
+        id: ms.id,
+        title: ms.title,
+        due_date: ms.due_date,
+        pic_id: ms.pic_id,
+        done_at: ms.done_at,
+        pic: pic ? { full_name: pic.full_name } : null,
+      };
+      const list = milestonesByProject.get(ms.project_id);
+      if (list) list.push(entry);
+      else milestonesByProject.set(ms.project_id, [entry]);
+    }
+  }
+
+  const allProjects = (projectRes.data as unknown as AquaProject[]).map((p) => ({
+    ...p,
+    project_members: membersByProject.get(p.id) ?? [],
+    project_milestones: milestonesByProject.get(p.id) ?? [],
+  }));
+
+  const aquagrowth = new Set(allProjects.filter((p) => p.type === "aquagrowth").map((p) => p.id));
   const incomeByProject: Record<string, number> = {};
   const addIncome = (id: string, amount: number) => {
     incomeByProject[id] = (incomeByProject[id] ?? 0) + amount;
@@ -58,39 +175,26 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
     if (aquagrowth.has(t.project_id)) addIncome(t.project_id, t.amount);
   }
 
+  // Saring catatan hanya untuk tugas yang terhubung ke proyek (supaya payload klien ringan)
+  const taskIdSet = new Set(tasksRes.data.map((t) => t.id));
+  const projectNotes = notesRes.error ? [] : notesRes.data.filter((n) => taskIdSet.has(n.task_id));
+
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Project Management</p>
-          <h1 className="text-2xl font-bold text-slate-900">Project berjalan</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Dari identifikasi peluang, kelayakan finansial &amp; RAB, kontrak, sampai eksekusi dan panen. Grant &amp; CSR: proposal sampai laporan.
-          </p>
-        </div>
-        {isAquaEditor(me!) && (
-          <Link
-            href={type ? `/projects/baru?jenis=${type}` : "/projects/baru"}
-            className="rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-800"
-          >
-            + Catat peluang
-          </Link>
-        )}
-      </div>
-
-      <GuideBox code="APP-11" title="Cara memakai Project Management" />
-
-      <ProjectList
-        projects={all}
-        incomeByProject={incomeByProject}
-        nowMs={Date.now()}
-        initialType={type}
-        initialView={view}
-        initialStage={stage}
-        initialPicId={picId}
-        initialQ={q}
-        initialSort={sort}
-      />
-    </main>
+    <ProjectWorkspace
+      initialProjects={allProjects}
+      initialTasks={tasksRes.data}
+      initialNotes={projectNotes}
+      incomeByProject={incomeByProject}
+      departments={(deptsRes.data ?? []) as { code: string; name: string }[]}
+      employees={employees}
+      sprints={(sprintsRes.data ?? []) as Sprint[]}
+      me={me!}
+      today={todayJakarta()}
+      initialProjectId={initialProjectId}
+      initialTab={initialTab}
+      initialTaskId={initialTaskId}
+      initialTypeFilter={typeFilter}
+      guide={<GuideBox code="APP-11" title="Cara memakai Proyek & Program" />}
+    />
   );
 }

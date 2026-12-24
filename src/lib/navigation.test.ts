@@ -39,7 +39,8 @@ describe("buildNavSections", () => {
     expect(bisnis.items.map((i) => i.label)).toEqual([
       "Penjualan",
       "Gudang & Logistik",
-      "Proyek",
+      "Proyek & Program",
+      "Survei & Lapangan",
       "Digital Marketing",
       "Kinerja & Tim",
     ]);
@@ -83,8 +84,12 @@ describe("deteksi halaman aktif & accordion", () => {
     expect(isChildActive(penjualan.children![0], penjualan.children!, "/penjualan/baru", emptyParams)).toBe(true);
 
     const proyek = bisnis.items.find((i) => i.id === "proyek")!;
+    const myProjectsParams = new URLSearchParams("proyek=saya");
+    expect(isChildActive(proyek.children![0], proyek.children!, "/projects", emptyParams)).toBe(true);
+    expect(isChildActive(proyek.children![0], proyek.children!, "/projects", myProjectsParams)).toBe(false);
+    expect(isChildActive(proyek.children![1], proyek.children!, "/projects", myProjectsParams)).toBe(true);
     expect(isChildActive(proyek.children![0], proyek.children!, "/projects/dashboard", emptyParams)).toBe(false);
-    expect(isChildActive(proyek.children![1], proyek.children!, "/projects/dashboard", emptyParams)).toBe(true);
+    expect(isChildActive(proyek.children![2], proyek.children!, "/projects/dashboard", emptyParams)).toBe(true);
     expect(isChildActive(proyek.children![0], proyek.children!, "/projects/abc", emptyParams)).toBe(true);
   });
 
@@ -166,7 +171,7 @@ describe("resolvePageTitle", () => {
     expect(resolvePageTitle("/aset/123")).toBe("Aset");
     expect(resolvePageTitle("/pengiriman")).toBe("Pengiriman Alat");
     expect(resolvePageTitle("/projects/dashboard")).toBe("Dashboard Realisasi Proyek");
-    expect(resolvePageTitle("/projects/abc")).toBe("Proyek");
+    expect(resolvePageTitle("/projects/abc")).toBe("Proyek & Program");
     expect(resolvePageTitle("/struktur-organisasi")).toBe("Struktur Organisasi");
     expect(resolvePageTitle("/template")).toBe("Template & Materi");
     expect(resolvePageTitle("/tanggung-jawab")).toBe("Tanggung Jawab");

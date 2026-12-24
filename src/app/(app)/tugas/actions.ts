@@ -106,6 +106,7 @@ export async function updateTaskStatus(
   }
 
   revalidatePath("/tugas");
+  revalidatePath("/projects");
   return { ok: true, spawnedTask, spawnedRecurrence };
 }
 
@@ -549,7 +550,8 @@ const toRow = (input: TaskInput) => ({
   deadline: input.deadline || null,
   is_priority: input.is_priority,
   sprint_id: input.sprint_id,
-  program_id: input.program_id,
+  program_id: null,
+  project_id: input.program_id || null,
   kpi_item_id: input.kpi_item_id ?? null,
   notes: input.notes.trim() || null,
 });
@@ -703,7 +705,7 @@ export async function duplicateTask(taskId: string): Promise<{ ok: true; task: T
     deadline: src.deadline ?? "",
     is_priority: src.is_priority,
     sprint_id: src.sprint_id,
-    program_id: src.program_id ?? null,
+    program_id: src.project_id ?? src.program_id ?? null,
     kpi_item_id: src.kpi_item_id ?? null,
     notes: src.notes ?? "",
     pics,
@@ -1144,7 +1146,7 @@ export async function applyTaskSheet(ops: TaskSheetOp[]): Promise<{ ok: true; re
     supabase.from("employees").select("id, full_name"),
     supabase.from("departments").select("code, name"),
     supabase.from("sprints").select("id, name"),
-    supabase.from("programs").select("id, name"),
+    supabase.from("aqua_projects").select("id, name").order("name"),
     supabase.from("kpi_items").select("id, objective_code, item").order("dept_code").order("objective_code"),
   ]);
   const ctxError = emps.error ?? depts.error ?? sprints.error ?? programs.error;

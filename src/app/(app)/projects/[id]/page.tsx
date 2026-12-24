@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import CustomerLink, { loadCustomerOf } from "@/components/CustomerLink";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, formatDateTime, formatNumber, todayJakarta } from "@/lib/format";
@@ -127,6 +127,8 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   ]);
   const p = projectRes.data as unknown as AquaProject | null;
   if (!p) notFound();
+  // Ruang Kerja / Program langsung diarahkan ke tampilan Workspace terpadu dengan sidebar.
+  if (p.type === "workspace") redirect(`/projects?proyek=${p.id}`);
   const events = (eventRes.data ?? []) as unknown as ProjectEvent[];
   const incomes = (incomeRes.data ?? []) as {
     id: string;
@@ -237,12 +239,18 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
       {(p.stage !== "cancelled" || editor) && (
         <div className="flex flex-wrap gap-2">
+          <Link
+            href={`/projects?proyek=${p.id}`}
+            className="rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-800"
+          >
+            Buka Ruang Kerja &amp; Tugas →
+          </Link>
           {p.stage !== "cancelled" && (
             <Link
               href={`/projects/dashboard?proyek=${p.id}`}
-              className="rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-800"
+              className="rounded-lg border border-brand-300 bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-800 transition-colors hover:bg-brand-100"
             >
-              Buka dashboard realisasi →
+              Dashboard realisasi →
             </Link>
           )}
           {editor && (

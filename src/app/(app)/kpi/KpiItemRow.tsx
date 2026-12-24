@@ -289,8 +289,8 @@ export default function KpiItemRow({
               )}
               {item.program && (
                 <span>
-                  Program:{" "}
-                  <Link href={`/program/${item.program.id}`} className="font-medium text-brand-700 hover:underline">
+                  Proyek:{" "}
+                  <Link href={`/projects?proyek=${item.program.id}`} className="font-medium text-brand-700 hover:underline">
                     {item.program.name}
                   </Link>
                 </span>

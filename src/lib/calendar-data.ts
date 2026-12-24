@@ -6,7 +6,6 @@ import { SHIPMENT_STAGE_LABEL, type ShipmentStage } from "@/lib/shipments";
 import { addDays } from "@/lib/reminder-brief";
 import { formatDateTime } from "@/lib/format";
 import {
-  OPEN_PROGRAM,
   requestWaitingOn,
   slaDate,
   waitingOnMe,
@@ -25,23 +24,6 @@ type TaskRow = {
   deadline: string;
   status: string;
   task_people: { employee_id: string; role: "pic" | "support" }[];
-};
-
-type MilestoneRow = {
-  id: number;
-  program_id: string;
-  title: string;
-  due_date: string;
-  done_at: string | null;
-  pic_id: string | null;
-  programs: { name: string; status: string } | null;
-};
-
-type ProgramRow = {
-  id: string;
-  name: string;
-  end_date: string;
-  program_people: { employee_id: string }[];
 };
 
 type ShipmentRow = {
@@ -155,7 +137,7 @@ export async function loadCalendar(
   const needEmps =
     deptOnly !== null && (want("milestone") || want("program") || want("shipment") || want("request") || want("project"));
 
-  const [tasksRes, msRes, progRes, reqRes, shipRes, holRes, empRes, evRes, travelRes, remRes, projRes, leaveRes] = await Promise.all([
+  const [tasksRes, msRes, progRes, membersRes, reqRes, shipRes, holRes, empRes, evRes, travelRes, remRes, projRes, leaveRes] = await Promise.all([
     want("task")
       ? supabase
           .from("tasks")
@@ -165,18 +147,19 @@ export async function loadCalendar(
       : none,
     want("milestone")
       ? supabase
-          .from("program_milestones")
-          .select("id, program_id, title, due_date, done_at, pic_id, programs(name, status)")
+          .from("project_milestones")
+          .select("id, project_id, title, due_date, done_at, pic_id")
           .gte("due_date", from)
           .lte("due_date", to)
       : none,
-    want("program")
+    want("program") || want("milestone")
       ? supabase
-          .from("programs")
-          .select("id, name, end_date, program_people(employee_id)")
-          .in("status", OPEN_PROGRAM)
-          .gte("end_date", from)
-          .lte("end_date", to)
+          .from("aqua_projects")
+          .select("id, name, stage, end_date, pic_id, dept_code")
+          .not("stage", "in", "(completed,cancelled)")
+      : none,
+    want("program")
+      ? supabase.from("project_members").select("project_id, employee_id")
       : none,
     want("request")
       ? supabase
@@ -267,11 +250,29 @@ export async function loadCalendar(
     });
   }
 
-  // ----- Milestone program -----
-  for (const m of (msRes.data ?? []) as unknown as MilestoneRow[]) {
-    if (!m.programs || !OPEN_PROGRAM.includes(m.programs.status)) continue;
+  // ----- Milestone proyek / program (migrasi 119) -----
+  type OpenProjRow = { id: string; name: string; stage: string; end_date: string | null; pic_id: string | null; dept_code: string | null };
+  const openProjects = (progRes.data ?? []) as unknown as OpenProjRow[];
+  const openProjById = new Map(openProjects.map((p) => [p.id, p]));
+  const membersByProj = new Map<string, string[]>();
+  for (const pm of (membersRes.data ?? []) as { project_id: string; employee_id: string }[]) {
+    const list = membersByProj.get(pm.project_id);
+    if (list) list.push(pm.employee_id);
+    else membersByProj.set(pm.project_id, [pm.employee_id]);
+  }
+
+  for (const m of (msRes.data ?? []) as unknown as {
+    id: number;
+    project_id: string;
+    title: string;
+    due_date: string;
+    done_at: string | null;
+    pic_id: string | null;
+  }[]) {
+    const proj = openProjById.get(m.project_id);
+    if (!proj) continue;
     if (mineId && m.pic_id !== mineId) continue;
-    const dept = m.pic_id ? (deptOf.get(m.pic_id) ?? null) : null;
+    const dept = m.pic_id ? (deptOf.get(m.pic_id) ?? proj.dept_code ?? null) : (proj.dept_code ?? null);
     if (deptOnly && dept !== deptOnly) continue;
     const done = m.done_at !== null;
     items.push({
@@ -279,30 +280,33 @@ export async function loadCalendar(
       kind: "milestone",
       date: m.due_date,
       allDay: true,
-      title: `${m.title} (${m.programs.name})`,
-      href: `/program/${m.program_id}`,
+      title: `${m.title} (${proj.name})`,
+      href: `/projects?proyek=${m.project_id}`,
       overdue: isOverdue(m.due_date, today, done),
       done,
       dept,
     });
   }
 
-  // ----- Program (tanggal selesai) -----
-  for (const p of (progRes.data ?? []) as unknown as ProgramRow[]) {
-    const members = p.program_people.map((x) => x.employee_id);
-    if (mineId && !members.includes(mineId)) continue;
-    const dept = members.map((id) => deptOf.get(id)).find((d) => d) ?? null;
-    if (deptOnly && !members.some((id) => deptOf.get(id) === deptOnly)) continue;
-    items.push({
-      id: `pg-${p.id}`,
-      kind: "program",
-      date: p.end_date,
-      allDay: true,
-      title: `Selesai: ${p.name}`,
-      href: `/program/${p.id}`,
-      overdue: isOverdue(p.end_date, today),
-      dept,
-    });
+  // ----- Proyek / Program (tanggal selesai) -----
+  if (want("program")) {
+    for (const p of openProjects) {
+      if (!p.end_date || p.end_date < from || p.end_date > to) continue;
+      const members = [...new Set([...(membersByProj.get(p.id) ?? []), ...(p.pic_id ? [p.pic_id] : [])])];
+      if (mineId && !members.includes(mineId)) continue;
+      const dept = p.dept_code ?? members.map((id) => deptOf.get(id)).find((d) => d) ?? null;
+      if (deptOnly && dept !== deptOnly && !members.some((id) => deptOf.get(id) === deptOnly)) continue;
+      items.push({
+        id: `pg-${p.id}`,
+        kind: "program",
+        date: p.end_date,
+        allDay: true,
+        title: `Selesai: ${p.name}`,
+        href: `/projects?proyek=${p.id}`,
+        overdue: isOverdue(p.end_date, today),
+        dept,
+      });
+    }
   }
 
   // ----- Pengajuan (tenggat = batas SLA; hanya nomor + tahap) -----

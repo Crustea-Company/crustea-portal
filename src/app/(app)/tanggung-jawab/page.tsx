@@ -5,8 +5,7 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, todayJakarta } from "@/lib/format";
 import { STATUS_LABEL, STATUS_STYLE, isOverdue, type TaskStatus } from "@/lib/tasks";
-import { PROGRAM_STATUS, type ProgramStatus } from "@/lib/programs";
-import { STAGE_LABEL, TYPE_LABEL, type AquaStage, type ProjectType } from "@/lib/aquaculture";
+import { TYPE_LABEL, stageLabelFor, type AquaStage, type ProjectType } from "@/lib/aquaculture";
 import { jobdescTerms, matchesJobdesc, type JobdescItem } from "@/lib/jobdesc";
 import JobdescEditor from "./JobdescEditor";
 
@@ -17,24 +16,24 @@ type TaskRow = {
   role: "pic" | "support";
   task: { id: string; code: string | null; title: string; workstream: string | null; status: TaskStatus; deadline: string | null; dept_code: string } | null;
 };
-type ProgramRow = { role: string | null; is_lead: boolean; program: { id: string; name: string; status: ProgramStatus } | null };
-type ProjectRow = { id: string; number: string; name: string; type: ProjectType; stage: AquaStage };
+type MemberRow = { project_id: string; role: string | null; is_lead: boolean };
+type ProjectRow = { id: string; number: string; name: string; type: ProjectType; stage: AquaStage; pic_id: string };
 type KpiRow = { id: number; objective_code: string; item: string; dept_code: string; is_done: boolean };
 type Flag = { kind: string; label: string; href: string; note: string };
 
-// Tanggung jawab per orang: jobdesc, program & peran, proyek, KPI, tugas berjalan, riwayat tugas selesai.
+// Tanggung jawab per orang: jobdesc, proyek & program, KPI, tugas berjalan, riwayat tugas selesai.
 // Admin & CEO juga melihat penugasan yang tidak cocok dengan jobdesc.
 export default async function TanggungJawabPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const me = (await getCurrentEmployee())!;
   const id = typeof sp.orang === "string" && /^[0-9a-f-]{36}$/i.test(sp.orang) ? sp.orang : me.id;
   const supabase = await createClient();
-  const [empRes, jobRes, taskRes, progRes, projRes, kpiRes, assetRes] = await Promise.all([
+  const [empRes, jobRes, taskRes, memberRes, projRes, kpiRes, assetRes] = await Promise.all([
     supabase.from("employees").select("id, full_name, dept_code, job_title").eq("is_active", true).order("full_name"),
     supabase.from("employee_jobdesc").select("id, item, keywords, sort").eq("employee_id", id).order("sort"),
     supabase.from("task_people").select("role, task:tasks(id, code, title, workstream, status, deadline, dept_code)").eq("employee_id", id),
-    supabase.from("program_people").select("role, is_lead, program:programs(id, name, status)").eq("employee_id", id),
-    supabase.from("aqua_projects").select("id, number, name, type, stage").eq("pic_id", id).not("stage", "in", "(completed,cancelled)"),
+    supabase.from("project_members").select("project_id, role, is_lead").eq("employee_id", id),
+    supabase.from("aqua_projects").select("id, number, name, type, stage, pic_id").not("stage", "in", "(completed,cancelled)").order("name"),
     supabase.from("kpi_items").select("id, objective_code, item, dept_code, is_done").eq("pic_type", "person").eq("pic_id", id).order("objective_code"),
     // Aset yang dipegang orang ini (migrasi 088); kolom belum ada = bagian kosong.
     supabase.from("assets").select("id, code, name, location, status").eq("holder_id", id).neq("status", "disposed").order("code"),
@@ -44,8 +43,18 @@ export default async function TanggungJawabPage({ searchParams }: { searchParams
   const person = people.find((p) => p.id === id);
   const jobdesc = (jobRes.data ?? []) as JobdescItem[];
   const tasks = ((taskRes.data ?? []) as unknown as TaskRow[]).filter((t) => t.task);
-  const programs = ((progRes.data ?? []) as unknown as ProgramRow[]).filter((p) => p.program);
-  const projects = (projRes.data ?? []) as ProjectRow[];
+  const memberByProject = new Map(((memberRes.data ?? []) as MemberRow[]).map((m) => [m.project_id, m]));
+  const allOpenProjects = (projRes.data ?? []) as ProjectRow[];
+  const myProjects = allOpenProjects
+    .filter((p) => p.pic_id === id || memberByProject.has(p.id))
+    .map((p) => {
+      const m = memberByProject.get(p.id);
+      return {
+        project: p,
+        isLead: p.pic_id === id || Boolean(m?.is_lead),
+        role: m?.role ?? null,
+      };
+    });
   const kpis = (kpiRes.data ?? []) as KpiRow[];
   const today = todayJakarta();
   const boss = me.app_role === "admin" || me.app_role === "ceo";
@@ -63,12 +72,14 @@ export default async function TanggungJawabPage({ searchParams }: { searchParams
         ...running
           .filter((t) => t.role === "pic" && !matchesJobdesc(`${t.task!.title} ${t.task!.workstream ?? ""}`, terms))
           .map((t) => ({ kind: "Tugas", label: `${t.task!.code ?? ""} ${t.task!.title}`.trim(), href: taskHref(t.task!), note: `PIC${otherDept(t.task!.dept_code)}` })),
-        ...programs
-          .filter((p) => ["planned", "active", "on_hold"].includes(p.program!.status) && !matchesJobdesc(`${p.program!.name} ${p.role ?? ""}`, terms))
-          .map((p) => ({ kind: "Program", label: p.program!.name, href: `/program/${p.program!.id}`, note: p.role ? `peran ${p.role}` : p.is_lead ? "ketua" : "anggota" })),
-        ...projects
-          .filter((p) => !matchesJobdesc(`${p.name} ${TYPE_LABEL[p.type]}`, terms))
-          .map((p) => ({ kind: "Proyek", label: `${p.number} ${p.name}`, href: `/projects/${p.id}`, note: "PIC proyek" })),
+        ...myProjects
+          .filter(({ project: p, role }) => !matchesJobdesc(`${p.name} ${TYPE_LABEL[p.type]} ${role ?? ""}`, terms))
+          .map(({ project: p, isLead, role }) => ({
+            kind: p.type === "workspace" ? "Program" : "Proyek",
+            label: `${p.number} ${p.name}`,
+            href: `/projects?proyek=${p.id}`,
+            note: role ? `peran ${role}` : isLead ? "ketua / PIC" : "anggota",
+          })),
         ...kpis
           .filter((k) => !k.is_done && !matchesJobdesc(k.item, terms))
           .map((k) => ({ kind: "KPI", label: `${k.objective_code} ${k.item}`, href: `/kpi?dept=${k.dept_code}`, note: `PIC${otherDept(k.dept_code)}` })),
@@ -176,19 +187,20 @@ export default async function TanggungJawabPage({ searchParams }: { searchParams
       )}
 
       {section(
-        "Program & peran",
-        programs.length,
-        programs.length === 0 ? (
-          empty("Tidak terlibat di program mana pun.")
+        "Proyek & Program",
+        myProjects.length,
+        myProjects.length === 0 ? (
+          empty("Tidak terlibat di proyek atau program aktif mana pun.")
         ) : (
           <ul className="flex flex-col divide-y divide-slate-100">
-            {programs.map((p) => (
-              <li key={p.program!.id} className="flex flex-wrap justify-between gap-2 py-1.5 text-sm">
-                <Link href={`/program/${p.program!.id}`} className="hover:text-brand-800 hover:underline">
-                  {p.program!.name}
+            {myProjects.map(({ project: p, isLead, role }) => (
+              <li key={p.id} className="flex flex-wrap justify-between gap-2 py-1.5 text-sm">
+                <Link href={`/projects?proyek=${p.id}`} className="hover:text-brand-800 hover:underline">
+                  <span className="font-mono text-xs text-slate-500">{p.number} </span>
+                  {p.name}
                 </Link>
                 <span className="text-xs text-slate-500">
-                  {[p.is_lead && "Ketua", p.role, PROGRAM_STATUS[p.program!.status]].filter(Boolean).join(" · ")}
+                  {[isLead && "Ketua/PIC", role, TYPE_LABEL[p.type], stageLabelFor(p.type, p.stage)].filter(Boolean).join(" · ")}
                 </span>
               </li>
             ))}
@@ -197,21 +209,11 @@ export default async function TanggungJawabPage({ searchParams }: { searchParams
       )}
 
       {section(
-        "Proyek & KPI",
-        projects.length + kpis.length,
+        "KPI (PIC)",
+        kpis.length,
         <>
-          {projects.length === 0 && kpis.length === 0 && empty("Bukan PIC proyek atau item KPI mana pun.")}
+          {kpis.length === 0 && empty("Bukan PIC item KPI mana pun.")}
           <ul className="flex flex-col divide-y divide-slate-100">
-            {projects.map((p) => (
-              <li key={p.id} className="flex flex-wrap justify-between gap-2 py-1.5 text-sm">
-                <Link href={`/projects/${p.id}`} className="hover:text-brand-800 hover:underline">
-                  {p.number} {p.name}
-                </Link>
-                <span className="text-xs text-slate-500">
-                  {TYPE_LABEL[p.type]} · {STAGE_LABEL[p.stage]}
-                </span>
-              </li>
-            ))}
             {kpis.map((k) => (
               <li key={k.id} className="flex flex-wrap justify-between gap-2 py-1.5 text-sm">
                 <Link href={`/kpi?dept=${k.dept_code}`} className={`hover:text-brand-800 hover:underline ${k.is_done ? "text-slate-500 line-through" : ""}`}>

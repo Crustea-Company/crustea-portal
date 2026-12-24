@@ -97,7 +97,7 @@ export type FlashRows = {
 
 export async function fetchFlashRows(supabase: SupabaseClient, today: string): Promise<FlashRows> {
   const end = addDays(today, SOON_WINDOW_DAYS);
-  const [tasksRes, msRes, progRes, reqRes, shipRes, empRes] = await Promise.all([
+  const [tasksRes, msRes, projRes, membersRes, reqRes, shipRes, empRes] = await Promise.all([
     supabase
       .from("tasks")
       .select("id, dept_code, title, deadline, task_people(employee_id, role)")
@@ -105,17 +105,16 @@ export async function fetchFlashRows(supabase: SupabaseClient, today: string): P
       .not("deadline", "is", null)
       .lte("deadline", end),
     supabase
-      .from("program_milestones")
-      .select("id, program_id, title, due_date, pic_id, programs(name, status)")
+      .from("project_milestones")
+      .select("id, project_id, title, due_date, pic_id")
       .is("done_at", null)
       .not("due_date", "is", null)
       .lte("due_date", end),
     supabase
-      .from("programs")
-      .select("id, name, end_date, program_people(employee_id, is_lead)")
-      .in("status", OPEN_PROGRAM)
-      .not("end_date", "is", null)
-      .lte("end_date", end),
+      .from("aqua_projects")
+      .select("id, name, stage, end_date, pic_id")
+      .not("stage", "in", "(completed,cancelled)"),
+    supabase.from("project_members").select("project_id, employee_id, is_lead"),
     supabase
       .from("requests")
       .select(REQUEST_COLUMNS)
@@ -129,12 +128,51 @@ export async function fetchFlashRows(supabase: SupabaseClient, today: string): P
     supabase.from("employees").select("id, full_name, dept_code"),
   ]);
   // Gagal memuat = lempar error (audit S-29): jangan tampil "tidak ada tenggat" padahal datanya tidak terbaca.
-  const failed = [tasksRes, msRes, progRes, reqRes, shipRes, empRes].find((r) => r.error);
+  const failed = [tasksRes, msRes, projRes, membersRes, reqRes, shipRes, empRes].find((r) => r.error);
   if (failed?.error) throw new Error(`Gagal memuat data Reminder: ${failed.error.message}`);
+
+  const openProjects = (projRes.data ?? []) as { id: string; name: string; stage: string; end_date: string | null; pic_id: string | null }[];
+  const projById = new Map(openProjects.map((p) => [p.id, p]));
+  const membersByProj = new Map<string, { employee_id: string; is_lead: boolean }[]>();
+  for (const pm of (membersRes.data ?? []) as { project_id: string; employee_id: string; is_lead: boolean }[]) {
+    const list = membersByProj.get(pm.project_id);
+    if (list) list.push({ employee_id: pm.employee_id, is_lead: pm.is_lead });
+    else membersByProj.set(pm.project_id, [{ employee_id: pm.employee_id, is_lead: pm.is_lead }]);
+  }
+
+  const milestones: MilestoneRow[] = (
+    (msRes.data ?? []) as { id: number; project_id: string; title: string; due_date: string | null; pic_id: string | null }[]
+  ).map((m) => {
+    const p = projById.get(m.project_id);
+    return {
+      id: m.id,
+      program_id: m.project_id,
+      title: m.title,
+      due_date: m.due_date,
+      pic_id: m.pic_id,
+      programs: p ? { name: p.name, status: "active" } : null,
+    };
+  });
+
+  const programs: ProgramRow[] = openProjects
+    .filter((p) => p.end_date && p.end_date <= end)
+    .map((p) => {
+      const mems = [...(membersByProj.get(p.id) ?? [])];
+      if (p.pic_id && !mems.some((x) => x.employee_id === p.pic_id && x.is_lead)) {
+        mems.push({ employee_id: p.pic_id, is_lead: true });
+      }
+      return {
+        id: p.id,
+        name: p.name,
+        end_date: p.end_date,
+        program_people: mems,
+      };
+    });
+
   return {
     tasks: (tasksRes.data ?? []) as unknown as TaskRow[],
-    milestones: (msRes.data ?? []) as unknown as MilestoneRow[],
-    programs: (progRes.data ?? []) as unknown as ProgramRow[],
+    milestones,
+    programs,
     requests: (reqRes.data ?? []) as unknown as RequestRow[],
     shipments: (shipRes.data ?? []) as unknown as ShipRow[],
     employees: (empRes.data ?? []) as EmpLite[],
@@ -213,7 +251,7 @@ export function buildFlash(
       dept_code: dept,
       people: pic ? [pic.full_name] : [],
       due: m.due_date as string,
-      href: `/program/${m.program_id}`,
+      href: `/projects?proyek=${m.program_id}`,
     });
   }
 
@@ -231,7 +269,7 @@ export function buildFlash(
       dept_code: dept,
       people: names(leads),
       due: p.end_date as string,
-      href: `/program/${p.id}`,
+      href: `/projects?proyek=${p.id}`,
     });
   }
 

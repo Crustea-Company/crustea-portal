@@ -55,7 +55,8 @@ export type Task = {
   deadline: string | null;
   is_priority: boolean;
   sprint_id: number | null;
-  program_id?: string | null; // Program & Prioritas (migrasi 029)
+  program_id?: string | null; // Program lama (migrasi 029)
+  project_id?: string | null; // Proyek & Ruang Kerja terpadu (migrasi 119)
   kpi_item_id?: number | null; // Tautan ke item KPI (migrasi 098)
   notes: string | null;
   sop_codes?: string[] | null;
@@ -115,26 +116,31 @@ export function isOverdue(
   return !!task.deadline && task.deadline < today && task.status !== "done";
 }
 
-// Aturan CLAUDE.md: PIC boleh mengubah status tugasnya, head boleh mengubah
-// semua tugas departemennya, admin dan CEO boleh mengubah semua tugas.
-// (Database juga menegakkan aturan yang sama lewat RLS.)
+// Aturan hak ubah tugas (migrasi 119): admin/CEO, head departemen tugas, PIC tugas,
+// ATAU anggota proyek tempat tugas berada (kolaborasi tim dalam satu ruang kerja).
 export function canEditTask(
-  task: Pick<Task, "dept_code" | "task_people">,
+  task: Pick<Task, "dept_code" | "task_people" | "project_id">,
   me: Pick<Employee, "id" | "app_role" | "dept_code">,
+  memberProjectIds?: Set<string>,
 ): boolean {
   if (me.app_role === "admin" || me.app_role === "ceo") return true;
   if (me.app_role === "head" && task.dept_code === me.dept_code) return true;
+  if (task.project_id && memberProjectIds?.has(task.project_id)) return true;
   return task.task_people.some(
     (p) => p.role === "pic" && p.employee_id === me.id,
   );
 }
 
-// Hapus tugas: admin, atau head untuk departemennya (sama dengan aturan database).
+// Hapus tugas: admin, head untuk departemennya, atau ketua proyek untuk tugas di proyeknya (migrasi 119).
 export function canDeleteTask(
-  task: Pick<Task, "dept_code">,
+  task: Pick<Task, "dept_code" | "project_id">,
   me: Pick<Employee, "app_role" | "dept_code">,
+  leadProjectIds?: Set<string>,
 ): boolean {
-  return me.app_role === "admin" || (me.app_role === "head" && task.dept_code === me.dept_code);
+  if (me.app_role === "admin") return true;
+  if (me.app_role === "head" && task.dept_code === me.dept_code) return true;
+  if (task.project_id && leadProjectIds?.has(task.project_id)) return true;
+  return false;
 }
 
 // Tambah tugas: admin dan CEO untuk semua departemen, lainnya untuk departemennya sendiri.

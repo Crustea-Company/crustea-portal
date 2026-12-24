@@ -57,6 +57,8 @@ export default function TaskDetailDrawer({
   logSummary,
   today,
   me,
+  memberProjectIds,
+  leadProjectIds,
   employees,
   departments,
   nameOf,
@@ -86,6 +88,8 @@ export default function TaskDetailDrawer({
   logSummary?: TaskLogSummary;
   today: string;
   me: Pick<Employee, "id" | "app_role" | "dept_code">;
+  memberProjectIds?: Set<string>;
+  leadProjectIds?: Set<string>;
   employees: EmployeeLite[];
   departments: { code: string; name: string }[];
   nameOf: (id: string) => string;
@@ -171,8 +175,8 @@ export default function TaskDetailDrawer({
   }, [onClose]);
 
   const overdue = isOverdue(task, today);
-  const editable = canEditTask(task, me);
-  const deletable = canDeleteTask(task, me);
+  const editable = canEditTask(task, me, memberProjectIds);
+  const deletable = canDeleteTask(task, me, leadProjectIds);
   const canDuplicate = canCreateInDept(task.dept_code, me);
 
   const handleDuplicate = () =>
@@ -185,7 +189,8 @@ export default function TaskDetailDrawer({
   const pics = task.task_people.filter((p) => p.role === "pic");
   const supports = task.task_people.filter((p) => p.role === "support");
   const sprint = sprintName(task.sprint_id);
-  const program = programName(task.program_id);
+  const linkedProjectId = task.project_id ?? task.program_id ?? null;
+  const program = programName(linkedProjectId);
   const kpi = kpiInfo ? kpiInfo(task.kpi_item_id) : null;
   const wsMeta = findWorkstreamMeta(workstreams, task.dept_code, task.workstream);
   const wsStyle = workstreamColorStyle(wsMeta?.color);
@@ -544,11 +549,11 @@ export default function TaskDetailDrawer({
                 <dd className="mt-0.5 text-slate-800">{supports.map((p) => nameOf(p.employee_id)).join(", ")}</dd>
               </div>
             )}
-            {program && task.program_id && (
+            {program && linkedProjectId && (
               <div className="col-span-2">
-                <dt className="text-slate-500">Program</dt>
+                <dt className="text-slate-500">Proyek / Program</dt>
                 <dd className="mt-0.5">
-                  <Link href={`/program/${task.program_id}`} className="font-semibold text-brand-700 hover:underline">
+                  <Link href={`/projects?proyek=${linkedProjectId}`} className="font-semibold text-brand-700 hover:underline">
                     {program} →
                   </Link>
                 </dd>

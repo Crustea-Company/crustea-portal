@@ -1,0 +1,1125 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Employee } from "@/lib/auth";
+import { formatDate, formatNumber } from "@/lib/format";
+import {
+  PROJECT_COLOR_DOT,
+  PROJECT_HEALTH_LABEL,
+  PROJECT_HEALTH_STYLE,
+  PROJECT_PRIORITY_LABEL,
+  PROJECT_PRIORITY_STYLE,
+  PROJECT_TYPES,
+  STAGE_LABEL,
+  STAGE_STYLE,
+  TYPE_LABEL,
+  TYPE_SHORT,
+  canCreateProjectInDept,
+  canManageProject,
+  isProjectLead,
+  isProjectMember,
+  isWorkspaceType,
+  sortProjectsByPriority,
+  stageLabelFor,
+  stageRank,
+  stagesOf,
+  type AquaProject,
+  type ProjectColor,
+  type ProjectType,
+} from "@/lib/aquaculture";
+import type { EmployeeLite, Sprint, Task, TaskNote } from "@/lib/tasks";
+import BulkProjectMilestoneSheet from "./BulkProjectMilestoneSheet";
+import ProjectOverviewTab from "./ProjectOverviewTab";
+import ProjectTaskModal from "./ProjectTaskModal";
+import ProjectTaskViews from "./ProjectTaskViews";
+import ProjectWorkspaceModal from "./ProjectWorkspaceModal";
+
+type ScopeView = "all" | "mine" | string; // "all", "mine", atau UUID proyek
+type ProjectTab = "list" | "board" | "overview" | "pipeline";
+type AllTab = "projects" | "tasks" | "milestones";
+
+const rp = (n: number) => `Rp${formatNumber(Math.round(n))}`;
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+const isClosedProject = (p: AquaProject) => p.stage === "completed" || p.stage === "cancelled";
+
+export default function ProjectWorkspace({
+  initialProjects,
+  initialTasks,
+  initialNotes,
+  incomeByProject,
+  departments,
+  employees,
+  sprints,
+  me,
+  today,
+  initialProjectId,
+  initialTab,
+  initialTaskId,
+  initialTypeFilter,
+  guide,
+}: {
+  initialProjects: AquaProject[];
+  initialTasks: Task[];
+  initialNotes: TaskNote[];
+  incomeByProject: Record<string, number>;
+  departments: { code: string; name: string }[];
+  employees: EmployeeLite[];
+  sprints: Sprint[];
+  me: Pick<Employee, "id" | "app_role" | "dept_code" | "full_name">;
+  today: string;
+  initialProjectId: string | null;
+  initialTab: string | null;
+  initialTaskId: string | null;
+  initialTypeFilter: ProjectType | "";
+  guide?: React.ReactNode;
+}) {
+  const [projects, setProjects] = useState<AquaProject[]>(initialProjects);
+  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const [notes, setNotes] = useState<TaskNote[]>(initialNotes);
+
+  const [selectedScope, setSelectedScope] = useState<ScopeView>(() => {
+    if (initialProjectId && initialProjects.some((p) => p.id === initialProjectId)) return initialProjectId;
+    if (initialProjectId === "saya") return "mine";
+    return "all";
+  });
+
+  const [projectTab, setProjectTab] = useState<ProjectTab>(() => {
+    if (initialTab === "board" || initialTab === "overview" || initialTab === "pipeline") return initialTab;
+    return "list";
+  });
+  const [allTab, setAllTab] = useState<AllTab>(() => {
+    if (initialTab === "tasks" || initialTab === "milestones") return initialTab;
+    return "projects";
+  });
+
+  const [sidebarSearch, setSidebarSearch] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  // Filter di tampilan "Daftar Proyek" (mode Semua / Proyek Saya)
+  const [typeFilter, setTypeFilter] = useState<ProjectType | "">(initialTypeFilter);
+  const [deptFilter, setDeptFilter] = useState("");
+  const [allSearch, setAllSearch] = useState("");
+  const [allViewStatus, setAllViewStatus] = useState<"active" | "closed" | "all">("active");
+
+  // Modal state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<AquaProject | null>(null);
+  const [modalDefaultDept, setModalDefaultDept] = useState<string | null | undefined>(undefined);
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(initialTaskId);
+
+  // Sidebar kiri: otomatis hanya membuka folder departemen milik pengguna (dan folder proyek yang sedang dibuka).
+  // Folder departemen lainnya otomatis ditutup agar fokus dan tidak terasa ramai.
+  const [collapsedDepts, setCollapsedDepts] = useState<Set<string>>(() => {
+    const openKeys = new Set<string>();
+    if (me.dept_code) openKeys.add(me.dept_code);
+    if (initialProjectId && initialProjectId !== "saya") {
+      const initProj = initialProjects.find((p) => p.id === initialProjectId);
+      if (initProj) openKeys.add(initProj.dept_code ?? "__cross__");
+    }
+    const collapsed = new Set<string>();
+    for (const d of departments) {
+      if (!openKeys.has(d.code)) collapsed.add(d.code);
+    }
+    if (!openKeys.has("__cross__")) collapsed.add("__cross__");
+    return collapsed;
+  });
+
+  const sortedDepts = useMemo(
+    () => [...departments].sort((a, b) => a.name.localeCompare(b.name, "id")),
+    [departments],
+  );
+  const deptNameOf = useCallback(
+    (code: string | null | undefined) => {
+      if (!code) return "Lintas Divisi";
+      return departments.find((d) => d.code === code)?.name ?? code;
+    },
+    [departments],
+  );
+
+  // Himpunan proyek tempat user adalah anggota / ketua (untuk canEditTask & canDeleteTask)
+  const memberProjectIds = useMemo(
+    () => new Set(projects.filter((p) => isProjectMember(p, me)).map((p) => p.id)),
+    [projects, me],
+  );
+  const leadProjectIds = useMemo(
+    () => new Set(projects.filter((p) => isProjectLead(p, me)).map((p) => p.id)),
+    [projects, me],
+  );
+
+  // Statistik tugas per proyek
+  const taskStatsByProject = useMemo(() => {
+    const map = new Map<string, { open: number; done: number; total: number }>();
+    for (const t of tasks) {
+      if (!t.project_id) continue;
+      const s = map.get(t.project_id) ?? { open: 0, done: 0, total: 0 };
+      s.total++;
+      if (t.status === "done") s.done++;
+      else s.open++;
+      map.set(t.project_id, s);
+    }
+    return map;
+  }, [tasks]);
+
+  const notesByTask = useMemo(() => {
+    const m = new Map<string, TaskNote[]>();
+    for (const n of notes) {
+      const list = m.get(n.task_id);
+      if (list) list.push(n);
+      else m.set(n.task_id, [n]);
+    }
+    return m;
+  }, [notes]);
+
+  const selectedProject = useMemo(
+    () => (selectedScope !== "all" && selectedScope !== "mine" ? projects.find((p) => p.id === selectedScope) ?? null : null),
+    [selectedScope, projects],
+  );
+
+  // Sinkronisasi URL ringan (bisa langsung di-share seperti link ClickUp)
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (selectedScope === "all") {
+      url.searchParams.delete("proyek");
+      if (allTab !== "projects") url.searchParams.set("tab", allTab);
+      else url.searchParams.delete("tab");
+    } else if (selectedScope === "mine") {
+      url.searchParams.set("proyek", "saya");
+      if (allTab !== "projects") url.searchParams.set("tab", allTab);
+      else url.searchParams.delete("tab");
+    } else {
+      url.searchParams.set("proyek", selectedScope);
+      if (projectTab !== "list") url.searchParams.set("tab", projectTab);
+      else url.searchParams.delete("tab");
+    }
+    if (activeTaskId) url.searchParams.set("tugas", activeTaskId);
+    else url.searchParams.delete("tugas");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, [selectedScope, projectTab, allTab, activeTaskId]);
+
+  const selectProject = (id: ScopeView) => {
+    setSelectedScope(id);
+    setMobileNavOpen(false);
+    if (id !== "all" && id !== "mine") {
+      const p = projects.find((x) => x.id === id);
+      if (p) {
+        // Pastikan folder departemen dari proyek yang dipilih terbuka di sidebar.
+        const folderKey = p.dept_code ?? "__cross__";
+        setCollapsedDepts((cur) => {
+          if (!cur.has(folderKey)) return cur;
+          const next = new Set(cur);
+          next.delete(folderKey);
+          return next;
+        });
+        if (isWorkspaceType(p.type) && projectTab === "pipeline") {
+          setProjectTab("list");
+        }
+      }
+    }
+  };
+
+  // Kelompokkan proyek untuk Sidebar Kiri (per Departemen A-Z + Lintas Divisi)
+  const sidebarGroups = useMemo(() => {
+    const q = sidebarSearch.trim().toLowerCase();
+    const visible = projects.filter((p) => {
+      if (!showArchived && isClosedProject(p)) return false;
+      if (q && !p.name.toLowerCase().includes(q) && !(p.number ?? "").toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const groups: { code: string | null; key: string; label: string; items: AquaProject[] }[] = [];
+    for (const d of sortedDepts) {
+      const items = sortProjectsByPriority(visible.filter((p) => p.dept_code === d.code));
+      if (items.length > 0 || d.code === me.dept_code || !q) {
+        groups.push({ code: d.code, key: d.code, label: d.name, items });
+      }
+    }
+    const crossItems = sortProjectsByPriority(visible.filter((p) => !p.dept_code));
+    groups.push({ code: null, key: "__cross__", label: "Lintas Divisi", items: crossItems });
+
+    // Jika sedang mencari, sembunyikan folder yang kosong
+    return q ? groups.filter((g) => g.items.length > 0) : groups;
+  }, [projects, sortedDepts, sidebarSearch, showArchived, me.dept_code]);
+
+  const archivedCount = useMemo(() => projects.filter(isClosedProject).length, [projects]);
+  const myProjects = useMemo(() => projects.filter((p) => memberProjectIds.has(p.id)), [projects, memberProjectIds]);
+
+  const totalOpenTasksAll = useMemo(() => tasks.filter((t) => t.status !== "done").length, [tasks]);
+  const totalOpenTasksMine = useMemo(
+    () => tasks.filter((t) => t.status !== "done" && t.project_id && memberProjectIds.has(t.project_id)).length,
+    [tasks, memberProjectIds],
+  );
+
+  // Tugas yang ditampilkan untuk scope aktif
+  const scopedTasks = useMemo(() => {
+    if (selectedProject) return tasks.filter((t) => t.project_id === selectedProject.id);
+    if (selectedScope === "mine") return tasks.filter((t) => t.project_id && memberProjectIds.has(t.project_id));
+    return tasks;
+  }, [tasks, selectedProject, selectedScope, memberProjectIds]);
+
+  // Proyek yang ditampilkan di tab "Daftar Proyek" (mode Semua / Proyek Saya)
+  const overviewProjects = useMemo(() => {
+    const base = selectedScope === "mine" ? myProjects : projects;
+    const q = allSearch.trim().toLowerCase();
+    return sortProjectsByPriority(
+      base.filter((p) => {
+        if (allViewStatus === "active" && isClosedProject(p)) return false;
+        if (allViewStatus === "closed" && !isClosedProject(p)) return false;
+        if (typeFilter && p.type !== typeFilter) return false;
+        if (deptFilter === "__cross__" && p.dept_code !== null) return false;
+        if (deptFilter && deptFilter !== "__cross__" && p.dept_code !== deptFilter) return false;
+        if (q) {
+          const hay = `${p.name} ${p.number} ${p.partner ?? ""} ${p.location ?? ""} ${p.category ?? ""} ${p.pic?.full_name ?? ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }),
+    );
+  }, [projects, myProjects, selectedScope, allViewStatus, typeFilter, deptFilter, allSearch]);
+
+  // Kalender Milestone 90 Hari (dari semua proyek aktif di scope ini)
+  const upcomingMilestonesByMonth = useMemo(() => {
+    const base = (selectedScope === "mine" ? myProjects : projects).filter((p) => !isClosedProject(p));
+    const list = base
+      .flatMap((p) =>
+        (p.project_milestones ?? [])
+          .filter((m) => !m.done_at && m.due_date && daysBetween(today, m.due_date) <= 90)
+          .map((m) => ({ ...m, project: p })),
+      )
+      .sort((a, b) => a.due_date!.localeCompare(b.due_date!));
+
+    const byMonth = new Map<string, typeof list>();
+    for (const m of list) {
+      const key =
+        m.due_date! < today
+          ? "Terlambat"
+          : new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric", timeZone: "UTC" }).format(
+              new Date(`${m.due_date}T00:00:00Z`),
+            );
+      byMonth.set(key, [...(byMonth.get(key) ?? []), m]);
+    }
+    return byMonth;
+  }, [projects, myProjects, selectedScope, today]);
+
+  const activeTask = useMemo(
+    () => (activeTaskId ? tasks.find((t) => t.id === activeTaskId) ?? null : null),
+    [activeTaskId, tasks],
+  );
+
+  const openNewModal = (dept?: string | null) => {
+    setEditingProject(null);
+    setModalDefaultDept(dept);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (p: AquaProject) => {
+    setEditingProject(p);
+    setModalDefaultDept(undefined);
+    setModalOpen(true);
+  };
+
+  const canQuickAddInCurrentScope = selectedProject
+    ? isProjectMember(selectedProject, me) ||
+      canManageProject(selectedProject, me) ||
+      (selectedProject.dept_code !== null && selectedProject.dept_code === me.dept_code)
+    : true;
+
+  // Konten Sidebar (dipakai baik di desktop kiri maupun drawer mobile)
+  const sidebarContent = (
+    <div className="flex h-full flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => openNewModal(undefined)}
+          className="flex-1 rounded-xl bg-brand-700 px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-800"
+        >
+          + Buat Ruang Kerja / Proyek
+        </button>
+      </div>
+
+      <input
+        type="search"
+        value={sidebarSearch}
+        onChange={(e) => setSidebarSearch(e.target.value)}
+        placeholder="Cari ruang kerja..."
+        className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-brand-600 focus:bg-white"
+      />
+
+      {/* Pintasan Atas ala ClickUp */}
+      <nav aria-label="Ringkasan ruang kerja" className="flex flex-col gap-0.5">
+        <button
+          type="button"
+          onClick={() => selectProject("all")}
+          className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
+            selectedScope === "all"
+              ? "bg-brand-50 font-semibold text-brand-900"
+              : "text-slate-700 hover:bg-slate-100"
+          }`}
+        >
+          <span className="truncate">Semua Proyek &amp; Tugas</span>
+          <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-700">
+            {totalOpenTasksAll}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => selectProject("mine")}
+          className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition ${
+            selectedScope === "mine"
+              ? "bg-brand-50 font-semibold text-brand-900"
+              : "text-slate-700 hover:bg-slate-100"
+          }`}
+        >
+          <span className="truncate">Proyek Saya ({myProjects.filter((p) => !isClosedProject(p)).length})</span>
+          <span className="rounded-full bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-slate-700">
+            {totalOpenTasksMine}
+          </span>
+        </button>
+      </nav>
+
+      <div className="h-px bg-slate-200" />
+
+      {/* Daftar Space Departemen -> Proyek/Program */}
+      <div className="flex flex-1 flex-col gap-2 overflow-y-auto pr-0.5">
+        {sidebarGroups.map((g) => {
+          const searching = sidebarSearch.trim().length > 0;
+          const isCollapsed = !searching && collapsedDepts.has(g.key);
+          const canAddHere = canCreateProjectInDept(g.code, me);
+          return (
+            <div key={g.key} className="flex flex-col gap-0.5">
+              <div className="group flex items-center justify-between gap-1 px-1 py-0.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCollapsedDepts((cur) => {
+                      const next = new Set(cur);
+                      if (next.has(g.key)) next.delete(g.key);
+                      else next.add(g.key);
+                      return next;
+                    })
+                  }
+                  aria-expanded={!isCollapsed}
+                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500 hover:text-slate-800"
+                >
+                  <span className={`inline-block text-[10px] transition-transform ${isCollapsed ? "" : "rotate-90"}`}>
+                    ▸
+                  </span>
+                  <span className="truncate">{g.label}</span>
+                  <span className="font-normal text-slate-400">({g.items.length})</span>
+                </button>
+                {canAddHere && (
+                  <button
+                    type="button"
+                    onClick={() => openNewModal(g.code)}
+                    title={`Buat ruang kerja baru di ${g.label}`}
+                    className="rounded px-1.5 py-0.5 text-xs font-bold text-slate-400 opacity-70 hover:bg-slate-200/70 hover:text-slate-900 group-hover:opacity-100"
+                  >
+                    +
+                  </button>
+                )}
+              </div>
+
+              {!isCollapsed && (
+                <ul className="flex flex-col gap-0.5 pl-1.5">
+                  {g.items.length === 0 ? (
+                    <li className="px-2 py-1 text-[11px] italic text-slate-400">Belum ada proyek aktif</li>
+                  ) : (
+                    g.items.map((p) => {
+                      const stat = taskStatsByProject.get(p.id);
+                      const openCount = stat?.open ?? 0;
+                      const active = selectedScope === p.id;
+                      const closed = isClosedProject(p);
+                      return (
+                        <li key={p.id}>
+                          <button
+                            type="button"
+                            onClick={() => selectProject(p.id)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition ${
+                              active
+                                ? "bg-brand-100/80 font-semibold text-brand-900"
+                                : closed
+                                  ? "text-slate-400 hover:bg-slate-100"
+                                  : "text-slate-700 hover:bg-slate-100"
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span
+                                className={`h-2 w-2 shrink-0 rounded-full ${
+                                  PROJECT_COLOR_DOT[(p.color as ProjectColor) ?? "brand"]
+                                }`}
+                              />
+                              <span className="truncate">{p.name}</span>
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1">
+                              {!isWorkspaceType(p.type) && (
+                                <span className="rounded bg-slate-100 px-1 py-0.5 text-[9px] font-semibold uppercase text-slate-500">
+                                  {TYPE_SHORT[p.type]}
+                                </span>
+                              )}
+                              {openCount > 0 && (
+                                <span
+                                  className={`min-w-4 text-right text-[11px] font-semibold tabular-nums ${
+                                    active ? "text-brand-800" : "text-slate-500"
+                                  }`}
+                                >
+                                  {openCount}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })
+                  )}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {archivedCount > 0 && (
+        <div className="border-t border-slate-200 pt-2">
+          <button
+            type="button"
+            onClick={() => setShowArchived((v) => !v)}
+            className="w-full rounded-lg px-2 py-1 text-left text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+          >
+            {showArchived ? "Sembunyikan selesai & batal" : `Tampilkan selesai & batal (${archivedCount})`}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 py-5 lg:flex-row lg:items-start lg:gap-5">
+      {/* Pemilih Ruang Kerja khusus Mobile (HP Android) */}
+      <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen((v) => !v)}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-sm font-bold text-brand-800">
+            ☰
+          </span>
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-slate-500">
+              {selectedProject ? deptNameOf(selectedProject.dept_code) : "Ruang Kerja"}
+            </p>
+            <p className="truncate text-sm font-bold text-slate-900">
+              {selectedProject
+                ? selectedProject.name
+                : selectedScope === "mine"
+                  ? "Proyek Saya"
+                  : "Semua Proyek & Tugas"}
+            </p>
+          </div>
+        </button>
+        <button
+          type="button"
+          onClick={() => openNewModal(undefined)}
+          className="shrink-0 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white"
+        >
+          + Baru
+        </button>
+      </div>
+
+      {mobileNavOpen && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-md lg:hidden">
+          {sidebarContent}
+        </div>
+      )}
+
+      {/* Sidebar Kiri Desktop (sticky & scrollable ala ClickUp) */}
+      <aside className="hidden lg:sticky lg:top-20 lg:flex lg:h-[calc(100dvh-6.5rem)] lg:w-68 lg:shrink-0 lg:flex-col lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:p-3.5 lg:shadow-xs">
+        {sidebarContent}
+      </aside>
+
+      {/* ==================== PANEL KANAN (AREA KERJA UTAMA) ==================== */}
+      <main className="flex min-w-0 flex-1 flex-col gap-4">
+        {selectedProject ? (
+          /* -------------------- MODE PROYEK / RUANG KERJA TERPILIH -------------------- */
+          <>
+            {/* Header Proyek + Breadcrumb ala ClickUp */}
+            <header className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeptFilter(selectedProject.dept_code ?? "__cross__");
+                        selectProject("all");
+                      }}
+                      className="font-semibold text-slate-600 hover:text-brand-700 hover:underline"
+                    >
+                      {deptNameOf(selectedProject.dept_code)}
+                    </button>
+                    <span>/</span>
+                    <span className="font-mono text-slate-500">{selectedProject.number}</span>
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                      {TYPE_LABEL[selectedProject.type]}
+                      {selectedProject.category ? ` · ${selectedProject.category}` : ""}
+                    </span>
+                  </div>
+
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <span
+                      className={`h-3 w-3 shrink-0 rounded-full ${
+                        PROJECT_COLOR_DOT[(selectedProject.color as ProjectColor) ?? "brand"]
+                      }`}
+                    />
+                    <h1 className="text-xl font-bold text-slate-900">{selectedProject.name}</h1>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STAGE_STYLE[selectedProject.stage]}`}
+                    >
+                      {stageLabelFor(selectedProject.type, selectedProject.stage)}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        PROJECT_HEALTH_STYLE[selectedProject.health ?? "on_track"]
+                      }`}
+                    >
+                      {PROJECT_HEALTH_LABEL[selectedProject.health ?? "on_track"]}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        PROJECT_PRIORITY_STYLE[selectedProject.priority ?? 2]
+                      }`}
+                    >
+                      Prioritas {PROJECT_PRIORITY_LABEL[selectedProject.priority ?? 2]}
+                    </span>
+                  </div>
+
+                  <p className="mt-1 text-xs text-slate-500">
+                    PIC {selectedProject.pic?.full_name ?? "-"} ·{" "}
+                    {(selectedProject.project_members ?? []).length} anggota tim ·{" "}
+                    {taskStatsByProject.get(selectedProject.id)?.done ?? 0}/
+                    {taskStatsByProject.get(selectedProject.id)?.total ?? 0} tugas selesai
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {canManageProject(selectedProject, me) && (
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(selectedProject)}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      ⚙ Pengaturan &amp; Tim
+                    </button>
+                  )}
+                  {!isWorkspaceType(selectedProject.type) && (
+                    <>
+                      <Link
+                        href={`/projects/${selectedProject.id}`}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        Detail Pipeline &amp; RAB ↗
+                      </Link>
+                      {selectedProject.stage !== "cancelled" && (
+                        <Link
+                          href={`/projects/dashboard?proyek=${selectedProject.id}`}
+                          className="rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800"
+                        >
+                          Dashboard Realisasi →
+                        </Link>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Tab Bar 1 Baris (ARIA tablist, garis bawah border-b-2 sesuai WCAG & Modern Web Guidance) */}
+              <div
+                role="tablist"
+                aria-label="Tampilan ruang kerja"
+                className="-mb-4 flex gap-1 overflow-x-auto border-t border-slate-100 pt-1"
+              >
+                {(
+                  [
+                    {
+                      key: "list",
+                      label: `Daftar Tugas (${scopedTasks.length})`,
+                    },
+                    {
+                      key: "board",
+                      label: "Board",
+                    },
+                    {
+                      key: "overview",
+                      label: `Ringkasan & Milestone (${(selectedProject.project_milestones ?? []).length})`,
+                    },
+                    ...(!isWorkspaceType(selectedProject.type)
+                      ? [{ key: "pipeline", label: "Pipeline & Keuangan" }]
+                      : []),
+                  ] as { key: ProjectTab; label: string }[]
+                ).map((t) => {
+                  const selected = projectTab === t.key;
+                  return (
+                    <button
+                      key={t.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setProjectTab(t.key)}
+                      className={`shrink-0 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition ${
+                        selected
+                          ? "border-brand-700 text-brand-800"
+                          : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </header>
+
+            {/* Isi Tab Proyek */}
+            {(projectTab === "list" || projectTab === "board") && (
+              <ProjectTaskViews
+                mode={projectTab}
+                project={selectedProject}
+                projects={projects}
+                tasks={scopedTasks}
+                notesByTask={notesByTask}
+                employees={employees}
+                me={me}
+                today={today}
+                memberProjectIds={memberProjectIds}
+                canQuickAdd={canQuickAddInCurrentScope}
+                onSelectTask={(id) => setActiveTaskId(id)}
+                onTaskCreated={(t) => setTasks((cur) => [t, ...cur])}
+                onTaskUpdated={(t) => setTasks((cur) => cur.map((x) => (x.id === t.id ? t : x)))}
+              />
+            )}
+
+            {projectTab === "overview" && (
+              <ProjectOverviewTab
+                project={selectedProject}
+                employees={employees}
+                me={me}
+                today={today}
+                onProjectUpdated={(updated) =>
+                  setProjects((cur) => cur.map((x) => (x.id === updated.id ? updated : x)))
+                }
+                onOpenSettings={() => openEditModal(selectedProject)}
+              />
+            )}
+
+            {projectTab === "pipeline" && !isWorkspaceType(selectedProject.type) && (
+              <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Ringkasan Pipeline &amp; Keuangan</h2>
+                    <p className="text-xs text-slate-500">
+                      Tahap saat ini: <b>{STAGE_LABEL[selectedProject.stage]}</b> · sejak{" "}
+                      {formatDate(selectedProject.stage_since.slice(0, 10))}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      href={`/projects/${selectedProject.id}`}
+                      className="rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-800"
+                    >
+                      Kelola Tahap, RAB, Kontrak &amp; Lampiran →
+                    </Link>
+                    {selectedProject.stage !== "cancelled" && (
+                      <Link
+                        href={`/projects/dashboard?proyek=${selectedProject.id}`}
+                        className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        Buka Dashboard Realisasi
+                      </Link>
+                    )}
+                  </div>
+                </div>
+
+                <ol className="flex gap-1 overflow-x-auto pb-1" aria-label="Tahap proyek">
+                  {stagesOf(selectedProject.type).map((s) => {
+                    const reached =
+                      selectedProject.stage !== "cancelled" && stageRank(s) <= stageRank(selectedProject.stage);
+                    return (
+                      <li
+                        key={s}
+                        title={STAGE_LABEL[s]}
+                        className={`h-2.5 min-w-8 flex-1 rounded-full ${reached ? "bg-brand-600" : "bg-slate-200"}`}
+                      />
+                    );
+                  })}
+                </ol>
+
+                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-xs text-slate-500">
+                      {selectedProject.contract_value !== null ? "Nilai Kontrak" : "Perkiraan Nilai"}
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-bold tabular-nums text-brand-800">
+                      {rp(selectedProject.contract_value ?? selectedProject.estimated_value)}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-xs text-slate-500">
+                      {selectedProject.type === "aquagrowth" ? "Modal Investor Masuk" : "Dana Masuk (Lunas)"}
+                    </dt>
+                    <dd className="mt-0.5 text-lg font-bold tabular-nums text-slate-900">
+                      {rp(incomeByProject[selectedProject.id] ?? 0)}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-3">
+                    <dt className="text-xs text-slate-500">Mitra &amp; Lokasi</dt>
+                    <dd className="mt-0.5 text-sm font-medium text-slate-800">
+                      {selectedProject.partner || "-"}
+                      {selectedProject.location ? ` · ${selectedProject.location}` : ""}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            )}
+          </>
+        ) : (
+          /* -------------------- MODE SEMUA PROYEK / PROYEK SAYA -------------------- */
+          <>
+            <header className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">
+                    Proyek &amp; Program
+                  </p>
+                  <h1 className="text-2xl font-bold text-slate-900">
+                    {selectedScope === "mine" ? "Proyek Saya" : "Semua Proyek & Ruang Kerja"}
+                  </h1>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Pilih ruang kerja di sebelah kiri untuk mengelola tugas tim secara langsung, atau buat ruang kerja baru per lini bisnis.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href="/projects/dashboard"
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Dashboard Realisasi
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => openNewModal(undefined)}
+                    className="rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-800"
+                  >
+                    + Buat Ruang Kerja / Proyek
+                  </button>
+                </div>
+              </div>
+
+              <div
+                role="tablist"
+                aria-label="Tampilan semua proyek"
+                className="-mb-4 flex gap-1 overflow-x-auto border-t border-slate-100 pt-1"
+              >
+                {(
+                  [
+                    { key: "projects", label: `Daftar Proyek (${overviewProjects.length})` },
+                    { key: "tasks", label: `Semua Tugas (${scopedTasks.length})` },
+                    { key: "milestones", label: "Kalender Milestone (90 Hari)" },
+                  ] as { key: AllTab; label: string }[]
+                ).map((t) => {
+                  const selected = allTab === t.key;
+                  return (
+                    <button
+                      key={t.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => setAllTab(t.key)}
+                      className={`shrink-0 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition ${
+                        selected
+                          ? "border-brand-700 text-brand-800"
+                          : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </header>
+
+            {guide}
+
+            {/* Tab 1: Daftar Proyek (kartu klik-able) */}
+            {allTab === "projects" && (
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+                  <input
+                    type="search"
+                    value={allSearch}
+                    onChange={(e) => setAllSearch(e.target.value)}
+                    placeholder="Cari nama proyek, kode, mitra, PIC..."
+                    className="h-8 min-w-44 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs outline-none focus:border-brand-600 focus:bg-white"
+                  />
+                  <select
+                    aria-label="Filter departemen"
+                    value={deptFilter}
+                    onChange={(e) => setDeptFilter(e.target.value)}
+                    className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                  >
+                    <option value="">Semua Departemen</option>
+                    <option value="__cross__">Lintas Divisi</option>
+                    {sortedDepts.map((d) => (
+                      <option key={d.code} value={d.code}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Filter jenis proyek"
+                    value={typeFilter}
+                    onChange={(e) => setTypeFilter(e.target.value as ProjectType | "")}
+                    className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                  >
+                    <option value="">Semua Jenis</option>
+                    {[...PROJECT_TYPES]
+                      .sort((a, b) => TYPE_LABEL[a].localeCompare(TYPE_LABEL[b], "id"))
+                      .map((t) => (
+                        <option key={t} value={t}>
+                          {TYPE_LABEL[t]}
+                        </option>
+                      ))}
+                  </select>
+                  <select
+                    aria-label="Filter status proyek"
+                    value={allViewStatus}
+                    onChange={(e) => setAllViewStatus(e.target.value as "active" | "closed" | "all")}
+                    className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                  >
+                    <option value="active">Aktif</option>
+                    <option value="closed">Selesai &amp; Batal</option>
+                    <option value="all">Semua</option>
+                  </select>
+                </div>
+
+                {overviewProjects.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center text-sm text-slate-500">
+                    Tidak ada proyek atau ruang kerja yang sesuai filter.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {overviewProjects.map((p) => {
+                      const ts = taskStatsByProject.get(p.id);
+                      const ms = p.project_milestones ?? [];
+                      const msDone = ms.filter((m) => m.done_at).length;
+                      const income = incomeByProject[p.id] ?? 0;
+                      return (
+                        <article
+                          key={p.id}
+                          onClick={() => selectProject(p.id)}
+                          className="group flex cursor-pointer flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs transition hover:border-brand-400 hover:shadow-md"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                                <span
+                                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                                    PROJECT_COLOR_DOT[(p.color as ProjectColor) ?? "brand"]
+                                  }`}
+                                />
+                                <span className="font-semibold text-slate-600">{deptNameOf(p.dept_code)}</span>
+                                <span>·</span>
+                                <span className="font-mono">{p.number}</span>
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">
+                                  {TYPE_SHORT[p.type]}
+                                </span>
+                              </div>
+                              <h2 className="mt-1 truncate text-base font-bold text-slate-900 group-hover:text-brand-800">
+                                {p.name}
+                              </h2>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${STAGE_STYLE[p.stage]}`}
+                            >
+                              {stageLabelFor(p.type, p.stage)}
+                            </span>
+                          </div>
+
+                          {p.description && (
+                            <p className="line-clamp-2 text-xs text-slate-600">{p.description}</p>
+                          )}
+
+                          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  PROJECT_PRIORITY_STYLE[p.priority ?? 2]
+                                }`}
+                              >
+                                {PROJECT_PRIORITY_LABEL[p.priority ?? 2]}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                  PROJECT_HEALTH_STYLE[p.health ?? "on_track"]
+                                }`}
+                              >
+                                {PROJECT_HEALTH_LABEL[p.health ?? "on_track"]}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-3 tabular-nums text-[11px] text-slate-500">
+                              <span>
+                                Tugas: <b className="text-slate-800">{ts?.done ?? 0}/{ts?.total ?? 0}</b>
+                              </span>
+                              {ms.length > 0 && (
+                                <span>
+                                  Milestone: <b className="text-slate-800">{msDone}/{ms.length}</b>
+                                </span>
+                              )}
+                              {!isWorkspaceType(p.type) && income > 0 && (
+                                <span className="font-semibold text-brand-700">{rp(income)}</span>
+                              )}
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Tab 2: Semua Tugas Lintas Proyek */}
+            {allTab === "tasks" && (
+              <ProjectTaskViews
+                mode="list"
+                project={null}
+                projects={projects}
+                tasks={scopedTasks}
+                notesByTask={notesByTask}
+                employees={employees}
+                me={me}
+                today={today}
+                memberProjectIds={memberProjectIds}
+                canQuickAdd={true}
+                onSelectTask={(id) => setActiveTaskId(id)}
+                onTaskCreated={(t) => setTasks((cur) => [t, ...cur])}
+                onTaskUpdated={(t) => setTasks((cur) => cur.map((x) => (x.id === t.id ? t : x)))}
+              />
+            )}
+
+            {/* Tab 3: Kalender Milestone 90 Hari + Excel Massal */}
+            {allTab === "milestones" && (
+              <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900">Kalender Milestone (90 Hari ke Depan)</h2>
+                    <p className="text-xs text-slate-500">
+                      Milestone yang terlambat dan jatuh tempo dalam 90 hari dari seluruh proyek aktif.
+                    </p>
+                  </div>
+                </div>
+
+                <details className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs">
+                  <summary className="cursor-pointer font-medium text-slate-700">
+                    Ubah milestone banyak proyek lewat Excel
+                  </summary>
+                  <div className="mt-2">
+                    <BulkProjectMilestoneSheet
+                      rows={projects.flatMap((p) =>
+                        (p.project_milestones ?? []).map((m) => ({
+                          m,
+                          programId: p.id,
+                          programName: p.name,
+                        })),
+                      )}
+                      ctx={{
+                        programs: projects.map((p) => ({ id: p.id, name: p.name })),
+                        employees: employees.filter((e) => e.is_active),
+                      }}
+                      exportedBy={me.full_name}
+                      fileName="milestone-proyek.xlsx"
+                    />
+                  </div>
+                </details>
+
+                {upcomingMilestonesByMonth.size === 0 ? (
+                  <p className="text-sm text-slate-500">Belum ada milestone bertanggal dalam 90 hari ke depan.</p>
+                ) : (
+                  [...upcomingMilestonesByMonth.entries()].map(([month, ms]) => (
+                    <div key={month}>
+                      <p
+                        className={`text-xs font-bold uppercase tracking-wide ${
+                          month === "Terlambat" ? "text-red-700" : "text-slate-500"
+                        }`}
+                      >
+                        {month}
+                      </p>
+                      <ul className="mt-1 flex flex-col divide-y divide-slate-100">
+                        {ms.map((m) => (
+                          <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                            <span>
+                              <b>{formatDate(m.due_date)}</b> · {m.title}
+                              {m.pic?.full_name && <span className="text-slate-500"> · {m.pic.full_name}</span>}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                selectProject(m.project.id);
+                                setProjectTab("overview");
+                              }}
+                              className="text-xs font-semibold text-brand-700 hover:underline"
+                            >
+                              {m.project.name} →
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))
+                )}
+              </section>
+            )}
+          </>
+        )}
+      </main>
+
+      {/* Modal Buat / Pengaturan Ruang Kerja & Tim */}
+      <ProjectWorkspaceModal
+        open={modalOpen}
+        project={editingProject}
+        defaultDeptCode={modalDefaultDept}
+        me={me}
+        departments={departments}
+        employees={employees}
+        onClose={() => setModalOpen(false)}
+        onSaved={(saved, isNew) => {
+          setProjects((cur) => (isNew ? [saved, ...cur] : cur.map((x) => (x.id === saved.id ? saved : x))));
+          selectProject(saved.id);
+        }}
+        onDeleted={(deletedId) => {
+          setProjects((cur) => cur.filter((x) => x.id !== deletedId));
+          setTasks((cur) => cur.map((t) => (t.project_id === deletedId ? { ...t, project_id: null } : t)));
+          if (selectedScope === deletedId) selectProject("all");
+        }}
+      />
+
+      {/* Modal Detail Tugas Bergaya ClickUp (2 Kolom: Isi + Sub-tugas | Komentar) */}
+      <ProjectTaskModal
+        task={activeTask}
+        notes={activeTask ? notesByTask.get(activeTask.id) ?? [] : []}
+        projects={projects}
+        sprints={sprints}
+        employees={employees}
+        me={me}
+        today={today}
+        memberProjectIds={memberProjectIds}
+        leadProjectIds={leadProjectIds}
+        onClose={() => setActiveTaskId(null)}
+        onTaskUpdated={(updated) => setTasks((cur) => cur.map((x) => (x.id === updated.id ? updated : x)))}
+        onTaskDeleted={(deletedId) => setTasks((cur) => cur.filter((x) => x.id !== deletedId))}
+        onNotesUpdated={(taskId, nextNotes) =>
+          setNotes((cur) => [...cur.filter((n) => n.task_id !== taskId), ...nextNotes])
+        }
+      />
+    </div>
+  );
+}

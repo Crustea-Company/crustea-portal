@@ -60,6 +60,8 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
     workstreamsRes,
     recurrencesRes,
     holidaysRes,
+    myMembershipsRes,
+    myLedProjectsRes,
   ] = await Promise.all([
     fetchAll<Task>(tasksQuery),
     supabase.from("employees").select("id, full_name, dept_code, is_active").order("full_name"),
@@ -73,7 +75,7 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
         .order("id"),
     ),
     supabase.from("task_reminders").select("task_id, remind_at"),
-    supabase.from("programs").select("id, name").in("status", ["planned", "active", "on_hold"]).order("name"),
+    supabase.from("aqua_projects").select("id, name").not("stage", "in", "(completed,cancelled)").order("name"),
     supabase.from("kpi_items").select("id, dept_code, objective_code, objective, item").order("dept_code").order("objective_code"),
     fetchAll<TaskWorkLog>(() =>
       supabase
@@ -96,6 +98,8 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
       .order("is_active", { ascending: false })
       .order("created_at", { ascending: false }),
     supabase.from("holidays").select("date").gte("date", today),
+    supabase.from("project_members").select("project_id, is_lead").eq("employee_id", me.id),
+    supabase.from("aqua_projects").select("id").eq("pic_id", me.id),
   ]);
 
   const error =
@@ -184,6 +188,21 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
         )
       : {};
 
+  const memberProjectIds = new Set<string>();
+  const leadProjectIds = new Set<string>();
+  if (!myMembershipsRes.error) {
+    for (const m of (myMembershipsRes.data ?? []) as { project_id: string; is_lead: boolean }[]) {
+      memberProjectIds.add(m.project_id);
+      if (m.is_lead) leadProjectIds.add(m.project_id);
+    }
+  }
+  if (!myLedProjectsRes.error) {
+    for (const p of (myLedProjectsRes.data ?? []) as { id: string }[]) {
+      memberProjectIds.add(p.id);
+      leadProjectIds.add(p.id);
+    }
+  }
+
   return (
     <TaskBoard
       key={scope}
@@ -195,6 +214,8 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
       departments={departmentsRes.data ?? []}
       sprints={(sprintsRes.data ?? []) as Sprint[]}
       programs={programsRes.data ?? []}
+      memberProjectIds={[...memberProjectIds]}
+      leadProjectIds={[...leadProjectIds]}
       kpis={(kpisRes.data ?? []) as KpiChoice[]}
       workstreams={workstreams}
       workstreamMigrationReady={workstreamMigrationReady}

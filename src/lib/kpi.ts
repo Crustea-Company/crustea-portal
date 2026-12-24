@@ -18,7 +18,8 @@ export type KpiItem = {
   target_weeks: string | null;
   is_done: boolean;
   realization_note: string | null;
-  program_id?: string | null; // program terkait (migrasi 087)
+  program_id?: string | null; // program lama (migrasi 087)
+  project_id?: string | null; // proyek / program terpadu (migrasi 119)
   alloc_label?: string | null; // label alokasi target kuartal: sumber realisasi otomatis (migrasi 087)
   program?: { id: string; name: string } | null;
   updated_at: string | null;
@@ -27,7 +28,7 @@ export type KpiItem = {
 };
 
 export const KPI_COLUMNS =
-  "id, objective_code, objective, dept_code, item, pic_type, pic_id, target_value, target_unit, target_period, target_weeks, is_done, realization_note, program_id, alloc_label, program:programs(id, name), updated_at, pic:employees!kpi_items_pic_id_fkey(full_name), editor:employees!kpi_items_updated_by_fkey(full_name)";
+  "id, objective_code, objective, dept_code, item, pic_type, pic_id, target_value, target_unit, target_period, target_weeks, is_done, realization_note, program_id, project_id, alloc_label, program:aqua_projects(id, name), updated_at, pic:employees!kpi_items_pic_id_fkey(full_name), editor:employees!kpi_items_updated_by_fkey(full_name)";
 
 type Me = { id: string; dept_code: string | null; app_role: string };
 

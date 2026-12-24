@@ -44,7 +44,7 @@ export default function KpiItemForm({
     target_unit: item?.target_unit ?? "",
     target_period: item?.target_period === "quarter" ? "quarter" : "",
     target_weeks: item?.target_weeks ?? "",
-    program_id: item?.program_id ?? "",
+    program_id: item?.project_id ?? item?.program_id ?? "",
     alloc_label: item?.alloc_label ?? "",
   });
   const [pending, setPending] = useState(false);
@@ -208,18 +208,18 @@ export default function KpiItemForm({
 
       {/* Kelompok 3: Keterkaitan opsional */}
       <div className="flex flex-col gap-3 border-t border-brand-200/60 pt-3">
-        <p className="text-xs font-semibold text-brand-900">3. Tautan program & realisasi otomatis (opsional)</p>
+        <p className="text-xs font-semibold text-brand-900">3. Tautan proyek / program &amp; realisasi otomatis (opsional)</p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className={labelClass}>
-            Program terkait
+            Proyek / Program terkait
             <select value={f.program_id} onChange={(e) => set({ program_id: e.target.value })} className={inputClass}>
-              <option value="">Tanpa program</option>
+              <option value="">Tanpa proyek / program</option>
               {options.programs.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
               ))}
-              {f.program_id && !options.programs.some((p) => p.id === f.program_id) && <option value={f.program_id}>Program saat ini</option>}
+              {f.program_id && !options.programs.some((p) => p.id === f.program_id) && <option value={f.program_id}>Proyek saat ini</option>}
             </select>
           </label>
           <label className={labelClass}>

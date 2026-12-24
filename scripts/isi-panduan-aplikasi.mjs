@@ -571,79 +571,63 @@ Kata kunci: stok, inventaris, gudang, mutasi stok, opname, supply demand, aset, 
   },
   {
     code: "APP-11",
-    title: "Panduan: Project Management (Aquaculture, Grant, CSR)",
+    title: "Panduan: Proyek & Program (Ruang Kerja Tim, Aquaculture, Grant, CSR)",
     sort: 111,
     dept: "AQ",
-    body: `> Buka menu **Project Management > [Project berjalan](/projects)**.
+    body: `> Buka menu **Proyek & Program > [Ruang kerja & proyek](/projects)** (atau langsung **[Proyek saya](/projects?proyek=saya)**).
 
-**Tujuan:** mengelola proyek Aquagrowth, Mini RAS, Workshop, dan Pelatihan dari identifikasi peluang, kelayakan finansial & RAB, kontrak, sampai eksekusi dan panen; dana masuknya dicatat F&A (Aquagrowth: sebagai modal investor, lainnya sebagai pendapatan target kuartal). Proyek **Grant** dan **CSR** memakai alur yang lebih sederhana (bagian 5).
+**Tujuan:** menyatukan seluruh ruang kerja/program tim (mis. *Trading*, *Krasty*, *Tech Market Development*, *P4G*) dan proyek ber-pipeline (*Aquagrowth*, *Mini RAS*, *Workshop*, *Pelatihan*, *Grant*, *CSR*) di satu tempat yang rapi per departemen dan lintas divisi, lengkap dengan pengelolaan tugas langsung di tempat.
 
-**Siapa:** semua karyawan bisa melihat dan memberi catatan. Tim Aquaculture (AQ), admin, dan CEO mengubah data & tahap (Grant/CSR: PIC proyek juga boleh update status). F&A meninjau paket RAB; CEO menyetujui. Corporate Affairs membantu kontrak. F&A/admin/CEO mencatat dana masuk.
+**Siapa:**
+- **Melihat:** semua karyawan aktif (folder departemen lain otomatis tertutup di sidebar agar fokus, tetapi tetap bisa dibuka dengan 1 klik).
+- **Membuat Ruang Kerja / Proyek baru:** semua karyawan aktif bisa membuat di departemennya sendiri; Head departemen juga bisa membuat untuk *Lintas Divisi*; Admin, CEO, dan tim AQ bisa di semua departemen.
+- **Memperbarui tugas tim di dalam proyek:** **semua anggota yang terdaftar di proyek tersebut** boleh langsung mengubah status, PIC, prioritas, tanggal mulai/deadline, sub-tugas (checklist), dan menambah tugas baru di proyek itu.
+- **Menghapus tugas:** khusus Admin, Head departemen tugas, atau Ketua/PIC Utama proyek.
+- **Pipeline RAB, Kontrak & Dana Masuk:** tim AQ/pengelola proyek, F&A, CEO, dan CA sesuai peran masing-masing.
 
-### 1. Catat peluang
+### 1. Memilih & membuat Ruang Kerja / Proyek
 
-1. Tekan **+ Catat peluang** (atau menu **Catat peluang proyek**).
-2. Isi **Jenis proyek**, **Nama proyek**, **Lokasi**, calon mitra/investor/peserta, kontak, asal peluang, deskripsi (latar belakang, potensi, skala), perkiraan nilai (Rp), **Perkiraan mulai**, dan **PIC proyek**.
-3. Tekan **Simpan peluang**. Nomor *AQ-…* dibuat otomatis. Tahap: *Identifikasi peluang*.
-4. Lewat Excel: tekan **Unduh template Excel**, isi kolom *Isi*, lalu **Isi dari Excel**. Form terisi otomatis; periksa lalu simpan. File hanya dibaca di browser, tidak disimpan.
+1. Di **sidebar kiri**, folder departemen Anda terbuka otomatis. Klik nama ruang kerja (mis. *Trading*, *Krasty*, atau *Aquagrowth Serang*) untuk melihat tugasnya; angka di kanan menunjukkan jumlah tugas yang belum selesai.
+2. Untuk membuat baru, klik **+ Buat Ruang Kerja / Proyek** (atau tombol **+** di sebelah nama departemen):
+   - Pilih **Ruang Kerja / Program** (nomor *PRG-…*) jika hanya butuh ruang tugas tim, sub-tugas, milestone, dan laporan status.
+   - Pilih **Proyek Ber-Pipeline** (*Aquagrowth*, *Mini RAS*, *Grant*, *CSR*, *Workshop*, *Pelatihan*, *Proyek lain*) jika butuh alur proposal/RAB/kontrak/realisasi keuangan.
+3. Isi nama, kelompok departemen, PIC utama, prioritas, warna ikon (otomatis terisi warna default departemen dan bebas diganti), lalu tambahkan **Anggota Tim** agar rekan tim Anda bisa langsung mengupdate tugas bersama.
 
-### 2. Kelayakan finansial & RAB
+### 2. Mengelola Tugas langsung di dalam Proyek (sinkron dengan /tugas)
 
-1. Di halaman proyek, tekan **Susun kelayakan & RAB**.
-2. Isi data umum, info komoditas (bila budidaya), baris biaya **A. CAPEX**, **B. Working capital**, **C. OPEX**, proyeksi pendapatan, asumsi bagi hasil & BEP, timeline, dan **Ringkasan kelayakan & asumsi**. Bisa mulai dari **Isi dari contoh template (RAB Aquagrowth Serang)**.
-3. Angka laba, margin, ROI, payback, dan BEP dihitung otomatis. Tekan **Simpan draf** kapan saja.
-   Bisa juga lewat Excel: **Unduh template Excel** (sheet Umum, Capex, Modal kerja, Opex, Pendapatan, Jadwal), isi, lalu **Isi dari Excel**. Semua baris di form diganti isi file.
-4. Bila siap, tekan **Kirim ke F&A**. Isi terkunci sampai ada permintaan perbaikan.
-5. F&A/CEO yang membuka **Lihat RAB lengkap (semua baris)** melihat baris dalam tabel ringkas dan bisa menekan **Export ke Excel**.
-6. Alur paket (nomor *RA-…*): **Review F&A → Menunggu CEO → Disetujui CEO**. Tahap proyek ikut bergerak otomatis. Bila **Perlu perbaikan**, buka lagi RAB, perbaiki, lalu **Kirim ulang ke F&A**.
-7. Review lintas tim (Finance, TechOps, DM): beri catatan di paket atau di proyek (≤ 3 hari kerja).
+1. Buka tab **Daftar Tugas** (tampilan tabel) atau **Board** (Kanban 4 kolom).
+2. Tambah tugas cepat lewat baris **+ Tambah tugas** di bawah daftar, ketik judul lalu tekan **Enter** — tugas otomatis muncul juga di menu **[Tugas](/tugas)**, Log Kerja/ATS, dan Reminder WA.
+3. Ubah langsung di baris tabel tanpa pindah halaman: klik **Status**, **PIC / Assignee**, bendera **Prioritas (⚑)**, **Tgl Mulai**, atau **Deadline**.
+4. Klik panah **▸** di kiri judul tugas untuk membuka dan mencentang/menambah **Sub-tugas (checklist)** langsung di tempat.
+5. Klik **judul tugas** untuk membuka jendela detail 2 kolom: edit deskripsi/objective, target output, sub-tugas di kiri, serta berdiskusi di kolom **Komentar** (mendukung \`@mention\`) di kanan.
 
-### 3. Negosiasi, kontrak, eksekusi
+### 3. Ringkasan, Milestone & Laporan Status
 
-Gunakan panel **Ubah tahap** di halaman proyek:
+1. Buka tab **Ringkasan & Milestone** untuk melihat deskripsi, prioritas, anggota tim & peran, **Milestone** (tambah/centang/hapus atau ubah banyak lewat Excel), **KPI terkait**, dan **Laporan Status** (*Sesuai jadwal* / *Berisiko* / *Terlambat*).
+2. Untuk melihat seluruh jadwal milestone 90 hari ke depan lintas proyek, klik **Semua Proyek & Tugas** di sidebar lalu pilih tab **Kalender Milestone (90 Hari)**.
 
-1. **Mulai presentasi & negosiasi** (setelah Disetujui CEO).
-2. **Ajukan kontrak ke CA** → isi form kontrak, **Simpan form kontrak** (tahap *Proses kontrak*).
-3. **Tandai kontrak ditandatangani** dengan **Tanggal tanda tangan**:
-   - **Aquagrowth**: daftar investor (**+ Investor**: nama, modal, persentase; total persentase harus **100%**);
-   - **Mini RAS, Workshop, Pelatihan**: cukup nomor kontrak.
-4. **Mulai eksekusi**. Setiap akhir bulan kirim laporan: tulis ringkasan, pilih **Bulan**, tempel **Link laporan**, centang **Ini laporan bulanan (dikirim ke Management)**, lalu **Kirim laporan bulanan**.
-5. Aquagrowth & Mini RAS: **Masuk tahap panen & penjualan hasil**.
-6. **Tandai selesai** (tulis ringkasan hasil di catatan).
+### 4. Pipeline RAB, Kontrak & Dana Masuk (Proyek Ber-Pipeline)
 
-### 4. Dana masuk (F&A / admin / CEO)
-
-Begitu proyek masuk **Eksekusi & monitoring**, F&A otomatis mendapat notifikasi yang langsung membuka bagian **Dana masuk**. Setelah kontrak ditandatangani, catat setiap uang yang sudah masuk rekening di **Catat dana masuk**: **Nominal**, **Tanggal diterima**, keterangan, lalu **Simpan dana masuk**.
-
-- **Aquagrowth**: dana masuk = **modal investor**, bukan penjualan. Ia tercatat di jurnal proyek sebagai *Modal investor* (Lunas) dan **tidak** masuk realisasi **[Target kuartal](/kpi/target)**; form tidak punya label alokasi. Bagian yang masuk target adalah **bagi hasil Crustea** (investor 70 : Crustea 30): F&A mencatatnya sebagai pendapatan biasa dengan alokasi *Aquagrowth* di Target kuartal.
-- **Jenis lain**: dana tercatat sebagai pemasukan *Dana masuk* di jurnal proyek dan otomatis menjadi pendapatan di Target kuartal dengan **Label alokasi target** yang Anda pilih (mis. *Trading Ikan* untuk panen yang dijual lewat Busdev).
-- Mengubah atau menghapus dana masuk tercatat di riwayat proyek dan PIC mendapat notifikasi.
-- Pemasukan lain proyek (jurnal) diatur di **Dashboard realisasi proyek** (lihat *Panduan: Dashboard realisasi proyek*).
-
-### 5. Grant, CSR & Proyek lain
-
-1. Pilih jenis **Grant**, **CSR**, atau **Proyek lain** saat mencatat peluang. Tidak ada kelayakan finansial, RAB, atau kontrak. Proyek lain (Aquatour, Webinar, Smallholder, Event P4G, dll.) diberi **Kategori**.
-2. Alur Grant/CSR: **Identifikasi peluang → Konsep & proposal → Proposal diajukan → Eksekusi & monitoring → Laporan & pertanggungjawaban → Selesai**. Proyek lain sama, tanpa *Proposal diajukan*.
-3. Di panel **Update status**, tulis catatan (wajib; mis. keputusan, link dokumen), lalu tekan **Lanjut ke: …**. Bisa dilakukan tim AQ, admin, CEO, atau **PIC proyek**.
-4. Laporan bulanan bisa dikirim mulai tahap Eksekusi.
-5. Nomor proyek: Grant *GR-…*, CSR *CSR-…*, Proyek lain *PL-…* (jenis lain *AQ-…*). Dana masuk Grant/CSR dicatat mulai tahap Eksekusi.
+1. Untuk proyek ber-pipeline (*Aquagrowth*, *Mini RAS*, *Workshop*, *Pelatihan*, *Grant*, *CSR*, *Proyek lain*), buka tab **Pipeline & Keuangan** lalu klik **Detail Pipeline & RAB** atau **Dashboard Realisasi**.
+2. Alur RAB & kontrak (Aquagrowth/Mini RAS/Workshop/Pelatihan): *Identifikasi peluang → Kelayakan & RAB → Review F&A → Menunggu CEO → Disetujui CEO → Presentasi & negosiasi → Proses kontrak → Kontrak ditandatangani → Eksekusi & monitoring → (Panen) → Selesai*.
+3. Alur Grant/CSR: *Identifikasi peluang → Konsep & proposal → Proposal diajukan → Eksekusi & monitoring → Laporan & pertanggungjawaban → Selesai* (Proyek lain tanpa *Proposal diajukan*).
+4. **Dana masuk (F&A/admin/CEO):** untuk *Aquagrowth* dicatat sebagai modal investor di jurnal proyek (tidak masuk target kuartal; hanya bagi hasil Crustea 30% yang masuk target). Untuk jenis lain otomatis masuk realisasi **[Target kuartal](/kpi/target)**.
 
 ### Aturan penting
 
-- Batal, mundur tahap, buka lagi, dan selesai **wajib** catatan/alasan. Proyek tidak bisa dibatalkan saat paket sedang di F&A/CEO.
-- Jenis proyek hanya bisa diganti di tahap *Identifikasi peluang* (dan sebelum ada paket RAB).
-- **Dokumen & laporan proyek** (baik dokumen umum proyek maupun laporan bulanan) dapat langsung diunggah multi-file ke Google Drive perusahaan atau ditempel sebagai link, dan dapat dilihat di halaman galeri privat **📁 Semua lampiran proyek** (tertutup dari halaman investor). Pengadaan barang untuk proyek tetap lewat *Panduan: Pengadaan barang & jasa*; pilih proyeknya di **Dibebankan ke proyek** agar biayanya otomatis masuk jurnal.
-- Proyek yang sudah **Batal** atau **Selesai** tidak bisa dipilih sebagai proyek biaya pengajuan baru.
-- Realisasi dan anggaran harian proyek ada di **Project Management > Dashboard realisasi** (hanya dilihat/dicatat sesuai hak).
-- Centang KPI departemen tetap dilakukan manual di **Monitoring KPI**.
+- Tugas yang dibuat di dalam proyek otomatis tersinkron dua arah dengan menu **[Tugas](/tugas)**, Log Kerja/ATS, dan Reminder WA.
+- Batal, mundur tahap, buka lagi, dan selesai pada proyek ber-pipeline **wajib** catatan/alasan. Jenis proyek hanya bisa diganti di tahap *Identifikasi peluang* (sebelum ada paket RAB).
+- **Dokumen & laporan proyek** dapat langsung diunggah multi-file ke Google Drive perusahaan atau ditempel sebagai link. Pengadaan barang untuk proyek tetap lewat *Panduan: Pengadaan barang & jasa* dengan memilih **Dibebankan ke proyek**.
+- Realisasi dan anggaran harian proyek ada di **Proyek & Program > Dashboard realisasi**.
 
 ### Kalau ada masalah
 
-- **Tombol tahap tidak muncul**: hanya tim AQ, admin, dan CEO (Grant/CSR: juga PIC proyek) yang bisa mengubah tahap.
-- **Isi dari Excel gagal**: pakai file dari tombol **Unduh template Excel** dan simpan sebagai *.xlsx*.
-- **Total persentase investor bukan 100%**: periksa kembali persentase setiap investor.
+- **Tidak bisa mengubah status/deadline tugas di suatu proyek:** pastikan Anda sudah terdaftar sebagai **Anggota Tim** di menu **⚙ Pengaturan & Tim** proyek tersebut.
+- **Tidak bisa menghapus tugas:** penghapusan tugas hanya diizinkan untuk Ketua Proyek, Head departemen terkait, atau Admin.
+- **Tombol tahap pipeline tidak muncul:** hanya pengelola proyek (tim AQ, Head departemen proyek, Ketua/PIC proyek, admin, atau CEO) yang bisa mengubah tahap.
+- **Total persentase investor bukan 100%:** periksa kembali persentase setiap investor pada form kontrak Aquagrowth.
 
-Kata kunci: project management, proyek, aquaculture, akuakultur, grant, hibah, CSR, proposal, excel, template, aquagrowth, mini RAS, workshop, pelatihan, peluang proyek, RAB, kelayakan finansial, investor, kontrak, laporan bulanan, panen, dana masuk, target kuartal`,
+Kata kunci: proyek, program, project management, ruang kerja, workspace, clickup, tugas tim, subtask, checklist, milestone, prioritas, aquagrowth, mini RAS, workshop, pelatihan, grant, hibah, CSR, trading, krasty, rab, kelayakan finansial, investor, kontrak, laporan bulanan, panen, dana masuk, target kuartal`,
   },
   {
     code: "APP-12",
@@ -1098,54 +1082,22 @@ Kata kunci: kpi, monitoring kpi, realisasi, capaian, objective, target kuartal, 
   },
   {
     code: "APP-19",
-    title: "Panduan: Program & Prioritas",
+    title: "Panduan: Program & Prioritas (kini di Proyek & Program)",
     sort: 119,
     dept: "CA",
-    body: `> Buka menu **[Program](/program)**. Semua karyawan bisa melihat; yang boleh mengubah mengikuti peran (lihat *Siapa*).
+    body: `> Menu **Program & Prioritas** kini telah digabung ke **[Proyek & Program](/projects)** agar semua ruang kerja tim, milestone, laporan status, dan tugas berada di satu tempat.
 
-**Tujuan:** satu daftar program lintas departemen dengan urutan prioritas, anggota dan peran, milestone, serta laporan status, supaya pimpinan tahu mana yang berisiko dan permintaan pekerjaan tambahan masuk ke program yang tepat.
-
-**Siapa:**
-- **Membuat program dan mengubah prioritas/urutan:** admin, CEO, CTO (head TechOps), dan CMO (head BDS).
-- **Mengubah isi program dan anggota:** ketua program (anggota yang ditandai *ketua*), dan yang berhak mengatur prioritas.
-- **Menambah milestone dan menulis laporan status:** semua anggota program.
-- **Melihat:** semua karyawan.
-
-### Membaca daftar program
-
-1. Program berjalan dikelompokkan menurut **Prioritas** (*Tinggi*, *Sedang*, *Rendah*), urut menurut posisinya di dalam kelompok.
-2. Tiap kartu menampilkan nama, PIC (ketua) dan jumlah anggota, label **Sesuai jadwal** / **Berisiko** / **Terlambat**, garis waktu mulai-selesai, jumlah milestone selesai, tugas selesai dari tugas yang tertaut, dan milestone berikutnya.
-3. Di bagian bawah ada **Kalender milestone (90 hari ke depan)**, yang terlambat ditulis lebih dulu. Tekan nama program di barisnya untuk membuka programnya.
-
-### Membuat program (admin, CEO, CTO, CMO)
-
-1. Tekan tombol tambah program di kanan atas.
-2. Isi **Nama program**, **Deskripsi, tujuan, dan risiko**, **Prioritas**, **Status** (*Direncanakan*, *Berjalan*, *Ditunda*, *Selesai*, *Batal*), **Mulai**, dan **Selesai**.
-3. Di **PIC & anggota**, pilih orang lewat **+ Tambah anggota**, isi **Peran** (bebas, mis. WE, CB) dan centang bila ia **ketua/PIC utama**.
-4. Tekan **Buat program**. Anggota otomatis mendapat notifikasi.
-
-### Mengatur prioritas dan urutan (admin, CEO, CTO, CMO)
-
-Di kartu program pakai panah **Naikkan urutan** / **Turunkan urutan** atau pilihan **Prioritas**. Daftar ini memuat program berstatus Direncanakan, Berjalan, dan Ditunda; pengaturan urutan hanya untuk program-program itu.
+**Tujuan:** mengelola program lintas divisi maupun ruang kerja departemen dengan urutan prioritas, anggota & peran, milestone, laporan status, serta daftar tugas langsung di tempat.
 
 ### Mengelola satu program
 
-1. Buka program dari daftar. Ketua dan pengatur prioritas melihat tombol ubah untuk isi, status, tanggal, dan anggota (**Simpan perubahan**; memindahkan atau mengeluarkan anggota hanya bisa oleh ketua atau pengatur prioritas).
-2. **Timeline & milestone**: anggota mengisi judul, **Tenggat**, dan **PIC** (boleh kosong) lalu **Tambah**; centang untuk **Tandai selesai**; milestone bisa dihapus. PIC milestone yang baru atau berganti otomatis mendapat notifikasi. Banyak milestone sekaligus: **Ubah milestone lewat Excel** (lihat *Panduan: Ubah banyak data lewat Excel*).
-3. **Tugas terkait**: tugas yang memilih program ini di form Tugas. **KPI terkait**: item KPI yang memilih program ini.
-4. **Laporan status**: pilih **Sesuai jadwal**, **Berisiko**, atau **Terlambat**, tulis progres minggu ini, kendala, dan keputusan yang dibutuhkan, lalu **Kirim laporan status**. Label di kartu program ikut berubah dan anggota lain diberi notifikasi.
+1. Buka **[Proyek & Program](/projects)**. Semua program lama otomatis berada di folder **Lintas Divisi** (dan bisa dipindahkan ke departemen tertentu melalui tombol **⚙ Pengaturan & Tim**).
+2. Klik nama program di sidebar kiri, lalu gunakan:
+   - Tab **Daftar Tugas** / **Board** untuk menambah & memperbarui tugas tim langsung di tempat (semua anggota yang terdaftar di proyek/program tersebut bisa langsung mengupdate tugasnya).
+   - Tab **Ringkasan & Milestone** untuk mengatur **Prioritas**, mengelola **Anggota & Peran**, mencentang/menambah **Milestone** (termasuk lewat Excel), melihat **KPI terkait**, dan mengirim **Laporan Status** (*Sesuai jadwal / Berisiko / Terlambat*).
+3. Untuk melihat **Kalender Milestone (90 Hari)** lintas semua program & proyek, klik **Semua Proyek & Tugas** di sidebar kiri lalu pilih tab **Kalender Milestone (90 Hari)**.
 
-### Aturan penting
-
-- Permintaan pekerjaan tambahan dicatat sebagai **tugas di program terkait** (pilih **Program** di form Tugas), bukan di luar program.
-- Label kesehatan program berasal dari laporan status terakhir, bukan dihitung otomatis dari tanggal.
-- Karyawan yang keluar: keanggotaan program dan milestone-nya dipindahkan lewat **Serah terima** (lihat *Panduan: Admin, karyawan & periode ATS*).
-
-### Kalau ada masalah
-
-- **Tombol buat program tidak ada**: hanya admin, CEO, CTO, dan CMO.
-- **Tidak bisa mengeluarkan atau memindahkan anggota**: hanya ketua atau pengatur prioritas; bila gagal, seluruh perubahan dibatalkan.
-- **Tidak bisa menambah milestone**: Anda bukan anggota program itu; minta ketua menambahkan Anda.
+Lihat panduan lengkapnya di **APP-11: Proyek & Program**.
 
 Kata kunci: program, prioritas, program & prioritas, milestone, laporan status, ketua program, anggota, peran, sesuai jadwal, berisiko, terlambat, cto, cmo, tenggat`,
   },

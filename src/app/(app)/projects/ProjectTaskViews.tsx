@@ -1,0 +1,965 @@
+"use client";
+
+import { Fragment, useCallback, useMemo, useState, useTransition } from "react";
+import type { Employee } from "@/lib/auth";
+import { formatDate } from "@/lib/format";
+import { checklistProgress, newChecklistItemId, normalizeChecklist, type TaskChecklistItem } from "@/lib/task-checklist";
+import {
+  STATUS_LABEL,
+  STATUS_ORDER,
+  STATUS_STYLE,
+  canEditTask,
+  isOverdue,
+  type EmployeeLite,
+  type Task,
+  type TaskNote,
+  type TaskStatus,
+} from "@/lib/tasks";
+import { PROJECT_COLOR_DOT, type AquaProject, type ProjectColor } from "@/lib/aquaculture";
+import { saveTaskChecklist } from "@/app/(app)/tugas/actions";
+import {
+  inlineSetTaskPeople,
+  inlineUpdateProjectTask,
+  quickCreateProjectTask,
+} from "./workspace-actions";
+
+type GroupMode = "none" | "status" | "pic" | "project";
+
+const initialsOf = (name: string) => {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
+export default function ProjectTaskViews({
+  mode, // "list" | "board"
+  project, // null = tampilan lintas semua proyek
+  projects,
+  tasks,
+  notesByTask,
+  employees,
+  me,
+  today,
+  memberProjectIds,
+  canQuickAdd,
+  onSelectTask,
+  onTaskCreated,
+  onTaskUpdated,
+}: {
+  mode: "list" | "board";
+  project: AquaProject | null;
+  projects: AquaProject[];
+  tasks: Task[];
+  notesByTask: Map<string, TaskNote[]>;
+  employees: EmployeeLite[];
+  me: Pick<Employee, "id" | "app_role" | "dept_code">;
+  today: string;
+  memberProjectIds: Set<string>;
+  canQuickAdd: boolean;
+  onSelectTask: (taskId: string) => void;
+  onTaskCreated: (task: Task) => void;
+  onTaskUpdated: (task: Task) => void;
+}) {
+  const [groupBy, setGroupBy] = useState<GroupMode>(project ? "none" : "project");
+  const [statusFilter, setStatusFilter] = useState<"" | TaskStatus>("");
+  const [picFilter, setPicFilter] = useState("");
+  const [priorityOnly, setPriorityOnly] = useState(false);
+  const [hideDone, setHideDone] = useState(false);
+  const [search, setSearch] = useState("");
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
+  const [picMenuTaskId, setPicMenuTaskId] = useState<string | null>(null);
+  const [quickTitle, setQuickTitle] = useState("");
+  const [quickProjectId, setQuickProjectId] = useState<string>(project?.id ?? "");
+  const [quickBoardStatus, setQuickBoardStatus] = useState<TaskStatus | null>(null);
+  const [quickBoardTitle, setQuickBoardTitle] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const activeEmployees = useMemo(
+    () => [...employees].filter((e) => e.is_active).sort((a, b) => a.full_name.localeCompare(b.full_name, "id")),
+    [employees],
+  );
+  const nameOf = useCallback(
+    (id: string) => employees.find((e) => e.id === id)?.full_name ?? "Karyawan",
+    [employees],
+  );
+  const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+
+  const sortedActiveProjects = useMemo(
+    () =>
+      projects
+        .filter((p) => p.stage !== "completed" && p.stage !== "cancelled")
+        .sort((a, b) => a.name.localeCompare(b.name, "id")),
+    [projects],
+  );
+
+  const filteredTasks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return tasks.filter((t) => {
+      if (hideDone && t.status === "done") return false;
+      if (statusFilter && t.status !== statusFilter) return false;
+      if (priorityOnly && !t.is_priority) return false;
+      if (picFilter === "saya") {
+        if (!t.task_people.some((p) => p.employee_id === me.id)) return false;
+      } else if (picFilter) {
+        if (!t.task_people.some((p) => p.employee_id === picFilter)) return false;
+      }
+      if (q) {
+        const picNames = t.task_people.map((p) => nameOf(p.employee_id).toLowerCase()).join(" ");
+        const projName = t.project_id ? (projectMap.get(t.project_id)?.name.toLowerCase() ?? "") : "";
+        const hay = `${t.title} ${t.code ?? ""} ${t.output ?? ""} ${t.notes ?? ""} ${picNames} ${projName}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [tasks, hideDone, statusFilter, priorityOnly, picFilter, search, me.id, nameOf, projectMap]);
+
+  const toggleExpand = (taskId: string) => {
+    setExpandedIds((cur) => {
+      const next = new Set(cur);
+      if (next.has(taskId)) next.delete(taskId);
+      else next.add(taskId);
+      return next;
+    });
+  };
+
+  const handlePatch = (task: Task, patch: Parameters<typeof inlineUpdateProjectTask>[1]) => {
+    setErr(null);
+    const optimistic = { ...task, ...patch } as Task;
+    onTaskUpdated(optimistic);
+    start(async () => {
+      const res = await inlineUpdateProjectTask(task.id, patch);
+      if (!res.ok) {
+        onTaskUpdated(task);
+        setErr(res.message);
+        return;
+      }
+      onTaskUpdated(res.task);
+    });
+  };
+
+  const handleTogglePic = (task: Task, empId: string) => {
+    setErr(null);
+    const currentPics = task.task_people.filter((p) => p.role === "pic").map((p) => p.employee_id);
+    const currentSupports = task.task_people.filter((p) => p.role === "support").map((p) => p.employee_id);
+    const exists = currentPics.includes(empId);
+    const nextPics = exists ? currentPics.filter((id) => id !== empId) : [...currentPics, empId];
+    if (nextPics.length === 0) {
+      setErr("Tugas harus memiliki minimal satu PIC.");
+      return;
+    }
+    const nextSupports = currentSupports.filter((id) => !nextPics.includes(id));
+    start(async () => {
+      const res = await inlineSetTaskPeople(task.id, nextPics, nextSupports);
+      if (!res.ok) {
+        setErr(res.message);
+        return;
+      }
+      onTaskUpdated(res.task);
+    });
+  };
+
+  const handleChecklistSave = (task: Task, nextItems: TaskChecklistItem[]) => {
+    setErr(null);
+    const prev = task.checklist ?? [];
+    onTaskUpdated({ ...task, checklist: nextItems });
+    start(async () => {
+      const res = await saveTaskChecklist(task.id, nextItems);
+      if (!res.ok) {
+        onTaskUpdated({ ...task, checklist: prev });
+        setErr(res.message);
+        return;
+      }
+      onTaskUpdated({ ...task, checklist: res.checklist });
+    });
+  };
+
+  const handleQuickCreate = (titleVal: string, statusVal: TaskStatus = "not_started", onSuccess?: () => void) => {
+    const clean = titleVal.trim();
+    if (!clean) return;
+    const targetProject = project ?? (quickProjectId ? projectMap.get(quickProjectId) ?? null : null);
+    if (!targetProject) {
+      setErr("Pilih proyek / ruang kerja tujuan terlebih dahulu.");
+      return;
+    }
+    setErr(null);
+    start(async () => {
+      const res = await quickCreateProjectTask({
+        project_id: targetProject.id,
+        dept_code: targetProject.dept_code ?? me.dept_code ?? "MGT",
+        title: clean,
+        status: statusVal,
+        pic_ids: [me.id],
+      });
+      if (!res.ok) {
+        setErr(res.message);
+        return;
+      }
+      onTaskCreated(res.task);
+      onSuccess?.();
+    });
+  };
+
+  // Pengelompokan baris untuk tampilan List
+  const groups = useMemo(() => {
+    const sortTasks = (arr: Task[]) =>
+      [...arr].sort((a, b) => {
+        // Belum selesai di atas, selesai di bawah; lalu deadline terdekat
+        const doneDiff = Number(a.status === "done") - Number(b.status === "done");
+        if (doneDiff !== 0) return doneDiff;
+        const da = a.deadline ?? "9999-12-31";
+        const db = b.deadline ?? "9999-12-31";
+        return da.localeCompare(db) || a.title.localeCompare(b.title, "id");
+      });
+
+    if (groupBy === "none") {
+      return [{ key: "all", label: `${filteredTasks.length} Tugas`, tasks: sortTasks(filteredTasks) }];
+    }
+    if (groupBy === "status") {
+      return STATUS_ORDER.map((s) => ({
+        key: s,
+        label: STATUS_LABEL[s],
+        badgeClass: STATUS_STYLE[s],
+        tasks: sortTasks(filteredTasks.filter((t) => t.status === s)),
+      })).filter((g) => g.tasks.length > 0);
+    }
+    if (groupBy === "project") {
+      const byProj = new Map<string, Task[]>();
+      for (const t of filteredTasks) {
+        const k = t.project_id ?? "__none__";
+        byProj.set(k, [...(byProj.get(k) ?? []), t]);
+      }
+      return [...byProj.entries()]
+        .map(([k, list]) => {
+          const p = projectMap.get(k);
+          return {
+            key: k,
+            label: p ? p.name : "Tanpa Proyek",
+            dotColor: p ? PROJECT_COLOR_DOT[(p.color as ProjectColor) ?? "brand"] : "bg-slate-400",
+            tasks: sortTasks(list),
+          };
+        })
+        .sort((a, b) => a.label.localeCompare(b.label, "id"));
+    }
+    // groupBy === "pic"
+    const byPic = new Map<string, Task[]>();
+    for (const t of filteredTasks) {
+      const pics = t.task_people.filter((p) => p.role === "pic");
+      if (pics.length === 0) {
+        byPic.set("__none__", [...(byPic.get("__none__") ?? []), t]);
+      } else {
+        for (const p of pics) {
+          byPic.set(p.employee_id, [...(byPic.get(p.employee_id) ?? []), t]);
+        }
+      }
+    }
+    return [...byPic.entries()]
+      .map(([k, list]) => ({
+        key: k,
+        label: k === "__none__" ? "Belum ada PIC" : nameOf(k),
+        tasks: sortTasks(list),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label, "id"));
+  }, [filteredTasks, groupBy, projectMap, nameOf]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Bilah Filter ala ClickUp (ringkas, 1 baris di desktop, rapi di HP) */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Cari tugas, PIC, atau output..."
+          className="h-8 min-w-44 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 outline-none focus:border-brand-600 focus:bg-white"
+        />
+
+        {mode === "list" && (
+          <select
+            aria-label="Kelompokkan daftar tugas"
+            value={groupBy}
+            onChange={(e) => setGroupBy(e.target.value as GroupMode)}
+            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+          >
+            <option value="none">Grup: Tanpa grup</option>
+            {!project && <option value="project">Grup: Per Proyek</option>}
+            <option value="status">Grup: Per Status</option>
+            <option value="pic">Grup: Per PIC</option>
+          </select>
+        )}
+
+        <select
+          aria-label="Filter status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as "" | TaskStatus)}
+          className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+        >
+          <option value="">Semua Status</option>
+          {STATUS_ORDER.map((s) => (
+            <option key={s} value={s}>
+              {STATUS_LABEL[s]}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter PIC"
+          value={picFilter}
+          onChange={(e) => setPicFilter(e.target.value)}
+          className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+        >
+          <option value="">Semua PIC</option>
+          <option value="saya">Tugas Saya</option>
+          {activeEmployees.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.full_name}
+            </option>
+          ))}
+        </select>
+
+        <button
+          type="button"
+          onClick={() => setPriorityOnly((v) => !v)}
+          className={`h-8 rounded-lg border px-2.5 font-medium transition ${
+            priorityOnly
+              ? "border-amber-300 bg-amber-100 text-amber-800"
+              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          ⚑ Prioritas
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setHideDone((v) => !v)}
+          className={`h-8 rounded-lg border px-2.5 font-medium transition ${
+            hideDone
+              ? "border-brand-300 bg-brand-50 text-brand-800"
+              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+          }`}
+        >
+          {hideDone ? "Selesai disembunyikan" : "Sembunyikan selesai"}
+        </button>
+      </div>
+
+      {err && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+          {err}
+        </p>
+      )}
+
+      {/* ==================== MODE LIST (TABEL ALA CLICKUP) ==================== */}
+      {mode === "list" && (
+        <div className="flex flex-col gap-4">
+          {groups.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center text-sm text-slate-500">
+              {tasks.length === 0
+                ? "Belum ada tugas di ruang kerja ini. Tambahkan tugas pertama Anda di bawah!"
+                : "Tidak ada tugas yang cocok dengan filter saat ini."}
+            </div>
+          ) : (
+            groups.map((grp) => (
+              <section
+                key={grp.key}
+                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
+              >
+                {groupBy !== "none" && (
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-2">
+                    <div className="flex items-center gap-2">
+                      {"dotColor" in grp && grp.dotColor && (
+                        <span className={`h-2.5 w-2.5 rounded-full ${grp.dotColor}`} />
+                      )}
+                      {"badgeClass" in grp && grp.badgeClass ? (
+                        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${grp.badgeClass}`}>
+                          {grp.label}
+                        </span>
+                      ) : (
+                        <h3 className="text-xs font-bold text-slate-800">{grp.label}</h3>
+                      )}
+                      <span className="text-xs text-slate-500">({grp.tasks.length})</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Tabel Desktop & Tablet */}
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-label={`Daftar tugas ${grp.label}`}
+                  className="hidden overflow-x-auto md:block"
+                >
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50/60 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        <th scope="col" className="min-w-[260px] py-2.5 pl-4 pr-3">
+                          Nama Tugas ({grp.tasks.length})
+                        </th>
+                        <th scope="col" className="w-36 px-2 py-2.5">
+                          PIC / Assignee
+                        </th>
+                        <th scope="col" className="w-16 px-2 py-2.5 text-center">
+                          Prioritas
+                        </th>
+                        <th scope="col" className="w-28 px-2 py-2.5">
+                          Tgl Mulai
+                        </th>
+                        <th scope="col" className="w-28 px-2 py-2.5">
+                          Deadline
+                        </th>
+                        <th scope="col" className="w-32 pl-2 pr-4 py-2.5">
+                          Status
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {grp.tasks.map((t) => {
+                        const editable = canEditTask(t, me, memberProjectIds);
+                        const overdue = isOverdue(t, today);
+                        const checklist = normalizeChecklist(t.checklist);
+                        const cl = checklistProgress(checklist);
+                        const expanded = expandedIds.has(t.id);
+                        const pics = t.task_people.filter((p) => p.role === "pic");
+                        const noteCount = notesByTask.get(t.id)?.length ?? 0;
+                        const tProj =
+                          !project && groupBy !== "project" && t.project_id ? projectMap.get(t.project_id) : null;
+                        const hasMetaRow = Boolean(tProj) || cl.total > 0 || noteCount > 0;
+
+                        return (
+                          <Fragment key={t.id}>
+                            <tr className="group transition-colors hover:bg-slate-50/90">
+                              {/* Nama Tugas + Expand Subtasks + Meta baris bawah agar judul selalu lega dibaca */}
+                              <th scope="row" className="py-2.5 pl-3 pr-3 font-normal align-top">
+                                <div className="flex items-start gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleExpand(t.id)}
+                                    aria-expanded={expanded}
+                                    aria-label={expanded ? "Tutup sub-tugas" : "Buka sub-tugas"}
+                                    className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                                  >
+                                    <span className={`inline-block transition-transform ${expanded ? "rotate-90" : ""}`}>
+                                      ▸
+                                    </span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={!editable}
+                                    onClick={() =>
+                                      handlePatch(t, { status: t.status === "done" ? "on_going" : "done" })
+                                    }
+                                    title={t.status === "done" ? "Tandai belum selesai" : "Tandai selesai"}
+                                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] transition ${
+                                      t.status === "done"
+                                        ? "border-brand-600 bg-brand-600 text-white"
+                                        : "border-slate-300 bg-white text-transparent hover:border-brand-600"
+                                    } disabled:cursor-default`}
+                                  >
+                                    ✓
+                                  </button>
+
+                                  <div className="min-w-0 flex-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => onSelectTask(t.id)}
+                                      className={`block w-full text-left text-sm leading-snug font-medium hover:text-brand-800 hover:underline ${
+                                        t.status === "done" ? "text-slate-400 line-through" : "text-slate-900"
+                                      }`}
+                                    >
+                                      {t.title}
+                                    </button>
+
+                                    {hasMetaRow && (
+                                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                        {tProj && (
+                                          <span
+                                            title={tProj.name}
+                                            className="max-w-52 truncate rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600"
+                                          >
+                                            {tProj.name}
+                                          </span>
+                                        )}
+
+                                        {cl.total > 0 && (
+                                          <button
+                                            type="button"
+                                            onClick={() => toggleExpand(t.id)}
+                                            className={`rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums ${
+                                              cl.done === cl.total
+                                                ? "bg-brand-50 text-brand-700"
+                                                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                                            }`}
+                                            title="Sub-tugas"
+                                          >
+                                            ☑ {cl.done}/{cl.total}
+                                          </button>
+                                        )}
+
+                                        {noteCount > 0 && (
+                                          <button
+                                            type="button"
+                                            onClick={() => onSelectTask(t.id)}
+                                            className="rounded px-1 py-0.5 text-[11px] text-slate-500 hover:bg-slate-100"
+                                            title={`${noteCount} komentar`}
+                                          >
+                                            💬 {noteCount}
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </th>
+
+                              {/* PIC / Assignee inline */}
+                              <td className="relative px-2 py-2">
+                                <button
+                                  type="button"
+                                  disabled={!editable}
+                                  onClick={() => setPicMenuTaskId((cur) => (cur === t.id ? null : t.id))}
+                                  className="flex max-w-36 items-center gap-1 rounded-lg px-1.5 py-1 text-left hover:bg-slate-100 disabled:cursor-default disabled:hover:bg-transparent"
+                                  title={pics.map((p) => nameOf(p.employee_id)).join(", ") || "Belum ada PIC"}
+                                >
+                                  {pics.length === 0 ? (
+                                    <span className="text-slate-400">+ Pilih PIC</span>
+                                  ) : (
+                                    <>
+                                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[10px] font-bold text-brand-800">
+                                        {initialsOf(nameOf(pics[0].employee_id))}
+                                      </span>
+                                      <span className="truncate text-slate-700">
+                                        {nameOf(pics[0].employee_id).split(" ")[0]}
+                                        {pics.length > 1 ? ` +${pics.length - 1}` : ""}
+                                      </span>
+                                    </>
+                                  )}
+                                </button>
+
+                                {picMenuTaskId === t.id && editable && (
+                                  <div className="absolute left-2 top-10 z-20 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                                    <div className="mb-1 flex items-center justify-between px-1">
+                                      <span className="text-[11px] font-semibold text-slate-600">Pilih PIC Tugas</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setPicMenuTaskId(null)}
+                                        className="text-xs text-slate-400 hover:text-slate-700"
+                                      >
+                                        ✕
+                                      </button>
+                                    </div>
+                                    <div className="max-h-48 overflow-y-auto">
+                                      {activeEmployees.map((emp) => {
+                                        const isPic = pics.some((p) => p.employee_id === emp.id);
+                                        return (
+                                          <label
+                                            key={emp.id}
+                                            className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-xs hover:bg-slate-50"
+                                          >
+                                            <input
+                                              type="checkbox"
+                                              checked={isPic}
+                                              onChange={() => handleTogglePic(t, emp.id)}
+                                              className="h-3.5 w-3.5 accent-brand-700"
+                                            />
+                                            <span className="truncate text-slate-800">{emp.full_name}</span>
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                )}
+                              </td>
+
+                              {/* Prioritas (klik bendera langsung) */}
+                              <td className="px-2 py-2 text-center">
+                                <button
+                                  type="button"
+                                  disabled={!editable}
+                                  onClick={() => handlePatch(t, { is_priority: !t.is_priority })}
+                                  title={t.is_priority ? "Prioritas Tinggi (klik untuk ubah)" : "Normal (klik untuk jadikan Prioritas)"}
+                                  className={`rounded-md px-2 py-1 text-sm transition ${
+                                    t.is_priority
+                                      ? "bg-amber-100 text-amber-700 hover:bg-amber-200"
+                                      : "text-slate-300 hover:bg-slate-100 hover:text-slate-600"
+                                  } disabled:cursor-default`}
+                                >
+                                  ⚑
+                                </button>
+                              </td>
+
+                              {/* Start Date inline */}
+                              <td className="px-2 py-2">
+                                {editable ? (
+                                  <input
+                                    type="date"
+                                    aria-label={`Tanggal mulai ${t.title}`}
+                                    value={t.start_date ?? ""}
+                                    onChange={(e) => handlePatch(t, { start_date: e.target.value || null })}
+                                    className="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-xs text-slate-600 hover:border-slate-200 focus:border-brand-600 focus:bg-white"
+                                  />
+                                ) : (
+                                  <span className="text-slate-500">{t.start_date ? formatDate(t.start_date) : "—"}</span>
+                                )}
+                              </td>
+
+                              {/* Due Date / Deadline inline */}
+                              <td className="px-2 py-2">
+                                {editable ? (
+                                  <input
+                                    type="date"
+                                    aria-label={`Deadline ${t.title}`}
+                                    value={t.deadline ?? ""}
+                                    onChange={(e) => handlePatch(t, { deadline: e.target.value || null })}
+                                    className={`w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-xs hover:border-slate-200 focus:border-brand-600 focus:bg-white ${
+                                      overdue ? "font-semibold text-red-700" : "text-slate-700"
+                                    }`}
+                                  />
+                                ) : (
+                                  <span className={overdue ? "font-semibold text-red-700" : "text-slate-600"}>
+                                    {t.deadline ? formatDate(t.deadline) : "—"}
+                                  </span>
+                                )}
+                              </td>
+
+                              {/* Status inline */}
+                              <td className="pl-2 pr-4 py-2">
+                                {editable ? (
+                                  <select
+                                    aria-label={`Status ${t.title}`}
+                                    value={t.status}
+                                    onChange={(e) => handlePatch(t, { status: e.target.value as TaskStatus })}
+                                    className={`w-full cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[t.status]}`}
+                                  >
+                                    {STATUS_ORDER.map((s) => (
+                                      <option key={s} value={s}>
+                                        {STATUS_LABEL[s]}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span
+                                    className={`inline-block rounded-full border px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[t.status]}`}
+                                  >
+                                    {STATUS_LABEL[t.status]}
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+
+                            {/* Baris Sub-tugas (Expandable langsung di bawah baris utama) */}
+                            {expanded && (
+                              <tr className="bg-slate-50/70">
+                                <td colSpan={6} className="py-2.5 pl-12 pr-4">
+                                  <div className="flex flex-col gap-1.5">
+                                    {checklist.length === 0 ? (
+                                      <p className="text-xs text-slate-400">Belum ada sub-tugas.</p>
+                                    ) : (
+                                      <ul className="flex flex-col gap-1">
+                                        {checklist.map((item) => (
+                                          <li key={item.id} className="flex items-center gap-2 text-xs">
+                                            <input
+                                              type="checkbox"
+                                              checked={item.done}
+                                              disabled={!editable}
+                                              onChange={() => {
+                                                const next = checklist.map((it) =>
+                                                  it.id === item.id
+                                                    ? { ...it, done: !it.done, done_at: !it.done ? today : null }
+                                                    : it,
+                                                );
+                                                handleChecklistSave(t, next);
+                                              }}
+                                              className="h-3.5 w-3.5 accent-brand-700"
+                                            />
+                                            <span className={item.done ? "text-slate-400 line-through" : "text-slate-700"}>
+                                              {item.text}
+                                            </span>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )}
+
+                                    {editable && (
+                                      <form
+                                        onSubmit={(e) => {
+                                          e.preventDefault();
+                                          const text = (subtaskDrafts[t.id] ?? "").trim();
+                                          if (!text) return;
+                                          const next: TaskChecklistItem[] = [
+                                            ...checklist,
+                                            { id: newChecklistItemId(), text, done: false, done_at: null },
+                                          ];
+                                          setSubtaskDrafts((cur) => ({ ...cur, [t.id]: "" }));
+                                          handleChecklistSave(t, next);
+                                        }}
+                                        className="mt-1 flex max-w-md items-center gap-2"
+                                      >
+                                        <input
+                                          type="text"
+                                          value={subtaskDrafts[t.id] ?? ""}
+                                          onChange={(e) =>
+                                            setSubtaskDrafts((cur) => ({ ...cur, [t.id]: e.target.value }))
+                                          }
+                                          placeholder="+ Tambah sub-tugas, lalu Enter..."
+                                          className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs outline-none focus:border-brand-600"
+                                        />
+                                        <button
+                                          type="submit"
+                                          disabled={!(subtaskDrafts[t.id] ?? "").trim()}
+                                          className="rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40"
+                                        >
+                                          Tambah
+                                        </button>
+                                      </form>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Tampilan Mobile (HP Android): kartu klik-able dengan ubah status cepat */}
+                <ul className="flex flex-col divide-y divide-slate-100 md:hidden">
+                  {grp.tasks.map((t) => {
+                    const editable = canEditTask(t, me, memberProjectIds);
+                    const overdue = isOverdue(t, today);
+                    const cl = checklistProgress(normalizeChecklist(t.checklist));
+                    const pics = t.task_people.filter((p) => p.role === "pic");
+                    return (
+                      <li key={t.id} className="flex flex-col gap-2 p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onSelectTask(t.id)}
+                            className={`text-left text-sm font-semibold ${
+                              t.status === "done" ? "text-slate-400 line-through" : "text-slate-900"
+                            }`}
+                          >
+                            {t.is_priority && <span className="mr-1 text-amber-600">⚑</span>}
+                            {t.title}
+                          </button>
+                          {editable ? (
+                            <select
+                              aria-label={`Status ${t.title}`}
+                              value={t.status}
+                              onChange={(e) => handlePatch(t, { status: e.target.value as TaskStatus })}
+                              className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[t.status]}`}
+                            >
+                              {STATUS_ORDER.map((s) => (
+                                <option key={s} value={s}>
+                                  {STATUS_LABEL[s]}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span
+                              className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[t.status]}`}
+                            >
+                              {STATUS_LABEL[t.status]}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                          <span>PIC: {pics.length ? pics.map((p) => nameOf(p.employee_id)).join(", ") : "—"}</span>
+                          {t.deadline && (
+                            <span className={overdue ? "font-semibold text-red-700" : ""}>
+                              · {formatDate(t.deadline)}
+                            </span>
+                          )}
+                          {cl.total > 0 && <span>· ☑ {cl.done}/{cl.total}</span>}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))
+          )}
+
+          {/* Baris "+ Tambah Tugas" cepat ala ClickUp */}
+          {canQuickAdd && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleQuickCreate(quickTitle, "not_started", () => setQuickTitle(""));
+              }}
+              className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white px-3.5 py-2.5 focus-within:border-brand-600 focus-within:border-solid"
+            >
+              <span className="text-sm font-bold text-brand-700">+</span>
+              <input
+                type="text"
+                value={quickTitle}
+                onChange={(e) => setQuickTitle(e.target.value)}
+                placeholder={
+                  project
+                    ? `Tambah tugas cepat di "${project.name}" lalu tekan Enter...`
+                    : "Tambah tugas cepat lalu tekan Enter..."
+                }
+                className="min-w-48 flex-1 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+              />
+              {!project && (
+                <select
+                  aria-label="Pilih ruang kerja tujuan"
+                  value={quickProjectId}
+                  onChange={(e) => setQuickProjectId(e.target.value)}
+                  className="h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs text-slate-700"
+                >
+                  <option value="">Pilih proyek...</option>
+                  {sortedActiveProjects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="submit"
+                disabled={pending || !quickTitle.trim() || (!project && !quickProjectId)}
+                className="rounded-lg bg-brand-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-40"
+              >
+                {pending ? "Menyimpan..." : "Tambah Tugas"}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {/* ==================== MODE BOARD (KANBAN 4 KOLOM) ==================== */}
+      {mode === "board" && (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {STATUS_ORDER.map((status) => {
+            const colTasks = filteredTasks.filter((t) => t.status === status);
+            return (
+              <div
+                key={status}
+                className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-2.5"
+              >
+                <div className="flex items-center justify-between px-1">
+                  <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[status]}`}>
+                    {STATUS_LABEL[status]}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">{colTasks.length}</span>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {colTasks.map((t) => {
+                    const editable = canEditTask(t, me, memberProjectIds);
+                    const overdue = isOverdue(t, today);
+                    const cl = checklistProgress(normalizeChecklist(t.checklist));
+                    const pics = t.task_people.filter((p) => p.role === "pic");
+                    return (
+                      <article
+                        key={t.id}
+                        onClick={(e) => {
+                          if ((e.target as HTMLElement).closest("select, button")) return;
+                          onSelectTask(t.id);
+                        }}
+                        className="cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-xs transition hover:border-brand-400"
+                      >
+                        <div className="flex items-start justify-between gap-1.5">
+                          <p className="text-sm font-medium text-slate-900">
+                            {t.is_priority && <span className="mr-1 text-amber-600">⚑</span>}
+                            {t.title}
+                          </p>
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-500">
+                          <span className="truncate">
+                            {pics.length ? pics.map((p) => nameOf(p.employee_id).split(" ")[0]).join(", ") : "Tanpa PIC"}
+                          </span>
+                          {t.deadline && (
+                            <span className={overdue ? "font-semibold text-red-700" : ""}>{formatDate(t.deadline)}</span>
+                          )}
+                        </div>
+                        {cl.total > 0 && (
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            ☑ Sub-tugas {cl.done}/{cl.total}
+                          </p>
+                        )}
+                        {editable && (
+                          <div className="mt-2 pt-2 border-t border-slate-100">
+                            <select
+                              aria-label={`Pindah status ${t.title}`}
+                              value={t.status}
+                              onChange={(e) => handlePatch(t, { status: e.target.value as TaskStatus })}
+                              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700"
+                            >
+                              {STATUS_ORDER.map((s) => (
+                                <option key={s} value={s}>
+                                  → {STATUS_LABEL[s]}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+
+                {canQuickAdd && project && (
+                  quickBoardStatus === status ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleQuickCreate(quickBoardTitle, status, () => {
+                          setQuickBoardTitle("");
+                          setQuickBoardStatus(null);
+                        });
+                      }}
+                      className="flex flex-col gap-1.5 rounded-xl border border-brand-300 bg-white p-2"
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        value={quickBoardTitle}
+                        onChange={(e) => setQuickBoardTitle(e.target.value)}
+                        placeholder="Judul tugas baru..."
+                        className="rounded border border-slate-200 px-2 py-1 text-xs outline-none focus:border-brand-600"
+                      />
+                      <div className="flex justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuickBoardStatus(null);
+                            setQuickBoardTitle("");
+                          }}
+                          className="rounded px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-100"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={pending || !quickBoardTitle.trim()}
+                          className="rounded bg-brand-700 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
+                        >
+                          Tambah
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuickBoardStatus(status);
+                        setQuickBoardTitle("");
+                      }}
+                      className="rounded-xl px-2 py-1.5 text-left text-xs font-medium text-slate-500 hover:bg-slate-200/70 hover:text-slate-800"
+                    >
+                      + Tambah tugas
+                    </button>
+                  )
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -70,7 +70,7 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
       : Promise.resolve({ data: [] }),
     fetchAll<KpiRealization>(() => supabase.from("kpi_realizations").select("kpi_id, year, quarter, value, note")),
     manageDepts.length
-      ? supabase.from("programs").select("id, name").not("status", "in", "(done,cancelled)").order("name")
+      ? supabase.from("aqua_projects").select("id, name").not("stage", "in", "(completed,cancelled)").order("name")
       : Promise.resolve({ data: [] }),
     manageDepts.length ? supabase.from("target_sources").select("alloc_label") : Promise.resolve({ data: [] }),
     supabase.from("quarter_targets").select("id, year, quarter, total, notes").eq("year", quarter.year).eq("quarter", quarter.quarter).maybeSingle(),

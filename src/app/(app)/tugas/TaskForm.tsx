@@ -100,7 +100,7 @@ export default function TaskForm({
     deadline: task?.deadline ?? "",
     is_priority: task?.is_priority ?? false,
     sprint_id: task ? task.sprint_id : defaultSprintId,
-    program_id: task ? (task.program_id ?? null) : (defaultProgramId ?? null),
+    program_id: task ? (task.project_id ?? task.program_id ?? null) : (defaultProgramId ?? null),
     kpi_item_id: task?.kpi_item_id ?? null,
     notes: task?.notes ?? "",
     pics: task ? people("pic") : [me.id],
@@ -442,15 +442,15 @@ export default function TaskForm({
             )}
             {(programs.length > 0 || input.program_id) && (
               <label className="flex flex-col gap-1 font-medium text-slate-700">
-                Program
+                Proyek / Program
                 <select
                   value={input.program_id ?? ""}
                   onChange={(e) => set("program_id", e.target.value || null)}
                   className={inputClass}
                 >
-                  <option value="">Tanpa program</option>
+                  <option value="">Tanpa proyek / program</option>
                   {input.program_id && !programs.some((p) => p.id === input.program_id) && (
-                    <option value={input.program_id}>(program saat ini)</option>
+                    <option value={input.program_id}>(proyek saat ini)</option>
                   )}
                   {programs.map((p) => (
                     <option key={p.id} value={p.id}>

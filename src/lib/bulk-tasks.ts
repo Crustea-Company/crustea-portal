@@ -74,7 +74,10 @@ export function taskSheetDef(ctx: TaskSheetCtx): SheetDef<Task> {
       {
         header: H.program,
         kind: "choice",
-        get: (t) => (t.program_id ? (programName.get(t.program_id) ?? OTHER_PROGRAM) : ""),
+        get: (t) => {
+          const pid = t.project_id ?? t.program_id;
+          return pid ? (programName.get(pid) ?? OTHER_PROGRAM) : "";
+        },
         choices: ctx.programs.map((p) => p.name),
         width: 22,
       },

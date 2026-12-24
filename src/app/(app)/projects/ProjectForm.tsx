@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import RupiahInput from "@/components/requests/RupiahInput";
-import { OTHER_CATEGORIES, PROJECT_TYPES, TYPE_LABEL, isSimpleType, type ProjectType } from "@/lib/aquaculture";
+import { OTHER_CATEGORIES, PIPELINE_PROJECT_TYPES, TYPE_LABEL, isSimpleType, type ProjectType } from "@/lib/aquaculture";
 import { downloadProjectTemplate, readProjectFile } from "@/lib/project-xlsx";
 import { saveProject, type ProjectInput } from "./actions";
 import XlsxButtons from "./XlsxButtons";
@@ -14,6 +14,7 @@ const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
 const hintClass = "font-normal text-slate-500";
 
 const PARTNER_HINT: Record<ProjectType, string> = {
+  workspace: "mitra / pihak terkait (opsional)",
   aquagrowth: "calon investor / mitra lahan",
   mini_ras: "calon mitra / investor",
   workshop: "partner / penyelenggara",
@@ -84,7 +85,7 @@ export default function ProjectForm({
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1 text-sm font-medium text-slate-700">Jenis proyek</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {PROJECT_TYPES.map((t) => (
+          {PIPELINE_PROJECT_TYPES.map((t) => (
             <label
               key={t}
               className={`flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2.5 text-sm font-semibold ${

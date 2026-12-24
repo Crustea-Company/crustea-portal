@@ -2,7 +2,6 @@
 import type { createClient } from "@/lib/supabase/server";
 import {
   OPEN_LEAD_EXCLUDE,
-  OPEN_PROGRAM_EXCLUDE,
   OPEN_PROJECT_EXCLUDE,
   OPEN_TRAVEL_STATUSES,
   type HandoverData,
@@ -41,16 +40,16 @@ export async function loadHandover(supabase: Supabase, empId: string): Promise<{
       .eq("is_done", false)
       .order("objective_code"),
     supabase
-      .from("program_milestones")
-      .select("id, title, program_id")
+      .from("project_milestones")
+      .select("id, title, project_id")
       .eq("pic_id", empId)
       .is("done_at", null)
       .order("due_date", { nullsFirst: false }),
     supabase
-      .from("program_people")
-      .select("role, is_lead, program:programs!inner(id, name, status)")
+      .from("project_members")
+      .select("role, is_lead, project_id, project:aqua_projects!inner(id, name, stage)")
       .eq("employee_id", empId)
-      .not("program.status", "in", notIn(OPEN_PROGRAM_EXCLUDE)),
+      .not("project.stage", "in", notIn(OPEN_PROJECT_EXCLUDE)),
     supabase
       .from("calendar_event_people")
       .select("event:calendar_events!inner(id, title, starts_at, ends_at)")
@@ -79,19 +78,19 @@ export async function loadHandover(supabase: Supabase, empId: string): Promise<{
     cur.roles.push(r.role === "pic" ? "PIC" : "support");
     taskMap.set(t.id, cur);
   }
-  type ProgRow = { role: string | null; is_lead: boolean; program: One<{ id: string; name: string }> };
+  type ProgRow = { role: string | null; is_lead: boolean; project: One<{ id: string; name: string }> };
   type EventRow = { event: One<{ id: string; title: string }> };
 
   const data: HandoverData = {
     tasks: [...taskMap].map(([id, t]) => ({ id, label: `${t.label} (${t.roles.join(", ")})`, href: t.href })),
     leads: (leads.data ?? []).map((l) => ({ id: l.id, label: `${l.number ?? ""} · ${l.customer}`, href: `/penjualan/${l.id}` })),
-    projects: (projects.data ?? []).map((p) => ({ id: p.id, label: `${p.number ?? ""} · ${p.name}`, href: `/projects/${p.id}` })),
+    projects: (projects.data ?? []).map((p) => ({ id: p.id, label: `${p.number ?? ""} · ${p.name}`, href: `/projects?proyek=${p.id}` })),
     kpi: (kpi.data ?? []).map((k) => ({ id: String(k.id), label: `${k.objective_code} · ${k.item}`, href: "/kpi" })),
-    milestones: (milestones.data ?? []).map((m) => ({ id: String(m.id), label: m.title, href: `/program/${m.program_id}` })),
+    milestones: (milestones.data ?? []).map((m) => ({ id: String(m.id), label: m.title, href: `/projects?proyek=${m.project_id}` })),
     programs: ((programs.data ?? []) as ProgRow[]).flatMap((r) => {
-      const p = one(r.program);
+      const p = one(r.project);
       return p
-        ? [{ id: p.id, label: `${p.name}${r.is_lead ? " (ketua)" : ""}${r.role ? ` · ${r.role}` : ""}`, href: `/program/${p.id}` }]
+        ? [{ id: p.id, label: `${p.name}${r.is_lead ? " (ketua)" : ""}${r.role ? ` · ${r.role}` : ""}`, href: `/projects?proyek=${p.id}` }]
         : [];
     }),
     events: ((events.data ?? []) as EventRow[]).flatMap((r) => {

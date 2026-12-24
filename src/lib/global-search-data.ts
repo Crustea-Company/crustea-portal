@@ -53,14 +53,14 @@ const MODULES: ModuleDef[] = [
     hit: (r) => ({ key: r.id!, title: `${r.code ?? ""} ${r.name ?? ""}`.trim(), sub: "Barang stok", href: "/stok" }),
   },
   {
-    id: "proyek", label: "Proyek", table: "aqua_projects", select: "id, number, name",
+    id: "proyek", label: "Proyek & Program", table: "aqua_projects", select: "id, number, name, dept_code",
     columns: ["number", "name"], order: "created_at",
-    hit: (r) => ({ key: r.id!, title: `${r.number ?? ""} ${r.name ?? ""}`.trim(), sub: "Project Management", href: `/projects/${r.id}` }),
-  },
-  {
-    id: "program", label: "Program", table: "programs", select: "id, name",
-    columns: ["name"],
-    hit: (r) => ({ key: r.id!, title: r.name ?? "", sub: "Program", href: `/program/${r.id}` }),
+    hit: (r) => ({
+      key: r.id!,
+      title: `${r.number ?? ""} ${r.name ?? ""}`.trim(),
+      sub: sub("Proyek & Program", r.dept_code ?? "Lintas Divisi"),
+      href: `/projects?proyek=${r.id}`,
+    }),
   },
   {
     id: "prosedur", label: "Prosedur", table: "procedures", select: "id, sop_code, title",
