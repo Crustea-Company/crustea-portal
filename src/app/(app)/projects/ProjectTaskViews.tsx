@@ -105,6 +105,7 @@ export default function ProjectTaskViews({
   const [statusFilter, setStatusFilter] = useState<"" | TaskStatus>(initialStatusFilter);
   const [sprintFilter, setSprintFilter] = useState(initialSprintFilter); // "", "berjalan", "tanpa", atau id sprint
   const [picFilter, setPicFilter] = useState(initialPicFilter);
+  const [overdueOnly, setOverdueOnly] = useState(false);
   const [priorityOnly, setPriorityOnly] = useState(false);
   const [hideDone, setHideDone] = useState(false);
   const [search, setSearch] = useState("");
@@ -148,11 +149,14 @@ export default function ProjectTaskViews({
     [projects],
   );
 
+  const overdueCount = useMemo(() => tasks.filter((t) => isOverdue(t, today)).length, [tasks, today]);
+
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
       if (hideDone && t.status === "done") return false;
       if (statusFilter && t.status !== statusFilter) return false;
+      if (overdueOnly && !isOverdue(t, today)) return false;
       if (sprintFilter === "berjalan") {
         if (t.sprint_id == null || !activeSprintIds.has(t.sprint_id)) return false;
       } else if (sprintFilter === "tanpa") {
@@ -174,7 +178,7 @@ export default function ProjectTaskViews({
       }
       return true;
     });
-  }, [tasks, hideDone, statusFilter, sprintFilter, activeSprintIds, priorityOnly, picFilter, search, me.id, nameOf, projectMap]);
+  }, [tasks, hideDone, statusFilter, overdueOnly, today, sprintFilter, activeSprintIds, priorityOnly, picFilter, search, me.id, nameOf, projectMap]);
 
   const selectableVisible = useMemo(
     () => filteredTasks.filter((t) => canEditTask(t, me, memberProjectIds)),
@@ -377,6 +381,40 @@ export default function ProjectTaskViews({
             if (next === "done") setHideDone(false);
           }}
         />
+
+        <button
+          type="button"
+          aria-label="Filter tugas terlambat"
+          aria-pressed={overdueOnly}
+          title={
+            overdueOnly
+              ? "Tugas terlambat aktif (klik lagi untuk semua)"
+              : `Filter: Tugas terlambat${overdueCount > 0 ? ` (${overdueCount})` : ""}`
+          }
+          onClick={() => setOverdueOnly((v) => !v)}
+          className={`relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+            overdueOnly
+              ? "border-red-300 bg-red-50 text-red-700 shadow-2xs"
+              : "border-slate-300 bg-white text-slate-400 hover:bg-red-50 hover:text-red-700"
+          }`}
+        >
+          <svg
+            className="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7.5v5l3 1.5" />
+          </svg>
+          {overdueCount > 0 && !overdueOnly && (
+            <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" />
+          )}
+        </button>
 
         {sortedSprints.length > 0 && (
           <select

@@ -38,6 +38,12 @@ import {
   type MilestoneSheetRow,
 } from "@/lib/bulk-milestones";
 import type { Milestone } from "@/lib/programs";
+import type { ModuleAttachmentInput, ModuleAttachmentRow } from "@/lib/module-attachments";
+import {
+  loadModuleAttachments,
+  precheckModuleAttachments,
+  syncModuleAttachments,
+} from "@/lib/module-attachments-server";
 
 type Fail = { ok: false; message: string };
 type OkSimple = { ok: true };
@@ -553,6 +559,50 @@ export async function deleteProjectTaskComment(noteId: string): Promise<OkSimple
   revalidatePath("/projects");
   revalidatePath("/tugas");
   return { ok: true };
+}
+
+export async function saveProjectTaskAttachments(
+  taskId: string,
+  purpose: string,
+  list: ModuleAttachmentInput[],
+): Promise<{ ok: true; attachments: ModuleAttachmentRow[] } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: SESSION_ENDED };
+  const cleanPurpose = purpose.trim();
+  const validPurpose =
+    cleanPurpose === "task_attachment" ||
+    (cleanPurpose.startsWith("task_subtask:") && cleanPurpose.length > "task_subtask:".length && cleanPurpose.length <= 80);
+  if (!validPurpose) return { ok: false, message: "Tujuan lampiran tidak valid." };
+
+  const pre = await precheckModuleAttachments(list, me.id);
+  if (!pre.ok) return pre;
+
+  const supabase = await createClient();
+  const { data: taskRow, error: taskErr } = await supabase
+    .from("tasks")
+    .select("id, title")
+    .eq("id", taskId)
+    .maybeSingle();
+  if (taskErr) return { ok: false, message: friendlyErr(taskErr.message) };
+  if (!taskRow) return { ok: false, message: "Tugas tidak ditemukan." };
+
+  const syncRes = await syncModuleAttachments(supabase, {
+    employeeId: me.id,
+    module: "project_report",
+    recordId: taskId,
+    purpose: cleanPurpose,
+    list,
+    replace: true,
+    folderTitle: `Tugas - ${(taskRow as { title: string }).title}`.slice(0, 80),
+  });
+  if (!syncRes.ok) return syncRes;
+
+  const attachments = await loadModuleAttachments(supabase, {
+    module: "project_report",
+    recordIds: [taskId],
+  });
+  revalidatePath("/projects");
+  return { ok: true, attachments };
 }
 
 // ---------- 5. Impor/Ekspor Excel Milestone Proyek (menggunakan tabel project_milestones) ----------

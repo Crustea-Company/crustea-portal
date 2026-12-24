@@ -30,6 +30,7 @@ import {
 } from "@/lib/aquaculture";
 import { useWorkTimer } from "@/components/WorkTimerProvider";
 import type { KpiChoice } from "@/lib/kpi-choices";
+import type { ModuleAttachmentRow } from "@/lib/module-attachments";
 import { defaultTaskLogActivity, groupLogsByTask, type TaskWorkLog } from "@/lib/task-logs";
 import { FREQUENCY_SHORT_LABEL, type TaskRecurrence } from "@/lib/task-recurrence";
 import type { EmployeeLite, Sprint, Task, TaskNote, TaskStatus } from "@/lib/tasks";
@@ -54,6 +55,7 @@ export default function ProjectWorkspace({
   initialProjects,
   initialTasks,
   initialNotes,
+  initialAttachmentsByTask = {},
   initialWorkLogs = [],
   initialRecurrences = [],
   recurrencesReady = true,
@@ -77,6 +79,7 @@ export default function ProjectWorkspace({
   initialProjects: AquaProject[];
   initialTasks: Task[];
   initialNotes: TaskNote[];
+  initialAttachmentsByTask?: Record<string, ModuleAttachmentRow[]>;
   initialWorkLogs?: TaskWorkLog[];
   initialRecurrences?: TaskRecurrence[];
   recurrencesReady?: boolean;
@@ -100,6 +103,7 @@ export default function ProjectWorkspace({
   const [projects, setProjects] = useState<AquaProject[]>(initialProjects);
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [notes, setNotes] = useState<TaskNote[]>(initialNotes);
+  const [attachmentsByTask, setAttachmentsByTask] = useState<Record<string, ModuleAttachmentRow[]>>(initialAttachmentsByTask);
   const [sprintsState, setSprintsState] = useState<Sprint[]>(sprints);
   const [workLogs, setWorkLogs] = useState<TaskWorkLog[]>(initialWorkLogs);
   const [recurrences, setRecurrences] = useState<TaskRecurrence[]>(initialRecurrences);
@@ -1348,6 +1352,7 @@ export default function ProjectWorkspace({
       <ProjectTaskModal
         task={activeTask}
         notes={activeTask ? notesByTask.get(activeTask.id) ?? [] : []}
+        attachments={activeTask ? attachmentsByTask[activeTask.id] ?? [] : []}
         projects={projects}
         sprints={sprintsState}
         employees={employees}
@@ -1368,6 +1373,9 @@ export default function ProjectWorkspace({
         onTaskDeleted={(deletedId) => setTasks((cur) => cur.filter((x) => x.id !== deletedId))}
         onNotesUpdated={(taskId, nextNotes) =>
           setNotes((cur) => [...cur.filter((n) => n.task_id !== taskId), ...nextNotes])
+        }
+        onAttachmentsUpdated={(taskId, nextAttachments) =>
+          setAttachmentsByTask((cur) => ({ ...cur, [taskId]: nextAttachments }))
         }
       />
 

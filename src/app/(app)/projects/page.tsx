@@ -11,6 +11,7 @@ import {
 import { getCurrentEmployee } from "@/lib/auth";
 import { todayJakarta } from "@/lib/format";
 import type { KpiChoice } from "@/lib/kpi-choices";
+import { groupAttachmentsByRecord, loadModuleAttachments } from "@/lib/module-attachments-server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 import type { TaskWorkLog } from "@/lib/task-logs";
@@ -207,18 +208,25 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
     if (aquagrowth.has(t.project_id)) addIncome(t.project_id, t.amount);
   }
 
-  // Saring catatan & log kerja hanya untuk tugas yang terhubung ke proyek (supaya payload klien ringan)
-  const taskIdSet = new Set(tasksRes.data.map((t) => t.id));
+  // Saring catatan, log kerja, dan lampiran tugas + sub-tugas
+  const taskIds = tasksRes.data.map((t) => t.id);
+  const taskIdSet = new Set(taskIds);
   const projectNotes = notesRes.error ? [] : notesRes.data.filter((n) => taskIdSet.has(n.task_id));
   const projectWorkLogs = workLogsRes.error
     ? []
     : workLogsRes.data.filter((l) => l.task_id != null && taskIdSet.has(l.task_id));
+  const taskAttachmentRows = await loadModuleAttachments(supabase, {
+    module: "project_report",
+    recordIds: taskIds,
+  });
+  const initialAttachmentsByTask = groupAttachmentsByRecord(taskAttachmentRows);
 
   return (
     <ProjectWorkspace
       initialProjects={allProjects}
       initialTasks={tasksRes.data}
       initialNotes={projectNotes}
+      initialAttachmentsByTask={initialAttachmentsByTask}
       initialWorkLogs={projectWorkLogs}
       initialRecurrences={(recurrencesRes.data ?? []) as TaskRecurrence[]}
       recurrencesReady={!recurrencesRes.error}

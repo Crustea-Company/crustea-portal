@@ -2,11 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import MentionText from "@/components/MentionText";
 import MentionTextarea from "@/components/MentionTextarea";
+import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import type { Employee } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import type { MentionPerson } from "@/lib/mentions";
+import {
+  formItemsToModuleAttachments,
+  moduleAttachmentsToFormItems,
+  type ModuleAttachmentInput,
+  type ModuleAttachmentRow,
+} from "@/lib/module-attachments";
 import {
   STATUS_LABEL,
   STATUS_ORDER,
@@ -28,11 +36,13 @@ import {
   inlineDeleteProjectTask,
   inlineSetTaskPeople,
   inlineUpdateProjectTask,
+  saveProjectTaskAttachments,
 } from "./workspace-actions";
 
 export default function ProjectTaskModal({
   task,
   notes,
+  attachments = [],
   projects,
   sprints,
   employees,
@@ -44,9 +54,11 @@ export default function ProjectTaskModal({
   onTaskUpdated,
   onTaskDeleted,
   onNotesUpdated,
+  onAttachmentsUpdated,
 }: {
   task: Task | null;
   notes: TaskNote[];
+  attachments?: ModuleAttachmentRow[];
   projects: AquaProject[];
   sprints: Sprint[];
   employees: EmployeeLite[];
@@ -58,6 +70,7 @@ export default function ProjectTaskModal({
   onTaskUpdated: (updated: Task) => void;
   onTaskDeleted: (taskId: string) => void;
   onNotesUpdated: (taskId: string, nextNotes: TaskNote[]) => void;
+  onAttachmentsUpdated?: (taskId: string, nextAttachments: ModuleAttachmentRow[]) => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -69,6 +82,9 @@ export default function ProjectTaskModal({
   const [showPeoplePicker, setShowPeoplePicker] = useState(false);
   const [pickedPics, setPickedPics] = useState<string[]>([]);
   const [pickedSupports, setPickedSupports] = useState<string[]>([]);
+  const [editingTaskAttachments, setEditingTaskAttachments] = useState(false);
+  const [taskAttachmentItems, setTaskAttachmentItems] = useState<AttachmentItem[]>([]);
+  const [uploadingTaskFiles, setUploadingTaskFiles] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -87,6 +103,23 @@ export default function ProjectTaskModal({
   );
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.full_name ?? "Karyawan";
 
+  const taskLevelAttachments = useMemo(
+    () => attachments.filter((a) => a.purpose === "task_attachment"),
+    [attachments],
+  );
+  const subtaskAttachments = useMemo(() => {
+    const map: Record<string, ModuleAttachmentRow[]> = {};
+    const prefix = "task_subtask:";
+    for (const a of attachments) {
+      if (!a.purpose.startsWith(prefix)) continue;
+      const subId = a.purpose.slice(prefix.length);
+      if (!subId) continue;
+      if (map[subId]) map[subId].push(a);
+      else map[subId] = [a];
+    }
+    return map;
+  }, [attachments]);
+
   useEffect(() => {
     const dlg = dialogRef.current;
     if (!dlg) return;
@@ -97,6 +130,7 @@ export default function ProjectTaskModal({
       setPickedPics(task.task_people.filter((p) => p.role === "pic").map((p) => p.employee_id));
       setPickedSupports(task.task_people.filter((p) => p.role === "support").map((p) => p.employee_id));
       setShowPeoplePicker(false);
+      setEditingTaskAttachments(false);
       setConfirmDelete(false);
       setErr(null);
       if (!dlg.open) dlg.showModal();
@@ -533,13 +567,100 @@ export default function ProjectTaskModal({
             </label>
           </div>
 
-          {/* Sub-tugas (Checklist) */}
+          {/* Sub-tugas (Checklist) + lampiran bukti opsional per sub-tugas */}
           <TaskChecklistPanel
             task={task}
             today={today}
             editable={editable}
+            employeeId={me.id}
+            subtaskAttachments={subtaskAttachments}
+            onSaveSubtaskAttachments={async (subtaskId: string, list: ModuleAttachmentInput[]) => {
+              const res = await saveProjectTaskAttachments(task.id, `task_subtask:${subtaskId}`, list);
+              if (!res.ok) return res;
+              onAttachmentsUpdated?.(task.id, res.attachments);
+              return { ok: true as const };
+            }}
             onSaved={(nextChecklist) => onTaskUpdated({ ...task, checklist: nextChecklist })}
           />
+
+          {/* Lampiran Tugas (Multi-file Google Drive & tautan folder/dokumen) */}
+          <section className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900">Lampiran Tugas</h3>
+                {taskLevelAttachments.length > 0 && (
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
+                    {taskLevelAttachments.length}
+                  </span>
+                )}
+              </div>
+              {editable && !editingTaskAttachments && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTaskAttachmentItems(moduleAttachmentsToFormItems(taskLevelAttachments, me.id));
+                    setEditingTaskAttachments(true);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  {taskLevelAttachments.length > 0 ? "Ubah Lampiran" : "+ Tambah Lampiran"}
+                </button>
+              )}
+            </div>
+
+            {editingTaskAttachments && editable ? (
+              <div className="flex flex-col gap-2.5">
+                <FileOrLinkInput
+                  compact
+                  items={taskAttachmentItems}
+                  onChange={setTaskAttachmentItems}
+                  onUploadingChange={setUploadingTaskFiles}
+                  uploadContext={{
+                    module: "project_report",
+                    purpose: "task_attachment",
+                    recordId: task.id,
+                    employeeId: me.id,
+                  }}
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={pending || uploadingTaskFiles}
+                    onClick={() => {
+                      setErr(null);
+                      start(async () => {
+                        const list = formItemsToModuleAttachments(taskAttachmentItems);
+                        const res = await saveProjectTaskAttachments(task.id, "task_attachment", list);
+                        if (!res.ok) {
+                          setErr(res.message);
+                          return;
+                        }
+                        onAttachmentsUpdated?.(task.id, res.attachments);
+                        setEditingTaskAttachments(false);
+                      });
+                    }}
+                    className="rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-50"
+                  >
+                    {uploadingTaskFiles ? "Mengunggah..." : "Simpan Lampiran"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending || uploadingTaskFiles}
+                    onClick={() => setEditingTaskAttachments(false)}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <ModuleAttachmentList
+                compact
+                attachments={taskLevelAttachments}
+                emptyText="Belum ada lampiran file atau link Google Drive."
+              />
+            )}
+          </section>
 
           {/* Aksi Hapus (Admin, Head dept, atau Ketua Proyek) */}
           {deletable && (
