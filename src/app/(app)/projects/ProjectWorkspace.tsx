@@ -44,8 +44,8 @@ import ProjectTaskViews from "./ProjectTaskViews";
 import ProjectWorkspaceModal from "./ProjectWorkspaceModal";
 
 type ScopeView = "all" | "mine" | string; // "all", "mine", atau UUID proyek
-type ProjectTab = "list" | "board" | "overview" | "pipeline";
-type AllTab = "projects" | "tasks" | "milestones";
+type ProjectTab = "list" | "board" | "workload" | "overview" | "pipeline";
+type AllTab = "projects" | "tasks" | "workload" | "milestones";
 
 const rp = (n: number) => `Rp${formatNumber(Math.round(n))}`;
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
@@ -180,11 +180,13 @@ export default function ProjectWorkspace({
   });
 
   const [projectTab, setProjectTab] = useState<ProjectTab>(() => {
-    if (initialTab === "board" || initialTab === "overview" || initialTab === "pipeline") return initialTab;
+    if (initialTab === "board" || initialTab === "workload" || initialTab === "overview" || initialTab === "pipeline") {
+      return initialTab;
+    }
     return "list";
   });
   const [allTab, setAllTab] = useState<AllTab>(() => {
-    if (initialTab === "tasks" || initialTab === "milestones") return initialTab;
+    if (initialTab === "tasks" || initialTab === "workload" || initialTab === "milestones") return initialTab;
     return "projects";
   });
 
@@ -814,6 +816,10 @@ export default function ProjectWorkspace({
                       label: "Board",
                     },
                     {
+                      key: "workload",
+                      label: "Beban Kerja",
+                    },
+                    {
                       key: "overview",
                       label: `Ringkasan & Milestone (${(selectedProject.project_milestones ?? []).length})`,
                     },
@@ -844,7 +850,7 @@ export default function ProjectWorkspace({
             </header>
 
             {/* Isi Tab Proyek */}
-            {(projectTab === "list" || projectTab === "board") && (
+            {(projectTab === "list" || projectTab === "board" || projectTab === "workload") && (
               <ProjectTaskViews
                 mode={projectTab}
                 project={selectedProject}
@@ -1040,6 +1046,7 @@ export default function ProjectWorkspace({
                   [
                     { key: "projects", label: `Daftar Proyek (${overviewProjects.length})` },
                     { key: "tasks", label: `Semua Tugas (${scopedTasks.length})` },
+                    { key: "workload", label: "Beban Kerja" },
                     { key: "milestones", label: "Kalender Milestone (90 Hari)" },
                   ] as { key: AllTab; label: string }[]
                 ).map((t) => {
@@ -1204,10 +1211,10 @@ export default function ProjectWorkspace({
               </div>
             )}
 
-            {/* Tab 2: Semua Tugas Lintas Proyek */}
-            {allTab === "tasks" && (
+            {/* Tab 2 & 3: Semua Tugas / Beban Kerja Lintas Proyek */}
+            {(allTab === "tasks" || allTab === "workload") && (
               <ProjectTaskViews
-                mode="list"
+                mode={allTab === "workload" ? "workload" : "list"}
                 project={null}
                 projects={projects}
                 tasks={scopedTasks}

@@ -1,4 +1,4 @@
-import { STATUS_LABEL, type TaskStatus } from "@/lib/tasks";
+import { STATUS_LABEL, STATUS_ORDER, type TaskStatus } from "@/lib/tasks";
 
 export type TaskGroupMode = "none" | "status" | "pic" | "project";
 
@@ -24,7 +24,7 @@ export interface SavedTaskView {
 const STORAGE_PREFIX = "crustea-projects-saved-views-v1:";
 const MAX_SAVED_VIEWS = 20;
 
-const VALID_STATUSES = new Set<string>(["", "not_started", "in_progress", "in_review", "done"]);
+const VALID_STATUSES = new Set<string>(["", ...STATUS_ORDER]);
 const VALID_GROUPS = new Set<string>(["none", "status", "pic", "project"]);
 
 function storageKey(userId: string) {

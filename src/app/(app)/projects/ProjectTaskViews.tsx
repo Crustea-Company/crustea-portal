@@ -39,6 +39,7 @@ import {
   type SavedTaskViewFilters,
   type TaskGroupMode,
 } from "./saved-views";
+import ProjectWorkloadView from "./ProjectWorkloadView";
 
 type GroupMode = TaskGroupMode;
 
@@ -49,7 +50,7 @@ const initialsOf = (name: string) => {
 };
 
 export default function ProjectTaskViews({
-  mode, // "list" | "board"
+  mode, // "list" | "board" | "workload"
   project, // null = tampilan lintas semua proyek
   projects,
   tasks,
@@ -80,7 +81,7 @@ export default function ProjectTaskViews({
   onOpenRecurrence,
   onTaskMarkedDone,
 }: {
-  mode: "list" | "board";
+  mode: "list" | "board" | "workload";
   project: AquaProject | null;
   projects: AquaProject[];
   tasks: Task[];
@@ -1827,6 +1828,22 @@ export default function ProjectTaskViews({
             </div>
           )}
         </div>
+      )}
+
+      {/* ==================== MODE BEBAN KERJA (WORKLOAD VIEW) ==================== */}
+      {mode === "workload" && (
+        <ProjectWorkloadView
+          tasks={filteredTasks}
+          allScopeTasks={tasks}
+          employees={employees}
+          project={project}
+          projectMap={projectMap}
+          logsByTask={logsByTask}
+          today={today}
+          meId={me.id}
+          picFilter={picFilter}
+          onSelectTask={onSelectTask}
+        />
       )}
 
       {selectMode && mode === "list" && onTasksBulkUpdated && onTasksBulkDeleted && (
