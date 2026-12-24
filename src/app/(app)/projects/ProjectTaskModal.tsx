@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import MentionText from "@/components/MentionText";
@@ -262,12 +261,6 @@ export default function ProjectTaskModal({
           {pending && <span className="text-brand-700">Menyimpan...</span>}
         </div>
         <div className="flex items-center gap-2">
-          <Link
-            href={`/tugas?dept=${task.dept_code}&sprint=semua#task-${task.id}`}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-          >
-            Buka di /tugas ↗
-          </Link>
           <button
             type="button"
             onClick={onClose}
