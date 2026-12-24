@@ -27,14 +27,9 @@ import {
   type TaskStatus,
 } from "@/lib/tasks";
 import { groupKpiChoices, kpiChoiceLabel, type KpiChoice } from "@/lib/kpi-choices";
-import {
-  findWorkstreamMeta,
-  workstreamColorStyle,
-  workstreamKey,
-  type TaskWorkstream,
-} from "@/lib/task-workstreams";
+import { workstreamColorStyle, type TaskWorkstream } from "@/lib/task-workstreams";
 import { describeRecurrence, type TaskRecurrence } from "@/lib/task-recurrence";
-import { addNote, clearReminder, delegateTask, deleteNote, duplicateTask, setReminder, updateNote, updateTaskKpi, updateTaskWorkstream } from "./actions";
+import { addNote, clearReminder, delegateTask, deleteNote, duplicateTask, setReminder, updateNote, updateTaskKpi, updateTaskProject } from "./actions";
 import PeoplePicker from "./PeoplePicker";
 import TaskChecklistPanel from "./TaskChecklistPanel";
 
@@ -64,6 +59,7 @@ export default function TaskDetailDrawer({
   nameOf,
   sprintName,
   programName,
+  programs = [],
   kpiInfo,
   kpis = [],
   workstreams = [],
@@ -95,6 +91,7 @@ export default function TaskDetailDrawer({
   nameOf: (id: string) => string;
   sprintName: (id: number | null) => string | null;
   programName: (id: string | null | undefined) => string | null;
+  programs?: { id: string; name: string; dept_code?: string | null; color?: string | null; sort_order?: number | null }[];
   kpiInfo?: (id: number | null | undefined) => KpiChoice | null;
   kpis?: KpiChoice[];
   workstreams?: TaskWorkstream[];
@@ -189,24 +186,33 @@ export default function TaskDetailDrawer({
   const pics = task.task_people.filter((p) => p.role === "pic");
   const supports = task.task_people.filter((p) => p.role === "support");
   const sprint = sprintName(task.sprint_id);
+  void workstreams;
   const linkedProjectId = task.project_id ?? task.program_id ?? null;
-  const program = programName(linkedProjectId);
+  const linkedProject = linkedProjectId ? programs.find((p) => p.id === linkedProjectId) ?? null : null;
+  const program = linkedProject?.name ?? programName(linkedProjectId);
+  const projectColorKey = linkedProject?.color === "brand" ? "green" : (linkedProject?.color ?? "slate");
+  const projectStyle = workstreamColorStyle(projectColorKey);
+  const sortedProjects = [...programs].sort((a, b) => {
+    const aMatch = a.dept_code === task.dept_code ? 0 : 1;
+    const bMatch = b.dept_code === task.dept_code ? 0 : 1;
+    if (aMatch !== bMatch) return aMatch - bMatch;
+    return (
+      (a.dept_code ?? "ZZZ").localeCompare(b.dept_code ?? "ZZZ") ||
+      (a.sort_order ?? 0) - (b.sort_order ?? 0) ||
+      a.name.localeCompare(b.name, "id")
+    );
+  });
   const kpi = kpiInfo ? kpiInfo(task.kpi_item_id) : null;
-  const wsMeta = findWorkstreamMeta(workstreams, task.dept_code, task.workstream);
-  const wsStyle = workstreamColorStyle(wsMeta?.color);
-  const deptWorkstreams = workstreams
-    .filter((w) => w.is_active && w.dept_code === task.dept_code)
-    .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "id"));
   const sops = task.sop_codes ?? [];
   const logs = logSummary?.logs ?? [];
   const totalMinutes = logSummary?.totalMinutes ?? 0;
 
-  const changeWorkstreamQuick = (nextWs: string) =>
+  const changeProjectQuick = (nextProjectId: string) =>
     start(async () => {
       setErr(null);
-      const res = await updateTaskWorkstream(task.id, nextWs || null);
+      const res = await updateTaskProject(task.id, nextProjectId || null);
       if (!res.ok) return setErr(res.message);
-      onTaskChange({ ...task, workstream: res.workstream });
+      onTaskChange({ ...task, project_id: res.project_id, program_id: null });
     });
 
   const saveQuickKpi = () =>
@@ -309,11 +315,14 @@ export default function TaskDetailDrawer({
           {/* Judul & Status & Aksi */}
           <div>
             <div className="mb-2 flex flex-wrap items-center gap-1.5">
-              {task.workstream && (
-                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${wsStyle.badge}`}>
-                  <span className={`h-2 w-2 rounded-full ${wsStyle.dot}`} />
-                  {wsMeta?.name ?? task.workstream}
-                </span>
+              {program && linkedProjectId && (
+                <Link
+                  href={`/projects?proyek=${linkedProjectId}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold hover:opacity-90 ${projectStyle.badge}`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${projectStyle.dot}`} />
+                  {program}
+                </Link>
               )}
               {task.recurrence_id && (
                 <span className="rounded-full border border-brand-200 bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-800">
@@ -549,44 +558,38 @@ export default function TaskDetailDrawer({
                 <dd className="mt-0.5 text-slate-800">{supports.map((p) => nameOf(p.employee_id)).join(", ")}</dd>
               </div>
             )}
-            {program && linkedProjectId && (
+            {(program || (editable && sortedProjects.length > 0)) && (
               <div className="col-span-2">
-                <dt className="text-slate-500">Proyek / Program</dt>
-                <dd className="mt-0.5">
-                  <Link href={`/projects?proyek=${linkedProjectId}`} className="font-semibold text-brand-700 hover:underline">
-                    {program} →
-                  </Link>
-                </dd>
-              </div>
-            )}
-            {(task.workstream || (editable && deptWorkstreams.length > 0)) && (
-              <div className="col-span-2">
-                <dt className="text-slate-500">Workstream</dt>
-                <dd className="mt-1">
-                  {editable && deptWorkstreams.length > 0 ? (
+                <dt className="text-slate-500">Proyek / Ruang Kerja</dt>
+                <dd className="mt-1 flex flex-wrap items-center gap-2">
+                  {editable && sortedProjects.length > 0 ? (
                     <select
-                      aria-label="Ubah workstream tugas"
+                      aria-label="Ubah proyek / ruang kerja tugas"
                       disabled={pending}
-                      value={
-                        wsMeta && deptWorkstreams.some((w) => w.id === wsMeta.id)
-                          ? wsMeta.name
-                          : (task.workstream ?? "")
-                      }
-                      onChange={(e) => changeWorkstreamQuick(e.target.value)}
-                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900 outline-none focus:border-brand-600"
+                      value={linkedProjectId ?? ""}
+                      onChange={(e) => changeProjectQuick(e.target.value)}
+                      className="max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900 outline-none focus:border-brand-600"
                     >
-                      <option value="">— Tanpa workstream —</option>
-                      {task.workstream && !deptWorkstreams.some((w) => workstreamKey(w.name) === workstreamKey(task.workstream)) && (
-                        <option value={task.workstream}>{task.workstream} (teks lama)</option>
+                      <option value="">— Tanpa proyek / ruang kerja —</option>
+                      {linkedProjectId && !sortedProjects.some((p) => p.id === linkedProjectId) && (
+                        <option value={linkedProjectId}>{program ?? "(proyek saat ini)"}</option>
                       )}
-                      {deptWorkstreams.map((w) => (
-                        <option key={w.id} value={w.name}>
-                          {w.name}
+                      {sortedProjects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.dept_code && p.dept_code !== task.dept_code ? `${p.dept_code} · ${p.name}` : p.name}
                         </option>
                       ))}
                     </select>
                   ) : (
-                    <span className="text-slate-800">{task.workstream ?? "–"}</span>
+                    <span className="font-medium text-slate-800">{program ?? "–"}</span>
+                  )}
+                  {linkedProjectId && (
+                    <Link
+                      href={`/projects?proyek=${linkedProjectId}`}
+                      className="text-xs font-semibold text-brand-700 hover:underline"
+                    >
+                      Buka proyek ↗
+                    </Link>
                   )}
                 </dd>
               </div>

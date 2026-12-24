@@ -66,6 +66,7 @@ export type TaskRecurrence = {
   output: string | null;
   is_priority: boolean;
   program_id: string | null;
+  project_id?: string | null;
   kpi_item_id: number | null;
   notes: string | null;
   checklist: TaskChecklistItem[];

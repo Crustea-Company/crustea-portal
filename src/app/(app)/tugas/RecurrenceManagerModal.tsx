@@ -169,7 +169,7 @@ export default function RecurrenceManagerModal({
       workstream: rec.workstream ?? "",
       output: rec.output ?? "",
       is_priority: rec.is_priority,
-      program_id: rec.program_id,
+      program_id: rec.project_id ?? rec.program_id ?? null,
       kpi_item_id: rec.kpi_item_id,
       notes: rec.notes ?? "",
       checklist: rec.checklist ?? [],
@@ -243,11 +243,6 @@ export default function RecurrenceManagerModal({
     ? departments.filter((d) =>
         editingId === "new" ? canCreateInDept(d.code, me) : canMoveDept || d.code === form.dept_code,
       )
-    : [];
-  const formWorkstreams = form
-    ? workstreams
-        .filter((w) => w.is_active && w.dept_code === form.dept_code)
-        .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "id"))
     : [];
 
   const handleSave = (e: React.FormEvent) => {
@@ -702,56 +697,24 @@ export default function RecurrenceManagerModal({
                 )}
               </div>
 
-              {/* Workstream, Program, KPI */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* Proyek / Ruang Kerja */}
+              {programs.length > 0 && (
                 <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                  Workstream
-                  {formWorkstreams.length > 0 ? (
-                    <select
-                      value={form.workstream}
-                      onChange={(e) => setField("workstream", e.target.value)}
-                      className={inputClass}
-                    >
-                      <option value="">— Tanpa workstream —</option>
-                      {form.workstream &&
-                        !formWorkstreams.some((w) => workstreamKey(w.name) === workstreamKey(form.workstream)) && (
-                          <option value={form.workstream}>{form.workstream}</option>
-                        )}
-                      {formWorkstreams.map((w) => (
-                        <option key={w.id} value={w.name}>
-                          {w.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="text"
-                      value={form.workstream}
-                      onChange={(e) => setField("workstream", e.target.value)}
-                      placeholder="Mis. Operasional Rutin"
-                      className={inputClass}
-                    />
-                  )}
+                  Proyek / Ruang Kerja
+                  <select
+                    value={form.program_id ?? ""}
+                    onChange={(e) => setField("program_id", e.target.value || null)}
+                    className={inputClass}
+                  >
+                    <option value="">— Tanpa proyek / ruang kerja —</option>
+                    {programs.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-
-                {programs.length > 0 && (
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                    Program
-                    <select
-                      value={form.program_id ?? ""}
-                      onChange={(e) => setField("program_id", e.target.value || null)}
-                      className={inputClass}
-                    >
-                      <option value="">Tanpa program</option>
-                      {programs.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
+              )}
 
               {kpis.length > 0 && (
                 <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">

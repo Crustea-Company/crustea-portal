@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useMemo, useState, useTransition } from "react";
+import TaskStatusFilterButtons from "@/components/TaskStatusFilterButtons";
 import type { Employee } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { checklistProgress, newChecklistItemId, normalizeChecklist, type TaskChecklistItem } from "@/lib/task-checklist";
@@ -289,19 +290,14 @@ export default function ProjectTaskViews({
           </select>
         )}
 
-        <select
-          aria-label="Filter status"
+        <TaskStatusFilterButtons
+          size="sm"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as "" | TaskStatus)}
-          className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-        >
-          <option value="">Semua Status</option>
-          {STATUS_ORDER.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABEL[s]}
-            </option>
-          ))}
-        </select>
+          onChange={(next) => {
+            setStatusFilter(next);
+            if (next === "done") setHideDone(false);
+          }}
+        />
 
         <select
           aria-label="Filter PIC"

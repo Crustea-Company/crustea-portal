@@ -471,17 +471,11 @@ function DelegatePanel({ task, ctx, onClose }: { task: Task; ctx: CardCtx; onClo
 
 function TaskDetails({ task }: { task: Task }) {
   const sops = task.sop_codes ?? [];
-  if (!(task.output || task.notes || task.workstream || task.start_date || sops.length)) return null;
+  if (!(task.output || task.notes || task.start_date || sops.length)) return null;
   return (
     <details className="mt-2 text-xs text-slate-600">
       <summary className="cursor-pointer select-none text-slate-500">Rincian</summary>
       <dl className="mt-2 space-y-1">
-        {task.workstream && (
-          <div>
-            <dt className="inline font-semibold">Workstream: </dt>
-            <dd className="inline">{task.workstream}</dd>
-          </div>
-        )}
         {task.start_date && (
           <div>
             <dt className="inline font-semibold">Mulai: </dt>

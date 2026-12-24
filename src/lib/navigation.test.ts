@@ -33,13 +33,19 @@ describe("buildNavSections", () => {
     expect(pengajuanGroup.items.map((i) => i.label)).toEqual(["Pengajuan", "Review F&A", "Cuti & Lembur"]);
   });
 
-  it("memisahkan Penjualan dari Gudang & Logistik, menambah Digital Marketing di bawah Proyek, dan menyatukan Kinerja & Tim", () => {
+  it("menyatukan Proyek & Tugas di Kerja Harian serta merapikan Bisnis & Kinerja", () => {
     const sections = buildNavSections(STAFF_FLAGS);
+    const harian = sections.find((s) => s.id === "harian")!;
+    expect(harian.items.map((i) => i.label)).toEqual([
+      "Beranda",
+      "Proyek & Tugas",
+      "Log Kerja",
+      "Kalender",
+    ]);
     const bisnis = sections.find((s) => s.id === "bisnis-kinerja")!;
     expect(bisnis.items.map((i) => i.label)).toEqual([
       "Penjualan",
       "Gudang & Logistik",
-      "Proyek & Program",
       "Survei & Lapangan",
       "Digital Marketing",
       "Kinerja & Tim",
@@ -66,31 +72,29 @@ describe("deteksi halaman aktif & accordion", () => {
     expect(isItemActive(pengajuan, "/pengajuan/reimburse/baru")).toBe(true);
   });
 
-  it("memilih sub-menu yang tepat untuk Tugas, Penjualan, dan Proyek", () => {
-    const tugas = sections[0].items.find((i) => i.id === "tugas")!;
+  it("memilih sub-menu yang tepat untuk Proyek & Tugas serta Penjualan", () => {
+    const gabungan = sections[0].items.find((i) => i.id === "proyek-tugas")!;
     const emptyParams = new URLSearchParams();
-    const myTasksParams = new URLSearchParams("pic=saya&sprint=semua");
 
-    expect(isChildActive(tugas.children![0], tugas.children!, "/tugas", emptyParams)).toBe(true);
-    expect(isChildActive(tugas.children![0], tugas.children!, "/tugas", myTasksParams)).toBe(false);
-    expect(isChildActive(tugas.children![1], tugas.children!, "/tugas", myTasksParams)).toBe(true);
-    expect(isChildActive(tugas.children![0], tugas.children!, "/tugas/riwayat", emptyParams)).toBe(false);
-    expect(isChildActive(tugas.children![2], tugas.children!, "/tugas/riwayat", emptyParams)).toBe(true);
+    expect(gabungan.children!.map((c) => c.label)).toEqual([
+      "Ruang kerja & proyek",
+      "Semua tugas",
+      "Riwayat tugas",
+      "Tanggung jawab",
+    ]);
+    expect(isChildActive(gabungan.children![0], gabungan.children!, "/projects", emptyParams)).toBe(true);
+    expect(isChildActive(gabungan.children![0], gabungan.children!, "/projects/abc", emptyParams)).toBe(true);
+    expect(isChildActive(gabungan.children![0], gabungan.children!, "/projects/dashboard", emptyParams)).toBe(true);
+    expect(isChildActive(gabungan.children![1], gabungan.children!, "/tugas", emptyParams)).toBe(true);
+    expect(isChildActive(gabungan.children![1], gabungan.children!, "/tugas/riwayat", emptyParams)).toBe(false);
+    expect(isChildActive(gabungan.children![2], gabungan.children!, "/tugas/riwayat", emptyParams)).toBe(true);
+    expect(isChildActive(gabungan.children![3], gabungan.children!, "/tanggung-jawab", emptyParams)).toBe(true);
 
     const bisnis = sections.find((s) => s.id === "bisnis-kinerja")!;
     const penjualan = bisnis.items.find((i) => i.id === "penjualan")!;
     expect(isChildActive(penjualan.children![0], penjualan.children!, "/penjualan/tiket", emptyParams)).toBe(false);
     expect(isChildActive(penjualan.children![2], penjualan.children!, "/penjualan/tiket", emptyParams)).toBe(true);
     expect(isChildActive(penjualan.children![0], penjualan.children!, "/penjualan/baru", emptyParams)).toBe(true);
-
-    const proyek = bisnis.items.find((i) => i.id === "proyek")!;
-    const myProjectsParams = new URLSearchParams("proyek=saya");
-    expect(isChildActive(proyek.children![0], proyek.children!, "/projects", emptyParams)).toBe(true);
-    expect(isChildActive(proyek.children![0], proyek.children!, "/projects", myProjectsParams)).toBe(false);
-    expect(isChildActive(proyek.children![1], proyek.children!, "/projects", myProjectsParams)).toBe(true);
-    expect(isChildActive(proyek.children![0], proyek.children!, "/projects/dashboard", emptyParams)).toBe(false);
-    expect(isChildActive(proyek.children![2], proyek.children!, "/projects/dashboard", emptyParams)).toBe(true);
-    expect(isChildActive(proyek.children![0], proyek.children!, "/projects/abc", emptyParams)).toBe(true);
   });
 
   it("membuka otomatis grup sub-menu sesuai halaman aktif", () => {
@@ -101,7 +105,8 @@ describe("deteksi halaman aktif & accordion", () => {
     expect(findActiveExpandableId(sections, "/kpi/target")).toBe("kinerja-tim");
     expect(findActiveExpandableId(sections, "/dashboard")).toBe("kinerja-tim");
     expect(findActiveExpandableId(sections, "/produk")).toBe("penjualan");
-    expect(findActiveExpandableId(sections, "/tanggung-jawab")).toBe("tugas");
+    expect(findActiveExpandableId(sections, "/tanggung-jawab")).toBe("proyek-tugas");
+    expect(findActiveExpandableId(sections, "/projects")).toBe("proyek-tugas");
   });
 
   it("pathMatches menghormati batas segmen URL", () => {

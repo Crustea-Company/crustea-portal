@@ -75,7 +75,12 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
         .order("id"),
     ),
     supabase.from("task_reminders").select("task_id, remind_at"),
-    supabase.from("aqua_projects").select("id, name").not("stage", "in", "(completed,cancelled)").order("name"),
+    supabase
+      .from("aqua_projects")
+      .select("id, number, name, dept_code, color, sort_order, stage")
+      .not("stage", "in", "(completed,cancelled)")
+      .order("sort_order")
+      .order("name"),
     supabase.from("kpi_items").select("id, dept_code, objective_code, objective, item").order("dept_code").order("objective_code"),
     fetchAll<TaskWorkLog>(() =>
       supabase
@@ -86,12 +91,7 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
         .order("created_at", { ascending: false })
         .order("id"),
     ),
-    supabase
-      .from("task_workstreams")
-      .select("id, dept_code, name, color, description, sort_order, is_active")
-      .order("dept_code")
-      .order("sort_order")
-      .order("name"),
+    Promise.resolve({ data: [] as TaskWorkstream[], error: null }),
     supabase
       .from("task_recurrences")
       .select("*")
@@ -119,13 +119,16 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
     );
   }
 
-  const departments = (departmentsRes.data ?? []) as { code: string; name: string }[];
   const rawView = param("tampilan");
   const initialView: Filters["view"] =
-    rawView === "kanban" || rawView === "pic" || rawView === "workstream" ? rawView : "list";
+    rawView === "kanban" || rawView === "pic"
+      ? rawView
+      : rawView === "project" || rawView === "proyek" || rawView === "workstream"
+        ? "project"
+        : "list";
 
-  // Buka /tugas tanpa filter di URL: otomatis tampilkan tugas berstatus Berjalan
-  // di periode saat ini sesuai departemen karyawan.
+  // Buka /tugas tanpa filter di URL: otomatis tampilkan Tugas Saya berstatus Berjalan
+  // di periode saat ini (bisa 1 klik ke Semua Tim).
   const isFreshVisit =
     !param("sprint") &&
     !param("dept") &&
@@ -133,23 +136,20 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
     !param("pic") &&
     !param("workstream") &&
     !param("program") &&
+    !param("proyek") &&
     !param("terlambat") &&
     !param("prioritas") &&
     !param("jenis") &&
     !param("cari");
-  const defaultDept =
-    isFreshVisit && me.dept_code && departments.some((d) => d.code === me.dept_code)
-      ? me.dept_code
-      : undefined;
+  const defaultPic = isFreshVisit ? "saya" : undefined;
   const defaultStatus: Filters["status"] | undefined = isFreshVisit ? "on_going" : undefined;
 
   const initial: Partial<Filters> = {
-    dept: param("dept") ?? defaultDept,
+    dept: param("dept"),
     sprint: param("sprint"),
-    pic: param("pic"),
+    pic: param("pic") ?? defaultPic,
     status: (param("status") as Filters["status"] | undefined) ?? defaultStatus,
-    workstream: param("workstream"),
-    program: param("program"),
+    program: param("proyek") ?? param("program"),
     overdue: param("terlambat") === "1",
     priorityOnly: param("prioritas") === "1",
     kind: param("jenis") === "rutin" ? "recurring" : param("jenis") === "sekali" ? "one_off" : "",

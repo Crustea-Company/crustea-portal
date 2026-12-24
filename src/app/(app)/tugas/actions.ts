@@ -179,6 +179,28 @@ export async function updateTaskWorkstream(
   return { ok: true, workstream: (data[0].workstream as string | null) ?? null };
 }
 
+export async function updateTaskProject(
+  taskId: string,
+  projectId: string | null,
+): Promise<{ ok: true; project_id: string | null } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+
+  const clean = (projectId ?? "").trim() || null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .update({ project_id: clean, program_id: null })
+    .eq("id", taskId)
+    .select("id, project_id");
+  if (error) return fail(`Gagal menyimpan proyek tugas: ${error.message}`);
+  if (!data?.length) return fail("Anda tidak berhak mengubah proyek tugas ini.", true);
+
+  revalidatePath("/tugas");
+  revalidatePath("/projects");
+  return { ok: true, project_id: (data[0].project_id as string | null) ?? null };
+}
+
 // Tambah tugas cepat 1-baris (ala "+ Add a card" di Trello): cukup judul, PIC otomatis pembuat tugas.
 export async function quickCreateTask(input: {
   dept_code: string;
@@ -829,6 +851,7 @@ export async function saveTaskRecurrence(
     output: input.output.trim() || null,
     is_priority: input.is_priority,
     program_id: input.program_id,
+    project_id: input.program_id,
     kpi_item_id: input.kpi_item_id,
     notes: input.notes.trim() || null,
     checklist: cleanChecklist,
@@ -1052,7 +1075,8 @@ export type BulkPatch = {
   sprint_id?: number | null; // null = tanpa sprint
   deadline?: string;
   is_priority?: boolean;
-  workstream?: string | null; // null = kosongkan workstream
+  workstream?: string | null; // null = kosongkan workstream (arsip)
+  project_id?: string | null; // null = lepaskan dari proyek / ruang kerja
   addPic?: string; // id karyawan yang ditambahkan sebagai PIC
 };
 
@@ -1077,6 +1101,7 @@ export async function bulkUpdateTasks(
   if (patch.deadline) fields.deadline = patch.deadline;
   if (patch.is_priority !== undefined) fields.is_priority = patch.is_priority;
   if (patch.workstream !== undefined) fields.workstream = patch.workstream ?? "";
+  if (patch.project_id !== undefined) fields.project_id = patch.project_id ?? "";
   if (Object.keys(fields).length === 0 && !patch.addPic) return fail("Pilih minimal satu perubahan.");
 
   const unique = [...new Set(ids)];
@@ -1098,6 +1123,7 @@ export async function bulkUpdateTasks(
   const tasks = loaded.flatMap((r) => (r.data ?? []) as Task[]);
 
   revalidatePath("/tugas");
+  revalidatePath("/projects");
   return { ok: true, tasks, changed: changed.size, skipped: unique.length - changed.size };
 }
 

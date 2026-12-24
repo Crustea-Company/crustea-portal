@@ -4,14 +4,21 @@ import { useState, useTransition } from "react";
 import type { Employee } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { STATUS_LABEL, STATUS_ORDER, type EmployeeLite, type Sprint, type Task, type TaskStatus } from "@/lib/tasks";
-import type { TaskWorkstream } from "@/lib/task-workstreams";
 import { bulkDeleteTasks, bulkUpdateTasks, type BulkPatch } from "./actions";
 import PeoplePicker from "./PeoplePicker";
 
 const field =
   "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
 
-// Bilah bawah saat mode "pilih banyak": ubah status / sprint / deadline / prioritas,
+export type ProjectChoice = {
+  id: string;
+  name: string;
+  dept_code?: string | null;
+  color?: string | null;
+  sort_order?: number | null;
+};
+
+// Bilah bawah saat mode "pilih banyak": ubah status / sprint / deadline / prioritas / proyek,
 // tambah PIC, atau hapus semua tugas terpilih sekaligus.
 export default function BulkBar({
   selectedIds,
@@ -27,7 +34,7 @@ export default function BulkBar({
   employees,
   departments,
   sprints,
-  workstreams = [],
+  programs = [],
   activeDept = "",
 }: {
   selectedIds: string[];
@@ -43,7 +50,7 @@ export default function BulkBar({
   employees: EmployeeLite[];
   departments: { code: string; name: string }[];
   sprints: Sprint[];
-  workstreams?: TaskWorkstream[];
+  programs?: ProjectChoice[];
   activeDept?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -51,25 +58,32 @@ export default function BulkBar({
   const [sprint, setSprint] = useState(""); // "" = tidak diubah, "tanpa", atau id
   const [deadline, setDeadline] = useState("");
   const [priority, setPriority] = useState(""); // "", "ya", "tidak"
-  const [workstream, setWorkstream] = useState(""); // "" = tidak diubah, "__clear__" = kosongkan, atau nama
+  const [projectId, setProjectId] = useState(""); // "" = tidak diubah, "__clear__" = lepaskan, atau uuid
   const [pic, setPic] = useState<string | null>(null);
   const [pickPic, setPickPic] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const count = selectedIds.length;
-  const nothingChosen = !status && !sprint && !deadline && !priority && !workstream && !pic;
+  const nothingChosen = !status && !sprint && !deadline && !priority && !projectId && !pic;
   const picName = pic ? (employees.find((e) => e.id === pic)?.full_name ?? "?") : null;
 
-  const wsOptions = workstreams
-    .filter((w) => w.is_active && (!activeDept || w.dept_code === activeDept))
-    .sort((a, b) => a.dept_code.localeCompare(b.dept_code) || a.sort_order - b.sort_order || a.name.localeCompare(b.name, "id"));
+  const projectOptions = [...programs].sort((a, b) => {
+    const aMatch = activeDept && a.dept_code === activeDept ? 0 : 1;
+    const bMatch = activeDept && b.dept_code === activeDept ? 0 : 1;
+    if (aMatch !== bMatch) return aMatch - bMatch;
+    return (
+      (a.dept_code ?? "ZZZ").localeCompare(b.dept_code ?? "ZZZ") ||
+      (a.sort_order ?? 0) - (b.sort_order ?? 0) ||
+      a.name.localeCompare(b.name, "id")
+    );
+  });
 
   const reset = () => {
     setStatus("");
     setSprint("");
     setDeadline("");
     setPriority("");
-    setWorkstream("");
+    setProjectId("");
     setPic(null);
     setPickPic(false);
   };
@@ -81,7 +95,7 @@ export default function BulkBar({
     if (sprint) patch.sprint_id = sprint === "tanpa" ? null : Number(sprint);
     if (deadline) patch.deadline = deadline;
     if (priority) patch.is_priority = priority === "ya";
-    if (workstream) patch.workstream = workstream === "__clear__" ? null : workstream;
+    if (projectId) patch.project_id = projectId === "__clear__" ? null : projectId;
     if (pic) patch.addPic = pic;
     startTransition(async () => {
       const res = await bulkUpdateTasks(selectedIds, patch);
@@ -152,16 +166,16 @@ export default function BulkBar({
               <option value="tidak">Prioritas: Tidak</option>
             </select>
             <select
-              aria-label="Workstream baru"
+              aria-label="Proyek / Ruang Kerja baru"
               className={field}
-              value={workstream}
-              onChange={(e) => setWorkstream(e.target.value)}
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
             >
-              <option value="">Workstream: tidak diubah</option>
-              <option value="__clear__">Workstream: kosongkan</option>
-              {wsOptions.map((w) => (
-                <option key={w.id} value={w.name}>
-                  {activeDept ? w.name : `${w.dept_code} · ${w.name}`}
+              <option value="">Proyek / Ruang Kerja: tidak diubah</option>
+              <option value="__clear__">Proyek / Ruang Kerja: lepaskan</option>
+              {projectOptions.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.dept_code ? `${p.dept_code} · ${p.name}` : p.name}
                 </option>
               ))}
             </select>

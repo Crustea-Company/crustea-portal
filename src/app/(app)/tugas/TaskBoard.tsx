@@ -7,6 +7,7 @@ import { checklistProgress } from "@/lib/task-checklist";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Highlight from "@/components/Highlight";
+import TaskStatusFilterButtons from "@/components/TaskStatusFilterButtons";
 import { useWorkTimer } from "@/components/WorkTimerProvider";
 import type { Employee } from "@/lib/auth";
 import { formatHours } from "@/lib/ats";
@@ -31,11 +32,7 @@ import {
   type TaskStatus,
 } from "@/lib/tasks";
 import {
-  canManageWorkstreams,
-  collectWorkstreamGroups,
-  findWorkstreamMeta,
   workstreamColorStyle,
-  workstreamKey,
   type TaskWorkstream,
   type WorkstreamColor,
 } from "@/lib/task-workstreams";
@@ -49,7 +46,7 @@ import {
   type TaskWorkLog,
 } from "@/lib/task-logs";
 import type { ModuleAttachmentRow } from "@/lib/module-attachments";
-import { deleteTask, updateTaskStatus, updateTaskWorkstream } from "./actions";
+import { deleteTask, updateTaskProject, updateTaskStatus } from "./actions";
 import BulkBar from "./BulkBar";
 import BulkTaskSheet from "./BulkTaskSheet";
 import PeriodManagerModal from "./PeriodManagerModal";
@@ -57,16 +54,24 @@ import QuickAddCard from "./QuickAddCard";
 import QuickTaskLogModal from "./QuickTaskLogModal";
 import TaskDetailDrawer from "./TaskDetailDrawer";
 import TaskForm from "./TaskForm";
-import WorkstreamManagerModal from "./WorkstreamManagerModal";
 import RecurrenceManagerModal from "./RecurrenceManagerModal";
+
+export type ProjectOption = {
+  id: string;
+  number?: string | null;
+  name: string;
+  dept_code?: string | null;
+  color?: string | null;
+  sort_order?: number | null;
+  stage?: string | null;
+};
 
 export type Filters = {
   dept: string;
   sprint: string;
   pic: string; // "" = semua, "saya" = saya (PIC/support), atau id karyawan
   status: "" | TaskStatus;
-  workstream: string; // "" = semua, "__tanpa__" = tanpa workstream, atau normalized key
-  program: string; // "" = semua, "__tanpa__" = tanpa program, atau program id
+  program: string; // "" = semua, "__tanpa__" = tanpa proyek, atau project id
   overdue: boolean;
   priorityOnly: boolean;
   kind: "" | "one_off" | "recurring";
@@ -74,27 +79,51 @@ export type Filters = {
   to: string;
   sort: TaskSort;
   dir: SortDir;
-  view: "list" | "workstream" | "kanban" | "pic";
+  view: "list" | "project" | "kanban" | "pic";
   q: string;
 };
 
-type GroupBy = "workstream" | "dept" | "program" | "kpi" | "status" | "none";
-type KanbanSwimlane = "none" | "workstream" | "program" | "dept";
+type GroupBy = "program" | "dept" | "kpi" | "status" | "none";
+type KanbanSwimlane = "none" | "program" | "dept";
 
 type NewTaskPreset = {
   isNew: true;
   deptCode?: string;
   status?: TaskStatus;
-  workstream?: string;
   programId?: string | null;
+};
+
+type ProjectBadge = {
+  id: string;
+  name: string;
+  color: WorkstreamColor;
 };
 
 const VIEWS: { key: Filters["view"]; label: string }[] = [
   { key: "list", label: "Daftar" },
-  { key: "workstream", label: "Workstream" },
+  { key: "project", label: "Per Proyek" },
   { key: "kanban", label: "Kanban" },
   { key: "pic", label: "Per PIC" },
 ];
+
+const VALID_COLORS = new Set<WorkstreamColor>([
+  "green",
+  "blue",
+  "purple",
+  "yellow",
+  "pink",
+  "orange",
+  "red",
+  "teal",
+  "slate",
+]);
+
+function projectColor(color: string | null | undefined): WorkstreamColor {
+  if (!color) return "slate";
+  if (color === "brand") return "green";
+  if (color === "amber") return "yellow";
+  return VALID_COLORS.has(color as WorkstreamColor) ? (color as WorkstreamColor) : "slate";
+}
 
 type Props = {
   tasks: Task[];
@@ -105,7 +134,7 @@ type Props = {
   employees: EmployeeLite[];
   departments: { code: string; name: string }[];
   sprints: Sprint[];
-  programs: { id: string; name: string }[];
+  programs: ProjectOption[];
   memberProjectIds?: string[];
   leadProjectIds?: string[];
   kpis?: KpiChoice[];
@@ -142,8 +171,7 @@ function toQuery(filters: Filters): URLSearchParams {
   qs.set("sprint", filters.sprint);
   if (filters.pic) qs.set("pic", filters.pic);
   if (filters.status) qs.set("status", filters.status);
-  if (filters.workstream) qs.set("workstream", filters.workstream);
-  if (filters.program) qs.set("program", filters.program);
+  if (filters.program) qs.set("proyek", filters.program);
   if (filters.overdue) qs.set("terlambat", "1");
   if (filters.priorityOnly) qs.set("prioritas", "1");
   if (filters.kind === "recurring") qs.set("jenis", "rutin");
@@ -157,7 +185,7 @@ function toQuery(filters: Filters): URLSearchParams {
     );
   }
   if (filters.dir === "desc") qs.set("arah", "turun");
-  if (filters.view !== "list") qs.set("tampilan", filters.view);
+  if (filters.view !== "list") qs.set("tampilan", filters.view === "project" ? "proyek" : filters.view);
   if (filters.q.trim()) qs.set("cari", filters.q.trim());
   return qs;
 }
@@ -182,7 +210,6 @@ export default function TaskBoard(props: Props) {
 
   const [tasks, setTasks] = useState<Task[]>(props.tasks);
   const [sprints, setSprints] = useState<Sprint[]>(props.sprints);
-  const [workstreams, setWorkstreams] = useState<TaskWorkstream[]>(() => props.workstreams ?? []);
   const [recurrences, setRecurrences] = useState<TaskRecurrence[]>(() => props.recurrences ?? []);
   const [workLogs, setWorkLogs] = useState<TaskWorkLog[]>(props.workLogs);
   const [logAttachments, setLogAttachments] = useState<Record<string, ModuleAttachmentRow[]>>(
@@ -202,7 +229,6 @@ export default function TaskBoard(props: Props) {
     sprint: props.initial.sprint ?? String(defaultSprint(sprints, today)?.id ?? "semua"),
     pic: props.initial.pic ?? "",
     status: props.initial.status ?? "",
-    workstream: props.initial.workstream ?? "",
     program: props.initial.program ?? "",
     overdue: props.initial.overdue ?? false,
     priorityOnly: props.initial.priorityOnly ?? false,
@@ -218,18 +244,16 @@ export default function TaskBoard(props: Props) {
     setFilters((f) => ({ ...f, [key]: value }));
 
   const [groupBy, setGroupBy] = useState<GroupBy>(() =>
-    props.initial.dept ? "workstream" : props.initial.pic === "saya" ? "none" : "dept",
+    props.initial.dept ? "program" : props.initial.pic === "saya" ? "none" : "dept",
   );
   const [kanbanSwimlane, setKanbanSwimlane] = useState<KanbanSwimlane>("none");
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
-  const [showWorkstreamModal, setShowWorkstreamModal] = useState(false);
   const [showPeriodModal, setShowPeriodModal] = useState(false);
   const [showRecurrenceModal, setShowRecurrenceModal] = useState(false);
   const [focusRecurrenceId, setFocusRecurrenceId] = useState<string | null>(null);
-  const [hideEmptyWsCols, setHideEmptyWsCols] = useState(true);
-  const [showLegacyWsPills, setShowLegacyWsPills] = useState(false);
+  const [hideEmptyProjectCols, setHideEmptyProjectCols] = useState(true);
 
   const [showMoreFilters, setShowMoreFilters] = useState(
     Boolean(
@@ -288,10 +312,21 @@ export default function TaskBoard(props: Props) {
     return (id: number | null) => (id == null ? null : (map.get(id) ?? null));
   }, [sprints]);
 
-  const programName = useMemo(() => {
-    const map = new Map(programs.map((p) => [p.id, p.name]));
-    return (id: string | null | undefined) => (id ? (map.get(id) ?? null) : null);
-  }, [programs]);
+  const programMap = useMemo(() => new Map(programs.map((p) => [p.id, p])), [programs]);
+  const programName = useCallback(
+    (id: string | null | undefined) => (id ? (programMap.get(id)?.name ?? null) : null),
+    [programMap],
+  );
+  const projectBadgeOf = useCallback(
+    (task: Pick<Task, "project_id" | "program_id">): ProjectBadge | null => {
+      const pid = task.project_id ?? task.program_id;
+      if (!pid) return null;
+      const p = programMap.get(pid);
+      if (!p) return null;
+      return { id: p.id, name: p.name, color: projectColor(p.color) };
+    },
+    [programMap],
+  );
 
   const kpiInfo = useMemo(() => {
     const map = new Map(kpis.map((k) => [k.id, k]));
@@ -384,16 +419,24 @@ export default function TaskBoard(props: Props) {
     });
   }, []);
 
-  const changeWorkstream = useCallback((task: Task, nextWorkstream: string | null) => {
-    const clean = (nextWorkstream ?? "").trim() || null;
-    if (workstreamKey(task.workstream) === workstreamKey(clean)) return;
-    const previous = task.workstream;
+  const changeProject = useCallback((task: Task, nextProjectId: string | null) => {
+    const clean = nextProjectId || null;
+    const current = task.project_id ?? task.program_id ?? null;
+    if (current === clean) return;
+    const prevProjectId = task.project_id;
+    const prevProgramId = task.program_id;
     setMessage(null);
-    setTasks((ts) => ts.map((t) => (t.id === task.id ? { ...t, workstream: clean } : t)));
+    setTasks((ts) =>
+      ts.map((t) => (t.id === task.id ? { ...t, project_id: clean, program_id: null } : t)),
+    );
     startTransition(async () => {
-      const result = await updateTaskWorkstream(task.id, clean);
+      const result = await updateTaskProject(task.id, clean);
       if (!result.ok) {
-        setTasks((ts) => ts.map((t) => (t.id === task.id ? { ...t, workstream: previous } : t)));
+        setTasks((ts) =>
+          ts.map((t) =>
+            t.id === task.id ? { ...t, project_id: prevProjectId, program_id: prevProgramId } : t,
+          ),
+        );
         setMessage({ ok: false, text: result.message });
         return;
       }
@@ -431,28 +474,6 @@ export default function TaskBoard(props: Props) {
     [tasks, filters.sprint],
   );
 
-  // Jumlah tugas per workstream untuk modal Arti Warna & Kelola Workstream.
-  const taskCountByWsKey = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const t of sprintTasks) {
-      const k = workstreamKey(t.workstream);
-      if (!k) continue;
-      const full = `${t.dept_code}::${k}`;
-      m.set(full, (m.get(full) ?? 0) + 1);
-    }
-    return m;
-  }, [sprintTasks]);
-
-  const wsGroupsInScope = useMemo(
-    () => collectWorkstreamGroups(workstreams, sprintTasks, filters.dept),
-    [workstreams, sprintTasks, filters.dept],
-  );
-
-  const wsMetaOf = useCallback(
-    (task: Pick<Task, "dept_code" | "workstream">) => findWorkstreamMeta(workstreams, task.dept_code, task.workstream),
-    [workstreams],
-  );
-
   const isMyTask = useCallback(
     (t: Task) => t.task_people.some((p) => p.employee_id === me.id),
     [me.id],
@@ -476,12 +497,13 @@ export default function TaskBoard(props: Props) {
   }, [tasks, employees]);
 
   const terms = useMemo(() => searchTerms(filters.q), [filters.q]);
-  // Tugas yang lolos semua filter KECUALI filter workstream (dipakai untuk menghitung jumlah badge legenda warna).
-  const preWorkstreamVisible = useMemo(() => {
+  // Tugas yang lolos semua filter KECUALI filter proyek (dipakai untuk menghitung jumlah badge filter cepat proyek).
+  const preProjectVisible = useMemo(() => {
     const matches = (t: Task) => {
       if (terms.length === 0) return true;
       const people = t.task_people.map((p) => nameOf(p.employee_id)).join(" ");
-      const hay = normalizeText([t.code, t.title, t.workstream, t.output, t.notes, people].filter(Boolean).join(" "));
+      const proj = programName(t.project_id ?? t.program_id);
+      const hay = normalizeText([t.code, t.title, proj, t.workstream, t.output, t.notes, people].filter(Boolean).join(" "));
       return terms.every((w) => hay.includes(w));
     };
     return sprintTasks
@@ -495,13 +517,6 @@ export default function TaskBoard(props: Props) {
             : t.task_people.some((p) => p.role === "pic" && p.employee_id === filters.pic),
       )
       .filter((t) => !filters.status || t.status === filters.status)
-      .filter((t) =>
-        !filters.program
-          ? true
-          : filters.program === "__tanpa__"
-            ? !(t.project_id ?? t.program_id)
-            : (t.project_id ?? t.program_id) === filters.program,
-      )
       .filter((t) => !filters.overdue || isOverdue(t, today))
       .filter((t) => !filters.priorityOnly || t.is_priority)
       .filter((t) =>
@@ -513,19 +528,37 @@ export default function TaskBoard(props: Props) {
       )
       .filter((t) => !filters.from || (!!t.deadline && t.deadline >= filters.from))
       .filter((t) => !filters.to || (!!t.deadline && t.deadline <= filters.to));
-  }, [sprintTasks, filters, me.id, today, terms, nameOf]);
+  }, [sprintTasks, filters, me.id, today, terms, nameOf, programName]);
+
+  const programsInScope = useMemo(() => {
+    const usedIds = new Set(
+      preProjectVisible.map((t) => t.project_id ?? t.program_id).filter((id): id is string => Boolean(id)),
+    );
+    const list = filters.dept
+      ? programs.filter((p) => p.dept_code === filters.dept || usedIds.has(p.id))
+      : programs;
+    return [...list].sort((a, b) => {
+      const sa = a.sort_order ?? 100;
+      const sb = b.sort_order ?? 100;
+      if (sa !== sb) return sa - sb;
+      if (!filters.dept && (a.dept_code ?? "") !== (b.dept_code ?? "")) {
+        return (a.dept_code ?? "ZZZ").localeCompare(b.dept_code ?? "ZZZ");
+      }
+      return a.name.localeCompare(b.name, "id");
+    });
+  }, [programs, filters.dept, preProjectVisible]);
 
   const visible = useMemo(() => {
-    return preWorkstreamVisible
+    return preProjectVisible
       .filter((t) =>
-        !filters.workstream
+        !filters.program
           ? true
-          : filters.workstream === "__tanpa__"
-            ? !workstreamKey(t.workstream)
-            : workstreamKey(t.workstream) === filters.workstream,
+          : filters.program === "__tanpa__"
+            ? !(t.project_id ?? t.program_id)
+            : (t.project_id ?? t.program_id) === filters.program,
       )
       .sort((a, b) => compareTasks(a, b, filters.sort, filters.dir));
-  }, [preWorkstreamVisible, filters.workstream, filters.sort, filters.dir]);
+  }, [preProjectVisible, filters.program, filters.sort, filters.dir]);
 
   const overdueCount = visible.filter((t) => isOverdue(t, today)).length;
   const visibleLoggedMinutes = visible.reduce(
@@ -535,7 +568,6 @@ export default function TaskBoard(props: Props) {
 
   const extraFilterCount = [
     filters.dept,
-    filters.workstream,
     filters.pic && filters.pic !== "saya",
     filters.program,
     filters.kind,
@@ -555,7 +587,6 @@ export default function TaskBoard(props: Props) {
       ...f,
       q: "",
       dept: "",
-      workstream: "",
       pic: "",
       status: "",
       program: "",
@@ -585,13 +616,13 @@ export default function TaskBoard(props: Props) {
       priorityOnly: mode === "priority",
     }));
     if (mode === "mine") setGroupBy("none");
-    else if (mode === "all") setGroupBy(filters.dept ? "workstream" : "dept");
+    else if (mode === "all") setGroupBy(filters.dept ? "program" : "dept");
   };
 
   const changeDept = (dept: string) => {
-    setFilters((f) => ({ ...f, dept, workstream: "" }));
-    if (dept && groupBy === "dept") setGroupBy("workstream");
-    else if (!dept && groupBy === "workstream" && filters.pic !== "saya") setGroupBy("dept");
+    setFilters((f) => ({ ...f, dept, program: "" }));
+    if (dept && groupBy === "dept") setGroupBy("program");
+    else if (!dept && groupBy === "program" && filters.pic !== "saya") setGroupBy("dept");
   };
 
   const toggleCollapse = (key: string) =>
@@ -602,12 +633,13 @@ export default function TaskBoard(props: Props) {
       return next;
     });
 
-  // Grouping untuk tampilan Daftar (mendukung 6 mode + warna + tombol tambah cepat).
+  // Grouping untuk tampilan Daftar (mendukung 5 mode + warna proyek + tombol tambah cepat).
   type TaskGroupSection = {
     key: string;
     label: string;
     description?: string | null;
     color?: WorkstreamColor | null;
+    projectId?: string | null;
     tasks: Task[];
     preset?: NewTaskPreset;
   };
@@ -629,55 +661,26 @@ export default function TaskBoard(props: Props) {
         preset: { isNew: true as const, deptCode: quickDeptCode, status: s },
       })).filter((g) => g.tasks.length > 0);
     }
-    if (groupBy === "workstream") {
-      const byKey = new Map<string, Task[]>();
-      for (const t of visible) {
-        const k = workstreamKey(t.workstream);
-        byKey.set(k, [...(byKey.get(k) ?? []), t]);
-      }
-      const sections: TaskGroupSection[] = [];
-      for (const g of wsGroupsInScope) {
-        const list = byKey.get(g.key) ?? [];
-        if (list.length === 0) continue;
-        sections.push({
-          key: `ws:${g.key}`,
-          label: g.name,
-          description: g.description,
-          color: g.color,
-          tasks: list,
-          preset: {
-            isNew: true,
-            deptCode: g.dept_code && canCreateInDept(g.dept_code, me) ? g.dept_code : quickDeptCode,
-            workstream: g.name,
-          },
-        });
-      }
-      const ungrouped = byKey.get("") ?? [];
-      if (ungrouped.length > 0) {
-        sections.push({
-          key: "ws:__tanpa__",
-          label: "Tanpa workstream",
-          color: "slate",
-          tasks: ungrouped,
-          preset: { isNew: true, deptCode: quickDeptCode, workstream: "" },
-        });
-      }
-      return sections;
-    }
     if (groupBy === "program") {
-      const sections: TaskGroupSection[] = programs
-        .map((p) => ({
-          key: `prog:${p.id}`,
-          label: p.name,
-          tasks: visible.filter((t) => (t.project_id ?? t.program_id) === p.id),
-          preset: { isNew: true as const, deptCode: quickDeptCode, programId: p.id },
-        }))
+      const sections: TaskGroupSection[] = programsInScope
+        .map((p) => {
+          const deptCode = p.dept_code && canCreateInDept(p.dept_code, me) ? p.dept_code : quickDeptCode;
+          return {
+            key: `prog:${p.id}`,
+            label: filters.dept ? p.name : p.dept_code ? `${p.dept_code} · ${p.name}` : p.name,
+            color: projectColor(p.color),
+            projectId: p.id,
+            tasks: visible.filter((t) => (t.project_id ?? t.program_id) === p.id),
+            preset: { isNew: true as const, deptCode, programId: p.id },
+          };
+        })
         .filter((g) => g.tasks.length > 0);
       const noProg = visible.filter((t) => !(t.project_id ?? t.program_id));
       if (noProg.length > 0) {
         sections.push({
           key: "prog:__tanpa__",
-          label: "Tanpa proyek / program",
+          label: "Tanpa proyek",
+          color: "slate",
           tasks: noProg,
           preset: { isNew: true, deptCode: quickDeptCode, programId: null },
         });
@@ -710,60 +713,31 @@ export default function TaskBoard(props: Props) {
         preset: canCreateInDept(d.code, me) ? { isNew: true as const, deptCode: d.code } : undefined,
       }))
       .filter((g) => g.tasks.length > 0);
-  }, [groupBy, visible, departments, wsGroupsInScope, programs, kpis, quickDeptCode, me]);
+  }, [groupBy, visible, departments, programsInScope, filters.dept, kpis, quickDeptCode, me]);
 
   // Sekat (Swimlane) untuk tampilan Kanban.
   const kanbanLanes = useMemo<TaskGroupSection[]>(() => {
     if (kanbanSwimlane === "none") return [{ key: "all", label: "", tasks: visible }];
-    if (kanbanSwimlane === "workstream") {
-      const byKey = new Map<string, Task[]>();
-      for (const t of visible) {
-        const k = workstreamKey(t.workstream);
-        byKey.set(k, [...(byKey.get(k) ?? []), t]);
-      }
-      const lanes: TaskGroupSection[] = [];
-      for (const g of wsGroupsInScope) {
-        const list = byKey.get(g.key) ?? [];
-        if (list.length === 0) continue;
-        lanes.push({
-          key: `lane-ws:${g.key}`,
-          label: g.name,
-          description: g.description,
-          color: g.color,
-          tasks: list,
-          preset: {
-            isNew: true,
-            deptCode: g.dept_code && canCreateInDept(g.dept_code, me) ? g.dept_code : quickDeptCode,
-            workstream: g.name,
-          },
-        });
-      }
-      const ungrouped = byKey.get("") ?? [];
-      if (ungrouped.length > 0) {
-        lanes.push({
-          key: "lane-ws:__tanpa__",
-          label: "Tanpa workstream",
-          color: "slate",
-          tasks: ungrouped,
-          preset: { isNew: true, deptCode: quickDeptCode, workstream: "" },
-        });
-      }
-      return lanes;
-    }
     if (kanbanSwimlane === "program") {
-      const lanes: TaskGroupSection[] = programs
-        .map((p) => ({
-          key: `lane-prog:${p.id}`,
-          label: p.name,
-          tasks: visible.filter((t) => (t.project_id ?? t.program_id) === p.id),
-          preset: { isNew: true as const, deptCode: quickDeptCode, programId: p.id },
-        }))
+      const lanes: TaskGroupSection[] = programsInScope
+        .map((p) => {
+          const deptCode = p.dept_code && canCreateInDept(p.dept_code, me) ? p.dept_code : quickDeptCode;
+          return {
+            key: `lane-prog:${p.id}`,
+            label: filters.dept ? p.name : p.dept_code ? `${p.dept_code} · ${p.name}` : p.name,
+            color: projectColor(p.color),
+            projectId: p.id,
+            tasks: visible.filter((t) => (t.project_id ?? t.program_id) === p.id),
+            preset: { isNew: true as const, deptCode, programId: p.id },
+          };
+        })
         .filter((g) => g.tasks.length > 0);
       const noProg = visible.filter((t) => !(t.project_id ?? t.program_id));
       if (noProg.length > 0) {
         lanes.push({
           key: "lane-prog:__tanpa__",
-          label: "Tanpa proyek / program",
+          label: "Tanpa proyek",
+          color: "slate",
           tasks: noProg,
           preset: { isNew: true, deptCode: quickDeptCode, programId: null },
         });
@@ -778,73 +752,69 @@ export default function TaskBoard(props: Props) {
         preset: canCreateInDept(d.code, me) ? { isNew: true as const, deptCode: d.code } : undefined,
       }))
       .filter((g) => g.tasks.length > 0);
-  }, [kanbanSwimlane, visible, wsGroupsInScope, programs, departments, quickDeptCode, me]);
+  }, [kanbanSwimlane, visible, programsInScope, filters.dept, departments, quickDeptCode, me]);
 
-  // Kolom papan Per Workstream (ala Trello).
-  const allWorkstreamColumns = useMemo(() => {
-    const byKey = new Map<string, Task[]>();
+  // Kolom papan Per Proyek / Ruang Kerja (ala Trello).
+  const allProjectColumns = useMemo(() => {
+    const byProject = new Map<string, Task[]>();
     for (const t of visible) {
-      const k = workstreamKey(t.workstream);
-      byKey.set(k, [...(byKey.get(k) ?? []), t]);
+      const k = t.project_id ?? t.program_id ?? "";
+      byProject.set(k, [...(byProject.get(k) ?? []), t]);
     }
-    // Bila user sedang memfilter 1 workstream saja, tampilkan kolom yang dipilih saja.
     const cols: {
       key: string;
       name: string;
-      workstreamValue: string | null;
+      projectId: string | null;
+      code: string | null;
       color: WorkstreamColor;
-      description: string | null;
       deptCode: string;
-      official: boolean;
       tasks: Task[];
     }[] = [];
 
-    for (const g of wsGroupsInScope) {
-      if (filters.workstream && filters.workstream !== g.key) continue;
-      // Saat "Semua departemen" dipilih, sembunyikan kolom kosong agar papan tidak melebar 35 kolom kosong.
-      const colTasks = byKey.get(g.key) ?? [];
+    for (const p of programsInScope) {
+      if (filters.program && filters.program !== p.id) continue;
+      const colTasks = byProject.get(p.id) ?? [];
+      // Saat "Semua departemen" dipilih, sembunyikan kolom kosong agar papan tetap ringkas.
       if (!filters.dept && colTasks.length === 0) continue;
       cols.push({
-        key: g.key,
-        name: filters.dept ? g.name : `${g.dept_code ?? ""} · ${g.name}`.replace(/^ · /, ""),
-        workstreamValue: g.name,
-        color: g.color,
-        description: g.description,
-        deptCode: g.dept_code && canCreateInDept(g.dept_code, me) ? g.dept_code : quickDeptCode,
-        official: g.official,
+        key: p.id,
+        name: filters.dept ? p.name : p.dept_code ? `${p.dept_code} · ${p.name}` : p.name,
+        projectId: p.id,
+        code: p.number ?? null,
+        color: projectColor(p.color),
+        deptCode: p.dept_code && canCreateInDept(p.dept_code, me) ? p.dept_code : quickDeptCode,
         tasks: colTasks,
       });
     }
 
-    const ungrouped = byKey.get("") ?? [];
-    if ((!filters.workstream || filters.workstream === "__tanpa__") && (ungrouped.length > 0 || cols.length === 0)) {
+    const ungrouped = byProject.get("") ?? [];
+    if ((!filters.program || filters.program === "__tanpa__") && (ungrouped.length > 0 || cols.length === 0)) {
       cols.push({
         key: "__tanpa__",
-        name: "Tanpa workstream",
-        workstreamValue: null,
+        name: "Tanpa proyek",
+        projectId: null,
+        code: null,
         color: "slate",
-        description: "Tugas yang belum masuk ke kategori workstream mana pun",
         deptCode: quickDeptCode,
-        official: false,
         tasks: ungrouped,
       });
     }
     return cols;
-  }, [wsGroupsInScope, visible, filters.workstream, filters.dept, quickDeptCode, me]);
+  }, [programsInScope, visible, filters.program, filters.dept, quickDeptCode, me]);
 
-  const emptyWsColCount = useMemo(
-    () => allWorkstreamColumns.filter((c) => c.tasks.length === 0).length,
-    [allWorkstreamColumns],
+  const emptyProjectColCount = useMemo(
+    () => allProjectColumns.filter((c) => c.tasks.length === 0).length,
+    [allProjectColumns],
   );
-  const nonEmptyWsColCount = allWorkstreamColumns.length - emptyWsColCount;
+  const nonEmptyProjectColCount = allProjectColumns.length - emptyProjectColCount;
 
-  // Secara default sembunyikan kolom kosong bila sudah ada kolom terisi (dan tidak sedang drag kartu).
-  const workstreamColumns = useMemo(() => {
-    if (!hideEmptyWsCols || nonEmptyWsColCount === 0 || Boolean(filters.workstream)) {
-      return allWorkstreamColumns;
+  // Secara default sembunyikan kolom kosong bila sudah ada kolom terisi.
+  const projectColumns = useMemo(() => {
+    if (!hideEmptyProjectCols || nonEmptyProjectColCount === 0 || Boolean(filters.program)) {
+      return allProjectColumns;
     }
-    return allWorkstreamColumns.filter((c) => c.tasks.length > 0);
-  }, [allWorkstreamColumns, hideEmptyWsCols, nonEmptyWsColCount, filters.workstream]);
+    return allProjectColumns.filter((c) => c.tasks.length > 0);
+  }, [allProjectColumns, hideEmptyProjectCols, nonEmptyProjectColCount, filters.program]);
 
   const handleDragStart = (task: Task, e: React.DragEvent) => {
     if (!canEditTask(task, me, memberProjectSet)) return;
@@ -858,7 +828,7 @@ export default function TaskBoard(props: Props) {
     setDragOverKey(null);
   };
 
-  const handleDropStatus = (targetStatus: TaskStatus, e: React.DragEvent, targetWorkstream?: string | null) => {
+  const handleDropStatus = (targetStatus: TaskStatus, e: React.DragEvent, targetProjectId?: string | null) => {
     e.preventDefault();
     const id = dragTaskId || e.dataTransfer.getData("text/plain");
     setDragTaskId(null);
@@ -867,12 +837,12 @@ export default function TaskBoard(props: Props) {
     const task = tasks.find((t) => t.id === id);
     if (!task || !canEditTask(task, me, memberProjectSet)) return;
     if (task.status !== targetStatus) changeStatus(task, targetStatus);
-    if (targetWorkstream !== undefined && workstreamKey(task.workstream) !== workstreamKey(targetWorkstream)) {
-      changeWorkstream(task, targetWorkstream);
+    if (targetProjectId !== undefined && (task.project_id ?? task.program_id ?? null) !== targetProjectId) {
+      changeProject(task, targetProjectId);
     }
   };
 
-  const handleDropWorkstream = (targetWorkstream: string | null, e: React.DragEvent) => {
+  const handleDropProject = (targetProjectId: string | null, e: React.DragEvent) => {
     e.preventDefault();
     const id = dragTaskId || e.dataTransfer.getData("text/plain");
     setDragTaskId(null);
@@ -880,7 +850,7 @@ export default function TaskBoard(props: Props) {
     if (!id) return;
     const task = tasks.find((t) => t.id === id);
     if (!task || !canEditTask(task, me, memberProjectSet)) return;
-    changeWorkstream(task, targetWorkstream);
+    changeProject(task, targetProjectId);
   };
 
   const activeCollapsibleKeys =
@@ -978,18 +948,13 @@ export default function TaskBoard(props: Props) {
               </span>
             )}
           </button>
-          <button
-            type="button"
-            onClick={() => setShowWorkstreamModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          <Link
+            href="/projects"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            <span className="inline-flex gap-0.5" aria-hidden="true">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              <span className="h-2 w-2 rounded-full bg-blue-500" />
-              <span className="h-2 w-2 rounded-full bg-rose-500" />
-            </span>
-            <span>{canManageWorkstreams(me, filters.dept || undefined) ? "Workstream" : "Arti warna"}</span>
-          </button>
+            <span>Proyek</span>
+            <span aria-hidden="true" className="text-slate-400">↗</span>
+          </Link>
           {canManagePeriods(me) && (
             <button
               type="button"
@@ -1150,19 +1115,10 @@ export default function TaskBoard(props: Props) {
             ))}
             <option value="tanpa">Tanpa periode</option>
           </select>
-          <select
-            aria-label="Status"
+          <TaskStatusFilterButtons
             value={filters.status}
-            onChange={(e) => set("status", e.target.value as Filters["status"])}
-            className={`${control} max-w-[170px]`}
-          >
-            <option value="">Semua status</option>
-            {STATUS_ORDER.map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABEL[s]}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => set("status", next)}
+          />
           <select
             aria-label="Urutkan berdasarkan"
             value={`${filters.sort}:${filters.dir}`}
@@ -1227,22 +1183,20 @@ export default function TaskBoard(props: Props) {
                 ))}
               </select>
 
-              {wsGroupsInScope.length > 0 && (
-                <select
-                  aria-label="Workstream"
-                  value={filters.workstream}
-                  onChange={(e) => set("workstream", e.target.value)}
-                  className={control}
-                >
-                  <option value="">Semua workstream</option>
-                  {wsGroupsInScope.map((w) => (
-                    <option key={w.key} value={w.key}>
-                      {filters.dept ? w.name : `${w.dept_code ?? ""} · ${w.name}`.replace(/^ · /, "")}
-                    </option>
-                  ))}
-                  <option value="__tanpa__">Tanpa workstream</option>
-                </select>
-              )}
+              <select
+                aria-label="Proyek / Ruang Kerja"
+                value={filters.program}
+                onChange={(e) => set("program", e.target.value)}
+                className={control}
+              >
+                <option value="">Semua proyek / ruang kerja</option>
+                {programsInScope.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {filters.dept ? p.name : p.dept_code ? `${p.dept_code} · ${p.name}` : p.name}
+                  </option>
+                ))}
+                <option value="__tanpa__">Tanpa proyek</option>
+              </select>
 
               <select
                 aria-label="PIC"
@@ -1260,21 +1214,6 @@ export default function TaskBoard(props: Props) {
                 ))}
               </select>
 
-              <select
-                aria-label="Program"
-                value={filters.program}
-                onChange={(e) => set("program", e.target.value)}
-                className={control}
-              >
-                <option value="">Semua proyek / program</option>
-                {programs.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-                <option value="__tanpa__">Tanpa proyek / program</option>
-              </select>
-
               {filters.view === "list" && (
                 <select
                   aria-label="Kelompokkan daftar"
@@ -1285,11 +1224,10 @@ export default function TaskBoard(props: Props) {
                   }}
                   className={control}
                 >
+                  <option value="program">Kelompok: Proyek / Ruang Kerja</option>
                   <option value="dept">Kelompok: Departemen</option>
                   <option value="kpi">Kelompok: KPI</option>
-                  <option value="program">Kelompok: Proyek / Program</option>
                   <option value="status">Kelompok: Status</option>
-                  <option value="workstream">Kelompok: Workstream</option>
                   <option value="none">Tanpa kelompok</option>
                 </select>
               )}
@@ -1305,9 +1243,8 @@ export default function TaskBoard(props: Props) {
                   className={control}
                 >
                   <option value="none">Sekat: Tanpa sekat</option>
+                  <option value="program">Sekat: Proyek / Ruang Kerja</option>
                   <option value="dept">Sekat: Departemen</option>
-                  <option value="program">Sekat: Proyek / Program</option>
-                  <option value="workstream">Sekat: Workstream</option>
                 </select>
               )}
             </div>
@@ -1349,37 +1286,33 @@ export default function TaskBoard(props: Props) {
               )}
             </div>
 
-            {/* Strip Legenda & Filter Cepat Warna Workstream saat 1 departemen dipilih */}
-            {filters.dept && wsGroupsInScope.length > 0 && (() => {
-              const officialWs = wsGroupsInScope.filter((w) => w.official);
-              const legacyWs = wsGroupsInScope.filter((w) => !w.official);
-              const selectedIsLegacy = legacyWs.some((w) => w.key === filters.workstream);
-              const shownWs = showLegacyWsPills || selectedIsLegacy || officialWs.length === 0 ? wsGroupsInScope : officialWs;
-              const noWsCount = preWorkstreamVisible.filter((t) => !workstreamKey(t.workstream)).length;
+            {/* Strip Filter Cepat Proyek & Ruang Kerja saat 1 departemen dipilih */}
+            {filters.dept && programsInScope.length > 0 && (() => {
+              const noProjCount = preProjectVisible.filter((t) => !(t.project_id ?? t.program_id)).length;
               return (
                 <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
-                  <span className="mr-0.5 text-[11px] font-semibold text-slate-500">Workstream {filters.dept}:</span>
+                  <span className="mr-0.5 text-[11px] font-semibold text-slate-500">Proyek {filters.dept}:</span>
                   <button
                     type="button"
-                    onClick={() => set("workstream", "")}
+                    onClick={() => set("program", "")}
                     className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                      !filters.workstream
+                      !filters.program
                         ? "border-brand-700 bg-brand-700 text-white"
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                     }`}
                   >
-                    Semua ({formatNumber(preWorkstreamVisible.length)})
+                    Semua ({formatNumber(preProjectVisible.length)})
                   </button>
-                  {shownWs.map((w) => {
-                    const st = workstreamColorStyle(w.color);
-                    const count = preWorkstreamVisible.filter((t) => workstreamKey(t.workstream) === w.key).length;
-                    const active = filters.workstream === w.key;
+                  {programsInScope.map((p) => {
+                    const st = workstreamColorStyle(projectColor(p.color));
+                    const count = preProjectVisible.filter((t) => (t.project_id ?? t.program_id) === p.id).length;
+                    const active = filters.program === p.id;
                     return (
                       <button
-                        key={w.key}
+                        key={p.id}
                         type="button"
-                        title={w.description ?? w.name}
-                        onClick={() => set("workstream", active ? "" : w.key)}
+                        title={p.number ? `${p.number} · ${p.name}` : p.name}
+                        onClick={() => set("program", active ? "" : p.id)}
                         className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-all ${
                           active
                             ? `${st.badge} ring-2 ring-brand-600/40`
@@ -1389,35 +1322,30 @@ export default function TaskBoard(props: Props) {
                         }`}
                       >
                         <span className={`h-2 w-2 rounded-full ${st.dot}`} />
-                        <span>{w.name}</span>
+                        <span>{p.name}</span>
                         <span className="text-[10px] opacity-75 tabular-nums">({formatNumber(count)})</span>
                       </button>
                     );
                   })}
-                  {(noWsCount > 0 || filters.workstream === "__tanpa__") && (
+                  {(noProjCount > 0 || filters.program === "__tanpa__") && (
                     <button
                       type="button"
-                      onClick={() => set("workstream", filters.workstream === "__tanpa__" ? "" : "__tanpa__")}
+                      onClick={() => set("program", filters.program === "__tanpa__" ? "" : "__tanpa__")}
                       className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                        filters.workstream === "__tanpa__"
+                        filters.program === "__tanpa__"
                           ? "border-slate-700 bg-slate-800 text-white"
                           : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
                       }`}
                     >
-                      Tanpa workstream ({formatNumber(noWsCount)})
+                      Tanpa proyek ({formatNumber(noProjCount)})
                     </button>
                   )}
-                  {officialWs.length > 0 && legacyWs.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowLegacyWsPills((v) => !v)}
-                      className="rounded-full border border-dashed border-slate-300 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
-                    >
-                      {showLegacyWsPills || selectedIsLegacy
-                        ? "Sembunyikan label lama"
-                        : `+ ${formatNumber(legacyWs.length)} label lama`}
-                    </button>
-                  )}
+                  <Link
+                    href="/projects"
+                    className="ml-auto text-[11px] font-semibold text-brand-700 hover:underline"
+                  >
+                    Kelola proyek ↗
+                  </Link>
                 </div>
               );
             })()}
@@ -1447,7 +1375,7 @@ export default function TaskBoard(props: Props) {
       )}
 
       {/* Konten Utama */}
-      {visible.length === 0 && filters.view !== "workstream" && filters.view !== "kanban" ? (
+      {visible.length === 0 && filters.view !== "project" && filters.view !== "kanban" ? (
         <div
           key={`${activeFocus}-${filters.view}-empty`}
           className="anim-fade-in rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500"
@@ -1480,15 +1408,25 @@ export default function TaskBoard(props: Props) {
                         {formatNumber(g.tasks.length)}
                       </span>
                     </button>
-                    {g.preset && (
-                      <button
-                        type="button"
-                        onClick={() => setEditing(g.preset!)}
-                        className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-50"
-                      >
-                        + Tambah
-                      </button>
-                    )}
+                    <div className="flex shrink-0 items-center gap-1">
+                      {g.projectId && (
+                        <Link
+                          href={`/projects?proyek=${g.projectId}`}
+                          className="rounded-md px-2 py-0.5 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-brand-800"
+                        >
+                          Buka ↗
+                        </Link>
+                      )}
+                      {g.preset && (
+                        <button
+                          type="button"
+                          onClick={() => setEditing(g.preset!)}
+                          className="rounded-md px-2 py-0.5 text-[11px] font-semibold text-brand-700 hover:bg-brand-50"
+                        >
+                          + Tambah
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
                 {!isCollapsed && (
@@ -1498,9 +1436,9 @@ export default function TaskBoard(props: Props) {
                         key={t.id}
                         task={t}
                         memberProjectIds={memberProjectSet}
-                        wsMeta={wsMetaOf(t)}
+                        projectBadge={projectBadgeOf(t)}
                         recurrenceBadge={recurrenceBadgeOf(t)}
-                        hideWorkstreamBadge={groupBy === "workstream"}
+                        hideProjectBadge={groupBy === "program"}
                         notesCount={(notesByTask.get(t.id) ?? []).length}
                         hasReminder={reminders.has(t.id)}
                         logSummary={logsByTask.get(t.id)}
@@ -1526,9 +1464,9 @@ export default function TaskBoard(props: Props) {
             );
           })}
         </div>
-      ) : filters.view === "workstream" ? (
-        /* Papan Per Workstream (Kolom ke samping ala Trello + Drag-and-Drop + Quick Add) */
-        <div key={`${activeFocus}-workstream-${filters.dept}`} className="anim-page-in flex flex-col gap-3">
+      ) : filters.view === "project" ? (
+        /* Papan Per Proyek / Ruang Kerja (Kolom ke samping ala Trello + Drag-and-Drop + Quick Add) */
+        <div key={`${activeFocus}-project-${filters.dept}`} className="anim-page-in flex flex-col gap-3">
           {!filters.dept ? (
             <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2 text-xs text-slate-700">
               <span className="font-semibold text-brand-900">Papan departemen:</span>
@@ -1548,44 +1486,44 @@ export default function TaskBoard(props: Props) {
                 </button>
               ))}
               <span className="ml-auto hidden text-[11px] text-slate-500 sm:inline">
-                Seret kartu antar kolom untuk memindahkan workstream
+                Seret kartu antar kolom untuk memindahkan proyek
               </span>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-1.5 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-slate-700">
-                  Menampilkan {formatNumber(workstreamColumns.length)} kolom
-                  {hideEmptyWsCols && emptyWsColCount > 0 && nonEmptyWsColCount > 0 && !filters.workstream
-                    ? ` terisi`
+                  Menampilkan {formatNumber(projectColumns.length)} proyek
+                  {hideEmptyProjectCols && emptyProjectColCount > 0 && nonEmptyProjectColCount > 0 && !filters.program
+                    ? " terisi"
                     : ""}
                 </span>
-                {emptyWsColCount > 0 && nonEmptyWsColCount > 0 && !filters.workstream && (
+                {emptyProjectColCount > 0 && nonEmptyProjectColCount > 0 && !filters.program && (
                   <button
                     type="button"
-                    onClick={() => setHideEmptyWsCols((v) => !v)}
+                    onClick={() => setHideEmptyProjectCols((v) => !v)}
                     className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                      hideEmptyWsCols
+                      hideEmptyProjectCols
                         ? "border-brand-600 bg-white text-brand-800 hover:bg-brand-50"
                         : "border-brand-700 bg-brand-700 text-white hover:bg-brand-800"
                     }`}
                   >
-                    {hideEmptyWsCols
-                      ? `Tampilkan ${formatNumber(emptyWsColCount)} kolom kosong`
-                      : `Sembunyikan ${formatNumber(emptyWsColCount)} kolom kosong`}
+                    {hideEmptyProjectCols
+                      ? `Tampilkan ${formatNumber(emptyProjectColCount)} proyek kosong`
+                      : `Sembunyikan ${formatNumber(emptyProjectColCount)} proyek kosong`}
                   </button>
                 )}
               </div>
               <span className="hidden text-[11px] text-slate-500 sm:inline">
-                Seret kartu antar kolom untuk memindahkan workstream
+                Seret kartu antar kolom untuk memindahkan proyek
               </span>
             </div>
           )}
 
           <div className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-3 md:mx-0 md:scroll-px-0 md:px-0">
-            {workstreamColumns.map((col) => {
+            {projectColumns.map((col) => {
               const wsStyle = workstreamColorStyle(col.color);
-              const dropKey = `ws-col:${col.key}`;
+              const dropKey = `proj-col:${col.key}`;
               const isDragOver = dragOverKey === dropKey;
               return (
                 <div
@@ -1599,7 +1537,7 @@ export default function TaskBoard(props: Props) {
                   onDragLeave={() => {
                     if (dragOverKey === dropKey) setDragOverKey(null);
                   }}
-                  onDrop={(e) => handleDropWorkstream(col.workstreamValue, e)}
+                  onDrop={(e) => handleDropProject(col.projectId, e)}
                   className={`flex w-[86%] shrink-0 snap-start flex-col gap-2 rounded-2xl border border-t-4 p-2.5 transition-colors sm:w-[48%] md:w-76 ${wsStyle.border} ${
                     isDragOver
                       ? "border-brand-500 bg-brand-50/70 ring-2 ring-brand-400/50"
@@ -1610,17 +1548,28 @@ export default function TaskBoard(props: Props) {
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${wsStyle.dot}`} />
-                        <h2 className="truncate text-sm font-bold text-slate-800" title={col.description ?? col.name}>
+                        <h2 className="truncate text-sm font-bold text-slate-800" title={col.name}>
                           {col.name}
                         </h2>
                       </div>
-                      {col.description && (
-                        <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">{col.description}</p>
+                      {col.code && (
+                        <p className="mt-0.5 font-mono text-[10px] text-slate-400">{col.code}</p>
                       )}
                     </div>
-                    <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-600 shadow-2xs tabular-nums">
-                      {formatNumber(col.tasks.length)}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {col.projectId && (
+                        <Link
+                          href={`/projects?proyek=${col.projectId}`}
+                          title="Buka ruang kerja proyek"
+                          className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-slate-400 hover:bg-white hover:text-brand-700"
+                        >
+                          ↗
+                        </Link>
+                      )}
+                      <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-600 shadow-2xs tabular-nums">
+                        {formatNumber(col.tasks.length)}
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex flex-col gap-2">
@@ -1629,9 +1578,9 @@ export default function TaskBoard(props: Props) {
                         key={t.id}
                         task={t}
                         memberProjectIds={memberProjectSet}
-                        wsMeta={wsMetaOf(t)}
+                        projectBadge={projectBadgeOf(t)}
                         recurrenceBadge={recurrenceBadgeOf(t)}
-                        hideWorkstreamBadge
+                        hideProjectBadge
                         draggable={canEditTask(t, me, memberProjectSet)}
                         dragging={dragTaskId === t.id}
                         onDragStart={(e) => handleDragStart(t, e)}
@@ -1664,9 +1613,8 @@ export default function TaskBoard(props: Props) {
                     <QuickAddCard
                       deptCode={col.deptCode}
                       status={filters.status || "not_started"}
-                      workstream={col.workstreamValue}
                       sprintId={defaultSprintId}
-                      programId={filters.program && filters.program !== "__tanpa__" ? filters.program : null}
+                      programId={col.projectId}
                       isPriority={filters.priorityOnly}
                       onCreated={handleQuickCreated}
                       onOpenFullForm={() =>
@@ -1674,8 +1622,7 @@ export default function TaskBoard(props: Props) {
                           isNew: true,
                           deptCode: col.deptCode,
                           status: filters.status || "not_started",
-                          workstream: col.workstreamValue ?? "",
-                          programId: filters.program && filters.program !== "__tanpa__" ? filters.program : null,
+                          programId: col.projectId,
                         })
                       }
                     />
@@ -1691,24 +1638,14 @@ export default function TaskBoard(props: Props) {
           {kanbanLanes.map((lane) => {
             const isCollapsed = Boolean(lane.label) && collapsed.has(lane.key);
             const laneWsStyle = lane.color ? workstreamColorStyle(lane.color) : null;
-            const laneWorkstream =
-              kanbanSwimlane === "workstream"
-                ? lane.key === "lane-ws:__tanpa__"
-                  ? null
-                  : lane.label
-                : undefined;
+            const laneProjectTarget =
+              kanbanSwimlane === "program" ? (lane.preset?.programId ?? null) : undefined;
             const laneDeptCode = lane.preset?.deptCode ?? quickDeptCode;
             const laneProgramId =
               kanbanSwimlane === "program"
-                ? lane.preset?.programId ?? null
+                ? (lane.preset?.programId ?? null)
                 : filters.program && filters.program !== "__tanpa__"
                   ? filters.program
-                  : null;
-            const quickWsForLane =
-              laneWorkstream !== undefined
-                ? laneWorkstream
-                : filters.workstream && filters.workstream !== "__tanpa__"
-                  ? (wsGroupsInScope.find((w) => w.key === filters.workstream)?.name ?? null)
                   : null;
 
             return (
@@ -1732,6 +1669,14 @@ export default function TaskBoard(props: Props) {
                         {formatNumber(lane.tasks.length)}
                       </span>
                     </button>
+                    {lane.projectId && (
+                      <Link
+                        href={`/projects?proyek=${lane.projectId}`}
+                        className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold text-slate-500 hover:bg-slate-100 hover:text-brand-800"
+                      >
+                        Buka ↗
+                      </Link>
+                    )}
                   </div>
                 )}
 
@@ -1753,7 +1698,7 @@ export default function TaskBoard(props: Props) {
                           onDragLeave={() => {
                             if (dragOverKey === dropKey) setDragOverKey(null);
                           }}
-                          onDrop={(e) => handleDropStatus(status, e, laneWorkstream)}
+                          onDrop={(e) => handleDropStatus(status, e, laneProjectTarget)}
                           className={`flex w-[84%] shrink-0 snap-start flex-col gap-2 rounded-2xl border p-2.5 transition-colors sm:w-[46%] lg:w-auto ${
                             isDragOver
                               ? "border-brand-500 bg-brand-50/70 ring-2 ring-brand-400/50"
@@ -1774,9 +1719,9 @@ export default function TaskBoard(props: Props) {
                                 key={t.id}
                                 task={t}
                                 memberProjectIds={memberProjectSet}
-                                wsMeta={wsMetaOf(t)}
+                                projectBadge={projectBadgeOf(t)}
                                 recurrenceBadge={recurrenceBadgeOf(t)}
-                                hideWorkstreamBadge={kanbanSwimlane === "workstream"}
+                                hideProjectBadge={kanbanSwimlane === "program"}
                                 draggable={canEditTask(t, me, memberProjectSet)}
                                 dragging={dragTaskId === t.id}
                                 onDragStart={(e) => handleDragStart(t, e)}
@@ -1808,7 +1753,6 @@ export default function TaskBoard(props: Props) {
                             <QuickAddCard
                               deptCode={laneDeptCode}
                               status={status}
-                              workstream={quickWsForLane}
                               sprintId={defaultSprintId}
                               programId={laneProgramId}
                               isPriority={filters.priorityOnly}
@@ -1818,7 +1762,6 @@ export default function TaskBoard(props: Props) {
                                   isNew: true,
                                   deptCode: laneDeptCode,
                                   status,
-                                  workstream: quickWsForLane ?? "",
                                   programId: laneProgramId,
                                 })
                               }
@@ -1846,7 +1789,7 @@ export default function TaskBoard(props: Props) {
                 key={t.id}
                 task={t}
                 memberProjectIds={memberProjectSet}
-                wsMeta={wsMetaOf(t)}
+                projectBadge={projectBadgeOf(t)}
                 recurrenceBadge={recurrenceBadgeOf(t)}
                 notesCount={(notesByTask.get(t.id) ?? []).length}
                 logSummary={logsByTask.get(t.id)}
@@ -1883,12 +1826,12 @@ export default function TaskBoard(props: Props) {
           leadProjectIds={leadProjectSet}
           employees={employees}
           departments={departments}
+          programs={programs}
           nameOf={nameOf}
           sprintName={sprintName}
           programName={programName}
           kpiInfo={kpiInfo}
           kpis={kpis}
-          workstreams={workstreams}
           recurrence={detailTask.recurrence_id ? (recurrenceMap.get(detailTask.recurrence_id) ?? null) : null}
           siblingCycles={
             detailTask.recurrence_id
@@ -1943,7 +1886,6 @@ export default function TaskBoard(props: Props) {
           departments={departments}
           programs={programs}
           kpis={kpis}
-          workstreams={workstreams}
           holidays={props.holidays ?? []}
           defaultDept={filters.dept || me.dept_code || ""}
           focusId={focusRecurrenceId}
@@ -1967,35 +1909,6 @@ export default function TaskBoard(props: Props) {
             );
             setFlashTaskId(task.id);
             setMessage({ ok: true, text: msg });
-          }}
-        />
-      )}
-
-      {/* Modal Arti Warna & Kelola Workstream */}
-      {showWorkstreamModal && (
-        <WorkstreamManagerModal
-          workstreams={workstreams}
-          departments={departments}
-          taskCountByKey={taskCountByWsKey}
-          defaultDept={filters.dept || me.dept_code || departments[0]?.code || "TO"}
-          me={me}
-          migrationReady={props.workstreamMigrationReady ?? false}
-          onClose={() => setShowWorkstreamModal(false)}
-          onChanged={(next, renamed) => {
-            setWorkstreams(next);
-            if (renamed) {
-              setTasks((ts) =>
-                ts.map((t) =>
-                  t.dept_code === renamed.dept && workstreamKey(t.workstream) === workstreamKey(renamed.from)
-                    ? { ...t, workstream: renamed.to }
-                    : t,
-                ),
-              );
-              setMessage({
-                ok: true,
-                text: `Workstream "${renamed.from}" diubah menjadi "${renamed.to}" dan tugas terkait telah diselaraskan.`,
-              });
-            }
           }}
         />
       )}
@@ -2035,14 +1948,12 @@ export default function TaskBoard(props: Props) {
           sprints={sprints}
           programs={programs}
           kpis={kpis}
-          workstreams={workstreams}
           holidays={props.holidays ?? []}
           today={today}
           recurrenceMigrationReady={props.recurrenceMigrationReady ?? false}
           defaultSprintId={defaultSprintId}
           defaultDeptCode={"isNew" in editing ? editing.deptCode : undefined}
           defaultStatus={"isNew" in editing ? editing.status : undefined}
-          defaultWorkstream={"isNew" in editing ? editing.workstream : undefined}
           defaultProgramId={"isNew" in editing ? editing.programId : undefined}
           onClose={() => setEditing(null)}
           onSaved={(task, isNew) => {
@@ -2124,7 +2035,7 @@ export default function TaskBoard(props: Props) {
           employees={employees}
           departments={departments}
           sprints={sprints}
-          workstreams={workstreams}
+          programs={programs}
           activeDept={filters.dept}
         />
       )}
@@ -2137,9 +2048,9 @@ export default function TaskBoard(props: Props) {
 function TaskListRow({
   task,
   memberProjectIds,
-  wsMeta,
+  projectBadge,
   recurrenceBadge,
-  hideWorkstreamBadge = false,
+  hideProjectBadge = false,
   notesCount,
   hasReminder,
   logSummary,
@@ -2160,9 +2071,9 @@ function TaskListRow({
 }: {
   task: Task;
   memberProjectIds?: Set<string>;
-  wsMeta?: TaskWorkstream | null;
+  projectBadge?: ProjectBadge | null;
   recurrenceBadge?: string | null;
-  hideWorkstreamBadge?: boolean;
+  hideProjectBadge?: boolean;
   notesCount: number;
   hasReminder: boolean;
   logSummary?: TaskLogSummary;
@@ -2186,7 +2097,7 @@ function TaskListRow({
   const pics = task.task_people.filter((p) => p.role === "pic").map((p) => nameOf(p.employee_id));
   const loggedText = formatCompactMinutes(logSummary?.totalMinutes ?? 0);
   const cl = checklistProgress(task.checklist);
-  const wsStyle = task.workstream ? workstreamColorStyle(wsMeta?.color) : null;
+  const projStyle = projectBadge ? workstreamColorStyle(projectBadge.color) : null;
 
   return (
     <div
@@ -2250,12 +2161,12 @@ function TaskListRow({
             >
               <Highlight text={task.title} terms={highlight} />
             </p>
-            {task.workstream && !hideWorkstreamBadge && wsStyle && (
+            {projectBadge && !hideProjectBadge && projStyle && (
               <span
-                className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.2 text-[10px] font-semibold ${wsStyle.badge}`}
+                className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.2 text-[10px] font-semibold ${projStyle.badge}`}
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${wsStyle.dot}`} />
-                <Highlight text={wsMeta?.name ?? task.workstream} terms={highlight} />
+                <span className={`h-1.5 w-1.5 rounded-full ${projStyle.dot}`} />
+                <Highlight text={projectBadge.name} terms={highlight} />
               </span>
             )}
             {recurrenceBadge && (
@@ -2380,9 +2291,9 @@ function TaskListRow({
 function KanbanCard({
   task,
   memberProjectIds,
-  wsMeta,
+  projectBadge,
   recurrenceBadge,
-  hideWorkstreamBadge = false,
+  hideProjectBadge = false,
   draggable = false,
   dragging = false,
   onDragStart,
@@ -2405,9 +2316,9 @@ function KanbanCard({
 }: {
   task: Task;
   memberProjectIds?: Set<string>;
-  wsMeta?: TaskWorkstream | null;
+  projectBadge?: ProjectBadge | null;
   recurrenceBadge?: string | null;
-  hideWorkstreamBadge?: boolean;
+  hideProjectBadge?: boolean;
   draggable?: boolean;
   dragging?: boolean;
   onDragStart?: (e: React.DragEvent) => void;
@@ -2433,7 +2344,7 @@ function KanbanCard({
   const pics = task.task_people.filter((p) => p.role === "pic").map((p) => nameOf(p.employee_id));
   const loggedText = formatCompactMinutes(logSummary?.totalMinutes ?? 0);
   const cl = checklistProgress(task.checklist);
-  const wsStyle = task.workstream ? workstreamColorStyle(wsMeta?.color) : null;
+  const projStyle = projectBadge ? workstreamColorStyle(projectBadge.color) : null;
 
   return (
     <article
@@ -2448,13 +2359,13 @@ function KanbanCard({
         selected ? "border-brand-600 bg-brand-50/40" : overdue ? "border-red-300" : "border-slate-200"
       } ${flashing ? "anim-flash" : ""}`}
     >
-      {/* Bar warna kategori di atas kartu (ala label warna Trello) */}
-      {task.workstream && wsStyle && (
+      {/* Bar warna proyek di atas kartu (ala label warna Trello) */}
+      {projectBadge && projStyle && (
         <div className="mb-1.5 flex items-center gap-1.5">
-          <span className={`h-1.5 w-9 shrink-0 rounded-full ${wsStyle.bar}`} aria-hidden="true" />
-          {!hideWorkstreamBadge && (
+          <span className={`h-1.5 w-9 shrink-0 rounded-full ${projStyle.bar}`} aria-hidden="true" />
+          {!hideProjectBadge && (
             <span className="truncate text-[10px] font-semibold text-slate-500">
-              <Highlight text={wsMeta?.name ?? task.workstream} terms={highlight} />
+              <Highlight text={projectBadge.name} terms={highlight} />
             </span>
           )}
         </div>

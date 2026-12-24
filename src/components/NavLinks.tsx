@@ -243,14 +243,29 @@ export default function NavLinks({
   const sections = useMemo(() => buildNavSections(flags), [flags]);
   const shortcuts = useMemo(() => buildQuickShortcuts(flags), [flags]);
 
-  // Buka-tutup bergantian (maksimal 1 sub-menu terbuka). Saat pindah halaman,
-  // sub-menu halaman tujuan otomatis terbuka dan yang lama menutup.
+  // Buka-tutup sub-menu; mendukung buka/lipat satu per satu maupun semua sekaligus.
   const activeExpandableId = findActiveExpandableId(sections, pathname);
-  const [manualOpen, setManualOpen] = useState<{ path: string; id: string | null } | null>(null);
-  const openId = manualOpen && manualOpen.path === pathname ? manualOpen.id : activeExpandableId;
+  const allExpandableIds = useMemo(
+    () => sections.flatMap((s) => s.items.filter((i) => i.children && i.children.length > 0).map((i) => i.id)),
+    [sections],
+  );
+  const [manualState, setManualState] = useState<{ path: string; ids: string[] } | null>(null);
+  const openIds = useMemo(() => {
+    if (manualState && manualState.path === pathname) return new Set(manualState.ids);
+    return activeExpandableId ? new Set([activeExpandableId]) : new Set<string>();
+  }, [manualState, pathname, activeExpandableId]);
+
+  const allExpanded = allExpandableIds.length > 0 && allExpandableIds.every((id) => openIds.has(id));
 
   const toggleItem = (id: string) => {
-    setManualOpen({ path: pathname, id: openId === id ? null : id });
+    const next = new Set(openIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setManualState({ path: pathname, ids: [...next] });
+  };
+
+  const toggleAll = () => {
+    setManualState({ path: pathname, ids: allExpanded ? [] : allExpandableIds });
   };
 
   const trimmedQuery = searchQuery.trim();
@@ -335,14 +350,25 @@ export default function NavLinks({
   }
 
   return (
-    <nav aria-label="Navigasi utama" className="flex flex-col gap-5 pb-4">
+    <nav aria-label="Navigasi utama" className="flex flex-col gap-4 pb-4">
+      {allExpandableIds.length > 0 && (
+        <div className="-mb-2 flex justify-end px-2">
+          <button
+            type="button"
+            onClick={toggleAll}
+            className="rounded-md px-2 py-0.5 text-[11px] font-medium text-slate-400 transition-colors hover:bg-slate-100 hover:text-brand-800"
+          >
+            {allExpanded ? "Lipat semua" : "Buka semua"}
+          </button>
+        </div>
+      )}
       {sections.map((section) => (
         <Section
           key={section.id}
           section={section}
           pathname={pathname}
           searchParams={searchParams}
-          openId={openId}
+          openIds={openIds}
           onToggle={toggleItem}
           onNavigate={onNavigate}
         />
@@ -355,14 +381,14 @@ function Section({
   section,
   pathname,
   searchParams,
-  openId,
+  openIds,
   onToggle,
   onNavigate,
 }: {
   section: NavSectionConfig;
   pathname: string;
   searchParams: { get: (name: string) => string | null };
-  openId: string | null;
+  openIds: Set<string>;
   onToggle: (id: string) => void;
   onNavigate?: () => void;
 }) {
@@ -378,7 +404,7 @@ function Section({
             item={item}
             pathname={pathname}
             searchParams={searchParams}
-            open={openId === item.id}
+            open={openIds.has(item.id)}
             onToggle={() => onToggle(item.id)}
             onNavigate={onNavigate}
           />

@@ -81,7 +81,7 @@ export default function ProjectWorkspace({
   const [selectedScope, setSelectedScope] = useState<ScopeView>(() => {
     if (initialProjectId && initialProjects.some((p) => p.id === initialProjectId)) return initialProjectId;
     if (initialProjectId === "saya") return "mine";
-    return "all";
+    return "mine";
   });
 
   const [projectTab, setProjectTab] = useState<ProjectTab>(() => {
@@ -379,6 +379,26 @@ export default function ProjectWorkspace({
       </nav>
 
       <div className="h-px bg-slate-200" />
+
+      {sidebarGroups.length > 1 && !sidebarSearch.trim() && (() => {
+        const allOpen = sidebarGroups.every((g) => !collapsedDepts.has(g.key));
+        return (
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Departemen
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setCollapsedDepts(allOpen ? new Set(sidebarGroups.map((g) => g.key)) : new Set())
+              }
+              className="rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-400 transition-colors hover:bg-slate-100 hover:text-brand-800"
+            >
+              {allOpen ? "Lipat semua" : "Buka semua"}
+            </button>
+          </div>
+        );
+      })()}
 
       {/* Daftar Space Departemen -> Proyek/Program */}
       <div className="flex flex-1 flex-col gap-2 overflow-y-auto pr-0.5">

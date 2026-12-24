@@ -14,11 +14,7 @@ import {
   type Task,
   type TaskStatus,
 } from "@/lib/tasks";
-import {
-  workstreamColorStyle,
-  workstreamKey,
-  type TaskWorkstream,
-} from "@/lib/task-workstreams";
+import type { TaskWorkstream } from "@/lib/task-workstreams";
 import { newChecklistItemId, type TaskChecklistItem } from "@/lib/task-checklist";
 import {
   FREQUENCY_LABEL,
@@ -65,7 +61,7 @@ export default function TaskForm({
   employees: EmployeeLite[];
   departments: { code: string; name: string }[];
   sprints: Sprint[];
-  programs?: { id: string; name: string }[]; // program berjalan (Program & Prioritas)
+  programs?: { id: string; name: string; dept_code?: string | null; color?: string | null; sort_order?: number | null }[];
   kpis?: KpiChoice[];
   workstreams?: TaskWorkstream[];
   holidays?: string[];
@@ -80,6 +76,7 @@ export default function TaskForm({
   onSaved: (task: Task, isNew: boolean) => void;
   onRecurrenceSaved?: (recurrence: TaskRecurrence, spawnedTask?: Task) => void;
 }) {
+  void workstreams;
   const people = (role: "pic" | "support") =>
     task ? task.task_people.filter((p) => p.role === role).map((p) => p.employee_id) : [];
 
@@ -106,7 +103,6 @@ export default function TaskForm({
     pics: task ? people("pic") : [me.id],
     supports: people("support"),
   }));
-  const [customWsMode, setCustomWsMode] = useState(false);
   const [pickerFor, setPickerFor] = useState<"pic" | "support" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -192,11 +188,16 @@ export default function TaskForm({
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.full_name ?? "?";
   const canMoveDept = me.app_role === "admin" || me.app_role === "ceo";
   const deptOptions = departments.filter((d) => (task ? canMoveDept || d.code === task.dept_code : canCreateInDept(d.code, me)));
-  const deptWorkstreams = workstreams
-    .filter((w) => w.is_active && w.dept_code === input.dept_code)
-    .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name, "id"));
-  const matchedWs = deptWorkstreams.find((w) => workstreamKey(w.name) === workstreamKey(input.workstream));
-  const isCustomWsValue = Boolean(input.workstream.trim()) && !matchedWs;
+  const sortedPrograms = [...programs].sort((a, b) => {
+    const aMatch = a.dept_code === input.dept_code ? 0 : 1;
+    const bMatch = b.dept_code === input.dept_code ? 0 : 1;
+    if (aMatch !== bMatch) return aMatch - bMatch;
+    return (
+      (a.dept_code ?? "ZZZ").localeCompare(b.dept_code ?? "ZZZ") ||
+      (a.sort_order ?? 0) - (b.sort_order ?? 0) ||
+      a.name.localeCompare(b.name, "id")
+    );
+  });
 
   const togglePerson = (role: "pic" | "support", id: string) => {
     const key = role === "pic" ? "pics" : "supports";
@@ -440,21 +441,21 @@ export default function TaskForm({
                 </select>
               </label>
             )}
-            {(programs.length > 0 || input.program_id) && (
+            {(sortedPrograms.length > 0 || input.program_id) && (
               <label className="flex flex-col gap-1 font-medium text-slate-700">
-                Proyek / Program
+                Proyek / Ruang Kerja
                 <select
                   value={input.program_id ?? ""}
                   onChange={(e) => set("program_id", e.target.value || null)}
                   className={inputClass}
                 >
-                  <option value="">Tanpa proyek / program</option>
-                  {input.program_id && !programs.some((p) => p.id === input.program_id) && (
+                  <option value="">Tanpa proyek / ruang kerja</option>
+                  {input.program_id && !sortedPrograms.some((p) => p.id === input.program_id) && (
                     <option value={input.program_id}>(proyek saat ini)</option>
                   )}
-                  {programs.map((p) => (
+                  {sortedPrograms.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}
+                      {p.dept_code && p.dept_code !== input.dept_code ? `${p.dept_code} · ${p.name}` : p.name}
                     </option>
                   ))}
                 </select>
@@ -702,67 +703,6 @@ export default function TaskForm({
               />
             </div>
           )}
-
-          {/* Pilihan Workstream berwarna (sesuai departemen) */}
-          <div className="flex flex-col gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-700">
-                Workstream / Kategori {input.dept_code}
-              </span>
-              {deptWorkstreams.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setCustomWsMode((v) => !v)}
-                  className="text-[11px] font-medium text-brand-700 hover:underline"
-                >
-                  {customWsMode || isCustomWsValue ? "Pilih dari daftar" : "+ Tulis manual"}
-                </button>
-              )}
-            </div>
-
-            {deptWorkstreams.length > 0 && !customWsMode && !isCustomWsValue ? (
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => set("workstream", "")}
-                  className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                    !input.workstream.trim()
-                      ? "border-slate-700 bg-slate-800 text-white"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
-                  }`}
-                >
-                  Tanpa workstream
-                </button>
-                {deptWorkstreams.map((w) => {
-                  const st = workstreamColorStyle(w.color);
-                  const active = workstreamKey(input.workstream) === workstreamKey(w.name);
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      title={w.description ?? undefined}
-                      onClick={() => set("workstream", w.name)}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-all ${
-                        active
-                          ? `${st.badge} ring-2 ring-brand-600/40`
-                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-                      }`}
-                    >
-                      <span className={`h-2.5 w-2.5 rounded-full ${st.dot}`} />
-                      {w.name}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <input
-                value={input.workstream}
-                onChange={(e) => set("workstream", e.target.value)}
-                placeholder="Nama workstream / kategori (boleh kosong)"
-                className={inputClass}
-              />
-            )}
-          </div>
 
           <label className="flex flex-col gap-1 font-medium text-slate-700">
             Output <span className="font-normal text-slate-500">(boleh kosong)</span>
