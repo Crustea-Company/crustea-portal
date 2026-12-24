@@ -3,22 +3,27 @@
 import { Fragment, useCallback, useMemo, useState, useTransition } from "react";
 import TaskStatusFilterButtons from "@/components/TaskStatusFilterButtons";
 import type { Employee } from "@/lib/auth";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
+import { kpiChoiceLabel, type KpiChoice } from "@/lib/kpi-choices";
 import { checklistProgress, newChecklistItemId, normalizeChecklist, type TaskChecklistItem } from "@/lib/task-checklist";
 import { formatCompactMinutes, type TaskLogSummary } from "@/lib/task-logs";
 import {
   STATUS_LABEL,
   STATUS_ORDER,
   STATUS_STYLE,
+  canDeleteTask,
   canEditTask,
   isOverdue,
   type EmployeeLite,
+  type Sprint,
   type Task,
   type TaskNote,
   type TaskStatus,
 } from "@/lib/tasks";
 import { PROJECT_COLOR_DOT, type AquaProject, type ProjectColor } from "@/lib/aquaculture";
 import { saveTaskChecklist } from "@/app/(app)/tugas/actions";
+import BulkBar from "@/app/(app)/tugas/BulkBar";
+import BulkTaskSheet from "@/app/(app)/tugas/BulkTaskSheet";
 import {
   inlineSetTaskPeople,
   inlineUpdateProjectTask,
@@ -42,14 +47,21 @@ export default function ProjectTaskViews({
   logsByTask,
   recurrenceBadgeOf,
   timerStateOf,
+  sprints = [],
+  departments = [],
+  kpis = [],
   employees,
   me,
   today,
   memberProjectIds,
+  leadProjectIds,
   canQuickAdd,
   onSelectTask,
   onTaskCreated,
   onTaskUpdated,
+  onTasksBulkUpdated,
+  onTasksBulkDeleted,
+  onNotify,
   onTimerClick,
   onOpenQuickLog,
   onOpenRecurrence,
@@ -63,14 +75,21 @@ export default function ProjectTaskViews({
   logsByTask?: Map<string, TaskLogSummary>;
   recurrenceBadgeOf?: (task: Task) => { id: string; label: string; title: string } | null;
   timerStateOf?: (taskId: string) => "none" | "running" | "paused";
+  sprints?: Sprint[];
+  departments?: { code: string; name: string }[];
+  kpis?: KpiChoice[];
   employees: EmployeeLite[];
   me: Pick<Employee, "id" | "app_role" | "dept_code">;
   today: string;
   memberProjectIds: Set<string>;
+  leadProjectIds?: Set<string>;
   canQuickAdd: boolean;
   onSelectTask: (taskId: string) => void;
   onTaskCreated: (task: Task) => void;
   onTaskUpdated: (task: Task) => void;
+  onTasksBulkUpdated?: (tasks: Task[]) => void;
+  onTasksBulkDeleted?: (ids: string[]) => void;
+  onNotify?: (msg: string) => void;
   onTimerClick?: (task: Task) => void;
   onOpenQuickLog?: (task: Task) => void;
   onOpenRecurrence?: (recurrenceId: string) => void;
@@ -78,10 +97,14 @@ export default function ProjectTaskViews({
 }) {
   const [groupBy, setGroupBy] = useState<GroupMode>(project ? "none" : "project");
   const [statusFilter, setStatusFilter] = useState<"" | TaskStatus>("");
+  const [sprintFilter, setSprintFilter] = useState(""); // "", "berjalan", "tanpa", atau id sprint
   const [picFilter, setPicFilter] = useState("");
   const [priorityOnly, setPriorityOnly] = useState(false);
   const [hideDone, setHideDone] = useState(false);
   const [search, setSearch] = useState("");
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [showExcel, setShowExcel] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
   const [picMenuTaskId, setPicMenuTaskId] = useState<string | null>(null);
@@ -101,6 +124,15 @@ export default function ProjectTaskViews({
     [employees],
   );
   const projectMap = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const sortedSprints = useMemo(
+    () => [...sprints].sort((a, b) => (b.start_date ?? "").localeCompare(a.start_date ?? "") || b.id - a.id),
+    [sprints],
+  );
+  const sprintMap = useMemo(() => new Map(sprints.map((s) => [s.id, s])), [sprints]);
+  const activeSprintIds = useMemo(
+    () => new Set(sprints.filter((s) => s.end_date && s.end_date >= today).map((s) => s.id)),
+    [sprints, today],
+  );
 
   const sortedActiveProjects = useMemo(
     () =>
@@ -115,6 +147,13 @@ export default function ProjectTaskViews({
     return tasks.filter((t) => {
       if (hideDone && t.status === "done") return false;
       if (statusFilter && t.status !== statusFilter) return false;
+      if (sprintFilter === "berjalan") {
+        if (t.sprint_id == null || !activeSprintIds.has(t.sprint_id)) return false;
+      } else if (sprintFilter === "tanpa") {
+        if (t.sprint_id != null) return false;
+      } else if (sprintFilter) {
+        if (String(t.sprint_id ?? "") !== sprintFilter) return false;
+      }
       if (priorityOnly && !t.is_priority) return false;
       if (picFilter === "saya") {
         if (!t.task_people.some((p) => p.employee_id === me.id)) return false;
@@ -129,7 +168,24 @@ export default function ProjectTaskViews({
       }
       return true;
     });
-  }, [tasks, hideDone, statusFilter, priorityOnly, picFilter, search, me.id, nameOf, projectMap]);
+  }, [tasks, hideDone, statusFilter, sprintFilter, activeSprintIds, priorityOnly, picFilter, search, me.id, nameOf, projectMap]);
+
+  const selectableVisible = useMemo(
+    () => filteredTasks.filter((t) => canEditTask(t, me, memberProjectIds)),
+    [filteredTasks, me, memberProjectIds],
+  );
+  const selectedTasks = useMemo(
+    () => tasks.filter((t) => selected.has(t.id)),
+    [tasks, selected],
+  );
+  const toggleSelectTask = (taskId: string) => {
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(taskId)) next.delete(taskId);
+      else next.add(taskId);
+      return next;
+    });
+  };
 
   const toggleExpand = (taskId: string) => {
     setExpandedIds((cur) => {
@@ -316,6 +372,24 @@ export default function ProjectTaskViews({
           }}
         />
 
+        {sortedSprints.length > 0 && (
+          <select
+            aria-label="Filter periode bi-weekly"
+            value={sprintFilter}
+            onChange={(e) => setSprintFilter(e.target.value)}
+            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+          >
+            <option value="">Semua periode</option>
+            <option value="berjalan">Periode berjalan</option>
+            <option value="tanpa">Tanpa periode</option>
+            {sortedSprints.map((s) => (
+              <option key={s.id} value={String(s.id)}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        )}
+
         <select
           aria-label="Filter PIC"
           value={picFilter}
@@ -354,7 +428,70 @@ export default function ProjectTaskViews({
         >
           {hideDone ? "Selesai disembunyikan" : "Sembunyikan selesai"}
         </button>
+
+        {mode === "list" && onTasksBulkUpdated && onTasksBulkDeleted && (
+          <button
+            type="button"
+            onClick={() => {
+              setSelectMode((v) => {
+                if (v) setSelected(new Set());
+                return !v;
+              });
+            }}
+            className={`h-8 rounded-lg border px-2.5 font-medium transition ${
+              selectMode
+                ? "border-brand-600 bg-brand-600 text-white"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            {selectMode ? `Pilih banyak (${selected.size})` : "Pilih banyak"}
+          </button>
+        )}
+
+        {departments.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowExcel((v) => !v)}
+            className={`h-8 rounded-lg border px-2.5 font-medium transition ${
+              showExcel
+                ? "border-brand-300 bg-brand-50 text-brand-800"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            Excel
+          </button>
+        )}
       </div>
+
+      {showExcel && departments.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-xs">
+          <div className="flex items-center justify-between">
+            <p className="font-semibold text-slate-800">Ubah banyak tugas lewat Excel</p>
+            <button
+              type="button"
+              onClick={() => setShowExcel(false)}
+              className="text-xs text-slate-500 hover:text-slate-800"
+            >
+              Tutup
+            </button>
+          </div>
+          <p className="text-xs text-slate-500">
+            Ekspor tugas yang sedang tampil ({formatNumber(filteredTasks.length)}), ubah di Excel, lalu impor kembali dengan pratinjau.
+          </p>
+          <BulkTaskSheet
+            tasks={filteredTasks}
+            ctx={{
+              employees: employees.map((e) => ({ id: e.id, full_name: e.full_name })),
+              departments,
+              sprints: sprints.map((s) => ({ id: s.id, name: s.name })),
+              programs: sortedActiveProjects.map((p) => ({ id: p.id, name: p.name })),
+              kpis: kpis.map((k) => ({ id: k.id, name: kpiChoiceLabel(k) })),
+            }}
+            exportedBy={nameOf(me.id)}
+            today={today}
+          />
+        </div>
+      )}
 
       {err && (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -440,16 +577,33 @@ export default function ProjectTaskViews({
                         const logSum = logsByTask?.get(t.id);
                         const recBadge = recurrenceBadgeOf?.(t) ?? null;
                         const timerState = timerStateOf?.(t.id) ?? "none";
+                        const sprintLabel = t.sprint_id != null ? sprintMap.get(t.sprint_id)?.name ?? null : null;
+                        const isChecked = selected.has(t.id);
                         const tProj =
                           !project && groupBy !== "project" && t.project_id ? projectMap.get(t.project_id) : null;
-                        const hasMetaRow = Boolean(tProj) || Boolean(recBadge) || Boolean(logSum) || cl.total > 0 || noteCount > 0;
+                        const hasMetaRow =
+                          Boolean(tProj) || Boolean(sprintLabel) || Boolean(recBadge) || Boolean(logSum) || cl.total > 0 || noteCount > 0;
 
                         return (
                           <Fragment key={t.id}>
-                            <tr className="group transition-colors hover:bg-slate-50/90">
+                            <tr
+                              className={`group transition-colors ${
+                                selectMode && isChecked ? "bg-brand-50/50" : "hover:bg-slate-50/90"
+                              }`}
+                            >
                               {/* Nama Tugas + Expand Subtasks + Meta baris bawah agar judul selalu lega dibaca */}
                               <th scope="row" className="py-2.5 pl-3 pr-3 font-normal align-top">
                                 <div className="flex items-start gap-2">
+                                  {selectMode && (
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      disabled={!editable}
+                                      onChange={() => toggleSelectTask(t.id)}
+                                      aria-label={`Pilih tugas ${t.title}`}
+                                      className="mt-1 h-4 w-4 shrink-0 accent-brand-700 disabled:opacity-30"
+                                    />
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => toggleExpand(t.id)}
@@ -497,6 +651,15 @@ export default function ProjectTaskViews({
                                             className="max-w-52 truncate rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600"
                                           >
                                             {tProj.name}
+                                          </span>
+                                        )}
+
+                                        {sprintLabel && (
+                                          <span
+                                            title={`Periode: ${sprintLabel}`}
+                                            className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-medium text-sky-700"
+                                          >
+                                            {sprintLabel}
                                           </span>
                                         )}
 
@@ -817,19 +980,36 @@ export default function ProjectTaskViews({
                     const logSum = logsByTask?.get(t.id);
                     const recBadge = recurrenceBadgeOf?.(t) ?? null;
                     const timerState = timerStateOf?.(t.id) ?? "none";
+                    const sprintLabel = t.sprint_id != null ? sprintMap.get(t.sprint_id)?.name ?? null : null;
+                    const isChecked = selected.has(t.id);
                     return (
-                      <li key={t.id} className="flex flex-col gap-2 p-3">
+                      <li
+                        key={t.id}
+                        className={`flex flex-col gap-2 p-3 ${selectMode && isChecked ? "bg-brand-50/50" : ""}`}
+                      >
                         <div className="flex items-start justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onSelectTask(t.id)}
-                            className={`text-left text-sm font-semibold ${
-                              t.status === "done" ? "text-slate-400 line-through" : "text-slate-900"
-                            }`}
-                          >
-                            {t.is_priority && <span className="mr-1 text-amber-600">⚑</span>}
-                            {t.title}
-                          </button>
+                          <div className="flex items-start gap-2">
+                            {selectMode && (
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                disabled={!editable}
+                                onChange={() => toggleSelectTask(t.id)}
+                                aria-label={`Pilih tugas ${t.title}`}
+                                className="mt-1 h-4 w-4 shrink-0 accent-brand-700 disabled:opacity-30"
+                              />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onSelectTask(t.id)}
+                              className={`text-left text-sm font-semibold ${
+                                t.status === "done" ? "text-slate-400 line-through" : "text-slate-900"
+                              }`}
+                            >
+                              {t.is_priority && <span className="mr-1 text-amber-600">⚑</span>}
+                              {t.title}
+                            </button>
+                          </div>
                           {editable ? (
                             <select
                               aria-label={`Status ${t.title}`}
@@ -859,6 +1039,11 @@ export default function ProjectTaskViews({
                             </span>
                           )}
                           {cl.total > 0 && <span>· ☑ {cl.done}/{cl.total}</span>}
+                          {sprintLabel && (
+                            <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-medium text-sky-700">
+                              {sprintLabel}
+                            </span>
+                          )}
                           {recBadge && (
                             <button
                               type="button"
@@ -1141,6 +1326,43 @@ export default function ProjectTaskViews({
             );
           })}
         </div>
+      )}
+
+      {selectMode && mode === "list" && onTasksBulkUpdated && onTasksBulkDeleted && (
+        <BulkBar
+          selectedIds={[...selected]}
+          deletableIds={selectedTasks
+            .filter((t) => canDeleteTask(t, me, leadProjectIds))
+            .map((t) => t.id)}
+          visibleCount={selectableVisible.length}
+          onSelectAll={() => setSelected(new Set(selectableVisible.map((t) => t.id)))}
+          onClear={() => setSelected(new Set())}
+          onExit={() => {
+            setSelectMode(false);
+            setSelected(new Set());
+          }}
+          onUpdated={(updated) => {
+            onTasksBulkUpdated(updated);
+            setSelected(new Set());
+          }}
+          onDeleted={(ids) => {
+            onTasksBulkDeleted(ids);
+            setSelected(new Set());
+          }}
+          onMessage={(m) => onNotify?.(m.text)}
+          me={me}
+          employees={employees}
+          departments={departments}
+          sprints={sprints}
+          programs={sortedActiveProjects.map((p) => ({
+            id: p.id,
+            name: p.name,
+            dept_code: p.dept_code,
+            color: p.color,
+            sort_order: p.sort_order,
+          }))}
+          activeDept={project?.dept_code ?? me.dept_code ?? ""}
+        />
       )}
     </div>
   );

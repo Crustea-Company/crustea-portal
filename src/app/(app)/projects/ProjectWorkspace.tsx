@@ -33,6 +33,7 @@ import type { KpiChoice } from "@/lib/kpi-choices";
 import { defaultTaskLogActivity, groupLogsByTask, type TaskWorkLog } from "@/lib/task-logs";
 import { FREQUENCY_SHORT_LABEL, type TaskRecurrence } from "@/lib/task-recurrence";
 import type { EmployeeLite, Sprint, Task, TaskNote } from "@/lib/tasks";
+import PeriodManagerModal from "@/app/(app)/tugas/PeriodManagerModal";
 import QuickTaskLogModal from "@/app/(app)/tugas/QuickTaskLogModal";
 import RecurrenceManagerModal from "@/app/(app)/tugas/RecurrenceManagerModal";
 import BulkProjectMilestoneSheet from "./BulkProjectMilestoneSheet";
@@ -93,12 +94,14 @@ export default function ProjectWorkspace({
   const [projects, setProjects] = useState<AquaProject[]>(initialProjects);
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [notes, setNotes] = useState<TaskNote[]>(initialNotes);
+  const [sprintsState, setSprintsState] = useState<Sprint[]>(sprints);
   const [workLogs, setWorkLogs] = useState<TaskWorkLog[]>(initialWorkLogs);
   const [recurrences, setRecurrences] = useState<TaskRecurrence[]>(initialRecurrences);
   const [quickLogTask, setQuickLogTask] = useState<Task | null>(null);
   const [donePromptTask, setDonePromptTask] = useState<Task | null>(null);
   const [showRecurrenceModal, setShowRecurrenceModal] = useState(false);
   const [focusRecurrenceId, setFocusRecurrenceId] = useState<string | null>(null);
+  const [showPeriodModal, setShowPeriodModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const { timer: activeTimer, start: startWorkTimer, openFinish: openFinishTimer } = useWorkTimer();
@@ -733,6 +736,14 @@ export default function ProjectWorkspace({
                       </span>
                     )}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPeriodModal(true)}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    title="Kelola periode bi-weekly"
+                  >
+                    Periode
+                  </button>
                   {canManageProject(selectedProject, me) && (
                     <button
                       type="button"
@@ -820,14 +831,27 @@ export default function ProjectWorkspace({
                 logsByTask={logsByTask}
                 recurrenceBadgeOf={recurrenceBadgeOf}
                 timerStateOf={timerStateOf}
+                sprints={sprintsState}
+                departments={departments}
+                kpis={kpis}
                 employees={employees}
                 me={me}
                 today={today}
                 memberProjectIds={memberProjectIds}
+                leadProjectIds={leadProjectIds}
                 canQuickAdd={canQuickAddInCurrentScope}
                 onSelectTask={(id) => setActiveTaskId(id)}
                 onTaskCreated={(t) => setTasks((cur) => [t, ...cur])}
                 onTaskUpdated={(t) => setTasks((cur) => cur.map((x) => (x.id === t.id ? t : x)))}
+                onTasksBulkUpdated={(updated) => {
+                  const byId = new Map(updated.map((x) => [x.id, x]));
+                  setTasks((cur) => cur.map((x) => byId.get(x.id) ?? x));
+                }}
+                onTasksBulkDeleted={(ids) => {
+                  const drop = new Set(ids);
+                  setTasks((cur) => cur.filter((x) => !drop.has(x.id)));
+                }}
+                onNotify={(msg) => setToast(msg)}
                 onTimerClick={handleTaskTimer}
                 onOpenQuickLog={(t) => {
                   setQuickLogTask(t);
@@ -956,6 +980,14 @@ export default function ProjectWorkspace({
                         {activeRecurrenceCount}
                       </span>
                     )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPeriodModal(true)}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    title="Kelola periode bi-weekly"
+                  >
+                    Periode
                   </button>
                   <Link
                     href="/projects/dashboard"
@@ -1157,14 +1189,27 @@ export default function ProjectWorkspace({
                 logsByTask={logsByTask}
                 recurrenceBadgeOf={recurrenceBadgeOf}
                 timerStateOf={timerStateOf}
+                sprints={sprintsState}
+                departments={departments}
+                kpis={kpis}
                 employees={employees}
                 me={me}
                 today={today}
                 memberProjectIds={memberProjectIds}
+                leadProjectIds={leadProjectIds}
                 canQuickAdd={true}
                 onSelectTask={(id) => setActiveTaskId(id)}
                 onTaskCreated={(t) => setTasks((cur) => [t, ...cur])}
                 onTaskUpdated={(t) => setTasks((cur) => cur.map((x) => (x.id === t.id ? t : x)))}
+                onTasksBulkUpdated={(updated) => {
+                  const byId = new Map(updated.map((x) => [x.id, x]));
+                  setTasks((cur) => cur.map((x) => byId.get(x.id) ?? x));
+                }}
+                onTasksBulkDeleted={(ids) => {
+                  const drop = new Set(ids);
+                  setTasks((cur) => cur.filter((x) => !drop.has(x.id)));
+                }}
+                onNotify={(msg) => setToast(msg)}
                 onTimerClick={handleTaskTimer}
                 onOpenQuickLog={(t) => {
                   setQuickLogTask(t);
@@ -1279,7 +1324,7 @@ export default function ProjectWorkspace({
         task={activeTask}
         notes={activeTask ? notesByTask.get(activeTask.id) ?? [] : []}
         projects={projects}
-        sprints={sprints}
+        sprints={sprintsState}
         employees={employees}
         me={me}
         today={today}
@@ -1342,6 +1387,20 @@ export default function ProjectWorkspace({
             setTasks((cur) => (cur.some((x) => x.id === task.id) ? cur : [task, ...cur]));
             setRecurrences((cur) => cur.map((r) => (r.id === updatedRec.id ? updatedRec : r)));
             setToast(msg);
+          }}
+        />
+      )}
+
+      {/* Modal Kelola Periode Bi-weekly */}
+      {showPeriodModal && (
+        <PeriodManagerModal
+          periods={sprintsState}
+          today={today}
+          me={me}
+          onClose={() => setShowPeriodModal(false)}
+          onChanged={(next, msg) => {
+            setSprintsState(next);
+            if (msg) setToast(msg);
           }}
         />
       )}
