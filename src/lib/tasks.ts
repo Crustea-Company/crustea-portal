@@ -60,6 +60,8 @@ export type Task = {
   notes: string | null;
   sop_codes?: string[] | null;
   checklist?: TaskChecklistItem[] | null; // Sub-tugas / checklist (migrasi 097)
+  recurrence_id?: string | null; // Tautan ke jadwal tugas berulang (migrasi 118)
+  recurrence_occurrence_date?: string | null; // Tanggal siklus tugas berulang (migrasi 118)
   created_at: string;
   updated_at?: string;
   task_people: TaskPerson[];

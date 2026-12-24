@@ -337,9 +337,9 @@ export function AssetLogForm({
       {manage && (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <select value={action} onChange={(e) => setAction(e.target.value as typeof action)} aria-label="Jenis catatan" className={inputClass}>
+            <option value="note">Catatan biasa</option>
             <option value="maintenance">Pemeliharaan</option>
             <option value="opname">Stock opname</option>
-            <option value="note">Catatan biasa</option>
           </select>
           {action !== "note" && (
             <input type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} aria-label="Tanggal" className={inputClass} />

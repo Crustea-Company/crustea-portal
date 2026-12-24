@@ -41,6 +41,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 scripts/sekali-jalan/2026-11-28-impor-pengiriman.sql
+scripts/sekali-jalan/2026-12-22-backdate-pengadaan-stok-aset.sql
 
 # File gaji untuk impor (rahasia, jangan ke GitHub)
 /impor-gaji/
@@ -67,3 +68,9 @@ scripts/sekali-jalan/2026-11-06-backup-kpi.json
 /gemini export/
 /procedures-dump.json
 /ekspor-prosedur.mjs
+
+# Data sinkronisasi WhatsApp lokal (berisi nama grup, pesan, & konteks internal; jangan ke GitHub publik)
+scripts/wa-sync-config.json
+scripts/wa-sync-context.json
+scripts/wa-sync-plan.json
+scripts/wa-sync-history/

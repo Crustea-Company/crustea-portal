@@ -203,14 +203,15 @@ type ParsedTaskRow = {
 
 type DigestEntry =
   | { kind: "single"; row: WaOutboxRow }
-  | { kind: "task_group"; items: ParsedTaskRow[] };
+  | { kind: "task_group"; items: ParsedTaskRow[] }
+  | { kind: "item_group"; module: string; title: string; link: string; rows: WaOutboxRow[] };
 
 const TASK_LINK_ID_RE = /#task-([^&#\s]+)/i;
 const TASK_CODE_RE = /^([A-Z]{2,5}-\d+)\b/;
 
 // Urai baris antrean modul `tugas` agar banyak update pada 1 tugas yang sama
 // (mis. Baru + tambah beberapa PIC + tambah beberapa support + status/komentar)
-// bisa digabung menjadi satu poin bernomor yang rapi.
+// bisa digabung menjadi satu poin yang rapi.
 function parseTaskOutboxRow(row: WaOutboxRow): ParsedTaskRow {
   const raw = row.title.trim();
   const idMatch = row.link.match(TASK_LINK_ID_RE);
@@ -255,95 +256,99 @@ function parseTaskOutboxRow(row: WaOutboxRow): ParsedTaskRow {
   return { row, kind, baseLabel, taskId, taskCode, detail };
 }
 
-function groupOutboxRows(rows: WaOutboxRow[]): DigestEntry[] {
+// Kelompokkan baris milik 1 pelaku perubahan:
+// - Modul `tugas` dengan tugas yang sama digabung menjadi 1 task_group.
+// - Modul lain dengan judul ringkas + tautan yang sama (mis. banyak perubahan jurnal 1 proyek)
+//   digabung menjadi 1 item_group agar judul & link tidak diulang-ulang.
+function groupActorRows(rows: WaOutboxRow[]): DigestEntry[] {
   const entries: DigestEntry[] = [];
   const taskById = new Map<string, Extract<DigestEntry, { kind: "task_group" }>>();
   const taskByCode = new Map<string, Extract<DigestEntry, { kind: "task_group" }>>();
   const taskByLabel = new Map<string, Extract<DigestEntry, { kind: "task_group" }>>();
+  const itemByKey = new Map<string, number>();
 
   for (const row of rows) {
-    if (row.module !== "tugas") {
-      entries.push({ kind: "single", row });
+    if (row.module === "tugas") {
+      const parsed = parseTaskOutboxRow(row);
+      const labelKey = parsed.baseLabel.toLowerCase();
+
+      let group =
+        (parsed.taskId ? taskById.get(parsed.taskId) : undefined) ??
+        (parsed.taskCode ? taskByCode.get(parsed.taskCode) : undefined) ??
+        (!parsed.taskId && !parsed.taskCode ? taskByLabel.get(labelKey) : undefined);
+
+      if (!group) {
+        group = { kind: "task_group", items: [] };
+        entries.push(group);
+      }
+
+      group.items.push(parsed);
+      if (parsed.taskId) taskById.set(parsed.taskId, group);
+      if (parsed.taskCode) taskByCode.set(parsed.taskCode, group);
+      if (!parsed.taskId && !parsed.taskCode) taskByLabel.set(labelKey, group);
       continue;
     }
 
-    const parsed = parseTaskOutboxRow(row);
-    const labelKey = parsed.baseLabel.toLowerCase();
-
-    let group =
-      (parsed.taskId ? taskById.get(parsed.taskId) : undefined) ??
-      (parsed.taskCode ? taskByCode.get(parsed.taskCode) : undefined) ??
-      (!parsed.taskId && !parsed.taskCode ? taskByLabel.get(labelKey) : undefined);
-
-    if (!group) {
-      group = { kind: "task_group", items: [] };
-      entries.push(group);
+    const title = compactWaTitle(row.module, row.title);
+    const key = `${row.module}|${title.toLowerCase()}|${row.link}`;
+    const existingIdx = itemByKey.get(key);
+    if (existingIdx !== undefined) {
+      const current = entries[existingIdx];
+      if (current.kind === "single") {
+        entries[existingIdx] = {
+          kind: "item_group",
+          module: row.module,
+          title,
+          link: row.link,
+          rows: [current.row, row],
+        };
+      } else if (current.kind === "item_group") {
+        current.rows.push(row);
+      }
+      continue;
     }
 
-    group.items.push(parsed);
-    if (parsed.taskId) taskById.set(parsed.taskId, group);
-    if (parsed.taskCode) taskByCode.set(parsed.taskCode, group);
-    if (!parsed.taskId && !parsed.taskCode) taskByLabel.set(labelKey, group);
+    itemByKey.set(key, entries.length);
+    entries.push({ kind: "single", row });
   }
 
   return entries;
 }
 
-function formatPeopleSublines(
-  label: "Tambah PIC" | "Tambah support",
-  items: ParsedTaskRow[],
-  primaryActor: string,
-): string[] {
+function formatPeopleSublines(label: "Tambah PIC" | "Tambah support", items: ParsedTaskRow[]): string[] {
   if (!items.length) return [];
 
-  // Kelompokkan per pelaku (umumnya hanya 1 pelaku -> 1 baris gabungan dipisah koma).
-  const order: string[] = [];
-  const byActor = new Map<string, { names: string[]; hasUnnamed: boolean }>();
-
+  const names: string[] = [];
   for (const it of items) {
-    const actor = it.row.actor_name?.trim() ?? "";
-    let bucket = byActor.get(actor);
-    if (!bucket) {
-      bucket = { names: [], hasUnnamed: false };
-      byActor.set(actor, bucket);
-      order.push(actor);
-    }
-    if (it.detail) {
-      if (!bucket.names.includes(it.detail)) bucket.names.push(it.detail);
-    } else {
-      bucket.hasUnnamed = true;
-    }
+    if (it.detail && !names.includes(it.detail)) names.push(it.detail);
   }
-
-  return order.map((actor) => {
-    const bucket = byActor.get(actor)!;
-    const text = bucket.names.length ? `${label}: ${bucket.names.join(", ")}` : label;
-    const actorSuffix = actor && actor !== primaryActor ? ` · _${actor}_` : "";
-    return `   - ${text}${actorSuffix}`;
-  });
+  const text = names.length ? `${label}: ${names.join(", ")}` : label;
+  return [`  • ${text}`];
 }
 
-function formatTaskGroup(items: ParsedTaskRow[], idx: number, siteUrl: string): string {
+function formatAmountSuffix(amount: number | null, showAmount: boolean): string {
+  // Perlindungan ganda: nominal rupiah hanya boleh tampil jika kanal mengizinkan (FA & MGT).
+  if (showAmount && typeof amount === "number" && Number.isFinite(amount) && amount > 0) {
+    return ` (Rp ${formatNumber(Math.round(amount))})`;
+  }
+  return "";
+}
+
+function formatTaskGroup(items: ParsedTaskRow[], siteUrl: string): string {
   // Jika hanya ada 1 aktivitas pada tugas ini, gunakan format 1 baris standar yang ringkas.
   if (items.length === 1) {
-    return formatItemLine(items[0].row, idx, false, siteUrl);
+    return formatItemLine(items[0].row, false, siteUrl);
   }
 
   const created = items.find((i) => i.kind === "create");
   const deleted = items.find((i) => i.kind === "delete");
   const primary = created ?? items[0];
-  const primaryActor = primary.row.actor_name?.trim() ?? "";
 
   const headerTitle = created
     ? compactWaTitle("tugas", created.row.title)
     : compactWaTitle("tugas", primary.baseLabel);
 
-  const headParts: string[] = [`${idx}. *[Tugas]* ${headerTitle}`];
-  if (primaryActor) {
-    headParts.push(`· _${primaryActor}_`);
-  }
-
-  const lines: string[] = [headParts.join(" ")];
+  const lines: string[] = [`- [Tugas] ${headerTitle}`];
 
   const picItems = items.filter((i) => i.kind === "add_pic");
   const supportItems = items.filter((i) => i.kind === "add_support");
@@ -351,69 +356,87 @@ function formatTaskGroup(items: ParsedTaskRow[], idx: number, siteUrl: string): 
   const commentItems = items.filter((i) => i.kind === "comment");
   const otherItems = items.filter((i) => i.kind === "other");
 
-  lines.push(...formatPeopleSublines("Tambah PIC", picItems, primaryActor));
-  lines.push(...formatPeopleSublines("Tambah support", supportItems, primaryActor));
+  lines.push(...formatPeopleSublines("Tambah PIC", picItems));
+  lines.push(...formatPeopleSublines("Tambah support", supportItems));
 
   for (const st of statusItems) {
-    const actor = st.row.actor_name?.trim() ?? "";
-    const actorSuffix = actor && actor !== primaryActor ? ` · _${actor}_` : "";
-    lines.push(`   - Status: ${compactIndonesianDates(st.detail)}${actorSuffix}`);
+    lines.push(`  • Status: ${compactIndonesianDates(st.detail)}`);
   }
 
   for (const cm of commentItems) {
-    const actor = cm.row.actor_name?.trim() ?? "";
-    const actorSuffix = actor && actor !== primaryActor ? ` · _${actor}_` : "";
     const note = (cm.row.note ?? "").trim();
     if (note) {
-      lines.push(`   - Komentar: _"${clipWords(compactIndonesianDates(note), WA_NOTE_MAX)}"_${actorSuffix}`);
+      lines.push(`  • Komentar: "${clipWords(compactIndonesianDates(note), WA_NOTE_MAX)}"`);
     } else {
-      lines.push(`   - Komentar baru${actorSuffix}`);
+      lines.push(`  • Komentar baru`);
     }
   }
 
   for (const ot of otherItems) {
     if (ot === primary) continue;
-    const actor = ot.row.actor_name?.trim() ?? "";
-    const actorSuffix = actor && actor !== primaryActor ? ` · _${actor}_` : "";
-    lines.push(`   - ${compactWaTitle("tugas", ot.row.title)}${actorSuffix}`);
+    lines.push(`  • ${compactWaTitle("tugas", ot.row.title)}`);
   }
 
   if (deleted) {
-    const actor = deleted.row.actor_name?.trim() ?? "";
-    const actorSuffix = actor && actor !== primaryActor ? ` · _${actor}_` : "";
-    lines.push(`   - Tugas dihapus${actorSuffix}`);
+    lines.push(`  • Tugas dihapus`);
   }
 
   // Jika tugas sudah dihapus, arahkan ke halaman daftar tugas; selain itu utamakan link langsung #task-.
   const preferredLink = deleted
     ? deleted.row.link
     : (items.find((i) => i.taskId)?.row.link ?? primary.row.link);
-  lines.push(`   🔗 ${fullLink(siteUrl, preferredLink)}`);
+  lines.push(`  🔗 ${fullLink(siteUrl, preferredLink)}`);
 
   return lines.join("\n");
 }
 
-function formatItemLine(row: WaOutboxRow, idx: number, showAmount: boolean, siteUrl: string): string {
+function formatItemGroup(
+  entry: Extract<DigestEntry, { kind: "item_group" }>,
+  showAmount: boolean,
+  siteUrl: string,
+): string {
+  const mod = WA_MODULE_LABEL[entry.module] ?? entry.module;
+  const lines: string[] = [`- [${mod}] ${entry.title}`];
+
+  // Privasi mutlak: modul masukan tidak pernah menampilkan isi catatan.
+  const maxSub = WA_MAX_ITEMS_PER_MESSAGE;
+  const shownRows = entry.rows.slice(0, maxSub);
+  const overflowSub = entry.rows.length - shownRows.length;
+
+  if (entry.module === "masukan") {
+    lines.push(`  • ${entry.rows.length} masukan baru`);
+  } else {
+    for (const r of shownRows) {
+      const amt = formatAmountSuffix(r.amount, showAmount);
+      const rawNote = (r.note ?? "").trim();
+      if (rawNote) {
+        lines.push(`  • ${clipWords(compactIndonesianDates(rawNote), WA_NOTE_MAX)}${amt}`);
+      } else if (amt) {
+        lines.push(`  • Pembaruan${amt}`);
+      } else {
+        lines.push(`  • Pembaruan`);
+      }
+    }
+    if (overflowSub > 0) {
+      lines.push(`  • …dan ${overflowSub} rincian lainnya`);
+    }
+  }
+
+  lines.push(`  🔗 ${fullLink(siteUrl, entry.link)}`);
+  return lines.join("\n");
+}
+
+function formatItemLine(row: WaOutboxRow, showAmount: boolean, siteUrl: string): string {
   const mod = WA_MODULE_LABEL[row.module] ?? row.module;
   const title = compactWaTitle(row.module, row.title);
-  const parts: string[] = [`${idx}. *[${mod}]* ${title}`];
+  const amt = formatAmountSuffix(row.amount, showAmount);
+  const lines = [`- [${mod}] ${title}${amt}`];
 
-  // Perlindungan ganda: nominal rupiah hanya boleh tampil jika kanal mengizinkan (FA & MGT).
-  if (showAmount && typeof row.amount === "number" && Number.isFinite(row.amount) && row.amount > 0) {
-    parts.push(`*(Rp ${formatNumber(Math.round(row.amount))})*`);
-  }
-
-  // Privasi mutlak: modul masukan tidak pernah menampilkan nama pelaku atau isi catatan.
-  if (row.module !== "masukan" && row.actor_name?.trim()) {
-    parts.push(`· _${row.actor_name.trim()}_`);
-  }
-
-  const lines = [parts.join(" ")];
   const rawNote = row.module === "masukan" ? "" : (row.note ?? "").trim();
   if (rawNote) {
-    lines.push(`   ↳ _"${clipWords(compactIndonesianDates(rawNote), WA_NOTE_MAX)}"_`);
+    lines.push(`  ↳ "${clipWords(compactIndonesianDates(rawNote), WA_NOTE_MAX)}"`);
   }
-  lines.push(`   🔗 ${fullLink(siteUrl, row.link)}`);
+  lines.push(`  🔗 ${fullLink(siteUrl, row.link)}`);
   return lines.join("\n");
 }
 
@@ -462,6 +485,42 @@ function mergeDuplicateMentionNotes(rows: WaOutboxRow[]): WaOutboxRow[] {
   return result;
 }
 
+type ActorSection = {
+  key: string;
+  label: string;
+  entries: DigestEntry[];
+};
+
+function groupByActorSections(rows: WaOutboxRow[]): ActorSection[] {
+  const order: string[] = [];
+  const buckets = new Map<string, { label: string; rows: WaOutboxRow[] }>();
+
+  for (const row of rows) {
+    // Privasi mutlak: modul masukan tidak pernah menampilkan nama pelaku.
+    const isAnon = row.module === "masukan";
+    const actor = isAnon ? "" : (row.actor_name?.trim() ?? "");
+    const key = isAnon ? "__anon__" : actor ? actor.toLowerCase() : "__system__";
+    const label = isAnon ? "Masukan Anonim" : actor || "Sistem / Portal";
+
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { label, rows: [] };
+      buckets.set(key, bucket);
+      order.push(key);
+    }
+    bucket.rows.push(row);
+  }
+
+  return order.map((key) => {
+    const b = buckets.get(key)!;
+    return {
+      key,
+      label: b.label,
+      entries: groupActorRows(b.rows),
+    };
+  });
+}
+
 export function formatWaDigestMessage(
   deptName: string,
   rows: WaOutboxRow[],
@@ -471,21 +530,44 @@ export function formatWaDigestMessage(
 ): string {
   const base = cleanSiteUrl(siteUrl);
   const stamp = `${formatDateTime(now.toISOString())} WIB`;
-  const entries = groupOutboxRows(mergeDuplicateMentionNotes(rows));
-  const shown = entries.slice(0, WA_MAX_ITEMS_PER_MESSAGE);
-  const overflow = entries.length - shown.length;
+  const sections = groupByActorSections(mergeDuplicateMentionNotes(rows));
 
-  const header = `🔔 *Update Portal · ${deptName}*\n_${stamp}_`;
-  const body = shown
-    .map((entry, i) =>
-      entry.kind === "task_group"
-        ? formatTaskGroup(entry.items, i + 1, base)
-        : formatItemLine(entry.row, i + 1, showAmount, base),
-    )
+  let remaining = WA_MAX_ITEMS_PER_MESSAGE;
+  let overflow = 0;
+  const shownSections: ActorSection[] = [];
+
+  for (const sec of sections) {
+    if (remaining <= 0) {
+      overflow += sec.entries.length;
+      continue;
+    }
+    const take = sec.entries.slice(0, remaining);
+    overflow += sec.entries.length - take.length;
+    remaining -= take.length;
+    if (take.length > 0) {
+      shownSections.push({ ...sec, entries: take });
+    }
+  }
+
+  const header = `🔔 Update Portal · ${deptName}\n${stamp}`;
+  const body = shownSections
+    .map((sec, i) => {
+      const itemsText = sec.entries
+        .map((entry) =>
+          entry.kind === "task_group"
+            ? formatTaskGroup(entry.items, base)
+            : entry.kind === "item_group"
+              ? formatItemGroup(entry, showAmount, base)
+              : formatItemLine(entry.row, showAmount, base),
+        )
+        .join("\n");
+      return `${i + 1}. ${sec.label}:\n${itemsText}`;
+    })
     .join("\n\n");
+
   const footer =
     overflow > 0
-      ? `\n\n_…dan ${overflow} aktivitas lainnya. Buka ${base} untuk melihat seluruhnya._`
+      ? `\n\n…dan ${overflow} aktivitas lainnya. Buka ${base} untuk melihat seluruhnya.`
       : "";
 
   return `${header}\n\n${body}${footer}`;

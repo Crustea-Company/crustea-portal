@@ -108,10 +108,18 @@ Kata kunci: ATS, log harian, jam kerja, timesheet, catat pekerjaan, ketercapaian
 6. **Pilih banyak**: centang beberapa tugas sekaligus untuk mengubah status, sprint, prioritas, deadline, atau menambah PIC, lalu **Terapkan ke … tugas** (maksimal 500 tugas sekali jalan; tugas yang bukan wewenang Anda dilewati dan dilaporkan).
 7. **Banyak tugas sekaligus lewat Excel**: bagian **Ubah banyak tugas lewat Excel** (lihat *Panduan: Ubah banyak data lewat Excel*).
 
+### Tugas berulang (rutin) & duplikat tugas
+
+1. **Membuat tugas berulang otomatis**: tekan **+ Tambah tugas**, lalu pilih jenis **↻ Berulang (Rutin)**. Pilih frekuensinya (*Tiap hari kerja*, *Mingguan*, *Tiap 2 minggu*, *Bulanan*, *Kuartalan*, atau *Setelah selesai*), pilih hari/tanggal, lalu simpan. Sistem akan menampilkan pratinjau 3 jadwal berikutnya sebelum disimpan.
+2. **Cara kerjanya**: sistem **tidak** membuat 50 kartu sekaligus, melainkan melahirkan **1 kartu tugas baru setiap kali siklusnya tiba** (otomatis setiap pagi pukul 06.00 WIB, langsung masuk ke periode bi-weekly yang sesuai, dengan checklist bawaan dalam kondisi bersih). Dengan begitu riwayat selesai per siklus dan jam log kerja (ATS) tetap rapi.
+3. **Kelola jadwal rutin**: tekan tombol **↻ Tugas Rutin** di kanan atas halaman Tugas untuk melihat daftar jadwal, **Jeda** sementara (mis. saat libur panjang), **Ubah** aturan siklus ke depan, **+ Buat sekarang** bila ingin memunculkan kartu lebih awal, atau **Hapus jadwal** (kartu lama tidak ikut terhapus).
+4. **Filter & penanda**: kartu dari jadwal rutin bertanda **↻** (mis. *↻ Mingguan*). Gunakan filter **Semua | Sekali jalan | ↻ Rutin** untuk memisahkan tugas proyek sekali jalan dari rutinitas harian/mingguan.
+5. **Duplikat tugas (1 klik)**: buka detail tugas mana pun lalu tekan **Duplikat** untuk menyalin isi tugas beserta sub-tugas (checklist bersih) menjadi tugas baru — cocok untuk pekerjaan semi-rutin yang jadwalnya tidak tetap.
+
 ### Mencari dan mengurutkan
 
 - **Cari tugas**: ketik di kotak pencarian; daftar langsung tersaring (judul, kode, output, catatan, nama PIC/support). Huruf besar/kecil diabaikan, semua kata harus ada, kata yang cocok diberi warna.
-- **Filter**: departemen, sprint, PIC (*Saya sebagai PIC* untuk tugas Anda), status, rentang deadline, **Hanya yang terlambat**, **Hanya prioritas**.
+- **Filter**: departemen, sprint/periode, jenis (*Semua / Sekali jalan / Rutin*), PIC (*Saya sebagai PIC* untuk tugas Anda), status, rentang deadline, **Hanya yang terlambat**, **Hanya prioritas**.
 - **Urutkan**: Deadline, Prioritas, Judul A-Z, atau **Terbaru dibuat**; pilih arahnya di sebelahnya.
 - **Tampilan**: Daftar, Grid, Kanban, atau Per PIC.
 - Bawaan halaman memuat sprint berjalan + mendatang; pilih sprint lain di filter **Sprint** bila perlu.
@@ -132,7 +140,7 @@ Kata kunci: ATS, log harian, jam kerja, timesheet, catat pekerjaan, ketercapaian
 - **Tugas tidak terlihat**: periksa filter (terutama **Sprint** dan **Status**), atau pilih *Semua sprint*.
 - **Tidak bisa menambah tugas di departemen lain**: hanya admin/CEO yang bisa; minta head departemen tersebut.
 
-Kata kunci: to-do, todo list, tugas, sprint, kanban, PIC, support, delegasi, pengingat, pending, terlambat, deadline, catatan tugas, komentar, notifikasi, riwayat tugas, program, excel`,
+Kata kunci: to-do, todo list, tugas, tugas rutin, tugas berulang, recurring, duplikat tugas, sprint, periode, kanban, PIC, support, delegasi, pengingat, pending, terlambat, deadline, catatan tugas, komentar, notifikasi, riwayat tugas, program, excel`,
   },
 
   // ---------- Bagian B: pengajuan & persetujuan ----------

@@ -34,13 +34,15 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
   const sort: AssetSort = isAssetSort(rawSort) ? rawSort : kuotaSoon ? "kuota_asc" : "terbaru";
 
   const supabase = await createClient();
-  const [me, { data }] = await Promise.all([
+  const [me, { data }, peopleRes] = await Promise.all([
     getCurrentEmployee(),
     // "*" agar kolom request_id (migrasi 034) dan kolom IoT (migrasi 111) ikut terbaca bila ada.
     fetchAll(() => supabase.from("assets").select("*").order("created_at", { ascending: false })),
+    supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name"),
   ]);
   const today = todayJakarta();
   const assets = (data as unknown as Record<string, unknown>[]).map(toAsset);
+  const people = (peopleRes.data ?? []) as { id: string; full_name: string }[];
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6">
@@ -61,6 +63,7 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
 
       <AssetList
         assets={assets}
+        people={people}
         today={today}
         canManage={canManageAssets(me!)}
         exportedBy={me!.full_name}

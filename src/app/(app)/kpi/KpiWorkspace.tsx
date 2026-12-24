@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import PicGroupCard from "@/components/PicGroupCard";
 import { formatNumber } from "@/lib/format";
+import { groupItemsByPic } from "@/lib/group-by-pic";
 import {
   DEPT_ORDER,
   achievement,
@@ -77,6 +79,7 @@ export default function KpiWorkspace({
   const [query, setQuery] = useState("");
   const [showNewForm, setShowNewForm] = useState(false);
   const [showExcel, setShowExcel] = useState(false);
+  const [groupMode, setGroupMode] = useState<"dept" | "pic">("dept");
   const [expandMode, setExpandMode] = useState<"auto" | "all" | "none">("auto");
   const [expandEpoch, setExpandEpoch] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
@@ -189,6 +192,29 @@ export default function KpiWorkspace({
       };
     }).filter((d) => d.items.length > 0);
   }, [filtered, deptNames, realNowById]);
+
+  const groupedByPic = useMemo(() => {
+    if (groupMode !== "pic") return [];
+    const sorted = [...filtered].sort(
+      (a, b) => a.objective_code.localeCompare(b.objective_code, "id", { numeric: true }) || a.id - b.id,
+    );
+    return groupItemsByPic(sorted, {
+      getPic: (k) =>
+        k.pic_type === "department"
+          ? {
+              key: `dept:${k.dept_code}`,
+              name: `KPI Departemen ${deptNames[k.dept_code] ?? k.dept_code}`,
+              deptCode: k.dept_code,
+            }
+          : {
+              key: k.pic_id,
+              name: k.pic?.full_name ?? null,
+              deptCode: k.dept_code,
+            },
+      unassignedLabel: "Belum ada PIC KPI",
+      sort: "count_desc",
+    });
+  }, [groupMode, filtered, deptNames]);
 
   const hasActiveFilter = Boolean(dept || scope !== "semua" || status !== "semua" || pic || query.trim());
 
@@ -472,30 +498,54 @@ export default function KpiWorkspace({
               </button>
             )}
           </div>
-          {grouped.length > 0 && (
-            <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 text-xs">
               <button
                 type="button"
-                onClick={() => {
-                  setExpandMode("all");
-                  setExpandEpoch((n) => n + 1);
-                }}
-                className="font-medium text-slate-600 hover:text-brand-700"
+                onClick={() => setGroupMode("dept")}
+                aria-pressed={groupMode === "dept"}
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  groupMode === "dept" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
+                }`}
               >
-                Buka semua
+                Per Dept
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setExpandMode("none");
-                  setExpandEpoch((n) => n + 1);
-                }}
-                className="font-medium text-slate-600 hover:text-brand-700"
+                onClick={() => setGroupMode("pic")}
+                aria-pressed={groupMode === "pic"}
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  groupMode === "pic" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
+                }`}
               >
-                Ringkas semua
+                Per PIC
               </button>
             </div>
-          )}
+            {groupMode === "dept" && grouped.length > 0 && (
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpandMode("all");
+                    setExpandEpoch((n) => n + 1);
+                  }}
+                  className="font-medium text-slate-600 hover:text-brand-700"
+                >
+                  Buka semua
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpandMode("none");
+                    setExpandEpoch((n) => n + 1);
+                  }}
+                  className="font-medium text-slate-600 hover:text-brand-700"
+                >
+                  Ringkas semua
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Panel Excel (buka saat diklik) */}
@@ -553,6 +603,45 @@ export default function KpiWorkspace({
               Tampilkan semua KPI
             </button>
           )}
+        </div>
+      ) : groupMode === "pic" ? (
+        <div key={`pic-${dept}-${scope}-${status}-${pic}`} className="anim-page-in flex flex-col gap-3">
+          {groupedByPic.map((g) => {
+            const doneCount = g.items.filter((k) => k.is_done).length;
+            const donePct = pct(doneCount, g.items.length);
+            const avg = calcAvgAchievement(g.items, realNowById);
+            return (
+              <PicGroupCard
+                key={g.key}
+                name={g.name}
+                deptCode={g.deptCode}
+                unassigned={g.isUnassigned}
+                countLabel={`${formatNumber(doneCount)}/${formatNumber(g.items.length)} selesai`}
+                metric={`${donePct}%`}
+                metricSub={avg ? `capaian angka ${avg.pct}%` : undefined}
+              >
+                <ul className="divide-y divide-slate-100">
+                  {g.items.map((k) => (
+                    <KpiItemRow
+                      key={`${k.id}-${quarter.year}-${quarter.quarter}`}
+                      item={k}
+                      isMine={isMyKpi(me, k)}
+                      canEdit={canEditKpi(me, k)}
+                      deptName={deptNames[k.dept_code] ?? k.dept_code}
+                      manage={formOptions && canManageKpi(me, k.dept_code) ? formOptions : null}
+                      quarter={quarter}
+                      today={today}
+                      real={realNowById[k.id] ?? null}
+                      history={historyById[k.id] ?? []}
+                      activity={activityById?.[k.id]}
+                      employeeId={me.id}
+                      attachments={attachmentsByKpiId?.[k.id] ?? []}
+                    />
+                  ))}
+                </ul>
+              </PicGroupCard>
+            );
+          })}
         </div>
       ) : (
         <div key={`list-${dept}-${scope}-${status}-${pic}`} className="anim-page-in flex flex-col gap-5">

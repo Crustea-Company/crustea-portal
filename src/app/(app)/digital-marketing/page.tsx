@@ -92,7 +92,10 @@ export default async function DigitalMarketingPage({ searchParams }: { searchPar
           q: str("q"),
           kind: str("jenis"),
           itemId: str("item"),
-          view: str("tampil") === "kanban" || str("tampil") === "kalender" ? (str("tampil") as "kanban" | "kalender") : "daftar",
+          view:
+            str("tampil") === "kanban" || str("tampil") === "kalender" || str("tampil") === "pic"
+              ? (str("tampil") as "kanban" | "kalender" | "pic")
+              : "daftar",
         }}
       />
     </main>

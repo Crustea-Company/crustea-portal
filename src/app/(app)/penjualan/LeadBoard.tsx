@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState } from "react";
+import PicGroupCard from "@/components/PicGroupCard";
 import SalesPaymentPanel from "@/components/sales/SalesPaymentPanel";
 import { formatDate, formatNumber } from "@/lib/format";
+import { groupItemsByPic } from "@/lib/group-by-pic";
 import { normalizeText, searchTerms } from "@/lib/search";
 import {
   LEAD_SOURCES,
@@ -39,7 +41,7 @@ import { StagePanel } from "./[id]/StagePanel";
 
 const rp = (n: number) => `Rp${formatNumber(Math.round(n))}`;
 
-type ViewMode = "table" | "cards";
+type ViewMode = "table" | "cards" | "pic";
 const VIEW_KEY = "crustea_sales_view";
 
 const SORTS = {
@@ -391,7 +393,7 @@ export default function LeadBoard({
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(VIEW_KEY);
-      if (saved === "table" || saved === "cards") setView(saved);
+      if (saved === "table" || saved === "cards" || saved === "pic") setView(saved);
       else if (window.innerWidth < 768) setView("cards");
     } catch {
       // Abaikan.
@@ -572,6 +574,28 @@ export default function LeadBoard({
   );
   const filtered = Boolean(q.trim() || stage || tech || pic || mine || payFilter);
   const currentTabMeta = SALES_WORKBENCH_TABS.find((t) => t.key === tab)!;
+
+  const groupedByPic = useMemo(() => {
+    if (view !== "pic") return [];
+    return groupItemsByPic(list, {
+      getPic: (l) => ({
+        key: l.sales_id,
+        name: l.sales?.full_name ?? null,
+      }),
+      unassignedLabel: "Belum ada PIC Sales",
+      sort: (a, b) => {
+        const sumA = a.items.reduce(
+          (s, l) => s + (tab === "tagihan" ? computeLeadPaymentProgress(l, paymentsByLead[l.id] ?? []).remainingAmount : l.value),
+          0,
+        );
+        const sumB = b.items.reduce(
+          (s, l) => s + (tab === "tagihan" ? computeLeadPaymentProgress(l, paymentsByLead[l.id] ?? []).remainingAmount : l.value),
+          0,
+        );
+        return sumB - sumA || b.items.length - a.items.length;
+      },
+    });
+  }, [view, list, tab, paymentsByLead]);
 
   const totals = useMemo(() => {
     let units = 0;
@@ -826,6 +850,16 @@ export default function LeadBoard({
               >
                 Kartu
               </button>
+              <button
+                type="button"
+                onClick={() => chooseView("pic")}
+                aria-pressed={view === "pic"}
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  view === "pic" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                Per PIC
+              </button>
             </div>
 
             <button
@@ -878,7 +912,7 @@ export default function LeadBoard({
         <p>
           <span className="font-semibold text-slate-900">{formatNumber(list.length)} lead</span> ·{" "}
           {formatNumber(totals.units)} unit
-          {view === "cards" && (
+          {(view === "cards" || view === "pic") && (
             <>
               {" · nilai "}
               <span className="font-bold tabular-nums text-brand-800">{rp(totals.value)}</span>
@@ -906,6 +940,110 @@ export default function LeadBoard({
           {q.trim()
             ? `Tidak ada penjualan yang cocok dengan "${q.trim()}" di tab ${currentTabMeta.label}.`
             : `Tidak ada data penjualan di tab ${currentTabMeta.label}.`}
+        </div>
+      ) : view === "pic" ? (
+        <div key={`${tab}-pic`} className="anim-page-in flex flex-col gap-3">
+          {groupedByPic.map((g) => {
+            const gUnits = g.items.reduce((s, l) => s + l.units, 0);
+            const gValue = g.items.reduce((s, l) => s + l.value, 0);
+            const gRemaining = g.items.reduce(
+              (s, l) => s + (l.stage === "lost" ? 0 : computeLeadPaymentProgress(l, paymentsByLead[l.id] ?? []).remainingAmount),
+              0,
+            );
+            return (
+              <PicGroupCard
+                key={g.key}
+                name={g.name}
+                unassigned={g.isUnassigned}
+                countLabel={`${formatNumber(g.items.length)} lead · ${formatNumber(gUnits)} unit`}
+                metric={tab === "tagihan" ? rp(gRemaining) : rp(gValue)}
+                metricSub={
+                  tab === "tagihan"
+                    ? `sisa tagihan · total ${rp(gValue)}`
+                    : gRemaining > 0 && gRemaining !== gValue
+                      ? `sisa ${rp(gRemaining)}`
+                      : undefined
+                }
+              >
+                <ul className="divide-y divide-slate-100">
+                  {g.items.map((l) => {
+                    const pays = paymentsByLead[l.id] ?? [];
+                    const open = expanded.has(l.id);
+                    const prog = computeLeadPaymentProgress(l, pays);
+                    return (
+                      <li key={l.id} className={`px-4 py-3 transition-colors ${flashId === l.id ? "anim-flash" : ""}`}>
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          aria-expanded={open}
+                          onClick={() => toggleRow(l.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              toggleRow(l.id);
+                            }
+                          }}
+                          className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm"
+                        >
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <span
+                              className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border font-mono text-[11px] leading-none ${
+                                open
+                                  ? "border-brand-600 bg-brand-50 text-brand-800"
+                                  : "border-slate-300 bg-slate-50 text-slate-500"
+                              }`}
+                              aria-hidden
+                            >
+                              {open ? "−" : "+"}
+                            </span>
+                            <span className="font-mono text-xs font-semibold text-brand-800">{l.number}</span>
+                            <span className="truncate font-semibold text-slate-900">{l.customer}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${STAGE_STYLE[l.stage]}`}>
+                              {STAGE_LABEL[l.stage]}
+                            </span>
+                            <PaymentStatusBadge lead={l} payments={pays} />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3" onClick={(e) => e.stopPropagation()}>
+                            <div className="text-right">
+                              <span className="font-bold tabular-nums text-slate-900">
+                                {tab === "tagihan" ? rp(prog.remainingAmount) : rp(l.value)}
+                              </span>
+                              <span className="ml-1.5 text-xs text-slate-500">({formatNumber(l.units)} unit)</span>
+                            </div>
+                            {renderQuickActions(l, pays)}
+                            <Link
+                              href={`/penjualan/${l.id}`}
+                              className="text-xs font-medium text-slate-500 hover:text-brand-800 hover:underline"
+                            >
+                              Detail →
+                            </Link>
+                          </div>
+                        </div>
+                        {open && (
+                          <div className="mt-3 border-t border-slate-100 pt-3">
+                            <ExpandedLeadBody
+                              lead={l}
+                              payments={pays}
+                              names={names}
+                              today={today}
+                              meId={meId}
+                              manager={manager}
+                              canRecordPayment={canRecordPayment}
+                              canMarkPaid={canMarkPaid}
+                              isTechOps={isTechOps}
+                              canUploadAnyDoc={canUploadAnyDoc}
+                              onCollapse={() => toggleRow(l.id)}
+                              onFeedback={(ok, text) => notify(ok, text, l.id)}
+                            />
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </PicGroupCard>
+            );
+          })}
         </div>
       ) : view === "cards" ? (
         <ul key={`${tab}-cards`} className="anim-page-in grid grid-cols-1 gap-3 lg:grid-cols-2">

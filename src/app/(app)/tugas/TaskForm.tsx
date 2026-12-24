@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import DraftBanner from "@/components/DraftBanner";
 import { useFormDraft } from "@/lib/use-form-draft";
 import type { Employee } from "@/lib/auth";
@@ -19,8 +19,20 @@ import {
   workstreamKey,
   type TaskWorkstream,
 } from "@/lib/task-workstreams";
+import { newChecklistItemId, type TaskChecklistItem } from "@/lib/task-checklist";
+import {
+  FREQUENCY_LABEL,
+  RECURRENCE_FREQUENCIES,
+  SHIFT_HOLIDAY_LABEL,
+  WEEKDAY_OPTIONS,
+  isoWeekday,
+  previewOccurrences,
+  type HolidayShift,
+  type RecurrenceFrequency,
+  type TaskRecurrence,
+} from "@/lib/task-recurrence";
 import { groupKpiChoices, kpiChoiceLabel, type KpiChoice } from "@/lib/kpi-choices";
-import { createTask, updateTask, type TaskInput } from "./actions";
+import { createTask, saveTaskRecurrence, updateTask, type TaskInput } from "./actions";
 import PeoplePicker from "./PeoplePicker";
 
 const inputClass =
@@ -36,6 +48,9 @@ export default function TaskForm({
   programs = [],
   kpis = [],
   workstreams = [],
+  holidays = [],
+  today,
+  recurrenceMigrationReady = false,
   defaultSprintId,
   defaultDeptCode,
   defaultStatus,
@@ -43,6 +58,7 @@ export default function TaskForm({
   defaultProgramId,
   onClose,
   onSaved,
+  onRecurrenceSaved,
 }: {
   task: Task | null; // null = tugas baru
   me: Pick<Employee, "id" | "app_role" | "dept_code">;
@@ -52,6 +68,9 @@ export default function TaskForm({
   programs?: { id: string; name: string }[]; // program berjalan (Program & Prioritas)
   kpis?: KpiChoice[];
   workstreams?: TaskWorkstream[];
+  holidays?: string[];
+  today?: string;
+  recurrenceMigrationReady?: boolean;
   defaultSprintId: number | null;
   defaultDeptCode?: string;
   defaultStatus?: TaskStatus;
@@ -59,6 +78,7 @@ export default function TaskForm({
   defaultProgramId?: string | null;
   onClose: () => void;
   onSaved: (task: Task, isNew: boolean) => void;
+  onRecurrenceSaved?: (recurrence: TaskRecurrence, spawnedTask?: Task) => void;
 }) {
   const people = (role: "pic" | "support") =>
     task ? task.task_people.filter((p) => p.role === role).map((p) => p.employee_id) : [];
@@ -90,6 +110,48 @@ export default function TaskForm({
   const [pickerFor, setPickerFor] = useState<"pic" | "support" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const todayIso = today ?? new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const [mode, setMode] = useState<"one_off" | "recurring">("one_off");
+  const [recFreq, setRecFreq] = useState<RecurrenceFrequency>("weekly");
+  const [recInterval, setRecInterval] = useState(14);
+  const [recWeekdays, setRecWeekdays] = useState<number[]>(() => [isoWeekday(todayIso)]);
+  const [recDayOfMonth, setRecDayOfMonth] = useState<number>(() => Number(todayIso.slice(8, 10)) || 1);
+  const [recMonthEnd, setRecMonthEnd] = useState(false);
+  const [recDuration, setRecDuration] = useState(0);
+  const [recShift, setRecShift] = useState<HolidayShift>("next_workday");
+  const [recSkipOpen, setRecSkipOpen] = useState(true);
+  const [recStartOn, setRecStartOn] = useState(todayIso);
+  const [recEndOn, setRecEndOn] = useState("");
+  const [recSpawnNow, setRecSpawnNow] = useState(true);
+  const [recChecklistText, setRecChecklistText] = useState("");
+
+  const holidaySet = useMemo(() => new Set(holidays), [holidays]);
+  const recPreview = useMemo(() => {
+    if (mode !== "recurring" || recFreq === "after_completion") return [];
+    const anchor = recStartOn && recStartOn > todayIso ? recStartOn : todayIso;
+    return previewOccurrences(
+      {
+        frequency: recFreq,
+        interval_value: recInterval,
+        weekdays: recWeekdays,
+        day_of_month: recMonthEnd ? null : recDayOfMonth,
+        is_month_end: recMonthEnd,
+        duration_days: recDuration,
+        shift_holiday: recShift,
+        start_on: recStartOn || todayIso,
+        end_on: recEndOn || null,
+      },
+      anchor,
+      holidaySet,
+      3,
+    );
+  }, [mode, recFreq, recInterval, recWeekdays, recDayOfMonth, recMonthEnd, recDuration, recShift, recStartOn, recEndOn, todayIso, holidaySet]);
+
+  const toggleRecWeekday = (iso: number) =>
+    setRecWeekdays((cur) =>
+      cur.includes(iso) ? cur.filter((x) => x !== iso) : [...cur, iso].sort((a, b) => a - b),
+    );
 
   const initialNewInput = (): TaskInput => ({
     dept_code: me.dept_code ?? departments[0]?.code ?? "",
@@ -151,6 +213,53 @@ export default function TaskForm({
     e.preventDefault();
     setError(null);
     startTransition(async () => {
+      if (!task && mode === "recurring") {
+        const checklist: TaskChecklistItem[] = recChecklistText
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .slice(0, 50)
+          .map((text) => ({ id: newChecklistItemId(), text, done: false, done_at: null }));
+        const res = await saveTaskRecurrence(
+          null,
+          {
+            dept_code: input.dept_code,
+            title: input.title,
+            workstream: input.workstream,
+            output: input.output,
+            is_priority: input.is_priority,
+            program_id: input.program_id,
+            kpi_item_id: input.kpi_item_id ?? null,
+            notes: input.notes,
+            checklist,
+            pic_ids: input.pics,
+            support_ids: input.supports,
+            frequency: recFreq,
+            interval_value: recInterval,
+            weekdays: recWeekdays,
+            day_of_month: recMonthEnd ? null : recDayOfMonth,
+            is_month_end: recMonthEnd,
+            duration_days: recDuration,
+            shift_holiday: recShift,
+            skip_if_open: recSkipOpen,
+            start_on: recStartOn || todayIso,
+            end_on: recEndOn,
+            is_active: true,
+          },
+          { spawnNow: recSpawnNow },
+        );
+        if (!res.ok) return setError(res.message);
+        draft.clear();
+        if (onRecurrenceSaved) {
+          onRecurrenceSaved(res.recurrence, res.spawnedTask);
+        } else if (res.spawnedTask) {
+          onSaved(res.spawnedTask, true);
+        } else {
+          onClose();
+        }
+        return;
+      }
+
       const res = task ? await updateTask(task.id, input) : await createTask(input);
       if (!res.ok) return setError(res.message);
       if (!task) draft.clear();
@@ -210,6 +319,34 @@ export default function TaskForm({
             savedAt={draft.restoredAt}
             onDiscard={() => draft.discard(() => setInput(initialNewInput()))}
           />
+
+          {/* Pilihan jenis tugas: Sekali jalan vs Berulang (Rutin) */}
+          {!task && recurrenceMigrationReady && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+              <span className="text-xs font-semibold text-slate-700">Jenis tugas</span>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setMode("one_off")}
+                  className={`rounded-md px-3 py-1 font-semibold transition-colors ${
+                    mode === "one_off" ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  Sekali jalan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode("recurring")}
+                  className={`rounded-md px-3 py-1 font-semibold transition-colors ${
+                    mode === "recurring" ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  ↻ Berulang (Rutin)
+                </button>
+              </div>
+            </div>
+          )}
+
           <label className="flex flex-col gap-1 font-medium text-slate-700">
             Judul tugas
             <textarea
@@ -237,53 +374,72 @@ export default function TaskForm({
                 ))}
               </select>
             </label>
-            <label className="flex flex-col gap-1 font-medium text-slate-700">
-              Status
-              <select
-                value={input.status}
-                onChange={(e) => set("status", e.target.value as TaskInput["status"])}
-                className={inputClass}
-              >
-                {STATUS_ORDER.map((s) => (
-                  <option key={s} value={s}>
-                    {STATUS_LABEL[s]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 font-medium text-slate-700">
-              Tanggal mulai
-              <input
-                type="date"
-                value={input.start_date}
-                onChange={(e) => set("start_date", e.target.value)}
-                className={inputClass}
-              />
-            </label>
-            <label className="flex flex-col gap-1 font-medium text-slate-700">
-              Deadline
-              <input
-                type="date"
-                value={input.deadline}
-                onChange={(e) => set("deadline", e.target.value)}
-                className={inputClass}
-              />
-            </label>
-            <label className="flex flex-col gap-1 font-medium text-slate-700">
-              Periode
-              <select
-                value={input.sprint_id ?? ""}
-                onChange={(e) => set("sprint_id", e.target.value ? Number(e.target.value) : null)}
-                className={inputClass}
-              >
-                <option value="">Tanpa periode</option>
-                {sprints.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({formatDate(s.start_date)} - {formatDate(s.end_date)})
-                  </option>
-                ))}
-              </select>
-            </label>
+            {mode === "one_off" || task ? (
+              <>
+                <label className="flex flex-col gap-1 font-medium text-slate-700">
+                  Status
+                  <select
+                    value={input.status}
+                    onChange={(e) => set("status", e.target.value as TaskInput["status"])}
+                    className={inputClass}
+                  >
+                    {STATUS_ORDER.map((s) => (
+                      <option key={s} value={s}>
+                        {STATUS_LABEL[s]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 font-medium text-slate-700">
+                  Tanggal mulai
+                  <input
+                    type="date"
+                    value={input.start_date}
+                    onChange={(e) => set("start_date", e.target.value)}
+                    className={inputClass}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 font-medium text-slate-700">
+                  Deadline
+                  <input
+                    type="date"
+                    value={input.deadline}
+                    onChange={(e) => set("deadline", e.target.value)}
+                    className={inputClass}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 font-medium text-slate-700">
+                  Periode
+                  <select
+                    value={input.sprint_id ?? ""}
+                    onChange={(e) => set("sprint_id", e.target.value ? Number(e.target.value) : null)}
+                    className={inputClass}
+                  >
+                    <option value="">Tanpa periode</option>
+                    {sprints.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({formatDate(s.start_date)} - {formatDate(s.end_date)})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : (
+              <label className="flex flex-col gap-1 font-medium text-slate-700">
+                Frekuensi pengulangan
+                <select
+                  value={recFreq}
+                  onChange={(e) => setRecFreq(e.target.value as RecurrenceFrequency)}
+                  className={inputClass}
+                >
+                  {RECURRENCE_FREQUENCIES.map((f) => (
+                    <option key={f} value={f}>
+                      {FREQUENCY_LABEL[f]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {(programs.length > 0 || input.program_id) && (
               <label className="flex flex-col gap-1 font-medium text-slate-700">
                 Program
@@ -314,6 +470,178 @@ export default function TaskForm({
               Prioritas
             </label>
           </div>
+
+          {/* Pengaturan jadwal rutin (khusus mode Berulang pada tugas baru) */}
+          {!task && mode === "recurring" && (
+            <div className="anim-page-in flex flex-col gap-3 rounded-xl border border-brand-300 bg-brand-50/50 p-3.5 text-xs">
+              <p className="font-bold text-brand-900">Aturan Pengulangan Otomatis</p>
+
+              {recFreq === "daily_workday" && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-amber-900">
+                  Tip: untuk cek harian ringan, Anda juga bisa membuat 1 tugas <strong>Mingguan</strong> dengan 5 sub-tugas
+                  (Senin–Jumat) agar papan tetap ringkas.
+                </p>
+              )}
+
+              {(recFreq === "weekly" || recFreq === "biweekly") && (
+                <div className="flex flex-col gap-1">
+                  <span className="font-semibold text-slate-700">Pilih hari</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WEEKDAY_OPTIONS.map((w) => {
+                      const active = recWeekdays.includes(w.iso);
+                      return (
+                        <button
+                          key={w.iso}
+                          type="button"
+                          onClick={() => toggleRecWeekday(w.iso)}
+                          className={`rounded-lg border px-2.5 py-1 font-semibold ${
+                            active
+                              ? "border-brand-700 bg-brand-700 text-white"
+                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                          }`}
+                        >
+                          {w.short}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {(recFreq === "monthly" || recFreq === "quarterly") && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-2 font-semibold text-slate-700">
+                    Tanggal
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      disabled={recMonthEnd}
+                      value={recDayOfMonth}
+                      onChange={(e) => setRecDayOfMonth(Math.max(1, Math.min(31, Number(e.target.value) || 1)))}
+                      className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm disabled:bg-slate-100"
+                    />
+                  </label>
+                  <label className="flex items-center gap-1.5 font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={recMonthEnd}
+                      onChange={(e) => setRecMonthEnd(e.target.checked)}
+                      className="h-4 w-4 accent-brand-700"
+                    />
+                    Selalu di akhir bulan
+                  </label>
+                </div>
+              )}
+
+              {recFreq === "after_completion" && (
+                <label className="flex flex-wrap items-center gap-2 font-semibold text-slate-700">
+                  Buat siklus baru setelah
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={recInterval}
+                    onChange={(e) => setRecInterval(Math.max(1, Math.min(365, Number(e.target.value) || 1)))}
+                    className="w-20 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm"
+                  />
+                  hari sejak tugas sebelumnya selesai.
+                </label>
+              )}
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <label className="flex flex-col gap-1 font-semibold text-slate-700">
+                  Mulai berlaku
+                  <input
+                    type="date"
+                    value={recStartOn}
+                    onChange={(e) => setRecStartOn(e.target.value)}
+                    className={inputClass}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 font-semibold text-slate-700">
+                  Berhenti pada <span className="font-normal text-slate-500">(opsional)</span>
+                  <input
+                    type="date"
+                    value={recEndOn}
+                    onChange={(e) => setRecEndOn(e.target.value)}
+                    className={inputClass}
+                  />
+                </label>
+                <label className="flex flex-col gap-1 font-semibold text-slate-700">
+                  Lama pengerjaan (hari)
+                  <input
+                    type="number"
+                    min={0}
+                    max={90}
+                    value={recDuration}
+                    onChange={(e) => setRecDuration(Math.max(0, Math.min(90, Number(e.target.value) || 0)))}
+                    className={inputClass}
+                  />
+                </label>
+              </div>
+
+              <label className="flex flex-col gap-1 font-semibold text-slate-700">
+                Jika jatuh di akhir pekan / hari libur
+                <select
+                  value={recShift}
+                  onChange={(e) => setRecShift(e.target.value as HolidayShift)}
+                  className={inputClass}
+                >
+                  {(Object.keys(SHIFT_HOLIDAY_LABEL) as HolidayShift[]).map((k) => (
+                    <option key={k} value={k}>
+                      {SHIFT_HOLIDAY_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1 font-semibold text-slate-700">
+                Sub-tugas / Checklist bawaan <span className="font-normal text-slate-500">(1 baris = 1 item, opsional)</span>
+                <textarea
+                  rows={2}
+                  value={recChecklistText}
+                  onChange={(e) => setRecChecklistText(e.target.value)}
+                  placeholder={"Cek dashboard perangkat\nCatat temuan di log kerja"}
+                  className={inputClass}
+                />
+              </label>
+
+              <div className="flex flex-col gap-1.5 rounded-lg border border-brand-200 bg-white p-2.5 text-slate-700">
+                {recFreq !== "after_completion" && (
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      checked={recSkipOpen}
+                      onChange={(e) => setRecSkipOpen(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 accent-brand-700"
+                    />
+                    <span>Jangan buat siklus baru jika tugas sebelumnya belum selesai</span>
+                  </label>
+                )}
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={recSpawnNow}
+                    onChange={(e) => setRecSpawnNow(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 accent-brand-700"
+                  />
+                  <span>Langsung buat kartu untuk siklus terdekat sekarang (otomatis masuk periode bi-weekly yang sesuai)</span>
+                </label>
+                {recPreview.length > 0 && (
+                  <p className="border-t border-slate-100 pt-1.5 text-slate-600">
+                    <span className="font-semibold text-brand-900">Pratinjau 3 jadwal berikutnya: </span>
+                    {recPreview.map((d, i) => (
+                      <span key={d}>
+                        {i > 0 && " · "}
+                        <strong className="text-slate-800">{formatDate(d)}</strong>
+                      </span>
+                    ))}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
 
           {(kpis.length > 0 || input.kpi_item_id != null) && (
             <div className="rounded-xl border border-brand-300 bg-brand-50/70 p-3">
@@ -454,7 +782,13 @@ export default function TaskForm({
               disabled={pending}
               className="flex-1 rounded-lg bg-brand-700 px-4 py-2.5 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
             >
-              {pending ? "Menyimpan..." : task ? "Simpan perubahan" : "Tambah tugas"}
+              {pending
+                ? "Menyimpan..."
+                : task
+                  ? "Simpan perubahan"
+                  : mode === "recurring"
+                    ? "Simpan tugas rutin"
+                    : "Tambah tugas"}
             </button>
             <button
               type="button"

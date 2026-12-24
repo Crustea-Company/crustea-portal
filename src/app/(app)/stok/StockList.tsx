@@ -263,8 +263,8 @@ export default function StockList({
                 className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-brand-600"
               >
                 <option value="">Semua jenis</option>
-                <option value="product">Produk jual</option>
                 <option value="component">Komponen</option>
+                <option value="product">Produk jual</option>
               </select>
             </label>
 

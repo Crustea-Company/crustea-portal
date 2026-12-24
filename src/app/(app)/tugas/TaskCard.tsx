@@ -109,6 +109,9 @@ export default function TaskCard({
           />
         )}
         {task.code && <span className="font-mono text-slate-500"><Highlight text={task.code} terms={highlight} /></span>}
+        {task.recurrence_id && (
+          <span className="rounded bg-brand-50 px-1.5 py-0.5 font-semibold text-brand-800">↻ Rutin</span>
+        )}
         {task.is_priority && (
           <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800">Prioritas</span>
         )}

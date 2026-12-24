@@ -6,6 +6,7 @@ import { todayJakarta } from "@/lib/format";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { TASK_SELECT, type EmployeeLite, type Sprint, type Task, type TaskNote } from "@/lib/tasks";
 import type { TaskWorkstream } from "@/lib/task-workstreams";
+import type { TaskRecurrence } from "@/lib/task-recurrence";
 import type { KpiChoice } from "@/lib/kpi-choices";
 import type { TaskWorkLog } from "@/lib/task-logs";
 import { groupAttachmentsByRecord, loadModuleAttachments } from "@/lib/module-attachments-server";
@@ -46,38 +47,56 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
 
   // Semua query dijalankan bersamaan (Promise.all).
   // work_logs tunduk pada RLS: staf melihat log miliknya, head melihat departemennya, admin/CEO semua.
-  const [tasksRes, employeesRes, departmentsRes, sprintsRes, notesRes, remindersRes, programsRes, kpisRes, workLogsRes, workstreamsRes] =
-    await Promise.all([
-      fetchAll<Task>(tasksQuery),
-      supabase.from("employees").select("id, full_name, dept_code, is_active").order("full_name"),
-      supabase.from("departments").select("code, name").order("code"),
-      supabase.from("sprints").select("id, name, start_date, end_date").order("id"),
-      fetchAll<TaskNote>(() =>
-        supabase
-          .from("task_notes")
-          .select("id, task_id, author_id, body, created_at, updated_at")
-          .order("created_at")
-          .order("id"),
-      ),
-      supabase.from("task_reminders").select("task_id, remind_at"),
-      supabase.from("programs").select("id, name").in("status", ["planned", "active", "on_hold"]).order("name"),
-      supabase.from("kpi_items").select("id, dept_code, objective_code, objective, item").order("dept_code").order("objective_code"),
-      fetchAll<TaskWorkLog>(() =>
-        supabase
-          .from("work_logs")
-          .select("id, task_id, employee_id, log_date, activity, minutes, proof, is_correction")
-          .not("task_id", "is", null)
-          .order("log_date", { ascending: false })
-          .order("created_at", { ascending: false })
-          .order("id"),
-      ),
+  const [
+    tasksRes,
+    employeesRes,
+    departmentsRes,
+    sprintsRes,
+    notesRes,
+    remindersRes,
+    programsRes,
+    kpisRes,
+    workLogsRes,
+    workstreamsRes,
+    recurrencesRes,
+    holidaysRes,
+  ] = await Promise.all([
+    fetchAll<Task>(tasksQuery),
+    supabase.from("employees").select("id, full_name, dept_code, is_active").order("full_name"),
+    supabase.from("departments").select("code, name").order("code"),
+    supabase.from("sprints").select("id, name, start_date, end_date").order("id"),
+    fetchAll<TaskNote>(() =>
       supabase
-        .from("task_workstreams")
-        .select("id, dept_code, name, color, description, sort_order, is_active")
-        .order("dept_code")
-        .order("sort_order")
-        .order("name"),
-    ]);
+        .from("task_notes")
+        .select("id, task_id, author_id, body, created_at, updated_at")
+        .order("created_at")
+        .order("id"),
+    ),
+    supabase.from("task_reminders").select("task_id, remind_at"),
+    supabase.from("programs").select("id, name").in("status", ["planned", "active", "on_hold"]).order("name"),
+    supabase.from("kpi_items").select("id, dept_code, objective_code, objective, item").order("dept_code").order("objective_code"),
+    fetchAll<TaskWorkLog>(() =>
+      supabase
+        .from("work_logs")
+        .select("id, task_id, employee_id, log_date, activity, minutes, proof, is_correction")
+        .not("task_id", "is", null)
+        .order("log_date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .order("id"),
+    ),
+    supabase
+      .from("task_workstreams")
+      .select("id, dept_code, name, color, description, sort_order, is_active")
+      .order("dept_code")
+      .order("sort_order")
+      .order("name"),
+    supabase
+      .from("task_recurrences")
+      .select("*")
+      .order("is_active", { ascending: false })
+      .order("created_at", { ascending: false }),
+    supabase.from("holidays").select("date").gte("date", today),
+  ]);
 
   const error =
     tasksRes.error ??
@@ -112,6 +131,7 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
     !param("program") &&
     !param("terlambat") &&
     !param("prioritas") &&
+    !param("jenis") &&
     !param("cari");
   const defaultDept =
     isFreshVisit && me.dept_code && departments.some((d) => d.code === me.dept_code)
@@ -128,6 +148,7 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
     program: param("program"),
     overdue: param("terlambat") === "1",
     priorityOnly: param("prioritas") === "1",
+    kind: param("jenis") === "rutin" ? "recurring" : param("jenis") === "sekali" ? "one_off" : "",
     from: param("dari"),
     to: param("sampai"),
     sort:
@@ -147,6 +168,9 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
 
   const workstreams = workstreamsRes.error ? [] : ((workstreamsRes.data ?? []) as TaskWorkstream[]);
   const workstreamMigrationReady = !workstreamsRes.error;
+  const recurrences = recurrencesRes.error ? [] : ((recurrencesRes.data ?? []) as TaskRecurrence[]);
+  const recurrenceMigrationReady = !recurrencesRes.error;
+  const holidays = holidaysRes.error ? [] : ((holidaysRes.data ?? []) as { date: string }[]).map((h) => h.date);
 
   const workLogs = workLogsRes.error ? [] : workLogsRes.data;
   const workLogAttachments =
@@ -174,6 +198,9 @@ export default async function TugasPage({ searchParams }: { searchParams: Search
       kpis={(kpisRes.data ?? []) as KpiChoice[]}
       workstreams={workstreams}
       workstreamMigrationReady={workstreamMigrationReady}
+      recurrences={recurrences}
+      recurrenceMigrationReady={recurrenceMigrationReady}
+      holidays={holidays}
       scope={scope}
       notes={notesRes.data}
       reminders={remindersRes.data ?? []}

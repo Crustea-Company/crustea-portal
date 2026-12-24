@@ -545,7 +545,6 @@ export default function ReviewBrowser({
     setTab(next);
     setSelected(new Set());
     if (next !== "perlu_cek") setCeoOnly(false);
-    if (next !== "proses_tf") setGroupByPerson(false);
   };
 
   const scopedByKindMonth = useMemo(
@@ -640,8 +639,8 @@ export default function ReviewBrowser({
     [visible],
   );
   const grouped = useMemo(
-    () => (groupByPerson && tab === "proses_tf" ? groupRowsByRequester(visible) : []),
-    [groupByPerson, tab, visible],
+    () => (groupByPerson ? groupRowsByRequester(visible) : []),
+    [groupByPerson, visible],
   );
 
   const payableIds = useMemo(
@@ -965,19 +964,21 @@ export default function ReviewBrowser({
               </button>
             )}
 
-            {tab === "proses_tf" && (
-              <button
-                type="button"
-                onClick={() => setGroupByPerson((v) => !v)}
-                className={`rounded-full border px-3 py-1 font-semibold ${
-                  groupByPerson
-                    ? "border-brand-700 bg-brand-700 text-white"
-                    : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                }`}
-              >
-                {groupByPerson ? "✓ Dikelompokkan per Pemohon" : "Kelompokkan per Pemohon (gabung transfer)"}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setGroupByPerson((v) => !v)}
+              className={`rounded-full border px-3 py-1 font-semibold ${
+                groupByPerson
+                  ? "border-brand-700 bg-brand-700 text-white"
+                  : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              {groupByPerson
+                ? "✓ Kartu per Pemohon (PIC)"
+                : tab === "proses_tf"
+                  ? "Kartu per Pemohon (gabung transfer)"
+                  : "Kartu per Pemohon (PIC)"}
+            </button>
 
             {tab === "semua" && (
               <>
@@ -1085,11 +1086,12 @@ export default function ReviewBrowser({
             ? `Tidak ada pengajuan yang cocok dengan "${query.trim()}" di tab ${currentTabMeta.label}.`
             : `Tidak ada pengajuan di tab ${currentTabMeta.label}.`}
         </div>
-      ) : groupByPerson && tab === "proses_tf" ? (
+      ) : groupByPerson ? (
         <div key={`${tab}-grouped`} className="anim-page-in flex flex-col gap-3">
           {grouped.map((g) => {
             const groupPayableIds = g.rows.filter((r) => canMarkPaidRow(actor, r)).map((r) => r.id);
             const allIn = groupPayableIds.length > 0 && groupPayableIds.every((id) => selected.has(id));
+            const groupTotal = tab === "proses_tf" ? g.totalAmount : g.rows.reduce((sum, r) => sum + r.amount, 0);
             return (
               <div key={g.requesterId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
@@ -1127,8 +1129,10 @@ export default function ReviewBrowser({
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs text-slate-500">{g.rows.length} pengajuan (sisa belum TF)</p>
-                    <p className="text-base font-bold tabular-nums text-brand-800">Rp{formatNumber(g.totalAmount)}</p>
+                    <p className="text-xs text-slate-500">
+                      {g.rows.length} pengajuan{tab === "proses_tf" ? " (sisa belum TF)" : ""}
+                    </p>
+                    <p className="text-base font-bold tabular-nums text-brand-800">Rp{formatNumber(groupTotal)}</p>
                   </div>
                 </div>
                 <ul className="divide-y divide-slate-100">
@@ -1136,7 +1140,7 @@ export default function ReviewBrowser({
                     const s = summaries.get(r.id)!;
                     const open = expanded.has(r.id);
                     const payable = canMarkPaidRow(actor, r);
-                    const rem = remainingAmountOf(r);
+                    const displayAmount = tab === "proses_tf" ? remainingAmountOf(r) : r.amount;
                     return (
                       <li key={r.id} className={`px-4 py-3 transition-colors ${flashId === r.id ? "anim-flash" : ""}`}>
                         <div
@@ -1159,7 +1163,7 @@ export default function ReviewBrowser({
                             <TransferStatusBadge row={r} />
                           </div>
                           <div className="flex items-center gap-3">
-                            <span className="font-bold tabular-nums text-slate-900">Rp{formatNumber(rem)}</span>
+                            <span className="font-bold tabular-nums text-slate-900">Rp{formatNumber(displayAmount)}</span>
                             {renderQuickActions(r)}
                           </div>
                         </div>

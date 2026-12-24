@@ -52,6 +52,7 @@ Pemilik proyek (**Athar**, Head of Corporate Affairs) **bukan programmer**. Kare
 - **Format:** tanggal Indonesia (mis. `26 Okt 2026`), nominal rupiah bulat dengan titik ribuan.
 - **Warna & ikon:** sederhana dan bersih. Warna utama hanya diatur di satu tempat: `--color-brand-*` di `src/app/globals.css` (+ `BRAND_HEX` di `src/lib/brand.ts`). Gunakan kelas `brand-*`, jangan menulis warna teal/biru langsung. Warna logo: `logo-lime`, `logo-leaf`. Logo di `public/brand/crustea-logo.png`; buat ulang ikon dengan `node scripts/generate-icons.mjs`.
 - **Aturan kartu vs tabel:** bila memakai tampilan **kartu**, kartu **wajib bisa diklik** (untuk membuka/expand detail di tempat atau menuju halaman detail). Jika baris data tidak perlu dibuka detailnya, gunakan **tabel biasa yang ringkas dan padat**, bukan kartu statis.
+- **Urutan opsi dropdown:** seluruh dropdown yang tidak punya urutan alami/khusus (seperti alur tahap status, urutan kronologis periode, atau prioritas khusus departemen—misalnya PIC tim BDS di paling atas pada modul lead penjualan) **wajib diurutkan secara alfabetis (A–Z)**, dengan opsi netral (`Semua ...`, `Tanpa ...`, `Otomatis ...`) di posisi paling atas atau paling bawah secara konsisten.
 
 ## Skill & panduan proyek (`.agents/skills/`)
 

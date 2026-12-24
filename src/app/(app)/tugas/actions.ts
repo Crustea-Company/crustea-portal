@@ -22,6 +22,22 @@ import {
 } from "@/lib/task-workstreams";
 import { canManagePeriods } from "@/lib/task-periods";
 import type { Sprint } from "@/lib/tasks";
+import { todayJakarta } from "@/lib/format";
+import { normalizeChecklist } from "@/lib/task-checklist";
+import {
+  RECURRENCE_FREQUENCIES,
+  canDeleteRecurrence,
+  canManageRecurrence,
+  computeFirstOccurrence,
+  computeNextOccurrence,
+  computeTaskDates,
+  isIsoDate,
+  matchSprintForDate,
+  resetChecklistForSpawn,
+  type HolidayShift,
+  type RecurrenceFrequency,
+  type TaskRecurrence,
+} from "@/lib/task-recurrence";
 
 type Fail = { ok: false; message: string; denied?: true };
 // denied = ditolak karena hak akses (dipakai impor Excel untuk menandai "Dilewati", bukan "Gagal").
@@ -33,19 +49,64 @@ const SESSION_ENDED = "Sesi login berakhir. Silakan masuk lagi.";
 export async function updateTaskStatus(
   taskId: string,
   status: TaskStatus,
-): Promise<{ ok: true } | Fail> {
+): Promise<{ ok: true; spawnedTask?: Task; spawnedRecurrence?: TaskRecurrence } | Fail> {
   if (!STATUS_ORDER.includes(status)) return fail("Status tidak dikenal.");
   const me = await getCurrentEmployee();
   if (!me) return fail(SESSION_ENDED);
 
   const supabase = await createClient();
   // Hak ubah diperiksa oleh database (RLS). Kalau tidak berhak, tidak ada baris yang berubah.
-  const { data, error } = await supabase.from("tasks").update({ status }).eq("id", taskId).select("id");
+  const { data, error } = await supabase.from("tasks").update({ status }).eq("id", taskId).select("*");
   if (error) return fail(`Gagal menyimpan: ${error.message}`);
   if (!data || data.length === 0) return fail("Anda tidak berhak mengubah tugas ini.");
 
+  const updatedRow = data[0] as { recurrence_id?: string | null };
+  let spawnedTask: Task | undefined;
+  let spawnedRecurrence: TaskRecurrence | undefined;
+
+  // Jika tugas ini berpola "after_completion" dan baru ditandai Selesai, lahirkan siklus berikutnya otomatis.
+  if (status === "done" && updatedRow.recurrence_id) {
+    const recRes = await supabase
+      .from("task_recurrences")
+      .select("*")
+      .eq("id", updatedRow.recurrence_id)
+      .maybeSingle();
+    const rec = !recRes.error ? (recRes.data as TaskRecurrence | null) : null;
+    if (rec && rec.is_active && rec.frequency === "after_completion") {
+      const today = todayJakarta();
+      const [holRes, sprintsRes] = await Promise.all([
+        supabase.from("holidays").select("date").gte("date", today),
+        supabase.from("sprints").select("id, name, start_date, end_date").order("id"),
+      ]);
+      const holidays = new Set(((holRes.data ?? []) as { date: string }[]).map((h) => h.date));
+      const sprints = (sprintsRes.data ?? []) as Sprint[];
+      const nextOcc = computeNextOccurrence(rec, today, holidays);
+      if (nextOcc) {
+        const dates = computeTaskDates(nextOcc, rec.duration_days, rec.shift_holiday, holidays);
+        const sprintId = matchSprintForDate(sprints, dates.deadline);
+        const spawnRes = await supabase.rpc("spawn_task_from_recurrence", {
+          p_recurrence: rec.id,
+          p_occurrence_date: nextOcc,
+          p_start_date: dates.start_date,
+          p_deadline: dates.deadline,
+          p_sprint_id: sprintId,
+          p_next_run_on: null,
+          p_deactivate: false,
+        });
+        if (!spawnRes.error && spawnRes.data) {
+          const [loadedTask, loadedRec] = await Promise.all([
+            reloadTask(spawnRes.data as string),
+            supabase.from("task_recurrences").select("*").eq("id", rec.id).maybeSingle(),
+          ]);
+          if (loadedTask) spawnedTask = loadedTask;
+          if (!loadedRec.error && loadedRec.data) spawnedRecurrence = loadedRec.data as TaskRecurrence;
+        }
+      }
+    }
+  }
+
   revalidatePath("/tugas");
-  return { ok: true };
+  return { ok: true, spawnedTask, spawnedRecurrence };
 }
 
 // ---------- Sub-tugas (Checklist, migrasi 097) ----------
@@ -595,6 +656,390 @@ export async function deleteTask(taskId: string): Promise<{ ok: true } | Fail> {
   if (!data?.length) return fail("Hanya admin atau head departemen yang boleh menghapus tugas ini.");
   revalidatePath("/tugas");
   return { ok: true };
+}
+
+// ---------- Duplikat tugas (1 klik salin isi + checklist bersih) ----------
+
+export async function duplicateTask(taskId: string): Promise<{ ok: true; task: Task } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+
+  const supabase = await createClient();
+  const [taskRes, activeEmpRes] = await Promise.all([
+    supabase.from("tasks").select(TASK_SELECT).eq("id", taskId).maybeSingle(),
+    supabase.from("employees").select("id").eq("is_active", true),
+  ]);
+  if (taskRes.error) return fail(`Gagal membaca tugas sumber: ${taskRes.error.message}`);
+  const src = taskRes.data as Task | null;
+  if (!src) return fail("Tugas tidak ditemukan.");
+  if (!canCreateInDept(src.dept_code, me)) {
+    return fail("Anda hanya bisa menduplikat tugas di departemen Anda sendiri.", true);
+  }
+
+  const activeSet = new Set(((activeEmpRes.data ?? []) as { id: string }[]).map((e) => e.id));
+  const rawPics = src.task_people
+    .filter((p) => p.role === "pic" && activeSet.has(p.employee_id))
+    .map((p) => p.employee_id);
+  const pics = rawPics.length > 0 ? rawPics : [me.id];
+  const supports = src.task_people
+    .filter((p) => p.role === "support" && activeSet.has(p.employee_id) && !pics.includes(p.employee_id))
+    .map((p) => p.employee_id);
+
+  const cleanChecklist = resetChecklistForSpawn(src.checklist);
+  const suffix = " (Salinan)";
+  const baseTitle = src.title.trim();
+  const nextTitle =
+    baseTitle.length + suffix.length <= 300
+      ? `${baseTitle}${suffix}`
+      : `${baseTitle.slice(0, 300 - suffix.length)}${suffix}`;
+
+  const created = await createTaskCore(me, {
+    dept_code: src.dept_code,
+    title: nextTitle,
+    workstream: src.workstream ?? "",
+    output: src.output ?? "",
+    status: "not_started",
+    start_date: src.start_date ?? "",
+    deadline: src.deadline ?? "",
+    is_priority: src.is_priority,
+    sprint_id: src.sprint_id,
+    program_id: src.program_id ?? null,
+    kpi_item_id: src.kpi_item_id ?? null,
+    notes: src.notes ?? "",
+    pics,
+    supports,
+    checklist: cleanChecklist,
+  });
+  if (!created.ok) return created;
+
+  const loaded = await reloadTask(created.id);
+  revalidatePath("/tugas");
+  if (!loaded) return fail("Salinan tugas dibuat, tetapi gagal dimuat ulang. Muat ulang halaman.");
+  return { ok: true, task: loaded };
+}
+
+// ---------- Jadwal Tugas Berulang / Rutin (migrasi 118) ----------
+
+export type RecurrenceInput = {
+  dept_code: string;
+  title: string;
+  workstream: string;
+  output: string;
+  is_priority: boolean;
+  program_id: string | null;
+  kpi_item_id: number | null;
+  notes: string;
+  checklist: TaskChecklistItem[];
+  pic_ids: string[];
+  support_ids: string[];
+  frequency: RecurrenceFrequency;
+  interval_value: number;
+  weekdays: number[];
+  day_of_month: number | null;
+  is_month_end: boolean;
+  duration_days: number;
+  shift_holiday: HolidayShift;
+  skip_if_open: boolean;
+  start_on: string;
+  end_on: string;
+  is_active?: boolean;
+};
+
+function validateRecurrenceInput(input: RecurrenceInput): string | null {
+  if (!input.title.trim()) return "Judul tugas rutin wajib diisi.";
+  if (input.title.trim().length > 300) return "Judul tugas rutin maksimal 300 karakter.";
+  if (!input.dept_code) return "Departemen wajib dipilih.";
+  if (input.pic_ids.length === 0) return "Pilih minimal satu PIC.";
+  if (!RECURRENCE_FREQUENCIES.includes(input.frequency)) return "Frekuensi pengulangan tidak dikenal.";
+  if (!isIsoDate(input.start_on)) return "Tanggal mulai berlaku wajib diisi.";
+  if (input.end_on && !isIsoDate(input.end_on)) return "Tanggal berhenti tidak valid.";
+  if (input.end_on && input.end_on < input.start_on) {
+    return "Tanggal berhenti tidak boleh sebelum tanggal mulai berlaku.";
+  }
+  if ((input.frequency === "weekly" || input.frequency === "biweekly") && input.weekdays.length === 0) {
+    return "Pilih minimal satu hari dalam seminggu.";
+  }
+  if (input.frequency === "after_completion" && (!Number.isInteger(input.interval_value) || input.interval_value < 1 || input.interval_value > 365)) {
+    return "Jarak pengulangan setelah selesai harus antara 1 sampai 365 hari.";
+  }
+  if ((input.frequency === "monthly" || input.frequency === "quarterly") && !input.is_month_end) {
+    if (!input.day_of_month || input.day_of_month < 1 || input.day_of_month > 31) {
+      return "Pilih tanggal (1–31) atau centang Akhir bulan.";
+    }
+  }
+  if (!Number.isInteger(input.duration_days) || input.duration_days < 0 || input.duration_days > 90) {
+    return "Lama pengerjaan harus antara 0 sampai 90 hari.";
+  }
+  return null;
+}
+
+export async function saveTaskRecurrence(
+  id: string | null,
+  input: RecurrenceInput,
+  options?: { spawnNow?: boolean },
+): Promise<{ ok: true; recurrence: TaskRecurrence; spawnedTask?: Task } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+
+  const problem = validateRecurrenceInput(input);
+  if (problem) return fail(problem);
+  if (!id && !canCreateInDept(input.dept_code, me)) {
+    return fail("Anda hanya bisa membuat jadwal rutin untuk departemen sendiri.", true);
+  }
+
+  const supabase = await createClient();
+  const today = todayJakarta();
+  const [holRes, sprintsRes] = await Promise.all([
+    supabase.from("holidays").select("date").gte("date", input.start_on < today ? input.start_on : today),
+    supabase.from("sprints").select("id, name, start_date, end_date").order("id"),
+  ]);
+  const holidays = new Set(((holRes.data ?? []) as { date: string }[]).map((h) => h.date));
+  const sprints = (sprintsRes.data ?? []) as Sprint[];
+
+  const rule = {
+    frequency: input.frequency,
+    interval_value: input.interval_value,
+    weekdays: input.weekdays,
+    day_of_month: input.is_month_end ? null : input.day_of_month,
+    is_month_end: input.is_month_end,
+    duration_days: input.duration_days,
+    shift_holiday: input.shift_holiday,
+    start_on: input.start_on,
+    end_on: input.end_on || null,
+  };
+
+  const firstRun =
+    input.frequency === "after_completion"
+      ? null
+      : computeFirstOccurrence(rule, today > input.start_on ? today : input.start_on, holidays);
+
+  const cleanChecklist = normalizeChecklist(input.checklist).map((c) => ({
+    id: c.id,
+    text: c.text,
+    done: false,
+    done_at: null,
+  }));
+
+  const payload = {
+    dept_code: input.dept_code,
+    title: input.title.trim(),
+    workstream: input.workstream.trim() || null,
+    output: input.output.trim() || null,
+    is_priority: input.is_priority,
+    program_id: input.program_id,
+    kpi_item_id: input.kpi_item_id,
+    notes: input.notes.trim() || null,
+    checklist: cleanChecklist,
+    pic_ids: input.pic_ids,
+    support_ids: input.support_ids,
+    frequency: input.frequency,
+    interval_value: input.interval_value,
+    weekdays: input.weekdays,
+    day_of_month: input.is_month_end ? null : input.day_of_month,
+    is_month_end: input.is_month_end,
+    duration_days: input.duration_days,
+    shift_holiday: input.shift_holiday,
+    skip_if_open: input.skip_if_open,
+    start_on: input.start_on,
+    end_on: input.end_on || null,
+    next_run_on: firstRun,
+    is_active: input.is_active ?? true,
+  };
+
+  const { data, error } = await supabase.rpc("save_task_recurrence", {
+    p_id: id,
+    p_row: payload,
+  });
+
+  if (error) {
+    if (/Could not find the function.*save_task_recurrence/i.test(error.message)) {
+      return fail("Fitur tugas berulang belum aktif di database. Jalankan migrasi 118 di Supabase terlebih dahulu.");
+    }
+    return rpcFail("Gagal menyimpan jadwal tugas rutin", error);
+  }
+
+  let saved = data as TaskRecurrence;
+  let spawnedTask: Task | undefined;
+
+  if (!id && options?.spawnNow) {
+    const occDate =
+      input.frequency === "after_completion"
+        ? computeFirstOccurrence(rule, today > input.start_on ? today : input.start_on, holidays) ?? input.start_on
+        : firstRun;
+    if (occDate) {
+      const dates = computeTaskDates(occDate, saved.duration_days, saved.shift_holiday, holidays);
+      const sprintId = matchSprintForDate(sprints, dates.deadline);
+      const nextAfter =
+        saved.frequency === "after_completion" ? null : computeNextOccurrence(rule, occDate, holidays);
+      const deactivate = saved.frequency !== "after_completion" && nextAfter === null && Boolean(saved.end_on);
+
+      const spawnRes = await supabase.rpc("spawn_task_from_recurrence", {
+        p_recurrence: saved.id,
+        p_occurrence_date: occDate,
+        p_start_date: dates.start_date,
+        p_deadline: dates.deadline,
+        p_sprint_id: sprintId,
+        p_next_run_on: nextAfter,
+        p_deactivate: deactivate,
+      });
+      if (!spawnRes.error && spawnRes.data) {
+        const [loadedTask, loadedRec] = await Promise.all([
+          reloadTask(spawnRes.data as string),
+          supabase.from("task_recurrences").select("*").eq("id", saved.id).maybeSingle(),
+        ]);
+        if (loadedTask) spawnedTask = loadedTask;
+        if (!loadedRec.error && loadedRec.data) saved = loadedRec.data as TaskRecurrence;
+      }
+    }
+  }
+
+  revalidatePath("/tugas");
+  return { ok: true, recurrence: saved, spawnedTask };
+}
+
+export async function toggleTaskRecurrenceActive(
+  id: string,
+  isActive: boolean,
+): Promise<{ ok: true; recurrence: TaskRecurrence } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+
+  const supabase = await createClient();
+  const curRes = await supabase.from("task_recurrences").select("*").eq("id", id).maybeSingle();
+  if (curRes.error) return fail(`Gagal membaca jadwal rutin: ${curRes.error.message}`);
+  const rec = curRes.data as TaskRecurrence | null;
+  if (!rec) return fail("Jadwal tugas rutin tidak ditemukan.");
+  if (!canManageRecurrence(rec, me)) {
+    return fail("Anda tidak berhak mengubah status jadwal rutin ini.", true);
+  }
+
+  let nextRun = rec.next_run_on;
+  if (isActive && rec.frequency !== "after_completion") {
+    const today = todayJakarta();
+    if (!nextRun || nextRun < today) {
+      const holRes = await supabase.from("holidays").select("date").gte("date", today);
+      const holidays = new Set(((holRes.data ?? []) as { date: string }[]).map((h) => h.date));
+      nextRun = computeFirstOccurrence(rec, today > rec.start_on ? today : rec.start_on, holidays);
+    }
+  }
+
+  const { data, error } = await supabase
+    .from("task_recurrences")
+    .update({ is_active: isActive, next_run_on: nextRun, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select("*")
+    .single();
+  if (error) return fail(`Gagal memperbarui jadwal rutin: ${error.message}`);
+
+  revalidatePath("/tugas");
+  return { ok: true, recurrence: data as TaskRecurrence };
+}
+
+export async function deleteTaskRecurrence(id: string): Promise<{ ok: true } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+
+  const supabase = await createClient();
+  const curRes = await supabase.from("task_recurrences").select("id, dept_code").eq("id", id).maybeSingle();
+  if (curRes.error) return fail(`Gagal membaca jadwal rutin: ${curRes.error.message}`);
+  if (!curRes.data) return fail("Jadwal tugas rutin tidak ditemukan.");
+  if (!canDeleteRecurrence(curRes.data as { dept_code: string }, me)) {
+    return fail("Hanya Admin atau Head departemen yang boleh menghapus jadwal rutin ini.", true);
+  }
+
+  const { data, error } = await supabase.from("task_recurrences").delete().eq("id", id).select("id");
+  if (error) return fail(`Gagal menghapus jadwal rutin: ${error.message}`);
+  if (!data?.length) return fail("Anda tidak berhak menghapus jadwal rutin ini.", true);
+
+  revalidatePath("/tugas");
+  return { ok: true };
+}
+
+export async function spawnRecurrenceNow(
+  recurrenceId: string,
+): Promise<{ ok: true; task: Task; recurrence: TaskRecurrence } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return fail(SESSION_ENDED);
+
+  const supabase = await createClient();
+  const today = todayJakarta();
+  const [recRes, holRes, sprintsRes, existingRes] = await Promise.all([
+    supabase.from("task_recurrences").select("*").eq("id", recurrenceId).maybeSingle(),
+    supabase.from("holidays").select("date").gte("date", today),
+    supabase.from("sprints").select("id, name, start_date, end_date").order("id"),
+    supabase
+      .from("tasks")
+      .select("recurrence_occurrence_date")
+      .eq("recurrence_id", recurrenceId)
+      .not("recurrence_occurrence_date", "is", null),
+  ]);
+
+  if (recRes.error) return fail(`Gagal membaca jadwal rutin: ${recRes.error.message}`);
+  const rec = recRes.data as TaskRecurrence | null;
+  if (!rec) return fail("Jadwal tugas rutin tidak ditemukan.");
+  if (!canManageRecurrence(rec, me)) {
+    return fail("Anda tidak berhak membuat kartu dari jadwal rutin ini.", true);
+  }
+
+  const holidays = new Set(((holRes.data ?? []) as { date: string }[]).map((h) => h.date));
+  const sprints = (sprintsRes.data ?? []) as Sprint[];
+  const existingDates = new Set(
+    ((existingRes.data ?? []) as { recurrence_occurrence_date: string | null }[])
+      .map((r) => r.recurrence_occurrence_date)
+      .filter((x): x is string => Boolean(x)),
+  );
+
+  // Cari tanggal siklus target yang belum pernah dibuatkan kartunya.
+  let occDate: string | null =
+    rec.frequency === "after_completion"
+      ? today
+      : rec.next_run_on && rec.next_run_on >= rec.start_on
+        ? rec.next_run_on
+        : computeFirstOccurrence(rec, today > rec.start_on ? today : rec.start_on, holidays);
+
+  let guard = 0;
+  while (occDate && existingDates.has(occDate) && guard < 12) {
+    occDate = computeNextOccurrence(rec, occDate, holidays);
+    guard += 1;
+  }
+
+  if (!occDate) {
+    return fail("Jadwal ini sudah mencapai tanggal berhenti atau tidak memiliki siklus berikutnya.");
+  }
+
+  const dates = computeTaskDates(occDate, rec.duration_days, rec.shift_holiday, holidays);
+  const sprintId = matchSprintForDate(sprints, dates.deadline);
+  const nextAfter =
+    rec.frequency === "after_completion" ? null : computeNextOccurrence(rec, occDate, holidays);
+  const deactivate = rec.frequency !== "after_completion" && nextAfter === null && Boolean(rec.end_on);
+
+  const spawnRes = await supabase.rpc("spawn_task_from_recurrence", {
+    p_recurrence: rec.id,
+    p_occurrence_date: occDate,
+    p_start_date: dates.start_date,
+    p_deadline: dates.deadline,
+    p_sprint_id: sprintId,
+    p_next_run_on: nextAfter,
+    p_deactivate: deactivate,
+  });
+  if (spawnRes.error) {
+    if (/Could not find the function.*spawn_task_from_recurrence/i.test(spawnRes.error.message)) {
+      return fail("Fitur tugas berulang belum aktif di database. Jalankan migrasi 118 di Supabase terlebih dahulu.");
+    }
+    return rpcFail("Gagal membuat kartu tugas rutin", spawnRes.error);
+  }
+
+  const [loadedTask, loadedRec] = await Promise.all([
+    reloadTask(spawnRes.data as string),
+    supabase.from("task_recurrences").select("*").eq("id", rec.id).single(),
+  ]);
+  revalidatePath("/tugas");
+  if (!loadedTask) return fail("Kartu tugas rutin dibuat, tetapi gagal dimuat ulang. Muat ulang halaman.");
+  return {
+    ok: true,
+    task: loadedTask,
+    recurrence: (loadedRec.data as TaskRecurrence | null) ?? rec,
+  };
 }
 
 // ---------- Ubah / hapus banyak tugas sekaligus ----------

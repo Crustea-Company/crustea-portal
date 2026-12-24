@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import Highlight from "@/components/Highlight";
+import PicGroupCard from "@/components/PicGroupCard";
+import { groupItemsByPic } from "@/lib/group-by-pic";
 import {
   PROJECT_TYPES,
   STAGE_LABEL,
@@ -67,7 +69,11 @@ export default function ProjectList({
   const [picId, setPicId] = useState(initialPicId);
   const [q, setQ] = useState(initialQ);
   const [sort, setSort] = useState<ProjectSort>(initialSort);
+  const [groupMode, setGroupMode] = useState<"list" | "pic">("list");
   const [filterOpen, setFilterOpen] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const toggleExpand = (id: string) => setExpandedId((cur) => (cur === id ? null : id));
 
   const daysSince = (ts: string) => Math.max(0, Math.floor((nowMs - Date.parse(ts)) / 86_400_000));
 
@@ -212,6 +218,29 @@ export default function ProjectList({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-slate-300 bg-white p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setGroupMode("list")}
+                aria-pressed={groupMode === "list"}
+                className={`rounded-lg px-2.5 py-1.5 font-semibold ${
+                  groupMode === "list" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                Daftar
+              </button>
+              <button
+                type="button"
+                onClick={() => setGroupMode("pic")}
+                aria-pressed={groupMode === "pic"}
+                className={`rounded-lg px-2.5 py-1.5 font-semibold ${
+                  groupMode === "pic" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                Per PIC
+              </button>
+            </div>
+
             <select
               value={sort}
               onChange={(e) => setSort(e.target.value as ProjectSort)}
@@ -313,6 +342,85 @@ export default function ProjectList({
         <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-500">
           Belum ada proyek yang cocok dengan filter saat ini.
         </p>
+      ) : groupMode === "pic" ? (
+        <div className="anim-page-in flex flex-col gap-3">
+          {groupItemsByPic(list, {
+            getPic: (p) => ({
+              key: p.pic_id,
+              name: p.pic?.full_name ?? null,
+            }),
+            unassignedLabel: "Belum ada PIC Proyek",
+            sort: (a, b) => {
+              const valA = a.items.reduce((s, p) => s + (p.contract_value ?? p.estimated_value ?? 0), 0);
+              const valB = b.items.reduce((s, p) => s + (p.contract_value ?? p.estimated_value ?? 0), 0);
+              return valB - valA || b.items.length - a.items.length;
+            },
+          }).map((g) => {
+            const totalVal = g.items.reduce((s, p) => s + (p.contract_value ?? p.estimated_value ?? 0), 0);
+            const totalIncome = g.items.reduce((s, p) => s + (incomeByProject[p.id] ?? 0), 0);
+            return (
+              <PicGroupCard
+                key={g.key}
+                name={g.name}
+                unassigned={g.isUnassigned}
+                countLabel={`${formatNumber(g.items.length)} proyek`}
+                metric={totalVal > 0 ? rp(totalVal) : undefined}
+                metricSub={totalIncome > 0 ? `dana masuk ${rp(totalIncome)}` : undefined}
+              >
+                <ul className="divide-y divide-slate-100">
+                  {g.items.map((p) => {
+                    const income = incomeByProject[p.id] ?? 0;
+                    const val = p.contract_value ?? p.estimated_value;
+                    const days = daysSince(p.stage_since);
+                    const isOpen = expandedId === p.id;
+                    return (
+                      <li key={p.id} className={isOpen ? "bg-slate-50/40" : ""}>
+                        <button
+                          type="button"
+                          onClick={() => toggleExpand(p.id)}
+                          aria-expanded={isOpen}
+                          className="flex w-full flex-col gap-1 px-4 py-3 text-left hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                              <span className="font-mono font-semibold text-brand-800">
+                                <Highlight text={p.number} terms={terms} />
+                              </span>
+                              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                                {TYPE_LABEL[p.type]}
+                              </span>
+                              <span className={`rounded-full px-2 py-0.5 font-semibold ${STAGE_STYLE[p.stage]}`}>
+                                {STAGE_LABEL[p.stage]}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate font-semibold text-slate-900">
+                              <Highlight text={p.name} terms={terms} />
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {[p.location, p.partner].filter(Boolean).join(" · ") || "Lokasi belum diisi"} · {days} hari di tahap ini
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-3 text-right">
+                            <div>
+                              <p className="text-sm font-bold tabular-nums text-slate-900">{val ? rp(val) : "–"}</p>
+                              {income > 0 && (
+                                <p className="text-xs font-medium tabular-nums text-emerald-700">Masuk {rp(income)}</p>
+                              )}
+                            </div>
+                            <span className="text-xs text-slate-400" aria-hidden>
+                              {isOpen ? "▴" : "▾"}
+                            </span>
+                          </div>
+                        </button>
+                        {isOpen && <ProjectExpandedBody p={p} income={income} days={days} />}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </PicGroupCard>
+            );
+          })}
+        </div>
       ) : sort === "tahap" ? (
         groups.map((g) => (
           <section key={g.stage} className="flex flex-col gap-2">
@@ -329,6 +437,8 @@ export default function ProjectList({
                   days={daysSince(p.stage_since)}
                   terms={terms}
                   showStageBadge={false}
+                  isOpen={expandedId === p.id}
+                  onToggle={() => toggleExpand(p.id)}
                 />
               ))}
             </ul>
@@ -344,11 +454,88 @@ export default function ProjectList({
               days={daysSince(p.stage_since)}
               terms={terms}
               showStageBadge
+              isOpen={expandedId === p.id}
+              onToggle={() => toggleExpand(p.id)}
             />
           ))}
         </ul>
       )}
     </>
+  );
+}
+
+function ProjectExpandedBody({
+  p,
+  income,
+  days,
+}: {
+  p: AquaProject;
+  income: number;
+  days: number;
+}) {
+  const value = p.contract_value ?? p.estimated_value;
+  return (
+    <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 text-xs text-slate-700">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
+        <div>
+          <dt className="text-[11px] text-slate-500">Tahap</dt>
+          <dd className="font-medium text-slate-900">
+            {STAGE_LABEL[p.stage]} ({days} hari)
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[11px] text-slate-500">PIC Proyek</dt>
+          <dd className="font-medium text-slate-900">{p.pic?.full_name ?? "Belum ada"}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] text-slate-500">Lokasi</dt>
+          <dd className="font-medium text-slate-900">{p.location || "–"}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] text-slate-500">Mitra</dt>
+          <dd className="font-medium text-slate-900">{p.partner || "–"}</dd>
+        </div>
+        {p.contract_number && (
+          <div>
+            <dt className="text-[11px] text-slate-500">Nomor kontrak</dt>
+            <dd className="font-mono font-medium text-slate-900">{p.contract_number}</dd>
+          </div>
+        )}
+        {p.estimated_start && (
+          <div>
+            <dt className="text-[11px] text-slate-500">Perkiraan mulai</dt>
+            <dd className="font-medium text-slate-900">{formatDate(p.estimated_start)}</dd>
+          </div>
+        )}
+        <div>
+          <dt className="text-[11px] text-slate-500">
+            {p.contract_value !== null ? "Nilai kontrak" : "Perkiraan nilai"}
+          </dt>
+          <dd className="font-semibold tabular-nums text-slate-900">{value ? rp(value) : "–"}</dd>
+        </div>
+        <div>
+          <dt className="text-[11px] text-slate-500">Dana masuk</dt>
+          <dd className={`font-semibold tabular-nums ${income > 0 ? "text-emerald-700" : "text-slate-500"}`}>
+            {income > 0 ? rp(income) : "Belum ada"}
+          </dd>
+        </div>
+      </dl>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-2.5">
+        <Link
+          href={`/projects/${p.id}`}
+          className="rounded-lg bg-brand-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-900"
+        >
+          Buka halaman proyek ↗
+        </Link>
+        <Link
+          href={`/projects/dashboard?proyek=${p.id}`}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          Dashboard realisasi ↗
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -358,18 +545,28 @@ function ProjectCard({
   days,
   terms,
   showStageBadge,
+  isOpen,
+  onToggle,
 }: {
   p: AquaProject;
   income: number;
   days: number;
   terms: string[];
   showStageBadge: boolean;
+  isOpen: boolean;
+  onToggle: () => void;
 }) {
   return (
-    <li>
-      <Link
-        href={`/projects/${p.id}`}
-        className="card-hover flex flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm hover:border-brand-300 sm:flex-row sm:items-center sm:justify-between"
+    <li
+      className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition ${
+        isOpen ? "border-brand-300 ring-1 ring-brand-200" : "border-slate-200 hover:border-brand-300"
+      }`}
+    >
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        className="flex w-full flex-col gap-1 p-3 text-left hover:bg-slate-50/60 sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -407,14 +604,20 @@ function ProjectCard({
             {days} hari di tahap ini
           </p>
         </div>
-        <div className="shrink-0 text-right">
-          <p className="font-bold tabular-nums text-slate-900">{rp(p.contract_value ?? p.estimated_value)}</p>
-          <p className="text-xs text-slate-500">
-            {p.contract_value !== null ? "nilai kontrak" : "perkiraan nilai"}
-            {income > 0 ? ` · masuk ${rp(income)}` : ""}
-          </p>
+        <div className="flex shrink-0 items-center gap-3 text-right">
+          <div>
+            <p className="font-bold tabular-nums text-slate-900">{rp(p.contract_value ?? p.estimated_value)}</p>
+            <p className="text-xs text-slate-500">
+              {p.contract_value !== null ? "nilai kontrak" : "perkiraan nilai"}
+              {income > 0 ? ` · masuk ${rp(income)}` : ""}
+            </p>
+          </div>
+          <span className="text-xs text-slate-400" aria-hidden>
+            {isOpen ? "▴" : "▾"}
+          </span>
         </div>
-      </Link>
+      </button>
+      {isOpen && <ProjectExpandedBody p={p} income={income} days={days} />}
     </li>
   );
 }

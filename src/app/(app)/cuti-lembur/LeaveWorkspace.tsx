@@ -3,8 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import DraftBanner from "@/components/DraftBanner";
+import PicGroupCard from "@/components/PicGroupCard";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
+import { groupItemsByPic } from "@/lib/group-by-pic";
 import type { Employee } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
@@ -138,6 +140,7 @@ export default function LeaveWorkspace({
   const [formOpen, setFormOpen] = useState(false);
   const [editingLeave, setEditingLeave] = useState<LeaveRequestRow | null>(null);
   const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
+  const [reviewGroupMode, setReviewGroupMode] = useState<"list" | "pic">("list");
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null);
 
   const openNewForm = () => {
@@ -294,13 +297,97 @@ export default function LeaveWorkspace({
       {/* Isi Tab: Tinjau Tim (Atasan / CEO / Corporate Affairs) */}
       {tab === "tinjau" && canReviewTab && (
         <section className="flex flex-col gap-3">
-          <p className="text-xs text-slate-500">
-            Alur 2 tahap: <strong>Atasan / Head Departemen</strong> (atau CEO untuk Head) menyetujui lebih dulu, lalu{" "}
-            <strong>Corporate Affairs (HR)</strong> memverifikasi akhir. Alasan &amp; surat dokter hanya terlihat oleh pihak yang berwenang.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-slate-500">
+              Alur 2 tahap: <strong>Atasan / Head Departemen</strong> (atau CEO untuk Head) menyetujui lebih dulu, lalu{" "}
+              <strong>Corporate Affairs (HR)</strong> memverifikasi akhir. Alasan &amp; surat dokter hanya terlihat oleh pihak yang berwenang.
+            </p>
+            {reviewableRequests.length > 0 && (
+              <div className="inline-flex shrink-0 rounded-lg border border-slate-300 bg-white p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setReviewGroupMode("list")}
+                  aria-pressed={reviewGroupMode === "list"}
+                  className={`rounded-md px-2.5 py-1 font-semibold ${
+                    reviewGroupMode === "list" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  Daftar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReviewGroupMode("pic")}
+                  aria-pressed={reviewGroupMode === "pic"}
+                  className={`rounded-md px-2.5 py-1 font-semibold ${
+                    reviewGroupMode === "pic" ? "bg-brand-700 text-white" : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  Per PIC / Karyawan
+                </button>
+              </div>
+            )}
+          </div>
           {reviewableRequests.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
               Belum ada pengajuan cuti/izin tim yang masuk.
+            </div>
+          ) : reviewGroupMode === "pic" ? (
+            <div className="anim-page-in flex flex-col gap-3">
+              {groupItemsByPic(reviewableRequests, {
+                getPic: (r) => ({
+                  key: r.employee_id,
+                  name: r.employee?.full_name ?? null,
+                  deptCode: r.employee?.dept_code ?? null,
+                }),
+                unassignedLabel: "Karyawan tidak dikenal",
+                sort: "count_desc",
+              }).map((g) => {
+                const first = g.items[0];
+                const empStatus = first.employee?.emp_status ?? "PKWTT";
+                const empRows = requests.filter((x) => x.employee_id === first.employee_id);
+                const empQuota = computeQuotaSummary(quotaOf(first.employee_id, empStatus), empRows, currentYear);
+                const totalDays = g.items.reduce((sum, r) => sum + r.work_days, 0);
+                return (
+                  <PicGroupCard
+                    key={g.key}
+                    name={g.name}
+                    deptCode={g.deptCode}
+                    subtitle={`Status ${empStatus} · sisa cuti tahunan ${empQuota.availableForNew}/${empQuota.quota} hari`}
+                    countLabel={`${g.items.length} pengajuan`}
+                    metric={`${totalDays} hari`}
+                  >
+                    <div className="flex flex-col gap-2.5 p-3">
+                      {g.items.map((r) => {
+                        const rowQuota = computeQuotaSummary(
+                          quotaOf(r.employee_id, empStatus),
+                          empRows,
+                          Number(r.start_date.slice(0, 4)),
+                        );
+                        return (
+                          <LeaveCard
+                            key={r.id}
+                            row={r}
+                            me={me}
+                            today={today}
+                            expanded={openId === r.id}
+                            onToggle={() => setOpenId((cur) => (cur === r.id ? null : r.id))}
+                            events={eventsByLeave[r.id] ?? []}
+                            attachments={attachmentsByLeave[r.id] ?? []}
+                            showRequester={false}
+                            requesterQuotaSummary={rowQuota}
+                            onRevise={r.employee_id === me.id ? () => openRevisionForm(r) : undefined}
+                            onChanged={(msg) => {
+                              setFlash({ ok: true, text: msg });
+                              router.refresh();
+                            }}
+                            onError={(msg) => setFlash({ ok: false, text: msg })}
+                          />
+                        );
+                      })}
+                    </div>
+                  </PicGroupCard>
+                );
+              })}
             </div>
           ) : (
             reviewableRequests.map((r) => {

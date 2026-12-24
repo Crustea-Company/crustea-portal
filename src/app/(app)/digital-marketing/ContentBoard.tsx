@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import Highlight from "@/components/Highlight";
+import PicGroupCard from "@/components/PicGroupCard";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
+import { groupItemsByPic } from "@/lib/group-by-pic";
 import { deletePendingDriveUpload } from "@/lib/drive-client";
 import { formatDate } from "@/lib/format";
 import { formatBytesId } from "@/lib/gdrive-rules";
@@ -113,11 +115,11 @@ export default function ContentBoard({
     q: string;
     kind: string;
     itemId: string;
-    view: "daftar" | "kanban" | "kalender";
+    view: "daftar" | "kanban" | "kalender" | "pic";
   };
 }) {
   const router = useRouter();
-  const [view, setView] = useState<"daftar" | "kanban" | "kalender">(initial.view);
+  const [view, setView] = useState<"daftar" | "kanban" | "kalender" | "pic">(initial.view);
   const [kindTab, setKindTab] = useState<"all" | "social" | "article" | "requests">(
     initial.kind === "article" ? "article" : initial.kind === "social" ? "social" : "all",
   );
@@ -435,6 +437,7 @@ export default function ContentBoard({
                 { key: "daftar", label: "Daftar" },
                 { key: "kanban", label: "Kanban" },
                 { key: "kalender", label: "Kalender" },
+                { key: "pic", label: "Per PIC" },
               ] as const
             ).map((m) => (
               <button
@@ -1009,6 +1012,109 @@ export default function ContentBoard({
             );
           })}
         </div>
+      )}
+
+      {/* TAMPILAN PER PIC */}
+      {view === "pic" && (
+        filtered.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+            Belum ada konten yang cocok dengan filter ini.
+          </div>
+        ) : (
+          <div className="anim-page-in flex flex-col gap-3">
+            {groupItemsByPic(filtered, {
+              getPic: (it) => {
+                const pics: { key: string | null; name: string | null }[] = [];
+                if (it.pic_content_id || it.pic_content_label) {
+                  pics.push({ key: it.pic_content_id ?? it.pic_content_label, name: it.pic_content_label });
+                }
+                if (it.pic_design_id || it.pic_design_label) {
+                  pics.push({ key: it.pic_design_id ?? it.pic_design_label, name: it.pic_design_label });
+                }
+                return pics;
+              },
+              unassignedLabel: "Belum ada PIC Konten / Desain",
+              sort: "count_desc",
+            }).map((g) => {
+              const publishedCount = g.items.filter((x) => x.status === "published").length;
+              const reviewCount = g.items.filter((x) => x.status === "review").length;
+              return (
+                <PicGroupCard
+                  key={g.key}
+                  name={g.name}
+                  unassigned={g.isUnassigned}
+                  countLabel={`${g.items.length} konten`}
+                  metric={publishedCount > 0 ? `${publishedCount} tayang` : `${g.items.length} item`}
+                  metricSub={reviewCount > 0 ? `${reviewCount} menunggu review` : undefined}
+                >
+                  <ul className="divide-y divide-slate-100">
+                    {g.items.map((it) => {
+                      const st = DM_STATUS_INFO[it.status];
+                      return (
+                        <li key={`${g.key}-${it.id}`} className="px-4 py-3 hover:bg-slate-50">
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => openCard(it)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                openCard(it);
+                              }
+                            }}
+                            className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${st.style}`}>
+                                  {st.shortLabel}
+                                </span>
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                                  {DM_PILLAR_LABEL[it.pillar]}
+                                </span>
+                                {it.publish_date && (
+                                  <span className="text-xs text-slate-500">· Tayang {formatDate(it.publish_date)}</span>
+                                )}
+                              </div>
+                              <p className="mt-1 truncate font-semibold text-slate-900">
+                                <Highlight text={it.title} terms={qTerms} />
+                              </p>
+                              <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+                                {it.platforms.slice(0, 3).map((p) => (
+                                  <span key={p} className="rounded bg-brand-50 px-1.5 py-0.5 font-medium text-brand-900">
+                                    {p}
+                                  </span>
+                                ))}
+                                {it.platforms.length > 3 && <span>+{it.platforms.length - 3}</span>}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                              {canManage && (
+                                <select
+                                  value={it.status}
+                                  disabled={busyId === it.id}
+                                  aria-label={`Pindah status ${it.title}`}
+                                  onChange={(e) => void handleQuickStatus(it, e.target.value as DmContentStatus)}
+                                  className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 outline-none focus:border-brand-600"
+                                >
+                                  {DM_STATUS_KEYS.map((k) => (
+                                    <option key={k} value={k}>
+                                      → {DM_STATUS_INFO[k].label}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </PicGroupCard>
+              );
+            })}
+          </div>
+        )
       )}
 
       {/* TAMPILAN 3: KALENDER TAYANG BULANAN */}

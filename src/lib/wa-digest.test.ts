@@ -85,12 +85,15 @@ describe("planWaBatches", () => {
     expect(batches[0].deptCode).toBe("FA");
     expect(batches[0].ids).toEqual([1, 2]);
     expect(batches[0].text).toContain("Update Portal · Finance & Accounting");
-    expect(batches[0].text).toContain("1. *[Pengajuan]*");
-    expect(batches[0].text).toContain("Rp 4.250.000");
-    expect(batches[0].text).toContain("· _Imam Bepe_");
+    expect(batches[0].text).toContain("1. Imam Bepe:");
+    expect(batches[0].text).toContain("- [Pengajuan]");
+    expect(batches[0].text).toContain("(Rp 4.250.000)");
+    expect(batches[0].text).not.toContain("*");
+    expect(batches[0].text).not.toContain("_");
     expect(batches[0].text).not.toContain("· oleh");
-    expect(batches[0].text).toContain("2. *[Penjualan]*");
-    expect(batches[0].text).toContain("Rp 38.000.000");
+    expect(batches[0].text).toContain("2. Dian Martha:");
+    expect(batches[0].text).toContain("- [Penjualan]");
+    expect(batches[0].text).toContain("(Rp 38.000.000)");
     expect(batches[0].text).toContain("https://internal.crustea.id/pengajuan/req-1");
   });
 
@@ -159,8 +162,8 @@ describe("planWaBatches", () => {
 
     const { batches } = planWaBatches(rows, channels, deptNames, NOW);
     expect(batches[0].ids).toHaveLength(WA_MAX_ITEMS_PER_MESSAGE + 4);
-    expect(batches[0].text).toContain(`${WA_MAX_ITEMS_PER_MESSAGE}. *[Tugas]*`);
-    expect(batches[0].text).not.toContain(`${WA_MAX_ITEMS_PER_MESSAGE + 1}. *[Tugas]*`);
+    expect(batches[0].text).toContain(`Tugas ke-${WA_MAX_ITEMS_PER_MESSAGE}`);
+    expect(batches[0].text).not.toContain(`Tugas ke-${WA_MAX_ITEMS_PER_MESSAGE + 1}`);
     expect(batches[0].text).toContain("dan 4 aktivitas lainnya");
   });
 
@@ -265,13 +268,14 @@ describe("planWaBatches", () => {
     expect(batches[0].ids).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 
     const text = batches[0].text;
-    expect(text).toContain("1. *[Tugas]* Baru: FA-67");
-    expect(text).toContain("   - Tambah PIC: Reza Siskana Lia");
-    expect(text).toContain("   - Tambah support: Rafi Niffari Athar, Roikhanatun Nafi'ah, Silviana AlyaniAzy");
-    expect(text).toContain("2. *[Tugas]* Baru: FA-68");
-    expect(text).toContain("   - Tambah PIC: Farhah Diva, Reza Siskana Lia");
-    expect(text).toContain("   - Tambah support: Silviana AlyaniAzy, Yuliana");
-    expect(text).not.toContain("3. *[Tugas]*");
+    expect(text).toContain("1. Rafi Niffari Athar:");
+    expect(text).toContain("- [Tugas] Baru: FA-67");
+    expect(text).toContain("  • Tambah PIC: Reza Siskana Lia");
+    expect(text).toContain("  • Tambah support: Rafi Niffari Athar, Roikhanatun Nafi'ah, Silviana AlyaniAzy");
+    expect(text).toContain("- [Tugas] Baru: FA-68");
+    expect(text).toContain("  • Tambah PIC: Farhah Diva, Reza Siskana Lia");
+    expect(text).toContain("  • Tambah support: Silviana AlyaniAzy, Yuliana");
+    expect(text).not.toContain("2. ");
   });
 
   it("menggabungkan update tugas lama (PIC, status, komentar) lewat #task-id dan menampilkan nama pelaku bila berbeda", () => {
@@ -311,12 +315,13 @@ describe("planWaBatches", () => {
     expect(batches[0].ids).toEqual([11, 12, 13]);
 
     const text = batches[0].text;
-    expect(text).toContain("1. *[Tugas]* FA-70 Rekonsiliasi rekening · _Rafi Niffari Athar_");
-    expect(text).toContain("   - Tambah PIC: Farhah Diva");
-    expect(text).toContain("   - Status: Berjalan · _Reza Siskana Lia_");
-    expect(text).toContain('   - Komentar: _"Mutasi bank bulan Desember sudah ditarik"_ · _Reza Siskana Lia_');
+    expect(text).toContain("1. Rafi Niffari Athar:");
+    expect(text).toContain("- [Tugas] FA-70 Rekonsiliasi rekening — tambah PIC Farhah Diva");
+    expect(text).toContain("2. Reza Siskana Lia:");
+    expect(text).toContain("- [Tugas] FA-70 Rekonsiliasi rekening");
+    expect(text).toContain("  • Status: Berjalan");
+    expect(text).toContain('  • Komentar: "Mutasi bank bulan Desember sudah ditarik"');
     expect(text).toContain("https://internal.crustea.id/tugas?dept=FA&sprint=semua#task-uuid-70");
-    expect(text).not.toContain("2. *[Tugas]*");
   });
 
   it("mempertahankan format baris gabungan tugas dari migrasi 102 tanpa memotong daftar PIC & support", () => {
@@ -336,7 +341,8 @@ describe("planWaBatches", () => {
 
     const { batches } = planWaBatches(rows, channels, deptNames, NOW, "https://internal.crustea.id");
     expect(batches).toHaveLength(1);
-    expect(batches[0].text).toContain("1. *[Tugas]* Baru: FA-67 Negosiasi skema bagi hasil lahan MSTP (Manajer MSTP UNDIP)");
+    expect(batches[0].text).toContain("1. Rafi Niffari Athar:");
+    expect(batches[0].text).toContain("- [Tugas] Baru: FA-67 Negosiasi skema bagi hasil lahan MSTP (Manajer MSTP UNDIP)");
     expect(batches[0].text).toContain(
       "— Tambah PIC: Reza Siskana Lia; Tambah support: Rafi Niffari Athar, Roikhanatun Nafi'ah, Silviana AlyaniAzy",
     );
@@ -370,8 +376,52 @@ describe("planWaBatches", () => {
     const { batches } = planWaBatches(rows, channels, deptNames, NOW, "https://internal.crustea.id");
     expect(batches).toHaveLength(1);
     expect(batches[0].ids).toEqual([201, 202]);
-    expect(batches[0].text).toContain("1. *[Tugas]* Komentar (tag Annisa): CA-131");
-    expect(batches[0].text).not.toContain("2. *[Tugas]*");
+    expect(batches[0].text).toContain("1. Rafi Niffari Athar:");
+    expect(batches[0].text).toContain("- [Tugas] Komentar (tag Annisa): CA-131");
+    expect(batches[0].text).not.toContain("2. ");
+  });
+
+  it("mengelompokkan banyak perubahan jurnal proyek yang sama oleh pelaku yang sama tanpa mengulang judul dan tautan", () => {
+    const channels = new Map([["FA", makeChannel("FA")]]);
+    const rows = [
+      makeRow(301, {
+        module: "proyek",
+        title: "Jurnal/anggaran proyek PL-2026-001 · Krasty Keripik Udang",
+        actor_name: "Rafi Niffari Athar",
+        amount: 46_000,
+        note: 'Jurnal: menghapus "Temen Yamin: Salted Egg 50gr" (10 November 2026)',
+        link: "/projects",
+      }),
+      makeRow(302, {
+        module: "proyek",
+        title: "Jurnal/anggaran proyek PL-2026-001 · Krasty Keripik Udang",
+        actor_name: "Rafi Niffari Athar",
+        amount: 39_800,
+        note: 'Jurnal: menghapus "Athar: Ori 50gr" (09 November 2026)',
+        link: "/projects",
+      }),
+      makeRow(303, {
+        module: "proyek",
+        title: "Jurnal/anggaran proyek PL-2026-001 · Krasty Keripik Udang",
+        actor_name: "Rafi Niffari Athar",
+        amount: 87_400,
+        note: 'Jurnal: mengubah "INNOFOOD Day 2 - Pembelian Athar"',
+        link: "/projects",
+      }),
+    ];
+
+    const { batches } = planWaBatches(rows, channels, deptNames, NOW, "https://internal.crustea.id");
+    expect(batches).toHaveLength(1);
+    const text = batches[0].text;
+    expect(text).toContain("1. Rafi Niffari Athar:");
+    expect(text).toContain("- [Proyek] Jurnal/anggaran proyek PL-2026-001 · Krasty ...");
+    expect(text).toContain('  • Jurnal: menghapus "Temen Yamin: Salted Egg 50gr" (10-11-2026) (Rp 46.000)');
+    expect(text).toContain('  • Jurnal: menghapus "Athar: Ori 50gr" (09-11-2026) (Rp 39.800)');
+    expect(text).toContain('  • Jurnal: mengubah "INNOFOOD Day 2 - Pembelian Athar" (Rp 87.400)');
+    expect(text).not.toContain("*");
+    expect(text).not.toContain("_");
+    // Link proyek hanya muncul 1 kali untuk ketiga perubahan tersebut.
+    expect(text.match(/https:\/\/internal\.crustea\.id\/projects/g)).toHaveLength(1);
   });
 });
 

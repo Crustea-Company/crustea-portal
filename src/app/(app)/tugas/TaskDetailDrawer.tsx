@@ -17,6 +17,7 @@ import {
   STATUS_LABEL,
   STATUS_ORDER,
   STATUS_STYLE,
+  canCreateInDept,
   canDeleteTask,
   canEditTask,
   isOverdue,
@@ -32,7 +33,8 @@ import {
   workstreamKey,
   type TaskWorkstream,
 } from "@/lib/task-workstreams";
-import { addNote, clearReminder, delegateTask, deleteNote, setReminder, updateNote, updateTaskKpi, updateTaskWorkstream } from "./actions";
+import { describeRecurrence, type TaskRecurrence } from "@/lib/task-recurrence";
+import { addNote, clearReminder, delegateTask, deleteNote, duplicateTask, setReminder, updateNote, updateTaskKpi, updateTaskWorkstream } from "./actions";
 import PeoplePicker from "./PeoplePicker";
 import TaskChecklistPanel from "./TaskChecklistPanel";
 
@@ -63,6 +65,8 @@ export default function TaskDetailDrawer({
   kpiInfo,
   kpis = [],
   workstreams = [],
+  recurrence = null,
+  siblingCycles = [],
   attachmentsByLog = {},
   onClose,
   onChangeStatus,
@@ -72,6 +76,9 @@ export default function TaskDetailDrawer({
   onEdit,
   onDelete,
   onOpenQuickLog,
+  onDuplicated,
+  onOpenRecurrence,
+  onSelectTask,
 }: {
   task: Task;
   notes: TaskNote[];
@@ -87,6 +94,8 @@ export default function TaskDetailDrawer({
   kpiInfo?: (id: number | null | undefined) => KpiChoice | null;
   kpis?: KpiChoice[];
   workstreams?: TaskWorkstream[];
+  recurrence?: TaskRecurrence | null;
+  siblingCycles?: Task[];
   attachmentsByLog?: Record<string, ModuleAttachmentRow[]>;
   onClose: () => void;
   onChangeStatus: (task: Task, status: TaskStatus) => void;
@@ -96,6 +105,9 @@ export default function TaskDetailDrawer({
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
   onOpenQuickLog: (task: Task) => void;
+  onDuplicated?: (task: Task) => void;
+  onOpenRecurrence?: (recurrenceId: string) => void;
+  onSelectTask?: (taskId: string) => void;
 }) {
   const [subPanel, setSubPanel] = useState<null | "delegate" | "reminder" | "kpi">(null);
   const [draftNote, setDraftNote] = useState("");
@@ -161,6 +173,15 @@ export default function TaskDetailDrawer({
   const overdue = isOverdue(task, today);
   const editable = canEditTask(task, me);
   const deletable = canDeleteTask(task, me);
+  const canDuplicate = canCreateInDept(task.dept_code, me);
+
+  const handleDuplicate = () =>
+    start(async () => {
+      setErr(null);
+      const res = await duplicateTask(task.id);
+      if (!res.ok) return setErr(res.message);
+      onDuplicated?.(res.task);
+    });
   const pics = task.task_people.filter((p) => p.role === "pic");
   const supports = task.task_people.filter((p) => p.role === "support");
   const sprint = sprintName(task.sprint_id);
@@ -289,6 +310,11 @@ export default function TaskDetailDrawer({
                   {wsMeta?.name ?? task.workstream}
                 </span>
               )}
+              {task.recurrence_id && (
+                <span className="rounded-full border border-brand-200 bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-800">
+                  ↻ Rutin
+                </span>
+              )}
               {task.is_priority && (
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
                   Prioritas
@@ -389,6 +415,17 @@ export default function TaskDetailDrawer({
               >
                 {reminder ? "Ubah pengingat" : "Pengingat"}
               </button>
+              {canDuplicate && onDuplicated && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={handleDuplicate}
+                  title="Salin tugas beserta sub-tugas (checklist bersih) menjadi tugas baru"
+                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                >
+                  Duplikat
+                </button>
+              )}
               {deletable && (
                 <button
                   type="button"
@@ -584,6 +621,61 @@ export default function TaskDetailDrawer({
               </div>
             )}
           </dl>
+
+          {/* Info Jadwal Tugas Rutin & riwayat siklus lain */}
+          {task.recurrence_id && (
+            <section className="flex flex-col gap-2 rounded-xl border border-brand-200 bg-brand-50/50 p-3.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="font-bold text-brand-900">
+                    ↻ Bagian dari Tugas Rutin
+                    {recurrence && !recurrence.is_active && (
+                      <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                        Dijeda
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-slate-700">
+                    {recurrence ? describeRecurrence(recurrence) : "Jadwal induk sudah dihapus (histori kartu tetap tersimpan)."}
+                    {task.recurrence_occurrence_date && (
+                      <> · Siklus <strong>{formatDate(task.recurrence_occurrence_date)}</strong></>
+                    )}
+                  </p>
+                </div>
+                {recurrence && onOpenRecurrence && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenRecurrence(recurrence.id)}
+                    className="rounded-lg border border-brand-300 bg-white px-2.5 py-1 font-semibold text-brand-800 hover:bg-brand-100"
+                  >
+                    Lihat jadwal induk
+                  </button>
+                )}
+              </div>
+
+              {siblingCycles.length > 0 && (
+                <div className="border-t border-brand-200/70 pt-2">
+                  <p className="mb-1 text-[11px] font-semibold text-slate-600">
+                    Riwayat siklus lain yang terlihat ({siblingCycles.length}):
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {siblingCycles.slice(0, 6).map((sib) => (
+                      <button
+                        key={sib.id}
+                        type="button"
+                        onClick={() => onSelectTask?.(sib.id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 hover:border-brand-500 hover:text-brand-800"
+                      >
+                        <span className={`inline-block h-1.5 w-1.5 rounded-full ${sib.status === "done" ? "bg-brand-600" : "bg-amber-500"}`} />
+                        <span>{formatDate(sib.recurrence_occurrence_date ?? sib.deadline)}</span>
+                        <span className="text-slate-400">({STATUS_LABEL[sib.status]})</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
 
           {/* Bagian Sub-tugas (Checklist) */}
           <TaskChecklistPanel

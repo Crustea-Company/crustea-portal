@@ -27,7 +27,7 @@ import ProfitCharts from "@/components/project-dashboard/Charts";
 import PerformanceSection from "@/components/project-dashboard/Performance";
 import { BudgetSection, ProfitSection, StockSection, SummaryCards } from "@/components/project-dashboard/Views";
 import DashboardProjectList, { type DashboardListProject } from "./DashboardProjectList";
-import { AccessPanel, BudgetEditor, JournalEditor, ProjectPicker, StockEditor, type AccessCode } from "./Editors";
+import { AccessPanel, BudgetEditor, InteractiveBudgetSection, JournalEditor, ProjectPicker, StockEditor, type AccessCode } from "./Editors";
 import { groupAttachmentsByRecord, loadModuleAttachments } from "@/lib/module-attachments-server";
 
 export const metadata: Metadata = { title: "Dashboard realisasi - Crustea Portal" };
@@ -167,54 +167,93 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
         )
       : {};
 
+  const tabCounts: Partial<Record<Tab, number>> = {
+    jurnal: data.transactions.length,
+    anggaran: data.budget.length,
+    stok: data.stockItems.length > 0 ? data.stockItems.length : undefined,
+  };
+
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-6">
+    <main className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-4 sm:py-5">
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Link href="/projects/dashboard" className="text-sm font-medium text-brand-700 hover:underline">
+          <Link href="/projects/dashboard" className="text-xs font-medium text-brand-700 hover:underline">
             ← Semua dashboard proyek
           </Link>
           <ProjectPicker current={project.id} projects={(listRes.data ?? []) as { id: string; number: string; name: string }[]} />
         </div>
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Dashboard realisasi</p>
-          <h1 className="text-2xl font-bold text-slate-900">{project.name}</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span className="font-mono font-semibold text-slate-700">{project.number}</span>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">{project.category || TYPE_LABEL[project.type]}</span>
-            <span className={`rounded-full px-2 py-0.5 ${STAGE_STYLE[project.stage]}`}>{STAGE_LABEL[project.stage]}</span>
-            <Link href={`/projects/${project.id}`} className="font-medium text-brand-700 hover:underline">
-              Buka halaman proyek
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+              <span className="font-semibold uppercase tracking-[0.16em] text-logo-leaf">Dashboard realisasi</span>
+              <span className="text-slate-300">·</span>
+              <span className="font-mono font-semibold text-slate-700">{project.number}</span>
+              <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">{project.category || TYPE_LABEL[project.type]}</span>
+              <span className={`rounded-md px-1.5 py-0.5 text-[11px] ${STAGE_STYLE[project.stage]}`}>{STAGE_LABEL[project.stage]}</span>
+            </div>
+            <h1 className="mt-0.5 truncate text-xl font-bold text-slate-900 sm:text-2xl">{project.name}</h1>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <Link href={`/projects/${project.id}`} className="text-xs font-semibold text-brand-700 hover:underline">
+              Buka proyek ↗
             </Link>
+            <AutoRefresh loadedAt={new Date().toISOString()} />
           </div>
         </div>
-        <AutoRefresh loadedAt={new Date().toISOString()} />
       </div>
 
-      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">Gagal memuat data: {error.message}</p>}
+      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">Gagal memuat data: {error.message}</p>}
 
       <GuideBox code="APP-20" title="Cara memakai dashboard realisasi" />
       <SummaryCards budget={budget} profit={profit} />
 
-      <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        {tabs.map((t) => (
-          <Link
-            key={t}
-            href={`/projects/dashboard?proyek=${project.id}${t === "ringkasan" ? "" : `&bagian=${t}`}`}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-medium ${
-              t === tab ? "bg-brand-800 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
-            }`}
-          >
-            {TABS[t]}
-          </Link>
-        ))}
+      <nav className="-mx-4 flex overflow-x-auto px-4">
+        <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50/80 p-1">
+          {tabs.map((t) => {
+            const active = t === tab;
+            const count = tabCounts[t];
+            return (
+              <Link
+                key={t}
+                href={`/projects/dashboard?proyek=${project.id}${t === "ringkasan" ? "" : `&bagian=${t}`}`}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  active ? "bg-brand-800 text-white shadow-xs" : "text-slate-700 hover:bg-white hover:text-slate-900"
+                }`}
+              >
+                <span>{TABS[t]}</span>
+                {count !== undefined && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.25 text-[10px] font-semibold tabular-nums ${
+                      active ? "bg-white/20 text-white" : "bg-slate-200/80 text-slate-600"
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
       </nav>
 
       {tab === "ringkasan" && (
         <>
           <PerformanceSection perf={perf} />
           <ProfitCharts report={profit} />
-          <BudgetSection report={budget} />
+          {canEdit ? (
+            <InteractiveBudgetSection
+              projectId={project.id}
+              projectName={project.name}
+              employeeId={me.id}
+              report={budget}
+              suggestions={suggestions}
+              aquaculture={aquaculture}
+              incomeToTarget={project.type !== "aquagrowth"}
+              today={todayJakarta()}
+            />
+          ) : (
+            <BudgetSection report={budget} />
+          )}
           <ProfitSection report={profit} showShares />
           <StockSection balances={balances} />
         </>
@@ -239,11 +278,17 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
       {tab === "anggaran" && (
         <BudgetEditor
           projectId={project.id}
+          projectName={project.name}
+          employeeId={me.id}
           budget={data.budget}
           canEdit={canEdit}
           hasPlan={!!project.plan_id}
           report={budget}
           rabDiff={project.plan ? rabBudgetDiff(data.budget, budgetFromRab(project.plan as unknown as RabData)) : null}
+          suggestions={suggestions}
+          aquaculture={aquaculture}
+          incomeToTarget={project.type !== "aquagrowth"}
+          today={todayJakarta()}
         />
       )}
       {tab === "stok" && (

@@ -36,7 +36,14 @@ describe("middleware matcher (audit P-18)", () => {
   });
 
   it("halaman biasa tetap dicek sesi", () => {
-    for (const url of ["/", "/tugas", "/prosedur/gambar/app-01", "/investor", "/api/cron/notifikasi"]) {
+    for (const url of [
+      "/",
+      "/tugas",
+      "/prosedur/gambar/app-01",
+      "/investor",
+      "/api/cron/notifikasi",
+      "/api/cron/tugas-berulang",
+    ]) {
       expect(runs(url), url).toBe(true);
     }
   });

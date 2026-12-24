@@ -14,48 +14,71 @@ export const qty = (n: number) => formatNumber(Math.round(n * 1000) / 1000);
 const monthLabel = (ym: string) =>
   new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${ym}-01T00:00:00Z`));
 
-const card = "rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
+const card = "rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm";
 
-function Bar({ value, max }: { value: number; max: number }) {
+function Bar({ value, max, thin = false }: { value: number; max: number; thin?: boolean }) {
   const ratio = max > 0 ? value / max : value > 0 ? 2 : 0;
   const over = ratio > 1.0001;
+  const warn = !over && ratio >= 0.85;
+  const color = over ? "bg-red-500" : warn ? "bg-amber-500" : "bg-brand-600";
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden>
+    <div className={`${thin ? "h-1" : "h-1.5"} w-full overflow-hidden rounded-full bg-slate-100`} aria-hidden>
       <div
-        className={`anim-bar-grow h-full rounded-full transition-[width] duration-300 ease-out ${over ? "bg-red-500" : "bg-brand-600"}`}
+        className={`anim-bar-grow h-full rounded-full transition-[width] duration-300 ease-out ${color}`}
         style={{ width: `${Math.min(100, ratio * 100)}%` }}
       />
     </div>
   );
 }
 
+const KIND_BADGE: Record<string, string> = {
+  expense: "bg-slate-100 text-slate-600",
+  capex: "bg-indigo-50 text-indigo-700",
+  income: "bg-brand-50 text-brand-700",
+};
+
 // ---------- Kartu ringkas ----------
 export function SummaryCards({ budget, profit }: { budget: BudgetReport; profit: ProfitReport }) {
   const remaining = budget.costBudget - budget.costActual;
-  const items: { label: string; value: string; sub?: string; tone?: string }[] = [
-    { label: "Anggaran biaya", value: rp(budget.costBudget), sub: budget.incomeBudget ? `Target pendapatan ${rp(budget.incomeBudget)}` : undefined },
+  const absorbRatio = budget.costBudget > 0 ? budget.costActual / budget.costBudget : null;
+  const items: { label: string; value: string; sub?: string; tone?: string; bar?: { value: number; max: number } }[] = [
+    {
+      label: "Anggaran biaya",
+      value: rp(budget.costBudget),
+      sub: budget.incomeBudget ? `Target ${rp(budget.incomeBudget)}` : undefined,
+    },
     {
       label: "Realisasi biaya",
       value: rp(budget.costActual),
-      sub: `${pct(budget.costBudget ? budget.costActual / budget.costBudget : null)} terserap${budget.unpaid ? ` · belum dibayar ${rp(budget.unpaid)}` : ""}`,
+      sub: `${pct(absorbRatio)} terserap${budget.unpaid ? ` · belum ${rp(budget.unpaid)}` : ""}`,
       tone: budget.costBudget && budget.costActual > budget.costBudget ? "text-red-700" : undefined,
+      bar: budget.costBudget > 0 ? { value: budget.costActual, max: budget.costBudget } : undefined,
     },
-    { label: "Sisa anggaran", value: rp(remaining), tone: remaining < 0 ? "text-red-700" : undefined, sub: budget.outsideTotal ? `Di luar anggaran ${rp(budget.outsideTotal)}` : undefined },
-    { label: "Pemasukan", value: rp(profit.income), sub: budget.incomeBudget ? `${pct(profit.income / budget.incomeBudget)} dari target` : undefined },
     {
-      label: "Laba / rugi operasional",
+      label: "Sisa anggaran",
+      value: rp(remaining),
+      tone: remaining < 0 ? "text-red-700" : undefined,
+      sub: budget.outsideTotal ? `Luar anggaran ${rp(budget.outsideTotal)}` : undefined,
+    },
+    {
+      label: "Pemasukan",
+      value: rp(profit.income),
+      sub: budget.incomeBudget ? `${pct(profit.income / budget.incomeBudget)} target` : undefined,
+    },
+    {
+      label: "Laba operasional",
       value: rp(profit.gross),
-      sub: profit.margin !== null ? `Margin ${pct(profit.margin)}` : "Pemasukan − biaya operasional",
+      sub: profit.margin !== null ? `Margin ${pct(profit.margin)}` : "Masuk − operasional",
       tone: profit.gross < 0 ? "text-red-700" : "text-brand-800",
     },
     {
-      label: "Saldo kas proyek",
+      label: "Saldo kas",
       value: rp(profit.cash),
       sub:
         [
-          "Hanya yang sudah lunas",
-          profit.receivable ? `belum diterima ${rp(profit.receivable)}` : null,
-          profit.payable ? `belum dibayar ${rp(profit.payable)}` : null,
+          "Lunas saja",
+          profit.receivable ? `piutang ${rp(profit.receivable)}` : null,
+          profit.payable ? `utang ${rp(profit.payable)}` : null,
         ]
           .filter(Boolean)
           .join(" · "),
@@ -63,14 +86,19 @@ export function SummaryCards({ budget, profit }: { budget: BudgetReport; profit:
     },
   ];
   return (
-    <section className="grid grid-cols-2 gap-2 lg:grid-cols-3">
-      {items.map((i) => (
-        <div key={i.label} className="flex flex-col gap-0.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-          <p className="text-xs text-slate-500">{i.label}</p>
-          <p className={`text-lg font-bold tabular-nums ${i.tone ?? "text-slate-900"}`}>{i.value}</p>
-          {i.sub && <p className="text-xs text-slate-500">{i.sub}</p>}
-        </div>
-      ))}
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="grid grid-cols-2 divide-x divide-y divide-slate-100 sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
+        {items.map((i) => (
+          <div key={i.label} className="flex flex-col justify-between gap-1 px-3 py-2.5">
+            <div className="flex flex-col gap-0.5">
+              <p className="truncate text-[11px] font-medium text-slate-500">{i.label}</p>
+              <p className={`text-sm font-bold leading-tight tabular-nums sm:text-[15px] ${i.tone ?? "text-slate-900"}`}>{i.value}</p>
+            </div>
+            {i.bar && <Bar value={i.bar.value} max={i.bar.max} thin />}
+            {i.sub && <p className="truncate text-[11px] leading-snug text-slate-500" title={i.sub}>{i.sub}</p>}
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
@@ -80,93 +108,174 @@ export function BudgetSection({ report }: { report: BudgetReport }) {
   if (report.groups.length === 0 && report.outside.length === 0) {
     return (
       <section className={card}>
-        <h2 className="font-semibold text-slate-900">Anggaran vs realisasi</h2>
-        <p className="mt-2 text-sm text-slate-500">Anggaran belum diisi.</p>
+        <h2 className="text-sm font-semibold text-slate-900">Anggaran vs realisasi</h2>
+        <p className="mt-1.5 text-xs text-slate-500">Anggaran belum diisi.</p>
       </section>
     );
   }
+  const totalRatio = report.costBudget > 0 ? report.costActual / report.costBudget : null;
+  const totalRem = report.costBudget - report.costActual;
   return (
-    <section className={`${card} flex flex-col gap-3`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-semibold text-slate-900">Anggaran vs realisasi</h2>
-        <p className="text-xs text-slate-500">Klik kelompok untuk melihat rincian per item</p>
+    <section className={`${card} flex flex-col gap-2.5`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <h2 className="text-sm font-semibold text-slate-900">Anggaran vs realisasi</h2>
+          <span className="text-xs text-slate-500">Klik kelompok untuk rincian pos</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-slate-600">
+          <span>
+            Serapan <strong className={totalRem < 0 ? "text-red-700" : "text-slate-900"}>{pct(totalRatio)}</strong>
+          </span>
+          <span className="text-slate-300">|</span>
+          <span>
+            Sisa <strong className={totalRem < 0 ? "text-red-700" : "text-brand-800"}>{rp(totalRem)}</strong>
+          </span>
+        </div>
       </div>
-      <ul className="flex flex-col gap-2">
+
+      <ul className="flex flex-col gap-1.5">
         {report.groups.map((g) => {
+          const ratio = g.budget > 0 ? g.actual / g.budget : null;
           const over = g.kind !== "income" && g.actual > g.budget;
+          const warn = !over && g.kind !== "income" && ratio !== null && ratio >= 0.85;
+          const rem = g.budget - g.actual;
+          const pctTone = over
+            ? "bg-red-50 text-red-700 ring-1 ring-red-200/70"
+            : warn
+              ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200/70"
+              : "bg-slate-100 text-slate-700";
           return (
             <li key={`${g.kind}-${g.grp}`}>
-              <details className="group rounded-xl border border-slate-200 transition-colors hover:border-slate-300">
-                <summary className="flex cursor-pointer list-none flex-col gap-1.5 rounded-xl p-3 hover:bg-slate-50/80 [&::-webkit-details-marker]:hidden">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                    <p className="font-medium text-slate-900">
-                      {g.grp}{" "}
-                      <span className="text-xs font-normal text-slate-500">· {BUDGET_KIND_LABEL[g.kind]}</span>
-                    </p>
-                    <p className="text-sm tabular-nums">
-                      <span className={over ? "font-semibold text-red-700" : "font-semibold text-slate-900"}>{rp(g.actual)}</span>
-                      <span className="text-slate-500"> / {rp(g.budget)} · {pct(g.budget ? g.actual / g.budget : null)}</span>
-                    </p>
+              <details className="group overflow-hidden rounded-xl border border-slate-200 transition-colors hover:border-slate-300">
+                <summary className="flex cursor-pointer list-none flex-col gap-1.5 px-3 py-2 hover:bg-slate-50/80 [&::-webkit-details-marker]:hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="inline-block text-[10px] text-slate-400 transition-transform duration-150 group-open:rotate-90" aria-hidden>
+                        ▶
+                      </span>
+                      <span className="truncate text-sm font-semibold text-slate-900">{g.grp}</span>
+                      <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${KIND_BADGE[g.kind] ?? "bg-slate-100 text-slate-600"}`}>
+                        {BUDGET_KIND_LABEL[g.kind]}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-slate-400">{g.lines.length} pos</span>
+                      {over && (
+                        <span className="shrink-0 rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                          Melebihi
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 text-xs tabular-nums">
+                      <span>
+                        <span className={over ? "font-semibold text-red-700" : "font-semibold text-slate-900"}>{rp(g.actual)}</span>
+                        <span className="text-slate-400"> / {rp(g.budget)}</span>
+                      </span>
+                      <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${pctTone}`}>{pct(ratio)}</span>
+                    </div>
                   </div>
                   <Bar value={g.actual} max={g.budget} />
                 </summary>
-                <div className="overflow-x-auto border-t border-slate-100">
-                  <table className="w-full min-w-[34rem] text-sm">
-                    <thead className="text-left text-xs text-slate-500">
+
+                <div className="overflow-x-auto border-t border-slate-100 bg-slate-50/30">
+                  <table className="w-full min-w-[32rem] text-xs">
+                    <thead className="bg-slate-50/80 text-left text-[11px] text-slate-500">
                       <tr>
-                        <th className="px-3 py-2 font-medium">Item</th>
-                        <th className="px-3 py-2 text-right font-medium">Anggaran</th>
-                        <th className="px-3 py-2 text-right font-medium">Realisasi</th>
-                        <th className="px-3 py-2 text-right font-medium">Sisa</th>
-                        <th className="px-3 py-2 text-right font-medium">%</th>
+                        <th className="px-2.5 py-1.5 font-medium">Pos / Item</th>
+                        <th className="px-2.5 py-1.5 text-right font-medium">Anggaran</th>
+                        <th className="px-2.5 py-1.5 text-right font-medium">Realisasi</th>
+                        <th className="px-2.5 py-1.5 text-right font-medium">Sisa</th>
+                        <th className="w-20 px-2.5 py-1.5 text-right font-medium">Serapan</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-slate-100 bg-white">
                       {g.lines.map(({ line, actual, unpaid }) => {
+                        const lineRatio = line.amount > 0 ? actual / line.amount : null;
                         const lineOver = g.kind !== "income" && actual > line.amount;
+                        const lineRem = line.amount - actual;
+                        const meta = [line.note, line.qty ? `${qty(line.qty)} ${line.uom ?? ""} × ${rp(line.price)}` : null].filter(Boolean).join(" · ");
                         return (
-                          <tr key={line.id} className="border-t border-slate-100 align-top">
-                            <td className="px-3 py-2">
-                              <p className="text-slate-900">{line.item}</p>
-                              <p className="text-xs text-slate-500">
-                                {[line.note, line.qty ? `${qty(line.qty)} ${line.uom ?? ""} × ${rp(line.price)}` : null].filter(Boolean).join(" · ")}
-                                {unpaid > 0 && <span className="text-amber-700"> · belum dibayar {rp(unpaid)}</span>}
-                              </p>
+                          <tr key={line.id} className="align-middle hover:bg-slate-50/70">
+                            <td className="px-2.5 py-1.5">
+                              <p className="font-medium text-slate-900">{line.item}</p>
+                              {(meta || unpaid > 0) && (
+                                <p className="text-[11px] text-slate-500">
+                                  {meta}
+                                  {unpaid > 0 && <span className="font-medium text-amber-700">{meta ? " · " : ""}belum lunas {rp(unpaid)}</span>}
+                                </p>
+                              )}
                             </td>
-                            <td className="px-3 py-2 text-right tabular-nums">{rp(line.amount)}</td>
-                            <td className={`px-3 py-2 text-right tabular-nums ${lineOver ? "font-semibold text-red-700" : ""}`}>{actual ? rp(actual) : "-"}</td>
-                            <td className={`px-3 py-2 text-right tabular-nums ${line.amount - actual < 0 && g.kind !== "income" ? "text-red-700" : ""}`}>
-                              {rp(line.amount - actual)}
+                            <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums text-slate-600">{rp(line.amount)}</td>
+                            <td className={`whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums ${lineOver ? "font-semibold text-red-700" : "text-slate-900"}`}>
+                              {actual ? rp(actual) : <span className="text-slate-300">-</span>}
                             </td>
-                            <td className="px-3 py-2 text-right tabular-nums">{pct(line.amount ? actual / line.amount : null)}</td>
+                            <td className={`whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums ${lineRem < 0 && g.kind !== "income" ? "font-medium text-red-700" : "text-slate-600"}`}>
+                              {rp(lineRem)}
+                            </td>
+                            <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums">
+                              <div className="flex flex-col items-end gap-0.5">
+                                <span className={lineOver ? "font-semibold text-red-700" : "text-slate-600"}>{pct(lineRatio)}</span>
+                                {line.amount > 0 && <Bar value={actual} max={line.amount} thin />}
+                              </div>
+                            </td>
                           </tr>
                         );
                       })}
                     </tbody>
+                    {g.lines.length > 1 && (
+                      <tfoot className="border-t border-slate-200 bg-slate-50/80 text-[11px] font-semibold">
+                        <tr>
+                          <td className="px-2.5 py-1.5 text-slate-600">Subtotal {g.grp}</td>
+                          <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums text-slate-800">{rp(g.budget)}</td>
+                          <td className={`whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums ${over ? "text-red-700" : "text-slate-900"}`}>{rp(g.actual)}</td>
+                          <td className={`whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums ${rem < 0 && g.kind !== "income" ? "text-red-700" : "text-slate-800"}`}>{rp(rem)}</td>
+                          <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums text-slate-700">{pct(ratio)}</td>
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
               </details>
             </li>
           );
         })}
-        <li className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="font-medium text-slate-900">Pengeluaran di luar anggaran</p>
-            <p className="text-sm font-semibold tabular-nums text-amber-800">{rp(report.outsideTotal)}</p>
-          </div>
-          {report.outside.length > 0 ? (
-            <ul className="mt-1 text-xs text-slate-600">
-              {report.outside.slice(0, 8).map((t) => (
-                <li key={t.id}>
-                  {t.description} · {t.category} · <span className="tabular-nums">{rp(t.amount)}</span>
-                </li>
-              ))}
-              {report.outside.length > 8 && <li>… dan {report.outside.length - 8} transaksi lain (lihat jurnal)</li>}
-            </ul>
-          ) : (
-            <p className="text-xs text-slate-500">Tidak ada.</p>
-          )}
-        </li>
+
+        {report.outside.length > 0 ? (
+          <li>
+            <details className="group overflow-hidden rounded-xl border border-amber-200 bg-amber-50/50">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 hover:bg-amber-50 [&::-webkit-details-marker]:hidden">
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-block text-[10px] text-amber-600 transition-transform duration-150 group-open:rotate-90" aria-hidden>
+                    ▶
+                  </span>
+                  <span className="text-sm font-semibold text-amber-950">Pengeluaran di luar anggaran</span>
+                  <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                    {report.outside.length} transaksi
+                  </span>
+                </div>
+                <span className="text-xs font-semibold tabular-nums text-amber-900">{rp(report.outsideTotal)}</span>
+              </summary>
+              <div className="border-t border-amber-200/70 bg-white/80 px-3 py-1.5">
+                <ul className="divide-y divide-amber-100 text-xs">
+                  {report.outside.slice(0, 10).map((t) => (
+                    <li key={t.id} className="flex items-center justify-between gap-2 py-1">
+                      <span className="min-w-0 truncate text-slate-800">
+                        {t.description} <span className="text-slate-400">· {t.category}</span>
+                      </span>
+                      <span className="shrink-0 font-medium tabular-nums text-slate-800">{rp(t.amount)}</span>
+                    </li>
+                  ))}
+                  {report.outside.length > 10 && (
+                    <li className="py-1 text-[11px] text-amber-800">… dan {report.outside.length - 10} transaksi lain (filter &ldquo;Di luar anggaran&rdquo; di tab Jurnal)</li>
+                  )}
+                </ul>
+              </div>
+            </details>
+          </li>
+        ) : (
+          <li className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/60 px-3 py-1.5 text-xs text-slate-500">
+            <span>Pengeluaran di luar anggaran</span>
+            <span className="font-medium tabular-nums text-slate-600">Tidak ada (Rp0)</span>
+          </li>
+        )}
       </ul>
     </section>
   );
@@ -181,10 +290,10 @@ export function ProfitSection({ report, showShares }: { report: ProfitReport; sh
     </div>
   );
   return (
-    <section className={`${card} flex flex-col gap-4`}>
-      <h2 className="font-semibold text-slate-900">Laba rugi</h2>
+    <section className={`${card} flex flex-col gap-3`}>
+      <h2 className="text-sm font-semibold text-slate-900">Laba rugi & arus kas</h2>
       <div className="grid gap-4 md:grid-cols-2">
-        <div className="text-sm">
+        <div className="text-xs sm:text-[13px]">
           {row("Pemasukan", report.income, { bold: false })}
           {report.incomeByCategory.map((c) => (
             <div key={`i-${c.category}`}>{row(c.category, c.amount, { indent: true, muted: true })}</div>
@@ -208,8 +317,8 @@ export function ProfitSection({ report, showShares }: { report: ProfitReport; sh
             </>
           )}
         </div>
-        <div className="text-sm">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Arus kas proyek</p>
+        <div className="text-xs sm:text-[13px]">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Arus kas proyek</p>
           {row("Modal masuk diterima", report.cashFlow.capitalIn)}
           {row("Pemasukan diterima", report.cashFlow.income)}
           {row("Biaya operasional dibayar", -report.cashFlow.expense)}
@@ -222,80 +331,79 @@ export function ProfitSection({ report, showShares }: { report: ProfitReport; sh
               {row("Saldo bila semua lunas", report.cashIfSettled)}
             </>
           )}
-          <p className="mt-2 text-xs text-slate-500">
-            Saldo kas hanya menghitung transaksi berstatus Lunas. Laba rugi menghitung semua transaksi (lunas maupun belum), tanpa capex dan modal masuk. Bonus,
-            zakat, dan bagi hasil memakai persen dari RAB proyek.
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+            Saldo kas hanya menghitung transaksi Lunas. Laba rugi menghitung semua transaksi (lunas maupun belum), tanpa capex dan modal masuk. Bonus, zakat, dan bagi hasil memakai persen dari RAB proyek.
           </p>
         </div>
       </div>
 
       {report.cycles.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-slate-800">Per siklus</h3>
+        <div className="flex flex-col gap-1.5">
+          <h3 className="text-xs font-semibold text-slate-800">Per siklus</h3>
           <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="w-full min-w-[44rem] text-sm">
-              <thead className="bg-slate-50 text-left text-xs text-slate-500">
+            <table className="w-full min-w-[44rem] text-xs">
+              <thead className="bg-slate-50 text-left text-[11px] text-slate-500">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Siklus</th>
+                  <th className="px-2.5 py-1.5 font-medium">Siklus</th>
                   {report.cycleCategories.map((c) => (
-                    <th key={c} className="px-3 py-2 text-right font-medium">{c}</th>
+                    <th key={c} className="px-2.5 py-1.5 text-right font-medium">{c}</th>
                   ))}
-                  <th className="px-3 py-2 text-right font-medium">Total biaya</th>
-                  <th className="px-3 py-2 text-right font-medium">Pemasukan</th>
-                  <th className="px-3 py-2 text-right font-medium">Laba/rugi</th>
-                  <th className="px-3 py-2 text-right font-medium">Panen (kg)</th>
-                  <th className="px-3 py-2 text-right font-medium">FCR</th>
-                  <th className="px-3 py-2 text-right font-medium">SR</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">Total biaya</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">Pemasukan</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">Laba/rugi</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">Panen (kg)</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">FCR</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">SR</th>
                 </tr>
               </thead>
               <tbody>
                 {report.cycles.map((c) => (
-                  <tr key={c.cycle} className="border-t border-slate-100">
-                    <td className="px-3 py-2 font-medium">{c.cycle}</td>
+                  <tr key={c.cycle} className="border-t border-slate-100 hover:bg-slate-50/70">
+                    <td className="px-2.5 py-1.5 font-medium">{c.cycle}</td>
                     {report.cycleCategories.map((k) => (
-                      <td key={k} className="px-3 py-2 text-right tabular-nums">{c.costByCategory[k] ? rp(c.costByCategory[k]) : "-"}</td>
+                      <td key={k} className="px-2.5 py-1.5 text-right tabular-nums">{c.costByCategory[k] ? rp(c.costByCategory[k]) : "-"}</td>
                     ))}
-                    <td className="px-3 py-2 text-right tabular-nums">{rp(c.cost)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{rp(c.income)}</td>
-                    <td className={`px-3 py-2 text-right font-semibold tabular-nums ${c.profit < 0 ? "text-red-700" : "text-brand-800"}`}>{rp(c.profit)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{c.harvestKg ? qty(c.harvestKg) : "-"}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{c.fcr === null ? "-" : formatNumber(Math.round(c.fcr * 100) / 100)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{pct(c.survival)}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{rp(c.cost)}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{rp(c.income)}</td>
+                    <td className={`px-2.5 py-1.5 text-right font-semibold tabular-nums ${c.profit < 0 ? "text-red-700" : "text-brand-800"}`}>{rp(c.profit)}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{c.harvestKg ? qty(c.harvestKg) : "-"}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{c.fcr === null ? "-" : formatNumber(Math.round(c.fcr * 100) / 100)}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{pct(c.survival)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-[11px] text-slate-500">
             FCR = pakan (kg) ÷ panen (kg). SR (survival rate) = perkiraan ekor dipanen (kg × ekor per kg) ÷ benih ditebar (ekor).
           </p>
         </div>
       )}
 
       {report.months.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-slate-800">Per bulan</h3>
+        <div className="flex flex-col gap-1.5">
+          <h3 className="text-xs font-semibold text-slate-800">Per bulan</h3>
           <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="w-full min-w-[34rem] text-sm">
-              <thead className="bg-slate-50 text-left text-xs text-slate-500">
+            <table className="w-full min-w-[32rem] text-xs">
+              <thead className="bg-slate-50 text-left text-[11px] text-slate-500">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Bulan</th>
-                  <th className="px-3 py-2 text-right font-medium">Modal masuk</th>
-                  <th className="px-3 py-2 text-right font-medium">Pemasukan</th>
-                  <th className="px-3 py-2 text-right font-medium">Biaya</th>
-                  <th className="px-3 py-2 text-right font-medium">Capex</th>
-                  <th className="px-3 py-2 text-right font-medium">Laba/rugi</th>
+                  <th className="px-2.5 py-1.5 font-medium">Bulan</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">Modal masuk</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">Pemasukan</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">Biaya</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">Capex</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">Laba/rugi</th>
                 </tr>
               </thead>
               <tbody>
                 {report.months.map((m) => (
-                  <tr key={m.month} className="border-t border-slate-100">
-                    <td className="px-3 py-2">{monthLabel(m.month)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{m.capitalIn ? rp(m.capitalIn) : "-"}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{m.income ? rp(m.income) : "-"}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{m.expense ? rp(m.expense) : "-"}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{m.capex ? rp(m.capex) : "-"}</td>
-                    <td className={`px-3 py-2 text-right font-semibold tabular-nums ${m.profit < 0 ? "text-red-700" : ""}`}>{rp(m.profit)}</td>
+                  <tr key={m.month} className="border-t border-slate-100 hover:bg-slate-50/70">
+                    <td className="px-2.5 py-1.5 font-medium text-slate-800">{monthLabel(m.month)}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums text-slate-600">{m.capitalIn ? rp(m.capitalIn) : "-"}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums text-brand-800">{m.income ? rp(m.income) : "-"}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums text-slate-700">{m.expense ? rp(m.expense) : "-"}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums text-slate-700">{m.capex ? rp(m.capex) : "-"}</td>
+                    <td className={`px-2.5 py-1.5 text-right font-semibold tabular-nums ${m.profit < 0 ? "text-red-700" : "text-slate-900"}`}>{rp(m.profit)}</td>
                   </tr>
                 ))}
               </tbody>

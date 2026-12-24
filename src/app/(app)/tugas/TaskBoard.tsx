@@ -13,7 +13,6 @@ import { formatHours } from "@/lib/ats";
 import { formatDate, formatNumber } from "@/lib/format";
 import { normalizeText, searchTerms } from "@/lib/search";
 import {
-  SORT_DIR_LABEL,
   STATUS_LABEL,
   STATUS_ORDER,
   STATUS_STYLE,
@@ -41,6 +40,7 @@ import {
   type WorkstreamColor,
 } from "@/lib/task-workstreams";
 import { canManagePeriods } from "@/lib/task-periods";
+import { FREQUENCY_SHORT_LABEL, type TaskRecurrence } from "@/lib/task-recurrence";
 import {
   defaultTaskLogActivity,
   formatCompactMinutes,
@@ -58,6 +58,7 @@ import QuickTaskLogModal from "./QuickTaskLogModal";
 import TaskDetailDrawer from "./TaskDetailDrawer";
 import TaskForm from "./TaskForm";
 import WorkstreamManagerModal from "./WorkstreamManagerModal";
+import RecurrenceManagerModal from "./RecurrenceManagerModal";
 
 export type Filters = {
   dept: string;
@@ -68,6 +69,7 @@ export type Filters = {
   program: string; // "" = semua, "__tanpa__" = tanpa program, atau program id
   overdue: boolean;
   priorityOnly: boolean;
+  kind: "" | "one_off" | "recurring";
   from: string;
   to: string;
   sort: TaskSort;
@@ -107,6 +109,9 @@ type Props = {
   kpis?: KpiChoice[];
   workstreams?: TaskWorkstream[];
   workstreamMigrationReady?: boolean;
+  recurrences?: TaskRecurrence[];
+  recurrenceMigrationReady?: boolean;
+  holidays?: string[];
   me: Pick<Employee, "id" | "app_role" | "dept_code">;
   today: string;
   scope: string;
@@ -139,6 +144,8 @@ function toQuery(filters: Filters): URLSearchParams {
   if (filters.program) qs.set("program", filters.program);
   if (filters.overdue) qs.set("terlambat", "1");
   if (filters.priorityOnly) qs.set("prioritas", "1");
+  if (filters.kind === "recurring") qs.set("jenis", "rutin");
+  else if (filters.kind === "one_off") qs.set("jenis", "sekali");
   if (filters.from) qs.set("dari", filters.from);
   if (filters.to) qs.set("sampai", filters.to);
   if (filters.sort !== "deadline") {
@@ -172,6 +179,7 @@ export default function TaskBoard(props: Props) {
   const [tasks, setTasks] = useState<Task[]>(props.tasks);
   const [sprints, setSprints] = useState<Sprint[]>(props.sprints);
   const [workstreams, setWorkstreams] = useState<TaskWorkstream[]>(() => props.workstreams ?? []);
+  const [recurrences, setRecurrences] = useState<TaskRecurrence[]>(() => props.recurrences ?? []);
   const [workLogs, setWorkLogs] = useState<TaskWorkLog[]>(props.workLogs);
   const [logAttachments, setLogAttachments] = useState<Record<string, ModuleAttachmentRow[]>>(
     () => props.workLogAttachments ?? {},
@@ -194,6 +202,7 @@ export default function TaskBoard(props: Props) {
     program: props.initial.program ?? "",
     overdue: props.initial.overdue ?? false,
     priorityOnly: props.initial.priorityOnly ?? false,
+    kind: props.initial.kind ?? "",
     from: props.initial.from ?? "",
     to: props.initial.to ?? "",
     sort: props.initial.sort ?? "deadline",
@@ -213,6 +222,8 @@ export default function TaskBoard(props: Props) {
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
   const [showWorkstreamModal, setShowWorkstreamModal] = useState(false);
   const [showPeriodModal, setShowPeriodModal] = useState(false);
+  const [showRecurrenceModal, setShowRecurrenceModal] = useState(false);
+  const [focusRecurrenceId, setFocusRecurrenceId] = useState<string | null>(null);
   const [hideEmptyWsCols, setHideEmptyWsCols] = useState(true);
   const [showLegacyWsPills, setShowLegacyWsPills] = useState(false);
 
@@ -285,6 +296,23 @@ export default function TaskBoard(props: Props) {
 
   const logsByTask = useMemo(() => groupLogsByTask(workLogs, me.id), [workLogs, me.id]);
 
+  const recurrenceMap = useMemo(
+    () => new Map(recurrences.map((r) => [r.id, r])),
+    [recurrences],
+  );
+  const activeRecurrenceCount = useMemo(
+    () => recurrences.filter((r) => r.is_active).length,
+    [recurrences],
+  );
+  const recurrenceBadgeOf = useCallback(
+    (t: Task): string | null => {
+      if (!t.recurrence_id) return null;
+      const rec = recurrenceMap.get(t.recurrence_id);
+      return rec ? `↻ ${FREQUENCY_SHORT_LABEL[rec.frequency]}` : "↻ Rutin";
+    },
+    [recurrenceMap],
+  );
+
   // Link #task-<id> dari notifikasi/riwayat/dashboard: gulir, sorot, dan langsung buka panel detailnya.
   useEffect(() => {
     const match = window.location.hash.match(/^#task-(.+)$/);
@@ -333,6 +361,18 @@ export default function TaskBoard(props: Props) {
         return;
       }
       setFlashTaskId(task.id);
+      if (result.spawnedTask) {
+        const spawned = result.spawnedTask;
+        setTasks((ts) => (ts.some((x) => x.id === spawned.id) ? ts : [spawned, ...ts]));
+        if (result.spawnedRecurrence) {
+          const updatedRec = result.spawnedRecurrence;
+          setRecurrences((rs) => rs.map((r) => (r.id === updatedRec.id ? updatedRec : r)));
+        }
+        setMessage({
+          ok: true,
+          text: `Tugas selesai! Siklus berikutnya (${spawned.code ?? "baru"}) otomatis dibuat dengan deadline ${formatDate(spawned.deadline)}.`,
+        });
+      }
       // Tawaran ramah catat Log Kerja saat tugas ditandai Selesai.
       if (status === "done" && previous !== "done") {
         setDonePromptTask({ ...task, status: "done" });
@@ -460,6 +500,13 @@ export default function TaskBoard(props: Props) {
       )
       .filter((t) => !filters.overdue || isOverdue(t, today))
       .filter((t) => !filters.priorityOnly || t.is_priority)
+      .filter((t) =>
+        !filters.kind
+          ? true
+          : filters.kind === "recurring"
+            ? Boolean(t.recurrence_id)
+            : !t.recurrence_id,
+      )
       .filter((t) => !filters.from || (!!t.deadline && t.deadline >= filters.from))
       .filter((t) => !filters.to || (!!t.deadline && t.deadline <= filters.to));
   }, [sprintTasks, filters, me.id, today, terms, nameOf]);
@@ -483,22 +530,21 @@ export default function TaskBoard(props: Props) {
   );
 
   const extraFilterCount = [
+    filters.dept,
+    filters.workstream,
     filters.pic && filters.pic !== "saya",
-    filters.status,
     filters.program,
-    filters.from,
-    filters.to,
-    filters.dir !== "asc",
+    filters.kind,
   ].filter(Boolean).length;
 
   const hasResettableFilters =
     extraFilterCount > 0 ||
     Boolean(filters.q.trim()) ||
-    Boolean(filters.dept) ||
-    Boolean(filters.workstream) ||
+    Boolean(filters.status) ||
     filters.overdue ||
     filters.priorityOnly ||
-    filters.sort !== "deadline";
+    filters.sort !== "deadline" ||
+    filters.dir !== "asc";
 
   const resetFilters = () => {
     setFilters((f) => ({
@@ -511,6 +557,7 @@ export default function TaskBoard(props: Props) {
       program: "",
       overdue: false,
       priorityOnly: false,
+      kind: "",
       from: "",
       to: "",
       sort: "deadline",
@@ -913,6 +960,22 @@ export default function TaskBoard(props: Props) {
           </button>
           <button
             type="button"
+            onClick={() => {
+              setFocusRecurrenceId(null);
+              setShowRecurrenceModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <span className="text-brand-700" aria-hidden="true">↻</span>
+            <span>Tugas Rutin</span>
+            {activeRecurrenceCount > 0 && (
+              <span className="rounded-full bg-brand-100 px-1.5 py-0.2 text-[10px] font-bold tabular-nums text-brand-800">
+                {activeRecurrenceCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => setShowWorkstreamModal(true)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
@@ -1058,7 +1121,7 @@ export default function TaskBoard(props: Props) {
         </div>
       </div>
 
-      {/* 1 Baris Filter Ringkas (tidak lagi memakan 35% layar) */}
+      {/* Baris Filter Minimalis: Search, Periode, Status, Sortir selalu tampil */}
       <div className="mb-4 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-2.5 shadow-2xs">
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -1067,13 +1130,13 @@ export default function TaskBoard(props: Props) {
             onChange={(e) => set("q", e.target.value)}
             placeholder="Cari judul, kode, output, PIC..."
             aria-label="Cari tugas"
-            className={`${control} min-w-[180px] flex-1`}
+            className={`${control} min-w-[200px] flex-1`}
           />
           <select
             aria-label="Periode"
             value={filters.sprint}
             onChange={(e) => changeSprint(e.target.value)}
-            className={`${control} max-w-[230px]`}
+            className={`${control} max-w-[200px]`}
           >
             <option value="semua">Semua periode</option>
             {sprints.map((s) => (
@@ -1084,93 +1147,37 @@ export default function TaskBoard(props: Props) {
             <option value="tanpa">Tanpa periode</option>
           </select>
           <select
-            aria-label="Departemen"
-            value={filters.dept}
-            onChange={(e) => changeDept(e.target.value)}
-            className={`${control} max-w-[190px]`}
+            aria-label="Status"
+            value={filters.status}
+            onChange={(e) => set("status", e.target.value as Filters["status"])}
+            className={`${control} max-w-[170px]`}
           >
-            <option value="">Semua departemen</option>
-            {departments.map((d) => (
-              <option key={d.code} value={d.code}>
-                {d.code} · {d.name}
+            <option value="">Semua status</option>
+            {STATUS_ORDER.map((s) => (
+              <option key={s} value={s}>
+                {STATUS_LABEL[s]}
               </option>
             ))}
           </select>
-
-          {wsGroupsInScope.length > 0 && (
-            <select
-              aria-label="Workstream"
-              value={filters.workstream}
-              onChange={(e) => set("workstream", e.target.value)}
-              className={`${control} max-w-[200px]`}
-            >
-              <option value="">Semua workstream</option>
-              {wsGroupsInScope.map((w) => (
-                <option key={w.key} value={w.key}>
-                  {filters.dept ? w.name : `${w.dept_code ?? ""} · ${w.name}`.replace(/^ · /, "")}
-                </option>
-              ))}
-              <option value="__tanpa__">Tanpa workstream</option>
-            </select>
-          )}
-
-          {filters.view === "list" && (
-            <select
-              aria-label="Kelompokkan daftar"
-              value={groupBy}
-              onChange={(e) => {
-                setGroupBy(e.target.value as GroupBy);
-                setCollapsed(new Set());
-              }}
-              className={control}
-            >
-              <option value="workstream">Kelompok: Workstream</option>
-              <option value="dept">Kelompok: Departemen</option>
-              <option value="program">Kelompok: Program</option>
-              <option value="kpi">Kelompok: KPI</option>
-              <option value="status">Kelompok: Status</option>
-              <option value="none">Tanpa kelompok</option>
-            </select>
-          )}
-
-          {filters.view === "kanban" && (
-            <select
-              aria-label="Sekat papan Kanban"
-              value={kanbanSwimlane}
-              onChange={(e) => {
-                setKanbanSwimlane(e.target.value as KanbanSwimlane);
-                setCollapsed(new Set());
-              }}
-              className={control}
-            >
-              <option value="none">Sekat: Tanpa sekat</option>
-              <option value="workstream">Sekat: Workstream</option>
-              <option value="program">Sekat: Program</option>
-              <option value="dept">Sekat: Departemen</option>
-            </select>
-          )}
-
-          {activeCollapsibleKeys.length > 1 && (
-            <button
-              type="button"
-              onClick={toggleAllCollapsed}
-              className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-            >
-              {allCollapsed ? "Buka semua" : "Lipat semua"}
-            </button>
-          )}
-
           <select
             aria-label="Urutkan berdasarkan"
-            value={filters.sort}
-            onChange={(e) => set("sort", e.target.value as TaskSort)}
-            className={`${control} text-xs font-semibold text-slate-700`}
+            value={`${filters.sort}:${filters.dir}`}
+            onChange={(e) => {
+              const [sort, dir] = e.target.value.split(":") as [TaskSort, SortDir];
+              setFilters((f) => ({ ...f, sort, dir }));
+            }}
+            className={`${control} max-w-[240px] text-xs font-semibold text-slate-700`}
           >
-            <option value="deadline">Urut: Deadline</option>
-            <option value="updated">Urut: Terakhir diperbarui</option>
-            <option value="priority">Urut: Prioritas</option>
-            <option value="title">Urut: Judul A-Z</option>
-            <option value="newest">Urut: Terbaru dibuat</option>
+            <option value="deadline:asc">Deadline: Terdekat dulu</option>
+            <option value="deadline:desc">Deadline: Terjauh dulu</option>
+            <option value="newest:asc">Dibuat: Terbaru dulu</option>
+            <option value="newest:desc">Dibuat: Terlama dulu</option>
+            <option value="updated:asc">Diperbarui: Terbaru dulu</option>
+            <option value="updated:desc">Diperbarui: Terlama dulu</option>
+            <option value="title:asc">Judul: A–Z</option>
+            <option value="title:desc">Judul: Z–A</option>
+            <option value="priority:asc">Prioritas: Di atas</option>
+            <option value="priority:desc">Prioritas: Di bawah</option>
           </select>
 
           <button
@@ -1191,165 +1198,225 @@ export default function TaskBoard(props: Props) {
             <button
               type="button"
               onClick={resetFilters}
-              className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+              className="h-9 rounded-lg px-2 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-700"
             >
               Reset
             </button>
           )}
         </div>
 
-        {/* Strip Legenda & Filter Cepat Warna Workstream saat 1 departemen dipilih (ala Trello) */}
-        {filters.dept && wsGroupsInScope.length > 0 && (() => {
-          const officialWs = wsGroupsInScope.filter((w) => w.official);
-          const legacyWs = wsGroupsInScope.filter((w) => !w.official);
-          const selectedIsLegacy = legacyWs.some((w) => w.key === filters.workstream);
-          const shownWs = showLegacyWsPills || selectedIsLegacy || officialWs.length === 0 ? wsGroupsInScope : officialWs;
-          const noWsCount = preWorkstreamVisible.filter((t) => !workstreamKey(t.workstream)).length;
-          return (
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
-              <span className="mr-0.5 text-[11px] font-semibold text-slate-500">Workstream {filters.dept}:</span>
-              <button
-                type="button"
-                onClick={() => set("workstream", "")}
-                className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                  !filters.workstream
-                    ? "border-brand-700 bg-brand-700 text-white"
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                }`}
+        {/* Panel filter lanjutan (buka-tutup) */}
+        {showMoreFilters && (
+          <div className="anim-page-in flex flex-col gap-2 border-t border-slate-100 pt-2.5">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <select
+                aria-label="Departemen"
+                value={filters.dept}
+                onChange={(e) => changeDept(e.target.value)}
+                className={control}
               >
-                Semua ({formatNumber(preWorkstreamVisible.length)})
-              </button>
-              {shownWs.map((w) => {
-                const st = workstreamColorStyle(w.color);
-                const count = preWorkstreamVisible.filter((t) => workstreamKey(t.workstream) === w.key).length;
-                const active = filters.workstream === w.key;
-                return (
+                <option value="">Semua departemen</option>
+                {departments.map((d) => (
+                  <option key={d.code} value={d.code}>
+                    {d.code} · {d.name}
+                  </option>
+                ))}
+              </select>
+
+              {wsGroupsInScope.length > 0 && (
+                <select
+                  aria-label="Workstream"
+                  value={filters.workstream}
+                  onChange={(e) => set("workstream", e.target.value)}
+                  className={control}
+                >
+                  <option value="">Semua workstream</option>
+                  {wsGroupsInScope.map((w) => (
+                    <option key={w.key} value={w.key}>
+                      {filters.dept ? w.name : `${w.dept_code ?? ""} · ${w.name}`.replace(/^ · /, "")}
+                    </option>
+                  ))}
+                  <option value="__tanpa__">Tanpa workstream</option>
+                </select>
+              )}
+
+              <select
+                aria-label="PIC"
+                value={filters.pic}
+                onChange={(e) => set("pic", e.target.value)}
+                className={control}
+              >
+                <option value="">Semua PIC</option>
+                <option value="saya">Saya (PIC / Support)</option>
+                {picOptions.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.full_name}
+                    {e.is_active ? "" : " (nonaktif)"}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Program"
+                value={filters.program}
+                onChange={(e) => set("program", e.target.value)}
+                className={control}
+              >
+                <option value="">Semua program</option>
+                {programs.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+                <option value="__tanpa__">Tanpa program</option>
+              </select>
+
+              {filters.view === "list" && (
+                <select
+                  aria-label="Kelompokkan daftar"
+                  value={groupBy}
+                  onChange={(e) => {
+                    setGroupBy(e.target.value as GroupBy);
+                    setCollapsed(new Set());
+                  }}
+                  className={control}
+                >
+                  <option value="dept">Kelompok: Departemen</option>
+                  <option value="kpi">Kelompok: KPI</option>
+                  <option value="program">Kelompok: Program</option>
+                  <option value="status">Kelompok: Status</option>
+                  <option value="workstream">Kelompok: Workstream</option>
+                  <option value="none">Tanpa kelompok</option>
+                </select>
+              )}
+
+              {filters.view === "kanban" && (
+                <select
+                  aria-label="Sekat papan Kanban"
+                  value={kanbanSwimlane}
+                  onChange={(e) => {
+                    setKanbanSwimlane(e.target.value as KanbanSwimlane);
+                    setCollapsed(new Set());
+                  }}
+                  className={control}
+                >
+                  <option value="none">Sekat: Tanpa sekat</option>
+                  <option value="dept">Sekat: Departemen</option>
+                  <option value="program">Sekat: Program</option>
+                  <option value="workstream">Sekat: Workstream</option>
+                </select>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="inline-flex h-9 items-center rounded-lg border border-slate-300 bg-white p-0.5 text-xs"
+                role="group"
+                aria-label="Filter jenis tugas"
+              >
+                {(
+                  [
+                    ["", "Semua"],
+                    ["one_off", "Sekali jalan"],
+                    ["recurring", "↻ Rutin"],
+                  ] as const
+                ).map(([k, lbl]) => (
                   <button
-                    key={w.key}
+                    key={k || "all"}
                     type="button"
-                    title={w.description ?? w.name}
-                    onClick={() => set("workstream", active ? "" : w.key)}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-all ${
-                      active
-                        ? `${st.badge} ring-2 ring-brand-600/40`
-                        : count === 0
-                          ? "border-slate-200 bg-white text-slate-500 opacity-65 hover:opacity-100"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                    onClick={() => set("kind", k)}
+                    className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                      filters.kind === k ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100"
                     }`}
                   >
-                    <span className={`h-2 w-2 rounded-full ${st.dot}`} />
-                    <span>{w.name}</span>
-                    <span className="text-[10px] opacity-75 tabular-nums">({formatNumber(count)})</span>
+                    {lbl}
                   </button>
-                );
-              })}
-              {(noWsCount > 0 || filters.workstream === "__tanpa__") && (
+                ))}
+              </div>
+
+              {activeCollapsibleKeys.length > 1 && (
                 <button
                   type="button"
-                  onClick={() => set("workstream", filters.workstream === "__tanpa__" ? "" : "__tanpa__")}
-                  className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
-                    filters.workstream === "__tanpa__"
-                      ? "border-slate-700 bg-slate-800 text-white"
-                      : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-                  }`}
+                  onClick={toggleAllCollapsed}
+                  className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                 >
-                  Tanpa workstream ({formatNumber(noWsCount)})
-                </button>
-              )}
-              {officialWs.length > 0 && legacyWs.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowLegacyWsPills((v) => !v)}
-                  className="rounded-full border border-dashed border-slate-300 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
-                >
-                  {showLegacyWsPills || selectedIsLegacy
-                    ? "Sembunyikan label lama"
-                    : `+ ${formatNumber(legacyWs.length)} label lama`}
+                  {allCollapsed ? "Buka semua" : "Lipat semua"}
                 </button>
               )}
             </div>
-          );
-        })()}
 
-        {/* Panel filter lanjutan (buka-tutup) */}
-        {showMoreFilters && (
-          <div className="anim-page-in grid grid-cols-1 gap-2 border-t border-slate-100 pt-2 sm:grid-cols-2 lg:grid-cols-6">
-            <select
-              aria-label="PIC"
-              value={filters.pic}
-              onChange={(e) => set("pic", e.target.value)}
-              className={control}
-            >
-              <option value="">Semua PIC</option>
-              <option value="saya">Saya (PIC / Support)</option>
-              {picOptions.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.full_name}
-                  {e.is_active ? "" : " (nonaktif)"}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Status"
-              value={filters.status}
-              onChange={(e) => set("status", e.target.value as Filters["status"])}
-              className={control}
-            >
-              <option value="">Semua status</option>
-              {STATUS_ORDER.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS_LABEL[s]}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Program"
-              value={filters.program}
-              onChange={(e) => set("program", e.target.value)}
-              className={control}
-            >
-              <option value="">Semua program</option>
-              {programs.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-              <option value="__tanpa__">Tanpa program</option>
-            </select>
-
-            <select
-              aria-label="Arah urutan"
-              value={filters.dir}
-              onChange={(e) => set("dir", e.target.value as SortDir)}
-              className={control}
-            >
-              <option value="asc">{SORT_DIR_LABEL[filters.sort][0]}</option>
-              <option value="desc">{SORT_DIR_LABEL[filters.sort][1]}</option>
-            </select>
-
-            <label className={`${control} flex items-center gap-1.5 text-slate-500`}>
-              <span className="shrink-0 text-xs">Dari</span>
-              <input
-                type="date"
-                aria-label="Deadline dari"
-                value={filters.from}
-                onChange={(e) => set("from", e.target.value)}
-                className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none"
-              />
-            </label>
-
-            <label className={`${control} flex items-center gap-1.5 text-slate-500`}>
-              <span className="shrink-0 text-xs">Sampai</span>
-              <input
-                type="date"
-                aria-label="Deadline sampai"
-                value={filters.to}
-                onChange={(e) => set("to", e.target.value)}
-                className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none"
-              />
-            </label>
+            {/* Strip Legenda & Filter Cepat Warna Workstream saat 1 departemen dipilih */}
+            {filters.dept && wsGroupsInScope.length > 0 && (() => {
+              const officialWs = wsGroupsInScope.filter((w) => w.official);
+              const legacyWs = wsGroupsInScope.filter((w) => !w.official);
+              const selectedIsLegacy = legacyWs.some((w) => w.key === filters.workstream);
+              const shownWs = showLegacyWsPills || selectedIsLegacy || officialWs.length === 0 ? wsGroupsInScope : officialWs;
+              const noWsCount = preWorkstreamVisible.filter((t) => !workstreamKey(t.workstream)).length;
+              return (
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
+                  <span className="mr-0.5 text-[11px] font-semibold text-slate-500">Workstream {filters.dept}:</span>
+                  <button
+                    type="button"
+                    onClick={() => set("workstream", "")}
+                    className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                      !filters.workstream
+                        ? "border-brand-700 bg-brand-700 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    Semua ({formatNumber(preWorkstreamVisible.length)})
+                  </button>
+                  {shownWs.map((w) => {
+                    const st = workstreamColorStyle(w.color);
+                    const count = preWorkstreamVisible.filter((t) => workstreamKey(t.workstream) === w.key).length;
+                    const active = filters.workstream === w.key;
+                    return (
+                      <button
+                        key={w.key}
+                        type="button"
+                        title={w.description ?? w.name}
+                        onClick={() => set("workstream", active ? "" : w.key)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-all ${
+                          active
+                            ? `${st.badge} ring-2 ring-brand-600/40`
+                            : count === 0
+                              ? "border-slate-200 bg-white text-slate-500 opacity-65 hover:opacity-100"
+                              : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className={`h-2 w-2 rounded-full ${st.dot}`} />
+                        <span>{w.name}</span>
+                        <span className="text-[10px] opacity-75 tabular-nums">({formatNumber(count)})</span>
+                      </button>
+                    );
+                  })}
+                  {(noWsCount > 0 || filters.workstream === "__tanpa__") && (
+                    <button
+                      type="button"
+                      onClick={() => set("workstream", filters.workstream === "__tanpa__" ? "" : "__tanpa__")}
+                      className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                        filters.workstream === "__tanpa__"
+                          ? "border-slate-700 bg-slate-800 text-white"
+                          : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                      }`}
+                    >
+                      Tanpa workstream ({formatNumber(noWsCount)})
+                    </button>
+                  )}
+                  {officialWs.length > 0 && legacyWs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowLegacyWsPills((v) => !v)}
+                      className="rounded-full border border-dashed border-slate-300 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                    >
+                      {showLegacyWsPills || selectedIsLegacy
+                        ? "Sembunyikan label lama"
+                        : `+ ${formatNumber(legacyWs.length)} label lama`}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>
@@ -1427,6 +1494,7 @@ export default function TaskBoard(props: Props) {
                         key={t.id}
                         task={t}
                         wsMeta={wsMetaOf(t)}
+                        recurrenceBadge={recurrenceBadgeOf(t)}
                         hideWorkstreamBadge={groupBy === "workstream"}
                         notesCount={(notesByTask.get(t.id) ?? []).length}
                         hasReminder={reminders.has(t.id)}
@@ -1556,6 +1624,7 @@ export default function TaskBoard(props: Props) {
                         key={t.id}
                         task={t}
                         wsMeta={wsMetaOf(t)}
+                        recurrenceBadge={recurrenceBadgeOf(t)}
                         hideWorkstreamBadge
                         draggable={canEditTask(t, me)}
                         dragging={dragTaskId === t.id}
@@ -1699,6 +1768,7 @@ export default function TaskBoard(props: Props) {
                                 key={t.id}
                                 task={t}
                                 wsMeta={wsMetaOf(t)}
+                                recurrenceBadge={recurrenceBadgeOf(t)}
                                 hideWorkstreamBadge={kanbanSwimlane === "workstream"}
                                 draggable={canEditTask(t, me)}
                                 dragging={dragTaskId === t.id}
@@ -1769,6 +1839,7 @@ export default function TaskBoard(props: Props) {
                 key={t.id}
                 task={t}
                 wsMeta={wsMetaOf(t)}
+                recurrenceBadge={recurrenceBadgeOf(t)}
                 notesCount={(notesByTask.get(t.id) ?? []).length}
                 logSummary={logsByTask.get(t.id)}
                 today={today}
@@ -1808,6 +1879,18 @@ export default function TaskBoard(props: Props) {
           kpiInfo={kpiInfo}
           kpis={kpis}
           workstreams={workstreams}
+          recurrence={detailTask.recurrence_id ? (recurrenceMap.get(detailTask.recurrence_id) ?? null) : null}
+          siblingCycles={
+            detailTask.recurrence_id
+              ? tasks
+                  .filter((x) => x.recurrence_id === detailTask.recurrence_id && x.id !== detailTask.id)
+                  .sort((a, b) =>
+                    (b.recurrence_occurrence_date ?? b.deadline ?? "").localeCompare(
+                      a.recurrence_occurrence_date ?? a.deadline ?? "",
+                    ),
+                  )
+              : []
+          }
           attachmentsByLog={logAttachments}
           onClose={() => setDetailTaskId(null)}
           onChangeStatus={changeStatus}
@@ -1824,6 +1907,57 @@ export default function TaskBoard(props: Props) {
           onEdit={(t) => setEditing(t)}
           onDelete={removeTask}
           onOpenQuickLog={(t) => setQuickLogTask(t)}
+          onDuplicated={(copy) => {
+            setTasks((ts) => [copy, ...ts]);
+            setDetailTaskId(copy.id);
+            setFlashTaskId(copy.id);
+            setMessage({
+              ok: true,
+              text: `Salinan tugas ${copy.code ?? ""} berhasil dibuat beserta checklist bersih.`,
+            });
+          }}
+          onOpenRecurrence={(recId) => {
+            setDetailTaskId(null);
+            setFocusRecurrenceId(recId);
+            setShowRecurrenceModal(true);
+          }}
+          onSelectTask={(id) => setDetailTaskId(id)}
+        />
+      )}
+
+      {/* Modal Kelola Tugas Rutin (Berulang) */}
+      {showRecurrenceModal && (
+        <RecurrenceManagerModal
+          recurrences={recurrences}
+          employees={employees}
+          departments={departments}
+          programs={programs}
+          kpis={kpis}
+          workstreams={workstreams}
+          holidays={props.holidays ?? []}
+          defaultDept={filters.dept || me.dept_code || ""}
+          focusId={focusRecurrenceId}
+          today={today}
+          me={me}
+          migrationReady={props.recurrenceMigrationReady ?? false}
+          onClose={() => {
+            setShowRecurrenceModal(false);
+            setFocusRecurrenceId(null);
+          }}
+          onChanged={(next, msg) => {
+            setRecurrences(next);
+            if (msg) setMessage({ ok: true, text: msg });
+          }}
+          onSpawned={(task, updatedRec, msg) => {
+            setTasks((ts) => (ts.some((x) => x.id === task.id) ? ts : [task, ...ts]));
+            setRecurrences((rs) =>
+              rs.some((r) => r.id === updatedRec.id)
+                ? rs.map((r) => (r.id === updatedRec.id ? updatedRec : r))
+                : [updatedRec, ...rs],
+            );
+            setFlashTaskId(task.id);
+            setMessage({ ok: true, text: msg });
+          }}
         />
       )}
 
@@ -1892,6 +2026,9 @@ export default function TaskBoard(props: Props) {
           programs={programs}
           kpis={kpis}
           workstreams={workstreams}
+          holidays={props.holidays ?? []}
+          today={today}
+          recurrenceMigrationReady={props.recurrenceMigrationReady ?? false}
           defaultSprintId={defaultSprintId}
           defaultDeptCode={"isNew" in editing ? editing.deptCode : undefined}
           defaultStatus={"isNew" in editing ? editing.status : undefined}
@@ -1905,6 +2042,20 @@ export default function TaskBoard(props: Props) {
             setMessage({
               ok: true,
               text: isNew ? `Tugas ${task.code ?? ""} ditambahkan.` : `Tugas ${task.code ?? ""} disimpan.`,
+            });
+          }}
+          onRecurrenceSaved={(rec, spawned) => {
+            setRecurrences((rs) => [rec, ...rs]);
+            if (spawned) {
+              setTasks((ts) => (ts.some((x) => x.id === spawned.id) ? ts : [spawned, ...ts]));
+              setFlashTaskId(spawned.id);
+            }
+            setEditing(null);
+            setMessage({
+              ok: true,
+              text: spawned
+                ? `Jadwal tugas rutin "${rec.title}" disimpan & kartu siklus pertama (${spawned.code ?? "baru"}) langsung dibuat.`
+                : `Jadwal tugas rutin "${rec.title}" disimpan.`,
             });
           }}
         />
@@ -1976,6 +2127,7 @@ export default function TaskBoard(props: Props) {
 function TaskListRow({
   task,
   wsMeta,
+  recurrenceBadge,
   hideWorkstreamBadge = false,
   notesCount,
   hasReminder,
@@ -1997,6 +2149,7 @@ function TaskListRow({
 }: {
   task: Task;
   wsMeta?: TaskWorkstream | null;
+  recurrenceBadge?: string | null;
   hideWorkstreamBadge?: boolean;
   notesCount: number;
   hasReminder: boolean;
@@ -2091,6 +2244,14 @@ function TaskListRow({
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${wsStyle.dot}`} />
                 <Highlight text={wsMeta?.name ?? task.workstream} terms={highlight} />
+              </span>
+            )}
+            {recurrenceBadge && (
+              <span
+                title="Tugas rutin berulang otomatis"
+                className="rounded-full border border-brand-200 bg-brand-50 px-1.5 py-0.2 text-[10px] font-semibold text-brand-800"
+              >
+                {recurrenceBadge}
               </span>
             )}
             {task.is_priority && (
@@ -2207,6 +2368,7 @@ function TaskListRow({
 function KanbanCard({
   task,
   wsMeta,
+  recurrenceBadge,
   hideWorkstreamBadge = false,
   draggable = false,
   dragging = false,
@@ -2230,6 +2392,7 @@ function KanbanCard({
 }: {
   task: Task;
   wsMeta?: TaskWorkstream | null;
+  recurrenceBadge?: string | null;
   hideWorkstreamBadge?: boolean;
   draggable?: boolean;
   dragging?: boolean;
@@ -2298,6 +2461,11 @@ function KanbanCard({
         {task.code && (
           <span className="font-mono text-[10px] text-slate-400">
             <Highlight text={task.code} terms={highlight} />
+          </span>
+        )}
+        {recurrenceBadge && (
+          <span className="rounded bg-brand-50 px-1.5 py-0.2 text-[10px] font-semibold text-brand-800">
+            {recurrenceBadge}
           </span>
         )}
         {task.is_priority && (

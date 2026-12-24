@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import DraftBanner from "@/components/DraftBanner";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { useFormDraft } from "@/lib/use-form-draft";
@@ -50,12 +50,18 @@ import {
 } from "./actions";
 
 const inputClass =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
-const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
-const card = "flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
-const PRIMARY = "rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60";
-const NEUTRAL = "rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60";
-const rp = (n: number) => `Rp${formatNumber(Math.round(n))}`;
+  "w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
+const labelClass = "flex flex-col gap-1 text-xs font-medium text-slate-700";
+const card = "flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm";
+const PRIMARY = "rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-60";
+const NEUTRAL = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60";
+const rp = (n: number) => `${n < 0 ? "−" : ""}Rp${formatNumber(Math.round(Math.abs(n)))}`;
+const pct = (n: number | null) => (n === null || !Number.isFinite(n) ? "-" : `${formatNumber(Math.round(n * 1000) / 10)}%`);
+const BUDGET_KIND_BADGE: Record<BudgetKind, string> = {
+  expense: "bg-slate-100 text-slate-600",
+  capex: "bg-indigo-50 text-indigo-700",
+  income: "bg-brand-50 text-brand-700",
+};
 
 // "2,5" / "1.250,5" / "10" -> angka; kosong -> null.
 function parseNum(s: string): number | null {
@@ -260,17 +266,8 @@ export function JournalEditor({
   }
 
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-2.5">
       <div ref={topRef} />
-      {canEdit && !form && (
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => open(null)} className={PRIMARY}>
-            + Tambah transaksi
-          </button>
-          {aquaculture && <ImportJournal projectId={projectId} budget={budget} />}
-        </div>
-      )}
-
       {form && (
         <form
           className={card}
@@ -288,7 +285,20 @@ export function JournalEditor({
             );
           }}
         >
-          <h2 className="font-semibold text-slate-900">{editId ? "Ubah transaksi" : "Tambah transaksi"}</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">{editId ? "Ubah transaksi" : "Tambah transaksi"}</h2>
+            <button
+              type="button"
+              onClick={() => {
+                setForm(null);
+                setEditId(null);
+                setTxAttachments([]);
+              }}
+              className="rounded-md px-2 py-0.5 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+            >
+              ✕ Tutup
+            </button>
+          </div>
           {!editId && (
             <DraftBanner
               compact
@@ -296,7 +306,7 @@ export function JournalEditor({
               onDiscard={() => txDraft.discard(() => setForm(emptyTx(today)))}
             />
           )}
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-2.5 sm:grid-cols-3">
             <label className={labelClass}>
               Tanggal
               <input type="date" required value={form.tx_date} max={today} onChange={(e) => set("tx_date", e.target.value)} className={inputClass} />
@@ -446,7 +456,19 @@ export function JournalEditor({
       {!form && <ErrorText text={error} />}
 
       <div className={card}>
-        <h2 className="font-semibold text-slate-900">Jurnal transaksi</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-slate-900">
+            Jurnal transaksi <span className="font-normal text-slate-400">({formatNumber(transactions.length)})</span>
+          </h2>
+          {canEdit && !form && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {aquaculture && <ImportJournal projectId={projectId} budget={budget} />}
+              <button type="button" onClick={() => open(null)} className={PRIMARY}>
+                + Tambah transaksi
+              </button>
+            </div>
+          )}
+        </div>
         <JournalTable
           transactions={transactions}
           lineNames={lineNames}
@@ -566,28 +588,502 @@ function ImportJournal({ projectId, budget }: { projectId: string; budget: Budge
 type BudgetForm = { kind: BudgetKind; grp: string; item: string; note: string; qty: string; uom: string; price: number; sort: string };
 const emptyBudget = (sort: number): BudgetForm => ({ kind: "expense", grp: "", item: "", note: "", qty: "1", uom: "", price: 0, sort: String(sort) });
 
+// Form ringkas inline (expanding di bawah baris pos) untuk mencatat transaksi realisasi langsung dari tabel Anggaran / Ringkasan.
+function InlineQuickTxForm({
+  projectId,
+  projectName,
+  employeeId,
+  line,
+  actualAmount,
+  suggestions,
+  aquaculture,
+  incomeToTarget,
+  today,
+  onCancel,
+  onSaved,
+}: {
+  projectId: string;
+  projectName: string;
+  employeeId: string;
+  line: BudgetLine;
+  actualAmount: number;
+  suggestions: Record<TxKind, string[]>;
+  aquaculture: boolean;
+  incomeToTarget: boolean;
+  today: string;
+  onCancel: () => void;
+  onSaved: (msg: string) => void;
+}) {
+  const [f, setF] = useState<TxForm>(() => ({
+    ...emptyTx(today, line.kind),
+    category: line.grp,
+    budget_line_id: line.id,
+    description: line.item,
+    uom: line.uom ?? "",
+    unit_price: line.price,
+  }));
+  const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const { pending, error, setError, run } = useRun();
+
+  const setField = <K extends keyof TxForm>(k: K, v: TxForm[K]) => setF((prev) => ({ ...prev, [k]: v }));
+  const qty = parseNum(f.qty);
+  const computed = qty !== null && f.unit_price > 0 ? Math.round(qty * f.unit_price) : null;
+  const rem = line.amount - actualAmount;
+
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-xl border border-brand-200/80 bg-white p-3 shadow-xs"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
+        const savedDesc = f.description.trim() || line.item;
+        const savedAmount = computed !== null ? computed : f.amount;
+        run(
+          () => saveTransaction(projectId, formToInput(f), null, formItemsToModuleAttachments(attachments)),
+          () => onSaved(`Transaksi "${savedDesc}" (${rp(savedAmount)}) tercatat ke Jurnal & realisasi pos "${line.item}".`),
+        );
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-slate-600">
+          <strong className="text-slate-900">Catat realisasi</strong> · Sisa pos{" "}
+          <strong className={`tabular-nums ${rem < 0 && line.kind !== "income" ? "text-red-700" : "text-brand-800"}`}>{rp(rem)}</strong>{" "}
+          <span className="text-slate-400">(otomatis masuk Jurnal transaksi)</span>
+        </p>
+        <button type="button" onClick={onCancel} className="rounded px-1.5 py-0.5 text-[11px] text-slate-500 hover:bg-slate-100 hover:text-slate-700">
+          ✕ Tutup
+        </button>
+      </div>
+      {f.kind === "income" && incomeToTarget && (
+        <p className="rounded-lg bg-brand-50 px-2.5 py-1 text-[11px] text-brand-800">
+          Pemasukan otomatis masuk Pendapatan (Target kuartal) setelah berstatus Lunas.
+        </p>
+      )}
+      <div className="grid items-end gap-2 sm:grid-cols-12">
+        <label className={`${labelClass} sm:col-span-3`}>
+          Tanggal
+          <input type="date" required value={f.tx_date} max={today} onChange={(e) => setField("tx_date", e.target.value)} className={inputClass} />
+        </label>
+        <label className={`${labelClass} sm:col-span-5`}>
+          Uraian
+          <input required value={f.description} onChange={(e) => setField("description", e.target.value)} className={inputClass} />
+        </label>
+        <label className={`${labelClass} sm:col-span-2`}>
+          Kategori
+          <input list={`quick-cat-${line.id}`} required value={f.category} onChange={(e) => setField("category", e.target.value)} className={inputClass} />
+          <datalist id={`quick-cat-${line.id}`}>
+            {suggestions[f.kind].map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </label>
+        <label className={`${labelClass} sm:col-span-2`}>
+          Status
+          <select value={f.status} onChange={(e) => setField("status", e.target.value as "paid" | "unpaid")} className={inputClass}>
+            <option value="paid">Lunas</option>
+            <option value="unpaid">Belum</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="grid items-end gap-2 sm:grid-cols-12">
+        <label className={`${labelClass} sm:col-span-2`}>
+          Volume
+          <input inputMode="decimal" value={f.qty} onChange={(e) => setField("qty", e.target.value)} placeholder="opsional" className={inputClass} />
+        </label>
+        <label className={`${labelClass} sm:col-span-2`}>
+          Satuan
+          <input value={f.uom} onChange={(e) => setField("uom", e.target.value)} placeholder="pcs / kg" className={inputClass} />
+        </label>
+        <label className={`${labelClass} sm:col-span-4`}>
+          Harga satuan
+          <RupiahInput value={f.unit_price} onChange={(n) => setField("unit_price", n)} />
+        </label>
+        <label className={`${labelClass} sm:col-span-4`}>
+          Jumlah (Rp)
+          {computed !== null ? (
+            <p className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm font-semibold tabular-nums text-slate-900">{rp(computed)}</p>
+          ) : (
+            <RupiahInput value={f.amount} onChange={(n) => setField("amount", n)} />
+          )}
+        </label>
+      </div>
+
+      <div className={`grid items-end gap-2 ${aquaculture ? "sm:grid-cols-12" : ""}`}>
+        <label className={`${labelClass} ${aquaculture ? "sm:col-span-8" : ""}`}>
+          Catatan internal
+          <input value={f.note} onChange={(e) => setField("note", e.target.value)} placeholder="Opsional (tidak terlihat investor)" className={inputClass} />
+        </label>
+        {aquaculture && (
+          <>
+            <label className={`${labelClass} sm:col-span-2`}>
+              Siklus
+              <input inputMode="numeric" value={f.cycle} onChange={(e) => setField("cycle", e.target.value.replace(/\D/g, ""))} placeholder="-" className={inputClass} />
+            </label>
+            <label className={`${labelClass} sm:col-span-2`}>
+              ID kolam
+              <input value={f.pond} onChange={(e) => setField("pond", e.target.value)} placeholder="-" className={inputClass} />
+            </label>
+          </>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <span className="text-[11px] font-medium text-slate-600">Bukti transaksi (privat · opsional)</span>
+        <FileOrLinkInput
+          compact
+          items={attachments}
+          onChange={setAttachments}
+          onUploadingChange={setUploading}
+          uploadContext={{ module: "project_journal", purpose: "proof", sublabel: projectName, employeeId }}
+        />
+      </div>
+
+      <ErrorText text={error} />
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
+        <button type="button" onClick={onCancel} className={NEUTRAL}>
+          Batal
+        </button>
+        <button type="submit" disabled={pending || uploading} className={PRIMARY}>
+          {pending ? "Menyimpan…" : "Simpan transaksi"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// Versi interaktif Anggaran vs realisasi (khusus tab Ringkasan karyawan dengan akses edit): klik "+ Catat" langsung membuka form inline di bawah baris pos.
+export function InteractiveBudgetSection({
+  projectId,
+  projectName,
+  employeeId,
+  report,
+  suggestions,
+  aquaculture,
+  incomeToTarget = false,
+  today,
+}: {
+  projectId: string;
+  projectName: string;
+  employeeId: string;
+  report: BudgetReport;
+  suggestions: Record<TxKind, string[]>;
+  aquaculture: boolean;
+  incomeToTarget?: boolean;
+  today: string;
+}) {
+  const [quickLineId, setQuickLineId] = useState<string | null>(null);
+  const [msg, setMsg] = useState("");
+
+  if (report.groups.length === 0 && report.outside.length === 0) {
+    return (
+      <section className={card}>
+        <h2 className="text-sm font-semibold text-slate-900">Anggaran vs realisasi</h2>
+        <p className="mt-1.5 text-xs text-slate-500">Anggaran belum diisi.</p>
+      </section>
+    );
+  }
+
+  const totalRatio = report.costBudget > 0 ? report.costActual / report.costBudget : null;
+  const totalRem = report.costBudget - report.costActual;
+  const qtyText = (n: number) => formatNumber(Math.round(n * 1000) / 1000);
+  const barCls = (value: number, max: number) => {
+    const ratio = max > 0 ? value / max : value > 0 ? 2 : 0;
+    return ratio > 1.0001 ? "bg-red-500" : ratio >= 0.85 ? "bg-amber-500" : "bg-brand-600";
+  };
+
+  return (
+    <section className={card}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <h2 className="text-sm font-semibold text-slate-900">Anggaran vs realisasi</h2>
+          <span className="text-xs text-slate-500">Klik kelompok untuk rincian & catat realisasi</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-slate-600">
+          <span>
+            Serapan <strong className={totalRem < 0 ? "text-red-700" : "text-slate-900"}>{pct(totalRatio)}</strong>
+          </span>
+          <span className="text-slate-300">|</span>
+          <span>
+            Sisa <strong className={totalRem < 0 ? "text-red-700" : "text-brand-800"}>{rp(totalRem)}</strong>
+          </span>
+        </div>
+      </div>
+
+      {msg && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs text-brand-900">
+          <span>✓ {msg}</span>
+          <button type="button" onClick={() => setMsg("")} className="text-[11px] font-medium text-brand-700 hover:underline">
+            Tutup
+          </button>
+        </div>
+      )}
+
+      <ul className="flex flex-col gap-1.5">
+        {report.groups.map((g) => {
+          const ratio = g.budget > 0 ? g.actual / g.budget : null;
+          const over = g.kind !== "income" && g.actual > g.budget;
+          const warn = !over && g.kind !== "income" && ratio !== null && ratio >= 0.85;
+          const rem = g.budget - g.actual;
+          const pctTone = over
+            ? "bg-red-50 text-red-700 ring-1 ring-red-200/70"
+            : warn
+              ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200/70"
+              : "bg-slate-100 text-slate-700";
+          const ratioWidth = Math.min(100, (g.budget > 0 ? g.actual / g.budget : g.actual > 0 ? 1 : 0) * 100);
+          return (
+            <li key={`${g.kind}-${g.grp}`}>
+              <details className="group overflow-hidden rounded-xl border border-slate-200 transition-colors hover:border-slate-300">
+                <summary className="flex cursor-pointer list-none flex-col gap-1.5 px-3 py-2 hover:bg-slate-50/80 [&::-webkit-details-marker]:hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span className="inline-block text-[10px] text-slate-400 transition-transform duration-150 group-open:rotate-90" aria-hidden>
+                        ▶
+                      </span>
+                      <span className="truncate text-sm font-semibold text-slate-900">{g.grp}</span>
+                      <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${BUDGET_KIND_BADGE[g.kind]}`}>
+                        {BUDGET_KIND_LABEL[g.kind]}
+                      </span>
+                      <span className="shrink-0 text-[11px] text-slate-400">{g.lines.length} pos</span>
+                      {over && (
+                        <span className="shrink-0 rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                          Melebihi
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 text-xs tabular-nums">
+                      <span>
+                        <span className={over ? "font-semibold text-red-700" : "font-semibold text-slate-900"}>{rp(g.actual)}</span>
+                        <span className="text-slate-400"> / {rp(g.budget)}</span>
+                      </span>
+                      <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${pctTone}`}>{pct(ratio)}</span>
+                    </div>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                    <div className={`h-full rounded-full transition-[width] duration-300 ${barCls(g.actual, g.budget)}`} style={{ width: `${ratioWidth}%` }} />
+                  </div>
+                </summary>
+
+                <div className="overflow-x-auto border-t border-slate-100 bg-slate-50/30">
+                  <table className="w-full min-w-[32rem] text-xs">
+                    <thead className="bg-slate-50/80 text-left text-[11px] text-slate-500">
+                      <tr>
+                        <th className="px-2.5 py-1.5 font-medium">Pos / Item</th>
+                        <th className="px-2.5 py-1.5 text-right font-medium">Anggaran</th>
+                        <th className="px-2.5 py-1.5 text-right font-medium">Realisasi</th>
+                        <th className="px-2.5 py-1.5 text-right font-medium">Sisa</th>
+                        <th className="w-20 px-2.5 py-1.5 text-right font-medium">Serapan</th>
+                        <th className="w-16 px-2 py-1.5 text-right font-medium" />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 bg-white">
+                      {g.lines.map(({ line, actual: lineActual, unpaid }) => {
+                        const lineRatio = line.amount > 0 ? lineActual / line.amount : null;
+                        const lineOver = g.kind !== "income" && lineActual > line.amount;
+                        const lineRem = line.amount - lineActual;
+                        const meta = [line.note, line.qty ? `${qtyText(line.qty)} ${line.uom ?? ""} × ${rp(line.price)}` : null].filter(Boolean).join(" · ");
+                        const isOpen = quickLineId === line.id;
+                        return (
+                          <Fragment key={line.id}>
+                            <tr className={`align-middle transition-colors ${isOpen ? "bg-brand-50/40" : "hover:bg-slate-50/70"}`}>
+                              <td className="px-2.5 py-1.5">
+                                <p className="font-medium text-slate-900">{line.item}</p>
+                                {(meta || unpaid > 0) && (
+                                  <p className="text-[11px] text-slate-500">
+                                    {meta}
+                                    {unpaid > 0 && <span className="font-medium text-amber-700">{meta ? " · " : ""}belum lunas {rp(unpaid)}</span>}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums text-slate-600">{rp(line.amount)}</td>
+                              <td className={`whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums ${lineOver ? "font-semibold text-red-700" : "text-slate-900"}`}>
+                                {lineActual ? rp(lineActual) : <span className="text-slate-300">-</span>}
+                              </td>
+                              <td className={`whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums ${lineRem < 0 && g.kind !== "income" ? "font-medium text-red-700" : "text-slate-600"}`}>
+                                {rp(lineRem)}
+                              </td>
+                              <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums">
+                                <div className="flex flex-col items-end gap-0.5">
+                                  <span className={lineOver ? "font-semibold text-red-700" : "text-slate-600"}>{pct(lineRatio)}</span>
+                                  {line.amount > 0 && (
+                                    <div className="h-1 w-12 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                                      <div
+                                        className={`h-full rounded-full ${barCls(lineActual, line.amount)}`}
+                                        style={{ width: `${Math.min(100, (lineRatio ?? 0) * 100)}%` }}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMsg("");
+                                    setQuickLineId(isOpen ? null : line.id);
+                                  }}
+                                  className={`rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                                    isOpen ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-800 hover:bg-brand-100"
+                                  }`}
+                                >
+                                  {isOpen ? "Tutup" : "+ Catat"}
+                                </button>
+                              </td>
+                            </tr>
+                            {isOpen && (
+                              <tr className="bg-brand-50/25">
+                                <td colSpan={6} className="px-3 py-2.5">
+                                  <InlineQuickTxForm
+                                    projectId={projectId}
+                                    projectName={projectName}
+                                    employeeId={employeeId}
+                                    line={line}
+                                    actualAmount={lineActual}
+                                    suggestions={suggestions}
+                                    aquaculture={aquaculture}
+                                    incomeToTarget={incomeToTarget}
+                                    today={today}
+                                    onCancel={() => setQuickLineId(null)}
+                                    onSaved={(m) => {
+                                      setQuickLineId(null);
+                                      setMsg(m);
+                                    }}
+                                  />
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
+                        );
+                      })}
+                    </tbody>
+                    {g.lines.length > 1 && (
+                      <tfoot className="border-t border-slate-200 bg-slate-50/80 text-[11px] font-semibold">
+                        <tr>
+                          <td className="px-2.5 py-1.5 text-slate-600">Subtotal {g.grp}</td>
+                          <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums text-slate-800">{rp(g.budget)}</td>
+                          <td className={`whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums ${over ? "text-red-700" : "text-slate-900"}`}>{rp(g.actual)}</td>
+                          <td className={`whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums ${rem < 0 && g.kind !== "income" ? "text-red-700" : "text-slate-800"}`}>{rp(rem)}</td>
+                          <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums text-slate-700">{pct(ratio)}</td>
+                          <td />
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              </details>
+            </li>
+          );
+        })}
+
+        {report.outside.length > 0 ? (
+          <li>
+            <details className="group overflow-hidden rounded-xl border border-amber-200 bg-amber-50/50">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 hover:bg-amber-50 [&::-webkit-details-marker]:hidden">
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-block text-[10px] text-amber-600 transition-transform duration-150 group-open:rotate-90" aria-hidden>
+                    ▶
+                  </span>
+                  <span className="text-sm font-semibold text-amber-950">Pengeluaran di luar anggaran</span>
+                  <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                    {report.outside.length} transaksi
+                  </span>
+                </div>
+                <span className="text-xs font-semibold tabular-nums text-amber-900">{rp(report.outsideTotal)}</span>
+              </summary>
+              <div className="border-t border-amber-200/70 bg-white/80 px-3 py-1.5">
+                <ul className="divide-y divide-amber-100 text-xs">
+                  {report.outside.slice(0, 10).map((t) => (
+                    <li key={t.id} className="flex items-center justify-between gap-2 py-1">
+                      <span className="min-w-0 truncate text-slate-800">
+                        {t.description} <span className="text-slate-400">· {t.category}</span>
+                      </span>
+                      <span className="shrink-0 font-medium tabular-nums text-slate-800">{rp(t.amount)}</span>
+                    </li>
+                  ))}
+                  {report.outside.length > 10 && (
+                    <li className="py-1 text-[11px] text-amber-800">… dan {report.outside.length - 10} transaksi lain (filter &ldquo;Di luar anggaran&rdquo; di tab Jurnal)</li>
+                  )}
+                </ul>
+              </div>
+            </details>
+          </li>
+        ) : (
+          <li className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50/60 px-3 py-1.5 text-xs text-slate-500">
+            <span>Pengeluaran di luar anggaran</span>
+            <span className="font-medium tabular-nums text-slate-600">Tidak ada (Rp0)</span>
+          </li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
 export function BudgetEditor({
   projectId,
+  projectName,
+  employeeId,
   budget,
   canEdit,
   hasPlan,
   report,
   rabDiff,
+  suggestions,
+  aquaculture,
+  incomeToTarget = false,
+  today,
 }: {
   projectId: string;
+  projectName: string;
+  employeeId: string;
   budget: BudgetLine[];
   canEdit: boolean;
   hasPlan: boolean;
   report: BudgetReport;
   rabDiff: RabDiff | null; // selisih anggaran vs RAB terbaru (audit D-7); null = tanpa RAB
+  suggestions: Record<TxKind, string[]>;
+  aquaculture: boolean;
+  incomeToTarget?: boolean;
+  today: string;
 }) {
-  const [form, setForm] = useState<BudgetForm | null>(null);
-  const [editId, setEditId] = useState<string | null>(null);
-  const { pending, error, run } = useRun();
+  // addForm hanya untuk "+ Tambah pos" baru; edit & catat realisasi langsung expanding di bawah baris pos terkait.
+  const [addForm, setAddForm] = useState<BudgetForm | null>(null);
+  const [expandedRow, setExpandedRow] = useState<{ id: string; mode: "quick" | "edit" } | null>(null);
+  const [editForm, setEditForm] = useState<BudgetForm | null>(null);
+  const [quickMsg, setQuickMsg] = useState("");
+  const [q, setQ] = useState("");
+  const [kindFilter, setKindFilter] = useState<BudgetKind | "">("");
+  const [grouped, setGrouped] = useState(true);
+  const { pending, error, setError, run } = useRun();
   const groups = [...new Set(budget.map((b) => b.grp))];
   const nextSort = (budget.reduce((m, b) => Math.max(m, b.sort), 0) || 0) + 10;
-  const set = <K extends keyof BudgetForm>(k: K, v: BudgetForm[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
-  const actual = new Map(report.groups.flatMap((g) => g.lines.map((l) => [l.line.id, l.actual] as const)));
+  const setAdd = <K extends keyof BudgetForm>(k: K, v: BudgetForm[K]) => setAddForm((f) => (f ? { ...f, [k]: v } : f));
+  const setEdit = <K extends keyof BudgetForm>(k: K, v: BudgetForm[K]) => setEditForm((f) => (f ? { ...f, [k]: v } : f));
+  const actual = useMemo(() => new Map(report.groups.flatMap((g) => g.lines.map((l) => [l.line.id, l.actual] as const))), [report]);
+
+  const filteredBudget = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return [...budget]
+      .filter((b) => {
+        if (kindFilter && b.kind !== kindFilter) return false;
+        if (s && !`${b.grp} ${b.item} ${b.note ?? ""}`.toLowerCase().includes(s)) return false;
+        return true;
+      })
+      .sort((a, b) => a.sort - b.sort);
+  }, [budget, q, kindFilter]);
+
+  const groupedRows = useMemo(() => {
+    const map = new Map<string, { key: string; grp: string; kind: BudgetKind; items: BudgetLine[]; totalBudget: number; totalActual: number }>();
+    for (const b of filteredBudget) {
+      const key = `${b.kind}::${b.grp}`;
+      const entry = map.get(key) ?? { key, grp: b.grp, kind: b.kind, items: [], totalBudget: 0, totalActual: 0 };
+      entry.items.push(b);
+      entry.totalBudget += b.amount;
+      entry.totalActual += actual.get(b.id) ?? 0;
+      map.set(key, entry);
+    }
+    return [...map.values()];
+  }, [filteredBudget, actual]);
 
   const toInput = (f: BudgetForm): BudgetInput => ({
     kind: f.kind,
@@ -600,38 +1096,276 @@ export function BudgetEditor({
     sort: parseNum(f.sort) ?? 0,
   });
 
+  function toggleEdit(b: BudgetLine) {
+    setError("");
+    setAddForm(null);
+    if (expandedRow?.id === b.id && expandedRow.mode === "edit") {
+      setExpandedRow(null);
+      setEditForm(null);
+      return;
+    }
+    setExpandedRow({ id: b.id, mode: "edit" });
+    setEditForm({
+      kind: b.kind,
+      grp: b.grp,
+      item: b.item,
+      note: b.note ?? "",
+      qty: numText(b.qty),
+      uom: b.uom ?? "",
+      price: b.price,
+      sort: String(b.sort),
+    });
+  }
+
+  function toggleQuickAdd(b: BudgetLine) {
+    setError("");
+    setAddForm(null);
+    setEditForm(null);
+    setQuickMsg("");
+    if (expandedRow?.id === b.id && expandedRow.mode === "quick") {
+      setExpandedRow(null);
+      return;
+    }
+    setExpandedRow({ id: b.id, mode: "quick" });
+  }
+
+  const colCount = canEdit ? 7 : 6;
+
+  const renderPosRow = (b: BudgetLine, showGroupPrefix: boolean) => {
+    const act = actual.get(b.id) ?? 0;
+    const rem = b.amount - act;
+    const ratio = b.amount > 0 ? act / b.amount : null;
+    const over = b.kind !== "income" && act > b.amount;
+    const warn = !over && b.kind !== "income" && ratio !== null && ratio >= 0.85;
+    const barColor = over ? "bg-red-500" : warn ? "bg-amber-500" : "bg-brand-600";
+    const isQuickOpen = expandedRow?.id === b.id && expandedRow.mode === "quick";
+    const isEditOpen = expandedRow?.id === b.id && expandedRow.mode === "edit";
+    const isExpanded = isQuickOpen || isEditOpen;
+
+    return (
+      <Fragment key={b.id}>
+        <tr className={`border-t border-slate-100 align-middle transition-colors ${isExpanded ? "bg-brand-50/40" : "hover:bg-slate-50/70"}`}>
+          <td className="px-2.5 py-1.5">
+            <div className="flex flex-wrap items-baseline gap-x-1.5">
+              {showGroupPrefix && (
+                <span className={`rounded px-1.5 py-0.25 text-[10px] font-semibold ${BUDGET_KIND_BADGE[b.kind]}`}>{b.grp}</span>
+              )}
+              <span className="font-medium text-slate-900">{b.item}</span>
+              {b.note && <span className="text-[11px] text-slate-400">· {b.note}</span>}
+            </div>
+            <p className="text-[11px] tabular-nums text-slate-400 sm:hidden">
+              {formatNumber(b.qty)} {b.uom ?? ""} × {rp(b.price)}
+            </p>
+          </td>
+          <td className="hidden whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-500 sm:table-cell">
+            {formatNumber(b.qty)} {b.uom ?? ""} × {rp(b.price)}
+          </td>
+          <td className="whitespace-nowrap px-2 py-1.5 text-right font-medium tabular-nums text-slate-800">{rp(b.amount)}</td>
+          <td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${over ? "font-semibold text-red-700" : "text-slate-900"}`}>
+            {act ? rp(act) : <span className="text-slate-300">-</span>}
+          </td>
+          <td className={`hidden whitespace-nowrap px-2 py-1.5 text-right tabular-nums md:table-cell ${rem < 0 && b.kind !== "income" ? "font-medium text-red-700" : "text-slate-600"}`}>
+            {rp(rem)}
+          </td>
+          <td className="w-[4.5rem] whitespace-nowrap px-2 py-1.5 text-right tabular-nums">
+            <div className="flex flex-col items-end gap-0.5">
+              <span className={`text-[11px] ${over ? "font-semibold text-red-700" : warn ? "font-medium text-amber-800" : "text-slate-600"}`}>
+                {pct(ratio)}
+              </span>
+              {b.amount > 0 && (
+                <div className="h-1 w-12 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                  <div className={`h-full rounded-full ${barColor}`} style={{ width: `${Math.min(100, (ratio ?? 0) * 100)}%` }} />
+                </div>
+              )}
+            </div>
+          </td>
+          {canEdit && (
+            <td className="whitespace-nowrap px-2 py-1.5 text-right">
+              <button
+                type="button"
+                onClick={() => toggleQuickAdd(b)}
+                className={`mr-0.5 rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                  isQuickOpen ? "bg-brand-700 text-white" : "bg-brand-50 text-brand-800 hover:bg-brand-100"
+                }`}
+                title="Catat transaksi realisasi untuk pos ini"
+              >
+                {isQuickOpen ? "Tutup" : "+ Catat"}
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleEdit(b)}
+                className={`rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
+                  isEditOpen ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                Ubah
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirm(`Hapus pos "${b.item}"? Transaksi yang memakai pos ini menjadi "di luar anggaran".`)) run(() => deleteBudgetLine(b.id));
+                }}
+                className="rounded px-1.5 py-0.5 text-[11px] font-medium text-red-700 hover:bg-red-50"
+              >
+                Hapus
+              </button>
+            </td>
+          )}
+        </tr>
+        {isQuickOpen && (
+          <tr className="bg-brand-50/25">
+            <td colSpan={colCount} className="px-3 py-2.5">
+              <InlineQuickTxForm
+                projectId={projectId}
+                projectName={projectName}
+                employeeId={employeeId}
+                line={b}
+                actualAmount={act}
+                suggestions={suggestions}
+                aquaculture={aquaculture}
+                incomeToTarget={incomeToTarget}
+                today={today}
+                onCancel={() => setExpandedRow(null)}
+                onSaved={(m) => {
+                  setExpandedRow(null);
+                  setQuickMsg(m);
+                }}
+              />
+            </td>
+          </tr>
+        )}
+        {isEditOpen && editForm && (
+          <tr className="bg-slate-50/90">
+            <td colSpan={colCount} className="px-3 py-2.5">
+              <form
+                className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-xs"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  run(() => saveBudgetLine(projectId, toInput(editForm), b.id), () => {
+                    setExpandedRow(null);
+                    setEditForm(null);
+                  });
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-slate-900">Ubah pos anggaran</p>
+                  <button
+                    type="button"
+                    onClick={() => (setExpandedRow(null), setEditForm(null))}
+                    className="rounded px-1.5 py-0.5 text-[11px] text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    ✕ Tutup
+                  </button>
+                </div>
+                <div className="grid items-end gap-2 sm:grid-cols-12">
+                  <label className={`${labelClass} sm:col-span-3`}>
+                    Jenis
+                    <select value={editForm.kind} onChange={(e) => setEdit("kind", e.target.value as BudgetKind)} className={inputClass}>
+                      {(Object.keys(BUDGET_KIND_LABEL) as BudgetKind[]).map((k) => (
+                        <option key={k} value={k}>
+                          {BUDGET_KIND_LABEL[k]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className={`${labelClass} sm:col-span-4`}>
+                    Kelompok
+                    <input list="budget-groups" required value={editForm.grp} onChange={(e) => setEdit("grp", e.target.value)} className={inputClass} />
+                  </label>
+                  <label className={`${labelClass} sm:col-span-3`}>
+                    Item
+                    <input required value={editForm.item} onChange={(e) => setEdit("item", e.target.value)} className={inputClass} />
+                  </label>
+                  <label className={`${labelClass} sm:col-span-2`}>
+                    Urutan
+                    <input inputMode="numeric" value={editForm.sort} onChange={(e) => setEdit("sort", e.target.value.replace(/[^\d]/g, ""))} className={inputClass} />
+                  </label>
+                </div>
+                <div className="grid items-end gap-2 sm:grid-cols-12">
+                  <label className={`${labelClass} sm:col-span-2`}>
+                    Jumlah
+                    <input inputMode="decimal" value={editForm.qty} onChange={(e) => setEdit("qty", e.target.value)} className={inputClass} />
+                  </label>
+                  <label className={`${labelClass} sm:col-span-2`}>
+                    Satuan
+                    <input value={editForm.uom} onChange={(e) => setEdit("uom", e.target.value)} className={inputClass} />
+                  </label>
+                  <label className={`${labelClass} sm:col-span-4`}>
+                    Harga satuan
+                    <RupiahInput value={editForm.price} onChange={(n) => setEdit("price", n)} />
+                  </label>
+                  <label className={`${labelClass} sm:col-span-4`}>
+                    Keterangan
+                    <input value={editForm.note} onChange={(e) => setEdit("note", e.target.value)} placeholder="Opsional" className={inputClass} />
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <p className="text-xs text-slate-600">
+                    Total pos: <span className="font-semibold tabular-nums text-slate-900">{rp((parseNum(editForm.qty) ?? 0) * editForm.price)}</span>
+                  </p>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => (setExpandedRow(null), setEditForm(null))} className={NEUTRAL}>
+                      Batal
+                    </button>
+                    <button type="submit" disabled={pending} className={PRIMARY}>
+                      {pending ? "Menyimpan…" : "Simpan pos"}
+                    </button>
+                  </div>
+                </div>
+                <ErrorText text={error} />
+              </form>
+            </td>
+          </tr>
+        )}
+      </Fragment>
+    );
+  };
+
+  const totalCostRem = report.costBudget - report.costActual;
+  const totalCostRatio = report.costBudget > 0 ? report.costActual / report.costBudget : null;
+  const hasFilter = Boolean(q.trim() || kindFilter);
+
   return (
-    <section className="flex flex-col gap-3">
-      {canEdit && (
-        <div className="flex flex-wrap gap-2">
-          {!form && (
-            <button type="button" onClick={() => (setEditId(null), setForm(emptyBudget(nextSort)))} className={PRIMARY}>
-              + Tambah pos anggaran
-            </button>
-          )}
-          {hasPlan && budget.length === 0 && (
-            <button type="button" disabled={pending} onClick={() => run(() => copyBudgetFromRab(projectId))} className={NEUTRAL}>
-              Ambil dari RAB proyek
-            </button>
-          )}
+    <section className="flex flex-col gap-2.5">
+      <datalist id="budget-groups">
+        {groups.map((g) => (
+          <option key={g} value={g} />
+        ))}
+      </datalist>
+
+      {quickMsg && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-900">
+          <span>✓ {quickMsg}</span>
+          <button type="button" onClick={() => setQuickMsg("")} className="text-[11px] font-medium text-brand-700 hover:underline">
+            Tutup
+          </button>
         </div>
       )}
-      {form && (
+
+      {addForm && (
         <form
           className={card}
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => saveBudgetLine(projectId, toInput(form), editId), () => {
-              setForm(editId ? null : { ...emptyBudget(nextSort + 10), kind: form.kind, grp: form.grp });
-              setEditId(null);
+            run(() => saveBudgetLine(projectId, toInput(addForm), null), () => {
+              setAddForm({ ...emptyBudget(nextSort + 10), kind: addForm.kind, grp: addForm.grp });
             });
           }}
         >
-          <h2 className="font-semibold text-slate-900">{editId ? "Ubah pos anggaran" : "Tambah pos anggaran"}</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">Tambah pos anggaran</h2>
+            <button
+              type="button"
+              onClick={() => setAddForm(null)}
+              className="rounded-md px-2 py-0.5 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+            >
+              ✕ Tutup
+            </button>
+          </div>
+          <div className="grid items-end gap-2.5 sm:grid-cols-3">
             <label className={labelClass}>
               Jenis
-              <select value={form.kind} onChange={(e) => set("kind", e.target.value as BudgetKind)} className={inputClass}>
+              <select value={addForm.kind} onChange={(e) => setAdd("kind", e.target.value as BudgetKind)} className={inputClass}>
                 {(Object.keys(BUDGET_KIND_LABEL) as BudgetKind[]).map((k) => (
                   <option key={k} value={k}>
                     {BUDGET_KIND_LABEL[k]}
@@ -641,137 +1375,215 @@ export function BudgetEditor({
             </label>
             <label className={labelClass}>
               Kelompok
-              <input list="budget-groups" required value={form.grp} onChange={(e) => set("grp", e.target.value)} placeholder="mis. Pengemasan" className={inputClass} />
-              <datalist id="budget-groups">
-                {groups.map((g) => (
-                  <option key={g} value={g} />
-                ))}
-              </datalist>
+              <input list="budget-groups" required value={addForm.grp} onChange={(e) => setAdd("grp", e.target.value)} placeholder="mis. Pengemasan" className={inputClass} />
             </label>
             <label className={labelClass}>
               Urutan
-              <input inputMode="numeric" value={form.sort} onChange={(e) => set("sort", e.target.value.replace(/[^\d]/g, ""))} className={inputClass} />
+              <input inputMode="numeric" value={addForm.sort} onChange={(e) => setAdd("sort", e.target.value.replace(/[^\d]/g, ""))} className={inputClass} />
             </label>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid items-end gap-2.5 sm:grid-cols-2">
             <label className={labelClass}>
               Item
-              <input required value={form.item} onChange={(e) => set("item", e.target.value)} className={inputClass} />
+              <input required value={addForm.item} onChange={(e) => setAdd("item", e.target.value)} className={inputClass} />
             </label>
             <label className={labelClass}>
               Keterangan
-              <input value={form.note} onChange={(e) => set("note", e.target.value)} className={inputClass} />
+              <input value={addForm.note} onChange={(e) => setAdd("note", e.target.value)} className={inputClass} />
             </label>
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid items-end gap-2.5 sm:grid-cols-3">
             <label className={labelClass}>
               Jumlah
-              <input inputMode="decimal" value={form.qty} onChange={(e) => set("qty", e.target.value)} className={inputClass} />
+              <input inputMode="decimal" value={addForm.qty} onChange={(e) => setAdd("qty", e.target.value)} className={inputClass} />
             </label>
             <label className={labelClass}>
               Satuan
-              <input value={form.uom} onChange={(e) => set("uom", e.target.value)} className={inputClass} />
+              <input value={addForm.uom} onChange={(e) => setAdd("uom", e.target.value)} className={inputClass} />
             </label>
             <label className={labelClass}>
               Harga satuan
-              <RupiahInput value={form.price} onChange={(n) => set("price", n)} />
+              <RupiahInput value={addForm.price} onChange={(n) => setAdd("price", n)} />
             </label>
           </div>
-          <p className="text-sm text-slate-600">
-            Total: <span className="font-semibold tabular-nums text-slate-900">{rp((parseNum(form.qty) ?? 0) * form.price)}</span>
-          </p>
-          <ErrorText text={error} />
-          <div className="flex gap-2">
-            <button type="submit" disabled={pending} className={PRIMARY}>
-              {pending ? "Menyimpan…" : "Simpan"}
-            </button>
-            <button type="button" onClick={() => (setForm(null), setEditId(null))} className={NEUTRAL}>
-              Tutup
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <p className="text-xs text-slate-600">
+              Total pos: <span className="font-semibold tabular-nums text-slate-900">{rp((parseNum(addForm.qty) ?? 0) * addForm.price)}</span>
+            </p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setAddForm(null)} className={NEUTRAL}>
+                Batal
+              </button>
+              <button type="submit" disabled={pending} className={PRIMARY}>
+                {pending ? "Menyimpan…" : "Simpan"}
+              </button>
+            </div>
           </div>
+          <ErrorText text={error} />
         </form>
       )}
-      {!form && <ErrorText text={error} />}
+      {!addForm && !expandedRow && <ErrorText text={error} />}
 
       {rabDiff && budget.length > 0 && (
         <RabDiffPanel diff={rabDiff} canEdit={canEdit} pending={pending} onUpdate={() => run(() => updateBudgetFromRab(projectId, rabDiff.key))} />
       )}
 
       <div className={card}>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold text-slate-900">Pos anggaran</h2>
-          <p className="text-sm text-slate-600">
-            Biaya <span className="font-semibold tabular-nums">{rp(report.costBudget)}</span>
-            {report.incomeBudget > 0 && (
-              <>
-                {" "}
-                · Target pendapatan <span className="font-semibold tabular-nums">{rp(report.incomeBudget)}</span>
-              </>
-            )}
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Pos anggaran <span className="font-normal text-slate-400">({formatNumber(budget.length)})</span>
+            </h2>
+            <p className="text-xs tabular-nums text-slate-500">
+              Biaya <strong className="text-slate-800">{rp(report.costBudget)}</strong> · Terserap{" "}
+              <strong className={totalCostRem < 0 ? "text-red-700" : "text-slate-800"}>{pct(totalCostRatio)}</strong>
+              {report.incomeBudget > 0 && (
+                <>
+                  {" "}
+                  · Target <strong className="text-brand-800">{rp(report.incomeBudget)}</strong>
+                </>
+              )}
+            </p>
+          </div>
+          {canEdit && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {hasPlan && budget.length === 0 && (
+                <button type="button" disabled={pending} onClick={() => run(() => copyBudgetFromRab(projectId))} className={NEUTRAL}>
+                  Ambil dari RAB proyek
+                </button>
+              )}
+              {!addForm && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpandedRow(null);
+                    setEditForm(null);
+                    setAddForm(emptyBudget(nextSort));
+                  }}
+                  className={PRIMARY}
+                >
+                  + Tambah pos
+                </button>
+              )}
+            </div>
+          )}
         </div>
+
         {budget.length === 0 ? (
-          <p className="text-sm text-slate-500">
+          <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-xs text-slate-500">
             Belum ada pos anggaran.{hasPlan ? " Klik \"Ambil dari RAB proyek\" untuk menyalin baris RAB." : ""}
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] text-sm">
-              <thead className="text-left text-xs text-slate-500">
-                <tr>
-                  <th className="px-2 py-2 font-medium">Kelompok / item</th>
-                  <th className="px-2 py-2 text-right font-medium">Jumlah × harga</th>
-                  <th className="px-2 py-2 text-right font-medium">Anggaran</th>
-                  <th className="px-2 py-2 text-right font-medium">Realisasi</th>
-                  {canEdit && <th className="px-2 py-2" />}
-                </tr>
-              </thead>
-              <tbody>
-                {[...budget]
-                  .sort((a, b) => a.sort - b.sort)
-                  .map((b) => (
-                    <tr key={b.id} className="border-t border-slate-100 align-top">
-                      <td className="px-2 py-2">
-                        <p className="text-xs text-slate-500">
-                          {b.grp} · {BUDGET_KIND_LABEL[b.kind]}
-                        </p>
-                        <p className="text-slate-900">{b.item}</p>
-                        {b.note && <p className="text-xs text-slate-500">{b.note}</p>}
-                      </td>
-                      <td className="px-2 py-2 text-right tabular-nums text-slate-600">
-                        {formatNumber(b.qty)} {b.uom ?? ""} × {rp(b.price)}
-                      </td>
-                      <td className="px-2 py-2 text-right font-semibold tabular-nums">{rp(b.amount)}</td>
-                      <td className="px-2 py-2 text-right tabular-nums">{actual.get(b.id) ? rp(actual.get(b.id)!) : "-"}</td>
-                      {canEdit && (
-                        <td className="whitespace-nowrap px-2 py-2 text-right">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditId(b.id);
-                              setForm({ kind: b.kind, grp: b.grp, item: b.item, note: b.note ?? "", qty: numText(b.qty), uom: b.uom ?? "", price: b.price, sort: String(b.sort) });
-                              window.scrollTo({ top: 0, behavior: "smooth" });
-                            }}
-                            className="rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
-                          >
-                            Ubah
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (confirm(`Hapus pos "${b.item}"? Transaksi yang memakai pos ini menjadi "di luar anggaran".`)) run(() => deleteBudgetLine(b.id));
-                            }}
-                            className="rounded-lg px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
-                          >
-                            Hapus
-                          </button>
-                        </td>
-                      )}
+          <>
+            {/* Bar filter & mode tampilan pos */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Cari pos atau kelompok…"
+                aria-label="Cari pos anggaran"
+                className="min-w-[10rem] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-900 outline-none hover:border-slate-300 focus:border-brand-600 sm:max-w-[14rem]"
+              />
+              <select
+                aria-label="Filter jenis pos"
+                value={kindFilter}
+                onChange={(e) => setKindFilter(e.target.value as BudgetKind | "")}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 outline-none hover:border-slate-300 focus:border-brand-600"
+              >
+                <option value="">Semua jenis</option>
+                {(Object.keys(BUDGET_KIND_LABEL) as BudgetKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {BUDGET_KIND_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+              {hasFilter && (
+                <button
+                  type="button"
+                  onClick={() => (setQ(""), setKindFilter(""))}
+                  className="rounded-lg px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50"
+                >
+                  Reset
+                </button>
+              )}
+              <div className="ml-auto inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-medium">
+                <button
+                  type="button"
+                  onClick={() => setGrouped(true)}
+                  className={`rounded-md px-2 py-0.5 transition-colors ${grouped ? "bg-white text-brand-800 shadow-xs" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  Per kelompok
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGrouped(false)}
+                  className={`rounded-md px-2 py-0.5 transition-colors ${!grouped ? "bg-white text-brand-800 shadow-xs" : "text-slate-600 hover:text-slate-900"}`}
+                >
+                  Daftar
+                </button>
+              </div>
+            </div>
+
+            {filteredBudget.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-300 px-4 py-5 text-center text-xs text-slate-500">
+                Tidak ada pos anggaran yang cocok dengan pencarian.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full min-w-[28rem] text-xs">
+                  <thead className="bg-slate-50/90 text-left text-[11px] text-slate-500">
+                    <tr>
+                      <th className="px-2.5 py-1.5 font-medium">Pos / Item</th>
+                      <th className="hidden px-2 py-1.5 text-right font-medium sm:table-cell">Vol × harga</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Anggaran</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Realisasi</th>
+                      <th className="hidden px-2 py-1.5 text-right font-medium md:table-cell">Sisa</th>
+                      <th className="px-2 py-1.5 text-right font-medium">Serapan</th>
+                      {canEdit && <th className="w-[5.5rem] px-2 py-1.5 text-right font-medium">Aksi</th>}
                     </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody className="bg-white">
+                    {grouped
+                      ? groupedRows.map((g) => {
+                          const gRem = g.totalBudget - g.totalActual;
+                          const gRatio = g.totalBudget > 0 ? g.totalActual / g.totalBudget : null;
+                          const gOver = g.kind !== "income" && g.totalActual > g.totalBudget;
+                          return (
+                            <Fragment key={g.key}>
+                              <tr className="border-t border-slate-200 bg-slate-50/90 text-[11px] font-semibold">
+                                <td className="px-2.5 py-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-slate-800">{g.grp}</span>
+                                    <span className={`rounded px-1.5 py-0.25 text-[10px] font-semibold ${BUDGET_KIND_BADGE[g.kind]}`}>
+                                      {BUDGET_KIND_LABEL[g.kind]}
+                                    </span>
+                                    <span className="font-normal text-slate-400">{g.items.length} pos</span>
+                                  </div>
+                                </td>
+                                <td className="hidden sm:table-cell" />
+                                <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-800">{rp(g.totalBudget)}</td>
+                                <td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${gOver ? "text-red-700" : "text-slate-900"}`}>
+                                  {g.totalActual ? rp(g.totalActual) : "-"}
+                                </td>
+                                <td className={`hidden whitespace-nowrap px-2 py-1.5 text-right tabular-nums md:table-cell ${gRem < 0 && g.kind !== "income" ? "text-red-700" : "text-slate-700"}`}>
+                                  {rp(gRem)}
+                                </td>
+                                <td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${gOver ? "text-red-700" : "text-slate-700"}`}>
+                                  {pct(gRatio)}
+                                </td>
+                                {canEdit && <td className="px-2 py-1.5" />}
+                              </tr>
+                              {g.items.map((b) => renderPosRow(b, false))}
+                            </Fragment>
+                          );
+                        })
+                      : filteredBudget.map((b) => renderPosRow(b, true))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>
@@ -782,67 +1594,86 @@ export function BudgetEditor({
 function RabDiffPanel({ diff, canEdit, pending, onUpdate }: { diff: RabDiff; canEdit: boolean; pending: boolean; onUpdate: () => void }) {
   const qtyPrice = (r: { qty: number; uom: string | null; price: number }) => `${formatNumber(r.qty)} ${r.uom ?? ""} × ${rp(r.price)}`;
   if (!diff.key && diff.extra.length === 0) {
-    return <p className="text-sm text-slate-500">Anggaran sama dengan RAB proyek terbaru.</p>;
+    return (
+      <div className="flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-1.5 text-xs text-slate-600">
+        <span className="text-brand-700">✓</span> Anggaran sinkron dengan RAB proyek terbaru.
+      </div>
+    );
   }
+  const badges = [
+    diff.added.length ? `${diff.added.length} baru` : null,
+    diff.changed.length ? `${diff.changed.length} berubah` : null,
+    diff.extra.length ? `${diff.extra.length} tambahan manual` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <div className="flex flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-      <h2 className="font-semibold">Selisih dengan RAB proyek</h2>
-      <p className="text-amber-900">
-        Anggaran disalin dari RAB sekali saja. Bila RAB direvisi, bedanya tampil di sini.
-      </p>
-      {diff.added.length > 0 && (
-        <div>
-          <p className="font-medium">Baru di RAB, belum di anggaran ({diff.added.length})</p>
-          <ul className="ml-4 list-disc">
-            {diff.added.map((r, i) => (
-              <li key={i}>
-                {r.grp} · {r.item}: <span className="tabular-nums">{qtyPrice(r)}</span>
-              </li>
-            ))}
-          </ul>
+    <details className="group overflow-hidden rounded-xl border border-amber-200 bg-amber-50/70 text-xs text-amber-950">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-3 py-2 hover:bg-amber-50 [&::-webkit-details-marker]:hidden">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-block text-[10px] text-amber-600 transition-transform duration-150 group-open:rotate-90" aria-hidden>
+            ▶
+          </span>
+          <span className="font-semibold">Selisih dengan RAB proyek</span>
+          <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">{badges}</span>
         </div>
-      )}
-      {diff.changed.length > 0 && (
-        <div>
-          <p className="font-medium">Jumlah/harga berbeda ({diff.changed.length})</p>
-          <ul className="ml-4 list-disc">
-            {diff.changed.map((c) => (
-              <li key={c.line.id}>
-                {c.line.grp} · {c.line.item}: <span className="tabular-nums">{qtyPrice(c.line)}</span> → RAB{" "}
-                <span className="tabular-nums font-medium">{qtyPrice(c.rab)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {diff.extra.length > 0 && (
-        <div>
-          <p className="font-medium">Ada di anggaran, tidak ada di RAB ({diff.extra.length})</p>
-          <ul className="ml-4 list-disc">
-            {diff.extra.map((b) => (
-              <li key={b.id}>
-                {b.grp} · {b.item}
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-amber-900">Bisa pos tambahan manual atau pos yang dihapus dari RAB. Tidak dihapus otomatis; hapus sendiri bila perlu.</p>
-        </div>
-      )}
-      {canEdit && diff.key && (
-        <div>
+        {canEdit && diff.key && (
           <button
             type="button"
             disabled={pending}
-            onClick={() => {
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
               if (confirm("Tambahkan pos baru dari RAB dan samakan jumlah/harga pos yang berbeda?")) onUpdate();
             }}
-            className={NEUTRAL}
+            className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100/60 disabled:opacity-60"
           >
             {pending ? "Memperbarui…" : "Perbarui dari RAB"}
           </button>
-        </div>
-      )}
-    </div>
+        )}
+      </summary>
+      <div className="flex flex-col gap-2 border-t border-amber-200/70 bg-white/80 px-3 py-2.5">
+        <p className="text-[11px] text-amber-900">Anggaran disalin dari RAB sekali saja. Bila RAB direvisi, bedanya tampil di sini.</p>
+        {diff.added.length > 0 && (
+          <div>
+            <p className="font-semibold">Baru di RAB, belum di anggaran ({diff.added.length})</p>
+            <ul className="ml-4 list-disc text-slate-700">
+              {diff.added.map((r, i) => (
+                <li key={i}>
+                  {r.grp} · {r.item}: <span className="tabular-nums">{qtyPrice(r)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {diff.changed.length > 0 && (
+          <div>
+            <p className="font-semibold">Jumlah/harga berbeda ({diff.changed.length})</p>
+            <ul className="ml-4 list-disc text-slate-700">
+              {diff.changed.map((c) => (
+                <li key={c.line.id}>
+                  {c.line.grp} · {c.line.item}: <span className="tabular-nums">{qtyPrice(c.line)}</span> → RAB{" "}
+                  <span className="font-semibold tabular-nums text-slate-900">{qtyPrice(c.rab)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {diff.extra.length > 0 && (
+          <div>
+            <p className="font-semibold">Ada di anggaran, tidak ada di RAB ({diff.extra.length})</p>
+            <ul className="ml-4 list-disc text-slate-700">
+              {diff.extra.map((b) => (
+                <li key={b.id}>
+                  {b.grp} · {b.item}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-0.5 text-[11px] text-amber-900">Bisa pos tambahan manual atau pos yang dihapus dari RAB. Tidak dihapus otomatis; hapus sendiri bila perlu.</p>
+          </div>
+        )}
+      </div>
+    </details>
   );
 }
 

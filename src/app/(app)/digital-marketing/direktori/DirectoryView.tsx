@@ -740,11 +740,11 @@ export default function DirectoryView({
                 <label className={labelClass}>
                   <span>Platform</span>
                   <select value={infForm.platform} onChange={(e) => setInfForm({ ...infForm, platform: e.target.value })} className={inputClass}>
+                    <option value="Facebook">Facebook</option>
                     <option value="Instagram">Instagram</option>
+                    <option value="LinkedIn">LinkedIn</option>
                     <option value="TikTok">TikTok</option>
                     <option value="YouTube">YouTube</option>
-                    <option value="Facebook">Facebook</option>
-                    <option value="LinkedIn">LinkedIn</option>
                   </select>
                 </label>
                 <label className={labelClass}>
@@ -803,9 +803,9 @@ export default function DirectoryView({
                   <span>Platform</span>
                   <select value={commForm.platform} onChange={(e) => setCommForm({ ...commForm, platform: e.target.value })} className={inputClass}>
                     <option value="Facebook">Facebook</option>
-                    <option value="WhatsApp">WhatsApp</option>
-                    <option value="Telegram">Telegram</option>
                     <option value="LinkedIn">LinkedIn</option>
+                    <option value="Telegram">Telegram</option>
+                    <option value="WhatsApp">WhatsApp</option>
                   </select>
                 </label>
                 <label className={labelClass}>

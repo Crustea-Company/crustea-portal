@@ -301,8 +301,8 @@ export default function FieldCalculator({
                 className={inputCls}
               >
                 <option value="auto">Otomatis sesuai biomassa kolam</option>
-                <option value="mini">Aerator Mini (357,14 kg/unit)</option>
                 <option value="brush">Aerator Brush (1.200 kg/unit)</option>
+                <option value="mini">Aerator Mini (357,14 kg/unit)</option>
               </select>
             </div>
             <div>
