@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useMemo, useState, useTransition } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import TaskStatusFilterButtons from "@/components/TaskStatusFilterButtons";
 import type { Employee } from "@/lib/auth";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -119,6 +119,20 @@ export default function ProjectTaskViews({
   const [quickProjectId, setQuickProjectId] = useState<string>(project?.id ?? "");
   const [quickBoardStatus, setQuickBoardStatus] = useState<TaskStatus | null>(null);
   const [quickBoardTitle, setQuickBoardTitle] = useState("");
+  const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
+  const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
+  const [touchDrag, setTouchDrag] = useState<{
+    taskId: string;
+    title: string;
+    fromStatus: TaskStatus;
+    x: number;
+    y: number;
+  } | null>(null);
+  const touchDragRef = useRef(touchDrag);
+  touchDragRef.current = touchDrag;
+  const dragOverStatusRef = useRef(dragOverStatus);
+  dragOverStatusRef.current = dragOverStatus;
+  const suppressClickUntilRef = useRef(0);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -206,22 +220,92 @@ export default function ProjectTaskViews({
     });
   };
 
-  const handlePatch = (task: Task, patch: Parameters<typeof inlineUpdateProjectTask>[1]) => {
-    setErr(null);
-    const markedDoneNow = patch.status === "done" && task.status !== "done";
-    const optimistic = { ...task, ...patch } as Task;
-    onTaskUpdated(optimistic);
-    start(async () => {
-      const res = await inlineUpdateProjectTask(task.id, patch);
-      if (!res.ok) {
-        onTaskUpdated(task);
-        setErr(res.message);
-        return;
+  const handlePatch = useCallback(
+    (task: Task, patch: Parameters<typeof inlineUpdateProjectTask>[1]) => {
+      setErr(null);
+      const markedDoneNow = patch.status === "done" && task.status !== "done";
+      const optimistic = { ...task, ...patch } as Task;
+      onTaskUpdated(optimistic);
+      start(async () => {
+        const res = await inlineUpdateProjectTask(task.id, patch);
+        if (!res.ok) {
+          onTaskUpdated(task);
+          setErr(res.message);
+          return;
+        }
+        onTaskUpdated(res.task);
+        if (markedDoneNow) onTaskMarkedDone?.(res.task);
+      });
+    },
+    [onTaskUpdated, onTaskMarkedDone],
+  );
+
+  const draggingTask = useMemo(
+    () => (draggingTaskId ? tasks.find((item) => item.id === draggingTaskId) ?? null : null),
+    [draggingTaskId, tasks],
+  );
+
+  const moveTaskStatusByDrop = useCallback(
+    (taskId: string, targetStatus: TaskStatus) => {
+      const task = tasks.find((item) => item.id === taskId);
+      if (!task || task.status === targetStatus) return;
+      if (!canEditTask(task, me, memberProjectIds)) return;
+      handlePatch(task, { status: targetStatus });
+      onNotify?.(`"${task.title}" dipindahkan ke ${STATUS_LABEL[targetStatus]}.`);
+    },
+    [tasks, me, memberProjectIds, handlePatch, onNotify],
+  );
+
+  const moveTaskStatusByDropRef = useRef(moveTaskStatusByDrop);
+  moveTaskStatusByDropRef.current = moveTaskStatusByDrop;
+
+  const isTouchDragging = touchDrag !== null;
+  useEffect(() => {
+    if (!isTouchDragging) return;
+    const onTouchMove = (e: TouchEvent) => {
+      const touch = e.touches[0];
+      if (!touch) return;
+      e.preventDefault();
+      setTouchDrag((cur) => (cur ? { ...cur, x: touch.clientX, y: touch.clientY } : null));
+      const edge = 72;
+      if (touch.clientY < edge) {
+        window.scrollBy({ top: -12, behavior: "auto" });
+      } else if (touch.clientY > window.innerHeight - edge) {
+        window.scrollBy({ top: 12, behavior: "auto" });
       }
-      onTaskUpdated(res.task);
-      if (markedDoneNow) onTaskMarkedDone?.(res.task);
-    });
-  };
+      const els = document.elementsFromPoint(touch.clientX, touch.clientY);
+      let hovered: TaskStatus | null = null;
+      for (const el of els) {
+        const statusAttr = el.getAttribute("data-kanban-status") as TaskStatus | null;
+        if (statusAttr && STATUS_ORDER.includes(statusAttr)) {
+          hovered = statusAttr;
+          break;
+        }
+      }
+      setDragOverStatus(hovered);
+    };
+    const finishTouchDrag = (commit: boolean) => {
+      const active = touchDragRef.current;
+      const target = dragOverStatusRef.current;
+      suppressClickUntilRef.current = Date.now() + 250;
+      setTouchDrag(null);
+      setDraggingTaskId(null);
+      setDragOverStatus(null);
+      if (commit && active && target && target !== active.fromStatus) {
+        moveTaskStatusByDropRef.current(active.taskId, target);
+      }
+    };
+    const onTouchEnd = () => finishTouchDrag(true);
+    const onTouchCancel = () => finishTouchDrag(false);
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
+    window.addEventListener("touchend", onTouchEnd);
+    window.addEventListener("touchcancel", onTouchCancel);
+    return () => {
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchCancel);
+    };
+  }, [isTouchDragging]);
 
   const handleTogglePic = (task: Task, empId: string) => {
     setErr(null);
@@ -1196,10 +1280,42 @@ export default function ProjectTaskViews({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
           {STATUS_ORDER.map((status) => {
             const colTasks = filteredTasks.filter((t) => t.status === status);
+            const isDropTarget = Boolean(
+              draggingTaskId && dragOverStatus === status && draggingTask?.status !== status,
+            );
             return (
               <div
                 key={status}
-                className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-2.5"
+                data-kanban-status={status}
+                onDragOver={(e) => {
+                  if (!draggingTaskId) return;
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  if (dragOverStatus !== status) setDragOverStatus(status);
+                }}
+                onDragEnter={(e) => {
+                  if (!draggingTaskId) return;
+                  e.preventDefault();
+                  if (dragOverStatus !== status) setDragOverStatus(status);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setDragOverStatus((cur) => (cur === status ? null : cur));
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const taskId = draggingTaskId || e.dataTransfer.getData("text/plain");
+                  suppressClickUntilRef.current = Date.now() + 200;
+                  setDraggingTaskId(null);
+                  setDragOverStatus(null);
+                  if (taskId) moveTaskStatusByDrop(taskId, status);
+                }}
+                className={`flex flex-col gap-2 rounded-2xl border p-2.5 transition-colors ${
+                  isDropTarget
+                    ? "border-brand-500 bg-brand-50/60 ring-2 ring-brand-200"
+                    : "border-slate-200 bg-slate-50/80"
+                }`}
               >
                 <div className="flex items-center justify-between px-1">
                   <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[status]}`}>
@@ -1208,7 +1324,18 @@ export default function ProjectTaskViews({
                   <span className="text-xs font-semibold text-slate-500">{colTasks.length}</span>
                 </div>
 
-                <div className="flex flex-col gap-2">
+                {isDropTarget && (
+                  <div className="rounded-xl border border-dashed border-brand-400 bg-white/80 px-2.5 py-1.5 text-center text-[11px] font-semibold text-brand-700">
+                    Lepas di sini → {STATUS_LABEL[status]}
+                  </div>
+                )}
+
+                <div className="flex min-h-[88px] flex-col gap-2">
+                  {colTasks.length === 0 && !isDropTarget && (
+                    <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white/50 px-3 py-5 text-center text-xs text-slate-400">
+                      {draggingTaskId ? "Lepas kartu di sini" : "Belum ada tugas"}
+                    </div>
+                  )}
                   {colTasks.map((t) => {
                     const editable = canEditTask(t, me, memberProjectIds);
                     const overdue = isOverdue(t, today);
@@ -1217,20 +1344,78 @@ export default function ProjectTaskViews({
                     const logSum = logsByTask?.get(t.id);
                     const recBadge = recurrenceBadgeOf?.(t) ?? null;
                     const timerState = timerStateOf?.(t.id) ?? "none";
+                    const isDragging = draggingTaskId === t.id;
                     return (
                       <article
                         key={t.id}
+                        draggable={editable}
+                        onDragStart={(e) => {
+                          if (!editable) return;
+                          if ((e.target as HTMLElement).closest("select, button, input, a")) {
+                            e.preventDefault();
+                            return;
+                          }
+                          setDraggingTaskId(t.id);
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", t.id);
+                        }}
+                        onDragEnd={() => {
+                          suppressClickUntilRef.current = Date.now() + 200;
+                          setDraggingTaskId(null);
+                          setDragOverStatus(null);
+                        }}
                         onClick={(e) => {
-                          if ((e.target as HTMLElement).closest("select, button")) return;
+                          if (Date.now() < suppressClickUntilRef.current) return;
+                          if ((e.target as HTMLElement).closest("select, button, [data-drag-handle]")) return;
                           onSelectTask(t.id);
                         }}
-                        className="cursor-pointer rounded-xl border border-slate-200 bg-white p-3 shadow-xs transition hover:border-brand-400"
+                        className={`rounded-xl border bg-white p-3 shadow-xs transition ${
+                          editable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
+                        } ${
+                          isDragging
+                            ? "scale-[0.99] border-brand-400 opacity-45 ring-2 ring-brand-300"
+                            : overdue
+                              ? "border-red-200 hover:border-brand-400"
+                              : "border-slate-200 hover:border-brand-400"
+                        }`}
                       >
                         <div className="flex items-start justify-between gap-1.5">
                           <p className="text-sm font-medium text-slate-900">
                             {t.is_priority && <span className="mr-1 text-amber-600">⚑</span>}
                             {t.title}
                           </p>
+                          {editable && (
+                            <span
+                              data-drag-handle="true"
+                              role="button"
+                              tabIndex={-1}
+                              title="Tarik kartu untuk pindah status"
+                              aria-label={`Geser tugas ${t.title} untuk pindah status`}
+                              onTouchStart={(e) => {
+                                const touch = e.touches[0];
+                                if (!touch) return;
+                                setDraggingTaskId(t.id);
+                                setDragOverStatus(t.status);
+                                setTouchDrag({
+                                  taskId: t.id,
+                                  title: t.title,
+                                  fromStatus: t.status,
+                                  x: touch.clientX,
+                                  y: touch.clientY,
+                                });
+                              }}
+                              className="-mr-1 -mt-1 shrink-0 touch-none rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 active:bg-brand-50 active:text-brand-700"
+                            >
+                              <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true">
+                                <circle cx="5.5" cy="3.5" r="1.2" />
+                                <circle cx="10.5" cy="3.5" r="1.2" />
+                                <circle cx="5.5" cy="8" r="1.2" />
+                                <circle cx="10.5" cy="8" r="1.2" />
+                                <circle cx="5.5" cy="12.5" r="1.2" />
+                                <circle cx="10.5" cy="12.5" r="1.2" />
+                              </svg>
+                            </span>
+                          )}
                         </div>
                         <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-500">
                           <span className="truncate">
@@ -1369,6 +1554,24 @@ export default function ProjectTaskViews({
               </div>
             );
           })}
+          {touchDrag && (
+            <div
+              aria-hidden="true"
+              style={{
+                left: touchDrag.x,
+                top: touchDrag.y,
+                transform: "translate(-50%, -115%) rotate(1.5deg)",
+              }}
+              className="pointer-events-none fixed z-50 w-56 rounded-xl border-2 border-brand-500 bg-white/95 px-3 py-2 shadow-xl backdrop-blur-xs"
+            >
+              <p className="line-clamp-2 text-xs font-semibold text-slate-900">{touchDrag.title}</p>
+              <p className="mt-0.5 text-[10px] font-medium text-brand-700">
+                {dragOverStatus && dragOverStatus !== touchDrag.fromStatus
+                  ? `Lepas → ${STATUS_LABEL[dragOverStatus]}`
+                  : "Geser ke kolom status tujuan"}
+              </p>
+            </div>
+          )}
         </div>
       )}
 
