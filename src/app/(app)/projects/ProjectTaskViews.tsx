@@ -29,8 +29,18 @@ import {
   inlineUpdateProjectTask,
   quickCreateProjectTask,
 } from "./workspace-actions";
+import {
+  filtersMatchView,
+  hasActiveTaskFilters,
+  loadSavedTaskViews,
+  persistSavedTaskViews,
+  summarizeSavedView,
+  type SavedTaskView,
+  type SavedTaskViewFilters,
+  type TaskGroupMode,
+} from "./saved-views";
 
-type GroupMode = "none" | "status" | "pic" | "project";
+type GroupMode = TaskGroupMode;
 
 const initialsOf = (name: string) => {
   const parts = name.trim().split(/\s+/);
@@ -105,10 +115,14 @@ export default function ProjectTaskViews({
   const [statusFilter, setStatusFilter] = useState<"" | TaskStatus>(initialStatusFilter);
   const [sprintFilter, setSprintFilter] = useState(initialSprintFilter); // "", "berjalan", "tanpa", atau id sprint
   const [picFilter, setPicFilter] = useState(initialPicFilter);
+  const [projectFilter, setProjectFilter] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [priorityOnly, setPriorityOnly] = useState(false);
   const [hideDone, setHideDone] = useState(false);
   const [search, setSearch] = useState("");
+  const [savedViews, setSavedViews] = useState<SavedTaskView[]>([]);
+  const [showSaveViewForm, setShowSaveViewForm] = useState(false);
+  const [newViewName, setNewViewName] = useState("");
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [showExcel, setShowExcel] = useState(false);
@@ -155,6 +169,11 @@ export default function ProjectTaskViews({
     [sprints, today],
   );
 
+  const sortedAllProjects = useMemo(
+    () => [...projects].sort((a, b) => a.name.localeCompare(b.name, "id")),
+    [projects],
+  );
+
   const sortedActiveProjects = useMemo(
     () =>
       projects
@@ -162,6 +181,88 @@ export default function ProjectTaskViews({
         .sort((a, b) => a.name.localeCompare(b.name, "id")),
     [projects],
   );
+
+  useEffect(() => {
+    setSavedViews(loadSavedTaskViews(me.id));
+  }, [me.id]);
+
+  const currentFilters = useMemo<SavedTaskViewFilters>(
+    () => ({
+      search,
+      statusFilter,
+      overdueOnly,
+      sprintFilter,
+      picFilter,
+      projectFilter: project ? "" : projectFilter,
+      priorityOnly,
+      hideDone,
+      groupBy,
+    }),
+    [search, statusFilter, overdueOnly, sprintFilter, picFilter, project, projectFilter, priorityOnly, hideDone, groupBy],
+  );
+
+  const anyFilterActive = useMemo(
+    () => hasActiveTaskFilters(currentFilters, Boolean(project)),
+    [currentFilters, project],
+  );
+
+  const handleSaveCurrentView = () => {
+    const clean = newViewName.trim();
+    if (!clean) return;
+    const existing = savedViews.find((v) => v.name.toLowerCase() === clean.toLowerCase());
+    const nextViews = existing
+      ? savedViews.map((v) =>
+          v.id === existing.id ? { ...v, name: clean, filters: { ...currentFilters } } : v,
+        )
+      : [
+          ...savedViews,
+          {
+            id: `view_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            name: clean,
+            filters: { ...currentFilters },
+            createdAt: new Date().toISOString(),
+          },
+        ];
+    setSavedViews(nextViews);
+    persistSavedTaskViews(me.id, nextViews);
+    setNewViewName("");
+    setShowSaveViewForm(false);
+    onNotify?.(existing ? `Tampilan "${clean}" diperbarui.` : `Tampilan "${clean}" disimpan.`);
+  };
+
+  const handleApplySavedView = (view: SavedTaskView) => {
+    const f = view.filters;
+    setSearch(f.search);
+    setStatusFilter(f.statusFilter);
+    setOverdueOnly(f.overdueOnly);
+    setSprintFilter(f.sprintFilter);
+    setPicFilter(f.picFilter);
+    if (!project) setProjectFilter(f.projectFilter);
+    setPriorityOnly(f.priorityOnly);
+    setHideDone(f.hideDone);
+    if (f.groupBy) {
+      setGroupBy(project && f.groupBy === "project" ? "none" : f.groupBy);
+    }
+    onNotify?.(`Tampilan "${view.name}" diterapkan.`);
+  };
+
+  const handleDeleteSavedView = (view: SavedTaskView) => {
+    const nextViews = savedViews.filter((v) => v.id !== view.id);
+    setSavedViews(nextViews);
+    persistSavedTaskViews(me.id, nextViews);
+    onNotify?.(`Tampilan "${view.name}" dihapus.`);
+  };
+
+  const handleResetFilters = () => {
+    setSearch("");
+    setStatusFilter("");
+    setOverdueOnly(false);
+    setSprintFilter("");
+    setPicFilter("");
+    setProjectFilter("");
+    setPriorityOnly(false);
+    setHideDone(false);
+  };
 
   const overdueCount = useMemo(() => tasks.filter((t) => isOverdue(t, today)).length, [tasks, today]);
 
@@ -171,6 +272,11 @@ export default function ProjectTaskViews({
       if (hideDone && t.status === "done") return false;
       if (statusFilter && t.status !== statusFilter) return false;
       if (overdueOnly && !isOverdue(t, today)) return false;
+      if (!project && projectFilter === "tanpa") {
+        if (t.project_id != null) return false;
+      } else if (!project && projectFilter) {
+        if (t.project_id !== projectFilter) return false;
+      }
       if (sprintFilter === "berjalan") {
         if (t.sprint_id == null || !activeSprintIds.has(t.sprint_id)) return false;
       } else if (sprintFilter === "tanpa") {
@@ -192,7 +298,7 @@ export default function ProjectTaskViews({
       }
       return true;
     });
-  }, [tasks, hideDone, statusFilter, overdueOnly, today, sprintFilter, activeSprintIds, priorityOnly, picFilter, search, me.id, nameOf, projectMap]);
+  }, [tasks, hideDone, statusFilter, overdueOnly, today, project, projectFilter, sprintFilter, activeSprintIds, priorityOnly, picFilter, search, me.id, nameOf, projectMap]);
 
   const selectableVisible = useMemo(
     () => filteredTasks.filter((t) => canEditTask(t, me, memberProjectIds)),
@@ -434,161 +540,309 @@ export default function ProjectTaskViews({
   return (
     <div className="flex flex-col gap-3">
       {/* Bilah Filter ala ClickUp (ringkas, 1 baris di desktop, rapi di HP) */}
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari tugas, PIC, atau output..."
-          className="h-8 min-w-44 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 outline-none focus:border-brand-600 focus:bg-white"
-        />
+      <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari tugas, PIC, atau output..."
+            className="h-8 min-w-44 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 outline-none focus:border-brand-600 focus:bg-white"
+          />
 
-        {mode === "list" && (
-          <select
-            aria-label="Kelompokkan daftar tugas"
-            value={groupBy}
-            onChange={(e) => setGroupBy(e.target.value as GroupMode)}
-            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-          >
-            <option value="none">Grup: Tanpa grup</option>
-            {!project && <option value="project">Grup: Per Proyek</option>}
-            <option value="status">Grup: Per Status</option>
-            <option value="pic">Grup: Per PIC</option>
-          </select>
-        )}
-
-        <TaskStatusFilterButtons
-          size="sm"
-          value={statusFilter}
-          onChange={(next) => {
-            setStatusFilter(next);
-            if (next === "done") setHideDone(false);
-          }}
-        />
-
-        <button
-          type="button"
-          aria-label="Filter tugas terlambat"
-          aria-pressed={overdueOnly}
-          title={
-            overdueOnly
-              ? "Tugas terlambat aktif (klik lagi untuk semua)"
-              : `Filter: Tugas terlambat${overdueCount > 0 ? ` (${overdueCount})` : ""}`
-          }
-          onClick={() => setOverdueOnly((v) => !v)}
-          className={`relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
-            overdueOnly
-              ? "border-red-300 bg-red-50 text-red-700 shadow-2xs"
-              : "border-slate-300 bg-white text-slate-400 hover:bg-red-50 hover:text-red-700"
-          }`}
-        >
-          <svg
-            className="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 7.5v5l3 1.5" />
-          </svg>
-          {overdueCount > 0 && !overdueOnly && (
-            <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" />
+          {mode === "list" && (
+            <select
+              aria-label="Kelompokkan daftar tugas"
+              value={groupBy}
+              onChange={(e) => setGroupBy(e.target.value as GroupMode)}
+              className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+            >
+              <option value="none">Grup: Tanpa grup</option>
+              {!project && <option value="project">Grup: Per Proyek</option>}
+              <option value="status">Grup: Per Status</option>
+              <option value="pic">Grup: Per PIC</option>
+            </select>
           )}
-        </button>
 
-        {sortedSprints.length > 0 && (
+          <TaskStatusFilterButtons
+            size="sm"
+            value={statusFilter}
+            onChange={(next) => {
+              setStatusFilter(next);
+              if (next === "done") setHideDone(false);
+            }}
+          />
+
+          <button
+            type="button"
+            aria-label="Filter tugas terlambat"
+            aria-pressed={overdueOnly}
+            title={
+              overdueOnly
+                ? "Tugas terlambat aktif (klik lagi untuk semua)"
+                : `Filter: Tugas terlambat${overdueCount > 0 ? ` (${overdueCount})` : ""}`
+            }
+            onClick={() => setOverdueOnly((v) => !v)}
+            className={`relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+              overdueOnly
+                ? "border-red-300 bg-red-50 text-red-700 shadow-2xs"
+                : "border-slate-300 bg-white text-slate-400 hover:bg-red-50 hover:text-red-700"
+            }`}
+          >
+            <svg
+              className="h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7.5v5l3 1.5" />
+            </svg>
+            {overdueCount > 0 && !overdueOnly && (
+              <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" />
+            )}
+          </button>
+
+          {!project && sortedAllProjects.length > 0 && (
+            <select
+              aria-label="Filter proyek"
+              value={projectFilter}
+              onChange={(e) => setProjectFilter(e.target.value)}
+              className="h-8 max-w-44 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+            >
+              <option value="">Semua proyek</option>
+              <option value="tanpa">Tanpa proyek</option>
+              {sortedAllProjects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {sortedSprints.length > 0 && (
+            <select
+              aria-label="Filter periode bi-weekly"
+              value={sprintFilter}
+              onChange={(e) => setSprintFilter(e.target.value)}
+              className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+            >
+              <option value="">Semua periode</option>
+              <option value="berjalan">Periode berjalan</option>
+              <option value="tanpa">Tanpa periode</option>
+              {sortedSprints.map((s) => (
+                <option key={s.id} value={String(s.id)}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          )}
+
           <select
-            aria-label="Filter periode bi-weekly"
-            value={sprintFilter}
-            onChange={(e) => setSprintFilter(e.target.value)}
+            aria-label="Filter PIC"
+            value={picFilter}
+            onChange={(e) => setPicFilter(e.target.value)}
             className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
           >
-            <option value="">Semua periode</option>
-            <option value="berjalan">Periode berjalan</option>
-            <option value="tanpa">Tanpa periode</option>
-            {sortedSprints.map((s) => (
-              <option key={s.id} value={String(s.id)}>
-                {s.name}
+            <option value="">Semua PIC</option>
+            <option value="saya">Tugas Saya</option>
+            {activeEmployees.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.full_name}
               </option>
             ))}
           </select>
-        )}
 
-        <select
-          aria-label="Filter PIC"
-          value={picFilter}
-          onChange={(e) => setPicFilter(e.target.value)}
-          className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-        >
-          <option value="">Semua PIC</option>
-          <option value="saya">Tugas Saya</option>
-          {activeEmployees.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.full_name}
-            </option>
-          ))}
-        </select>
-
-        <button
-          type="button"
-          onClick={() => setPriorityOnly((v) => !v)}
-          className={`h-8 rounded-lg border px-2.5 font-medium transition ${
-            priorityOnly
-              ? "border-amber-300 bg-amber-100 text-amber-800"
-              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-          }`}
-        >
-          ⚑ Prioritas
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setHideDone((v) => !v)}
-          className={`h-8 rounded-lg border px-2.5 font-medium transition ${
-            hideDone
-              ? "border-brand-300 bg-brand-50 text-brand-800"
-              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-          }`}
-        >
-          {hideDone ? "Selesai disembunyikan" : "Sembunyikan selesai"}
-        </button>
-
-        {mode === "list" && onTasksBulkUpdated && onTasksBulkDeleted && (
           <button
             type="button"
-            onClick={() => {
-              setSelectMode((v) => {
-                if (v) setSelected(new Set());
-                return !v;
-              });
-            }}
+            onClick={() => setPriorityOnly((v) => !v)}
             className={`h-8 rounded-lg border px-2.5 font-medium transition ${
-              selectMode
-                ? "border-brand-600 bg-brand-600 text-white"
+              priorityOnly
+                ? "border-amber-300 bg-amber-100 text-amber-800"
                 : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
             }`}
           >
-            {selectMode ? `Pilih banyak (${selected.size})` : "Pilih banyak"}
+            ⚑ Prioritas
           </button>
-        )}
 
-        {departments.length > 0 && (
           <button
             type="button"
-            onClick={() => setShowExcel((v) => !v)}
+            onClick={() => setHideDone((v) => !v)}
             className={`h-8 rounded-lg border px-2.5 font-medium transition ${
-              showExcel
+              hideDone
                 ? "border-brand-300 bg-brand-50 text-brand-800"
                 : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
             }`}
           >
-            Excel
+            {hideDone ? "Selesai disembunyikan" : "Sembunyikan selesai"}
           </button>
-        )}
+
+          {mode === "list" && onTasksBulkUpdated && onTasksBulkDeleted && (
+            <button
+              type="button"
+              onClick={() => {
+                setSelectMode((v) => {
+                  if (v) setSelected(new Set());
+                  return !v;
+                });
+              }}
+              className={`h-8 rounded-lg border px-2.5 font-medium transition ${
+                selectMode
+                  ? "border-brand-600 bg-brand-600 text-white"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {selectMode ? `Pilih banyak (${selected.size})` : "Pilih banyak"}
+            </button>
+          )}
+
+          {departments.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowExcel((v) => !v)}
+              className={`h-8 rounded-lg border px-2.5 font-medium transition ${
+                showExcel
+                  ? "border-brand-300 bg-brand-50 text-brand-800"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              Excel
+            </button>
+          )}
+        </div>
+
+        {/* Baris Tampilan Tersimpan (Saved Views / Preset Filter) */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+            <svg
+              className="h-3.5 w-3.5 text-slate-400"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+            </svg>
+            Tampilan tersimpan:
+          </span>
+
+          {savedViews.map((view) => {
+            const active = filtersMatchView(currentFilters, view.filters, Boolean(project));
+            const sprintLabel = view.filters.sprintFilter
+              ? sprintMap.get(Number(view.filters.sprintFilter))?.name
+              : undefined;
+            const picLabel = view.filters.picFilter && view.filters.picFilter !== "saya"
+              ? nameOf(view.filters.picFilter)
+              : undefined;
+            const projLabel = view.filters.projectFilter && view.filters.projectFilter !== "tanpa"
+              ? projectMap.get(view.filters.projectFilter)?.name
+              : undefined;
+            const summary = summarizeSavedView(view.filters, {
+              sprintName: sprintLabel,
+              picName: picLabel,
+              projectName: projLabel,
+            });
+            return (
+              <div
+                key={view.id}
+                className={`inline-flex items-center rounded-full border transition ${
+                  active
+                    ? "border-brand-500 bg-brand-50 text-brand-800"
+                    : "border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300 hover:bg-white"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleApplySavedView(view)}
+                  title={summary}
+                  className="px-2.5 py-1 text-[11px] font-medium"
+                >
+                  {view.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteSavedView(view)}
+                  title={`Hapus tampilan "${view.name}"`}
+                  aria-label={`Hapus tampilan ${view.name}`}
+                  className="mr-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-slate-400 hover:bg-red-100 hover:text-red-700"
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })}
+
+          {showSaveViewForm ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSaveCurrentView();
+              }}
+              className="inline-flex flex-wrap items-center gap-1"
+            >
+              <input
+                type="text"
+                autoFocus
+                maxLength={40}
+                value={newViewName}
+                onChange={(e) => setNewViewName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setShowSaveViewForm(false);
+                    setNewViewName("");
+                  }
+                }}
+                placeholder="Nama tampilan (mis. Terlambat Saya)"
+                className="h-7 w-52 rounded-lg border border-brand-300 bg-white px-2 text-[11px] text-slate-900 outline-none focus:border-brand-600"
+              />
+              <button
+                type="submit"
+                disabled={!newViewName.trim()}
+                className="h-7 rounded-lg bg-brand-700 px-2.5 text-[11px] font-semibold text-white hover:bg-brand-800 disabled:opacity-40"
+              >
+                Simpan
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSaveViewForm(false);
+                  setNewViewName("");
+                }}
+                className="h-7 rounded-lg px-2 text-[11px] text-slate-500 hover:bg-slate-100"
+              >
+                Batal
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setShowSaveViewForm(true);
+                setNewViewName("");
+              }}
+              className="inline-flex h-6 items-center rounded-full border border-dashed border-slate-300 bg-white px-2.5 text-[11px] font-medium text-slate-600 transition hover:border-brand-400 hover:text-brand-700"
+            >
+              + Simpan filter saat ini
+            </button>
+          )}
+
+          {anyFilterActive && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="ml-auto text-[11px] font-medium text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-slate-800"
+            >
+              Reset filter
+            </button>
+          )}
+        </div>
       </div>
 
       {showExcel && departments.length > 0 && (
