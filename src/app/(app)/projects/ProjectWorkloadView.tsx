@@ -477,7 +477,7 @@ export default function ProjectWorkloadView({
 
                   {/* Daftar Tugas Orang Tersebut saat Baris Diklik */}
                   {expanded && (
-                    <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-3">
+                    <div className="anim-page-in border-t border-slate-100 bg-slate-50/70 px-4 py-3">
                       {row.tasks.length === 0 ? (
                         <p className="text-xs text-slate-500">
                           Belum ada tugas untuk {row.name} pada periode/filter yang dipilih.

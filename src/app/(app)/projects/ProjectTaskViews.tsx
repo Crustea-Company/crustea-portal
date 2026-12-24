@@ -40,6 +40,7 @@ import {
   type TaskGroupMode,
 } from "./saved-views";
 import ProjectWorkloadView from "./ProjectWorkloadView";
+import { findSprintForDate, isTaskInCurrentPeriod } from "./sprint-utils";
 
 type GroupMode = TaskGroupMode;
 
@@ -124,6 +125,7 @@ export default function ProjectTaskViews({
   const [savedViews, setSavedViews] = useState<SavedTaskView[]>([]);
   const [showSaveViewForm, setShowSaveViewForm] = useState(false);
   const [newViewName, setNewViewName] = useState("");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [showExcel, setShowExcel] = useState(false);
@@ -182,6 +184,18 @@ export default function ProjectTaskViews({
         .sort((a, b) => a.name.localeCompare(b.name, "id")),
     [projects],
   );
+
+  const [collapsedGroupKeys, setCollapsedGroupKeys] = useState<Set<string>>(() => new Set());
+  const toggleGroupCollapse = (key: string) => {
+    setCollapsedGroupKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+  const expandAllGroups = () => setCollapsedGroupKeys(new Set());
+  const collapseAllGroups = (keys: string[]) => setCollapsedGroupKeys(new Set(keys));
 
   useEffect(() => {
     setSavedViews(loadSavedTaskViews(me.id));
@@ -279,7 +293,7 @@ export default function ProjectTaskViews({
         if (t.project_id !== projectFilter) return false;
       }
       if (sprintFilter === "berjalan") {
-        if (t.sprint_id == null || !activeSprintIds.has(t.sprint_id)) return false;
+        if (!isTaskInCurrentPeriod(t, sprints, activeSprintIds, today)) return false;
       } else if (sprintFilter === "tanpa") {
         if (t.sprint_id != null) return false;
       } else if (sprintFilter) {
@@ -299,7 +313,7 @@ export default function ProjectTaskViews({
       }
       return true;
     });
-  }, [tasks, hideDone, statusFilter, overdueOnly, today, project, projectFilter, sprintFilter, activeSprintIds, priorityOnly, picFilter, search, me.id, nameOf, projectMap]);
+  }, [tasks, hideDone, statusFilter, overdueOnly, today, project, projectFilter, sprintFilter, sprints, activeSprintIds, priorityOnly, picFilter, search, me.id, nameOf, projectMap]);
 
   const selectableVisible = useMemo(
     () => filteredTasks.filter((t) => canEditTask(t, me, memberProjectIds)),
@@ -540,7 +554,7 @@ export default function ProjectTaskViews({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Bilah Filter ala ClickUp (ringkas, 1 baris di desktop, rapi di HP) */}
+      {/* Bilah Filter ala ClickUp (1 baris ringkas di HP dengan tombol Filter, penuh di desktop) */}
       <div className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -548,30 +562,7 @@ export default function ProjectTaskViews({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari tugas, PIC, atau output..."
-            className="h-8 min-w-44 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 outline-none focus:border-brand-600 focus:bg-white"
-          />
-
-          {mode === "list" && (
-            <select
-              aria-label="Kelompokkan daftar tugas"
-              value={groupBy}
-              onChange={(e) => setGroupBy(e.target.value as GroupMode)}
-              className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-            >
-              <option value="none">Grup: Tanpa grup</option>
-              {!project && <option value="project">Grup: Per Proyek</option>}
-              <option value="status">Grup: Per Status</option>
-              <option value="pic">Grup: Per PIC</option>
-            </select>
-          )}
-
-          <TaskStatusFilterButtons
-            size="sm"
-            value={statusFilter}
-            onChange={(next) => {
-              setStatusFilter(next);
-              if (next === "done") setHideDone(false);
-            }}
+            className="h-8 min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 outline-none focus:border-brand-600 focus:bg-white md:min-w-44"
           />
 
           <button
@@ -607,6 +598,60 @@ export default function ProjectTaskViews({
               <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" />
             )}
           </button>
+
+          {(() => {
+            const mobileHiddenFilterCount =
+              (statusFilter ? 1 : 0) +
+              (!project && projectFilter ? 1 : 0) +
+              (sprintFilter ? 1 : 0) +
+              (picFilter ? 1 : 0) +
+              (priorityOnly ? 1 : 0) +
+              (hideDone ? 1 : 0);
+            return (
+              <button
+                type="button"
+                aria-expanded={mobileFiltersOpen}
+                onClick={() => setMobileFiltersOpen((v) => !v)}
+                className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 font-medium transition md:hidden ${
+                  mobileFiltersOpen || mobileHiddenFilterCount > 0
+                    ? "border-brand-400 bg-brand-50 text-brand-800"
+                    : "border-slate-200 bg-white text-slate-600"
+                }`}
+              >
+                Filter{mobileHiddenFilterCount > 0 ? ` (${mobileHiddenFilterCount})` : ""}
+              </button>
+            );
+          })()}
+
+          <div
+            className={`${
+              mobileFiltersOpen
+                ? "anim-pop-in flex w-full flex-wrap items-center gap-2 border-t border-slate-100 pt-2"
+                : "hidden"
+            } md:contents`}
+          >
+            {mode === "list" && (
+              <select
+                aria-label="Kelompokkan daftar tugas"
+                value={groupBy}
+                onChange={(e) => setGroupBy(e.target.value as GroupMode)}
+                className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+              >
+                <option value="none">Grup: Tanpa grup</option>
+                {!project && <option value="project">Grup: Per Proyek</option>}
+                <option value="status">Grup: Per Status</option>
+                <option value="pic">Grup: Per PIC</option>
+              </select>
+            )}
+
+            <TaskStatusFilterButtons
+              size="sm"
+              value={statusFilter}
+              onChange={(next) => {
+                setStatusFilter(next);
+                if (next === "done") setHideDone(false);
+              }}
+            />
 
           {!project && sortedAllProjects.length > 0 && (
             <select
@@ -714,10 +759,15 @@ export default function ProjectTaskViews({
               Excel
             </button>
           )}
+          </div>
         </div>
 
         {/* Baris Tampilan Tersimpan (Saved Views / Preset Filter) */}
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2">
+        <div
+          className={`${
+            mobileFiltersOpen ? "anim-pop-in flex" : "hidden md:flex"
+          } flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2`}
+        >
           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
             <svg
               className="h-3.5 w-3.5 text-slate-400"
@@ -885,6 +935,37 @@ export default function ProjectTaskViews({
       {/* ==================== MODE LIST (TABEL ALA CLICKUP) ==================== */}
       {mode === "list" && (
         <div className="flex flex-col gap-4">
+          {groupBy !== "none" && groups.length > 0 && (() => {
+            const collapsedVisibleCount = groups.filter((g) => collapsedGroupKeys.has(g.key)).length;
+            const allCollapsed = collapsedVisibleCount === groups.length;
+            const allExpanded = collapsedVisibleCount === 0;
+            return (
+              <div className="sticky top-[68px] z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-xs backdrop-blur-xs">
+                <span className="text-xs font-medium text-slate-600">
+                  {groups.length} kelompok
+                  {collapsedVisibleCount > 0 ? ` · ${collapsedVisibleCount} tertutup` : ""}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={expandAllGroups}
+                    disabled={allExpanded}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    Buka semua
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => collapseAllGroups(groups.map((g) => g.key))}
+                    disabled={allCollapsed}
+                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    Tutup semua
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
           {groups.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center text-sm text-slate-500">
               {tasks.length === 0
@@ -892,29 +973,47 @@ export default function ProjectTaskViews({
                 : "Tidak ada tugas yang cocok dengan filter saat ini."}
             </div>
           ) : (
-            groups.map((grp) => (
+            groups.map((grp) => {
+              const isCollapsed = groupBy !== "none" && collapsedGroupKeys.has(grp.key);
+              return (
               <section
                 key={grp.key}
                 className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
               >
                 {groupBy !== "none" && (
-                  <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-2">
-                    <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroupCollapse(grp.key)}
+                    aria-expanded={!isCollapsed}
+                    className={`flex w-full items-center justify-between gap-2 bg-slate-50/80 px-4 py-2.5 text-left transition hover:bg-slate-100/80 ${
+                      isCollapsed ? "" : "border-b border-slate-100"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className={`inline-block shrink-0 text-[10px] text-slate-400 transition-transform ${
+                          isCollapsed ? "" : "rotate-90"
+                        }`}
+                      >
+                        ▶
+                      </span>
                       {"dotColor" in grp && grp.dotColor && (
-                        <span className={`h-2.5 w-2.5 rounded-full ${grp.dotColor}`} />
+                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${grp.dotColor}`} />
                       )}
                       {"badgeClass" in grp && grp.badgeClass ? (
                         <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${grp.badgeClass}`}>
                           {grp.label}
                         </span>
                       ) : (
-                        <h3 className="text-xs font-bold text-slate-800">{grp.label}</h3>
+                        <h3 className="text-xs font-bold leading-snug text-slate-800">{grp.label}</h3>
                       )}
-                      <span className="text-xs text-slate-500">({grp.tasks.length})</span>
+                      <span className="shrink-0 text-xs text-slate-500">({grp.tasks.length})</span>
                     </div>
-                  </div>
+                  </button>
                 )}
 
+                {!isCollapsed && (<>
                 {/* Tabel Desktop & Tablet */}
                 <div
                   tabIndex={0}
@@ -1197,7 +1296,16 @@ export default function ProjectTaskViews({
                                     type="date"
                                     aria-label={`Deadline ${t.title}`}
                                     value={t.deadline ?? ""}
-                                    onChange={(e) => handlePatch(t, { deadline: e.target.value || null })}
+                                    onChange={(e) => {
+                                      const nextDeadline = e.target.value || null;
+                                      const matchedSprint = findSprintForDate(sprints, nextDeadline);
+                                      handlePatch(
+                                        t,
+                                        matchedSprint
+                                          ? { deadline: nextDeadline, sprint_id: matchedSprint.id }
+                                          : { deadline: nextDeadline },
+                                      );
+                                    }}
                                     className={`w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-xs hover:border-slate-200 focus:border-brand-600 focus:bg-white ${
                                       overdue ? "font-semibold text-red-700" : "text-slate-700"
                                     }`}
@@ -1478,8 +1586,10 @@ export default function ProjectTaskViews({
                     );
                   })}
                 </ul>
+                </>) }
               </section>
-            ))
+              );
+            })
           )}
 
           {/* Baris "+ Tambah Tugas" cepat ala ClickUp */}

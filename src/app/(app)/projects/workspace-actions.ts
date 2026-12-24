@@ -28,6 +28,7 @@ import {
   type TaskNote,
   type TaskStatus,
 } from "@/lib/tasks";
+import { findSprintForDate } from "./sprint-utils";
 import { rowValues, sameValue, type ApplyResult, type RowValues } from "@/lib/bulk-sheet";
 import {
   MH,
@@ -368,7 +369,9 @@ export async function quickCreateProjectTask(input: {
 
   const supabase = await createClient();
   const { data: sprintData } = await supabase.from("sprints").select("id, name, start_date, end_date").order("id");
-  const curSprint = defaultSprint((sprintData ?? []) as Sprint[], todayJakarta());
+  const allSprints = (sprintData ?? []) as Sprint[];
+  const curSprint =
+    findSprintForDate(allSprints, input.deadline) ?? defaultSprint(allSprints, todayJakarta());
 
   const dept = input.dept_code || me.dept_code || "MGT";
   const pics = input.pic_ids && input.pic_ids.length > 0 ? input.pic_ids : [me.id];
@@ -443,6 +446,11 @@ export async function inlineUpdateProjectTask(
   if (patch.sprint_id !== undefined) clean.sprint_id = patch.sprint_id;
 
   const supabase = await createClient();
+  if (patch.deadline && patch.sprint_id === undefined) {
+    const { data: sprintData } = await supabase.from("sprints").select("id, name, start_date, end_date").order("id");
+    const matched = findSprintForDate((sprintData ?? []) as Sprint[], patch.deadline);
+    if (matched) clean.sprint_id = matched.id;
+  }
   const { data, error } = await supabase.from("tasks").update(clean).eq("id", taskId).select(TASK_SELECT);
   if (error) return { ok: false, message: friendlyErr(error.message) };
   if (!data || data.length === 0) {

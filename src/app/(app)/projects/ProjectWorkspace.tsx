@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Employee } from "@/lib/auth";
 import { formatDate, formatNumber } from "@/lib/format";
 import {
@@ -193,6 +193,9 @@ export default function ProjectWorkspace({
   const [sidebarSearch, setSidebarSearch] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [mobileGuideOpen, setMobileGuideOpen] = useState(false);
+  const [mobileProjectFiltersOpen, setMobileProjectFiltersOpen] = useState(false);
 
   // Filter di tampilan "Daftar Proyek" (mode Semua / Proyek Saya)
   const [typeFilter, setTypeFilter] = useState<ProjectType | "">(initialTypeFilter);
@@ -274,7 +277,12 @@ export default function ProjectWorkspace({
     [selectedScope, projects],
   );
 
-  // Sinkronisasi URL ringan (bisa langsung di-share seperti link ClickUp)
+  // Sinkronisasi URL & riwayat browser agar tombol Back / swipe back di HP kembali ke tampilan sebelumnya
+  const hasSyncedUrlRef = useRef(false);
+  const isPopStateRef = useRef(false);
+  const projectsRef = useRef(projects);
+  projectsRef.current = projects;
+
   useEffect(() => {
     const url = new URL(window.location.href);
     if (selectedScope === "all") {
@@ -292,8 +300,66 @@ export default function ProjectWorkspace({
     }
     if (activeTaskId) url.searchParams.set("tugas", activeTaskId);
     else url.searchParams.delete("tugas");
-    window.history.replaceState(null, "", url.pathname + url.search);
+
+    const nextUrl = url.pathname + url.search;
+    const currentUrl = window.location.pathname + window.location.search;
+
+    if (isPopStateRef.current) {
+      isPopStateRef.current = false;
+      return;
+    }
+    if (!hasSyncedUrlRef.current) {
+      hasSyncedUrlRef.current = true;
+      if (nextUrl !== currentUrl) {
+        window.history.replaceState(null, "", nextUrl);
+      }
+      return;
+    }
+    if (nextUrl !== currentUrl) {
+      window.history.pushState(null, "", nextUrl);
+    }
   }, [selectedScope, projectTab, allTab, activeTaskId]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      isPopStateRef.current = true;
+      const params = new URLSearchParams(window.location.search);
+      const proyekParam = params.get("proyek");
+      const tabParam = params.get("tab");
+      const tugasParam = params.get("tugas");
+
+      let nextScope: ScopeView = "all";
+      if (proyekParam === "saya") {
+        nextScope = "mine";
+      } else if (proyekParam && projectsRef.current.some((p) => p.id === proyekParam)) {
+        nextScope = proyekParam;
+      } else if (!proyekParam) {
+        nextScope = "all";
+      }
+
+      setSelectedScope(nextScope);
+      if (nextScope === "all" || nextScope === "mine") {
+        if (tabParam === "tasks" || tabParam === "workload" || tabParam === "milestones") {
+          setAllTab(tabParam);
+        } else {
+          setAllTab("projects");
+        }
+      } else {
+        if (tabParam === "board" || tabParam === "workload" || tabParam === "overview" || tabParam === "pipeline") {
+          setProjectTab(tabParam);
+        } else {
+          setProjectTab("list");
+        }
+      }
+      setActiveTaskId(tugasParam || null);
+      setMobileNavOpen(false);
+      setMobileMoreOpen(false);
+      setMobileGuideOpen(false);
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   const selectProject = (id: ScopeView) => {
     setSelectedScope(id);
@@ -624,18 +690,22 @@ export default function ProjectWorkspace({
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 py-5 lg:flex-row lg:items-start lg:gap-5">
-      {/* Pemilih Ruang Kerja khusus Mobile (HP Android) */}
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs lg:hidden">
+      {/* Pemilih Ruang Kerja khusus Mobile (HP Android) — ringkas, tanpa duplikasi header */}
+      <div className="flex items-center justify-between gap-1.5 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs lg:hidden">
         <button
           type="button"
-          onClick={() => setMobileNavOpen((v) => !v)}
+          onClick={() => {
+            setMobileNavOpen((v) => !v);
+            setMobileMoreOpen(false);
+            setMobileGuideOpen(false);
+          }}
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-sm font-bold text-brand-800">
             ☰
           </span>
           <div className="min-w-0">
-            <p className="text-[11px] font-medium text-slate-500">
+            <p className="text-[10px] font-medium text-slate-500">
               {selectedProject ? deptNameOf(selectedProject.dept_code) : "Ruang Kerja"}
             </p>
             <p className="truncate text-sm font-bold text-slate-900">
@@ -647,17 +717,97 @@ export default function ProjectWorkspace({
             </p>
           </div>
         </button>
-        <button
-          type="button"
-          onClick={() => openNewModal(undefined)}
-          className="shrink-0 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white"
-        >
-          + Baru
-        </button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {!selectedProject && guide && (
+            <button
+              type="button"
+              aria-label="Panduan Proyek & Program"
+              aria-expanded={mobileGuideOpen}
+              onClick={() => {
+                setMobileGuideOpen((v) => !v);
+                setMobileMoreOpen(false);
+                setMobileNavOpen(false);
+              }}
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border text-xs font-bold transition ${
+                mobileGuideOpen
+                  ? "border-brand-400 bg-brand-50 text-brand-800"
+                  : "border-slate-200 bg-white text-slate-600"
+              }`}
+            >
+              ?
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="Menu tambahan"
+            aria-expanded={mobileMoreOpen}
+            onClick={() => {
+              setMobileMoreOpen((v) => !v);
+              setMobileGuideOpen(false);
+              setMobileNavOpen(false);
+            }}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border text-sm font-bold transition ${
+              mobileMoreOpen
+                ? "border-brand-400 bg-brand-50 text-brand-800"
+                : "border-slate-200 bg-white text-slate-600"
+            }`}
+          >
+            ⋯
+          </button>
+          <button
+            type="button"
+            onClick={() => openNewModal(undefined)}
+            className="h-8 rounded-lg bg-brand-700 px-3 text-xs font-semibold text-white"
+          >
+            + Baru
+          </button>
+        </div>
       </div>
 
+      {mobileMoreOpen && (
+        <div className="anim-pop-in flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-xs shadow-sm lg:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMoreOpen(false);
+              setFocusRecurrenceId(null);
+              setShowRecurrenceModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700"
+          >
+            <span>↻ Tugas Rutin</span>
+            {activeRecurrenceCount > 0 && (
+              <span className="rounded-full bg-brand-100 px-1.5 py-0.5 text-[10px] font-bold text-brand-800">
+                {activeRecurrenceCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMoreOpen(false);
+              setShowPeriodModal(true);
+            }}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700"
+          >
+            Periode
+          </button>
+          <Link
+            href="/projects/dashboard"
+            onClick={() => setMobileMoreOpen(false)}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700"
+          >
+            Dashboard Realisasi
+          </Link>
+        </div>
+      )}
+
+      {mobileGuideOpen && !selectedProject && guide && (
+        <div className="anim-pop-in lg:hidden">{guide}</div>
+      )}
+
       {mobileNavOpen && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-md lg:hidden">
+        <div className="anim-pop-in rounded-2xl border border-slate-200 bg-white p-3 shadow-md lg:hidden">
           {sidebarContent}
         </div>
       )}
@@ -668,9 +818,12 @@ export default function ProjectWorkspace({
       </aside>
 
       {/* ==================== PANEL KANAN (AREA KERJA UTAMA) ==================== */}
-      <main className="flex min-w-0 flex-1 flex-col gap-4">
+      <main
+        key={selectedProject ? `proj-${selectedProject.id}` : `scope-${selectedScope}`}
+        className="anim-page-in flex min-w-0 flex-1 flex-col gap-4"
+      >
         {toast && (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2 text-xs font-medium text-brand-900">
+          <div className="anim-pop-in flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2 text-xs font-medium text-brand-900">
             <span>{toast}</span>
             <button
               type="button"
@@ -983,8 +1136,8 @@ export default function ProjectWorkspace({
         ) : (
           /* -------------------- MODE SEMUA PROYEK / PROYEK SAYA -------------------- */
           <>
-            <header className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-              <div className="flex flex-wrap items-end justify-between gap-3">
+            <header className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 shadow-xs lg:p-4">
+              <div className="hidden flex-wrap items-end justify-between gap-3 lg:flex">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">
                     Proyek &amp; Program
@@ -1040,7 +1193,7 @@ export default function ProjectWorkspace({
               <div
                 role="tablist"
                 aria-label="Tampilan semua proyek"
-                className="-mb-4 flex gap-1 overflow-x-auto border-t border-slate-100 pt-1"
+                className="-mb-1.5 flex gap-1 overflow-x-auto lg:-mb-4 lg:border-t lg:border-slate-100 lg:pt-1"
               >
                 {(
                   [
@@ -1058,7 +1211,7 @@ export default function ProjectWorkspace({
                       role="tab"
                       aria-selected={selected}
                       onClick={() => setAllTab(t.key)}
-                      className={`shrink-0 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition ${
+                      className={`shrink-0 border-b-2 px-3 py-2 text-xs font-semibold transition lg:px-3.5 lg:py-2.5 ${
                         selected
                           ? "border-brand-700 text-brand-800"
                           : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"
@@ -1071,59 +1224,85 @@ export default function ProjectWorkspace({
               </div>
             </header>
 
-            {guide}
+            <div className="hidden lg:block">{guide}</div>
 
             {/* Tab 1: Daftar Proyek (kartu klik-able) */}
             {allTab === "projects" && (
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
-                  <input
-                    type="search"
-                    value={allSearch}
-                    onChange={(e) => setAllSearch(e.target.value)}
-                    placeholder="Cari nama proyek, kode, mitra, PIC..."
-                    className="h-8 min-w-44 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs outline-none focus:border-brand-600 focus:bg-white"
-                  />
-                  <select
-                    aria-label="Filter departemen"
-                    value={deptFilter}
-                    onChange={(e) => setDeptFilter(e.target.value)}
-                    className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-                  >
-                    <option value="">Semua Departemen</option>
-                    <option value="__cross__">Lintas Divisi</option>
-                    {sortedDepts.map((d) => (
-                      <option key={d.code} value={d.code}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    aria-label="Filter jenis proyek"
-                    value={typeFilter}
-                    onChange={(e) => setTypeFilter(e.target.value as ProjectType | "")}
-                    className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-                  >
-                    <option value="">Semua Jenis</option>
-                    {[...PROJECT_TYPES]
-                      .sort((a, b) => TYPE_LABEL[a].localeCompare(TYPE_LABEL[b], "id"))
-                      .map((t) => (
-                        <option key={t} value={t}>
-                          {TYPE_LABEL[t]}
-                        </option>
-                      ))}
-                  </select>
-                  <select
-                    aria-label="Filter status proyek"
-                    value={allViewStatus}
-                    onChange={(e) => setAllViewStatus(e.target.value as "active" | "closed" | "all")}
-                    className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
-                  >
-                    <option value="active">Aktif</option>
-                    <option value="closed">Selesai &amp; Batal</option>
-                    <option value="all">Semua</option>
-                  </select>
-                </div>
+              <div className="anim-page-in flex flex-col gap-3">
+                {(() => {
+                  const activeProjectFilterCount =
+                    (deptFilter ? 1 : 0) + (typeFilter ? 1 : 0) + (allViewStatus !== "active" ? 1 : 0);
+                  return (
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+                      <input
+                        type="search"
+                        value={allSearch}
+                        onChange={(e) => setAllSearch(e.target.value)}
+                        placeholder="Cari nama proyek, kode, mitra, PIC..."
+                        className="h-8 min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs outline-none focus:border-brand-600 focus:bg-white md:min-w-44"
+                      />
+                      <button
+                        type="button"
+                        aria-expanded={mobileProjectFiltersOpen}
+                        onClick={() => setMobileProjectFiltersOpen((v) => !v)}
+                        className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2.5 font-medium transition md:hidden ${
+                          mobileProjectFiltersOpen || activeProjectFilterCount > 0
+                            ? "border-brand-400 bg-brand-50 text-brand-800"
+                            : "border-slate-200 bg-white text-slate-600"
+                        }`}
+                      >
+                        Filter{activeProjectFilterCount > 0 ? ` (${activeProjectFilterCount})` : ""}
+                      </button>
+                      <div
+                        className={`${
+                          mobileProjectFiltersOpen
+                            ? "anim-pop-in flex w-full flex-wrap items-center gap-2 border-t border-slate-100 pt-2"
+                            : "hidden"
+                        } md:contents`}
+                      >
+                        <select
+                          aria-label="Filter departemen"
+                          value={deptFilter}
+                          onChange={(e) => setDeptFilter(e.target.value)}
+                          className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 md:flex-none"
+                        >
+                          <option value="">Semua Departemen</option>
+                          <option value="__cross__">Lintas Divisi</option>
+                          {sortedDepts.map((d) => (
+                            <option key={d.code} value={d.code}>
+                              {d.name}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label="Filter jenis proyek"
+                          value={typeFilter}
+                          onChange={(e) => setTypeFilter(e.target.value as ProjectType | "")}
+                          className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700 md:flex-none"
+                        >
+                          <option value="">Semua Jenis</option>
+                          {[...PROJECT_TYPES]
+                            .sort((a, b) => TYPE_LABEL[a].localeCompare(TYPE_LABEL[b], "id"))
+                            .map((t) => (
+                              <option key={t} value={t}>
+                                {TYPE_LABEL[t]}
+                              </option>
+                            ))}
+                        </select>
+                        <select
+                          aria-label="Filter status proyek"
+                          value={allViewStatus}
+                          onChange={(e) => setAllViewStatus(e.target.value as "active" | "closed" | "all")}
+                          className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                        >
+                          <option value="active">Aktif</option>
+                          <option value="closed">Selesai &amp; Batal</option>
+                          <option value="all">Semua</option>
+                        </select>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {overviewProjects.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center text-sm text-slate-500">

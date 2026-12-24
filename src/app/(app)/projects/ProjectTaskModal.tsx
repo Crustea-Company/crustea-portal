@@ -27,6 +27,7 @@ import {
   type TaskNote,
   type TaskStatus,
 } from "@/lib/tasks";
+import { findSprintForDate } from "./sprint-utils";
 import type { AquaProject } from "@/lib/aquaculture";
 import TaskChecklistPanel from "@/app/(app)/tugas/TaskChecklistPanel";
 import {
@@ -245,7 +246,7 @@ export default function ProjectTaskModal({
       onClick={(e) => {
         if (e.target === dialogRef.current) onClose();
       }}
-      className="m-auto w-[min(96vw,64rem)] max-h-[92dvh] overflow-hidden overscroll-contain rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-900/45 backdrop:backdrop-blur-[1px]"
+      className="anim-modal m-auto w-[min(96vw,64rem)] max-h-[92dvh] overflow-hidden overscroll-contain rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-900/45 backdrop:backdrop-blur-[1px]"
     >
       {/* Header tipis ala ClickUp */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-5 py-3">
@@ -384,7 +385,15 @@ export default function ProjectTaskModal({
                   aria-label="Tanggal deadline"
                   disabled={!editable}
                   value={task.deadline ?? ""}
-                  onChange={(e) => patchTask({ deadline: e.target.value || null })}
+                  onChange={(e) => {
+                    const nextDeadline = e.target.value || null;
+                    const matchedSprint = findSprintForDate(sprints, nextDeadline);
+                    patchTask(
+                      matchedSprint
+                        ? { deadline: nextDeadline, sprint_id: matchedSprint.id }
+                        : { deadline: nextDeadline },
+                    );
+                  }}
                   className={`rounded-lg border bg-white px-2 py-1 text-xs disabled:bg-slate-100 ${
                     overdue ? "border-red-300 font-semibold text-red-700" : "border-slate-200 text-slate-800"
                   }`}
