@@ -55,6 +55,9 @@ export default function ProjectTaskViews({
   today,
   memberProjectIds,
   leadProjectIds,
+  initialPicFilter = "",
+  initialStatusFilter = "",
+  initialSprintFilter = "",
   canQuickAdd,
   onSelectTask,
   onTaskCreated,
@@ -83,6 +86,9 @@ export default function ProjectTaskViews({
   today: string;
   memberProjectIds: Set<string>;
   leadProjectIds?: Set<string>;
+  initialPicFilter?: string;
+  initialStatusFilter?: "" | TaskStatus;
+  initialSprintFilter?: string;
   canQuickAdd: boolean;
   onSelectTask: (taskId: string) => void;
   onTaskCreated: (task: Task) => void;
@@ -96,9 +102,9 @@ export default function ProjectTaskViews({
   onTaskMarkedDone?: (task: Task) => void;
 }) {
   const [groupBy, setGroupBy] = useState<GroupMode>(project ? "none" : "project");
-  const [statusFilter, setStatusFilter] = useState<"" | TaskStatus>("");
-  const [sprintFilter, setSprintFilter] = useState(""); // "", "berjalan", "tanpa", atau id sprint
-  const [picFilter, setPicFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"" | TaskStatus>(initialStatusFilter);
+  const [sprintFilter, setSprintFilter] = useState(initialSprintFilter); // "", "berjalan", "tanpa", atau id sprint
+  const [picFilter, setPicFilter] = useState(initialPicFilter);
   const [priorityOnly, setPriorityOnly] = useState(false);
   const [hideDone, setHideDone] = useState(false);
   const [search, setSearch] = useState("");

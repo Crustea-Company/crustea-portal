@@ -85,7 +85,8 @@ describe("deteksi halaman aktif & accordion", () => {
     expect(isChildActive(gabungan.children![0], gabungan.children!, "/projects", emptyParams)).toBe(true);
     expect(isChildActive(gabungan.children![0], gabungan.children!, "/projects/abc", emptyParams)).toBe(true);
     expect(isChildActive(gabungan.children![0], gabungan.children!, "/projects/dashboard", emptyParams)).toBe(true);
-    expect(isChildActive(gabungan.children![1], gabungan.children!, "/tugas", emptyParams)).toBe(true);
+    expect(isChildActive(gabungan.children![0], gabungan.children!, "/projects", new URLSearchParams("tab=tasks"))).toBe(false);
+    expect(isChildActive(gabungan.children![1], gabungan.children!, "/projects", new URLSearchParams("tab=tasks"))).toBe(true);
     expect(isChildActive(gabungan.children![1], gabungan.children!, "/tugas/riwayat", emptyParams)).toBe(false);
     expect(isChildActive(gabungan.children![2], gabungan.children!, "/tugas/riwayat", emptyParams)).toBe(true);
     expect(isChildActive(gabungan.children![3], gabungan.children!, "/tanggung-jawab", emptyParams)).toBe(true);

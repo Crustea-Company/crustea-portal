@@ -166,9 +166,8 @@ export function buildNavSections(flags: NavFlags): NavSectionConfig[] {
               keywords: ["daftar proyek", "program", "ruang kerja", "aquagrowth", "budidaya", "peluang", "milestone"],
             },
             {
-              href: "/tugas",
+              href: "/projects?tab=tasks",
               label: "Semua tugas",
-              excludePrefixes: ["/tugas/riwayat"],
               keywords: ["sprint", "board", "daftar tugas", "tugas saya"],
             },
             {

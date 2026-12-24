@@ -15,7 +15,7 @@ import { fetchAll } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 import type { TaskWorkLog } from "@/lib/task-logs";
 import type { TaskRecurrence } from "@/lib/task-recurrence";
-import { TASK_SELECT, type EmployeeLite, type Sprint, type Task, type TaskNote } from "@/lib/tasks";
+import { STATUS_ORDER, TASK_SELECT, type EmployeeLite, type Sprint, type Task, type TaskNote, type TaskStatus } from "@/lib/tasks";
 import ProjectWorkspace from "./ProjectWorkspace";
 
 export const metadata: Metadata = { title: "Proyek & Program - Crustea Portal" };
@@ -33,10 +33,19 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
     : "";
   const rawProyek = one(sp.proyek);
   const initialProjectId =
-    rawProyek === "saya" || /^[0-9a-f-]{36}$/i.test(rawProyek) ? rawProyek : null;
+    rawProyek === "saya" || rawProyek === "semua" || /^[0-9a-f-]{36}$/i.test(rawProyek) ? rawProyek : null;
   const initialTab = one(sp.tab) || null;
   const rawTugas = one(sp.tugas);
   const initialTaskId = /^[0-9a-f-]{36}$/i.test(rawTugas) ? rawTugas : null;
+  const rawPic = one(sp.pic);
+  const initialPic = rawPic === "saya" || /^[0-9a-f-]{36}$/i.test(rawPic) ? rawPic : "";
+  const rawStatus = one(sp.status);
+  const initialStatus: "" | TaskStatus = (STATUS_ORDER as readonly string[]).includes(rawStatus)
+    ? (rawStatus as TaskStatus)
+    : "";
+  const rawSprint = one(sp.sprint);
+  const initialSprint =
+    rawSprint === "berjalan" || rawSprint === "tanpa" || /^\d+$/.test(rawSprint) ? rawSprint : "";
 
   const supabase = await createClient();
   const today = todayJakarta();
@@ -80,7 +89,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
       supabase
         .from("tasks")
         .select(TASK_SELECT)
-        .not("project_id", "is", null)
         .order("id"),
     ),
     fetchAll<TaskNote>(() =>
@@ -225,6 +233,9 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
       initialProjectId={initialProjectId}
       initialTab={initialTab}
       initialTaskId={initialTaskId}
+      initialPic={initialPic}
+      initialStatus={initialStatus}
+      initialSprint={initialSprint}
       initialTypeFilter={typeFilter}
       guide={<GuideBox code="APP-11" title="Cara memakai Proyek & Program" />}
     />

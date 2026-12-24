@@ -34,10 +34,10 @@ type MobileTab = {
 const MOBILE_TABS: MobileTab[] = [
   { href: "/", label: "Beranda", icon: "home", match: (p) => pathMatches(p, "/") },
   {
-    href: "/tugas",
+    href: "/projects?tab=tasks",
     label: "Tugas",
     icon: "clipboard",
-    match: (p) => pathMatches(p, "/tugas") || pathMatches(p, "/tanggung-jawab"),
+    match: (p) => pathMatches(p, "/projects") || pathMatches(p, "/tugas") || pathMatches(p, "/tanggung-jawab"),
   },
   { href: "/log-kerja", label: "Log Kerja", icon: "clock", match: (p) => pathMatches(p, "/log-kerja") },
   { href: "/pengajuan", label: "Pengajuan", icon: "receipt", match: (p) => pathMatches(p, "/pengajuan") },

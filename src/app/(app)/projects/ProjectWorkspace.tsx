@@ -32,7 +32,7 @@ import { useWorkTimer } from "@/components/WorkTimerProvider";
 import type { KpiChoice } from "@/lib/kpi-choices";
 import { defaultTaskLogActivity, groupLogsByTask, type TaskWorkLog } from "@/lib/task-logs";
 import { FREQUENCY_SHORT_LABEL, type TaskRecurrence } from "@/lib/task-recurrence";
-import type { EmployeeLite, Sprint, Task, TaskNote } from "@/lib/tasks";
+import type { EmployeeLite, Sprint, Task, TaskNote, TaskStatus } from "@/lib/tasks";
 import PeriodManagerModal from "@/app/(app)/tugas/PeriodManagerModal";
 import QuickTaskLogModal from "@/app/(app)/tugas/QuickTaskLogModal";
 import RecurrenceManagerModal from "@/app/(app)/tugas/RecurrenceManagerModal";
@@ -68,6 +68,9 @@ export default function ProjectWorkspace({
   initialProjectId,
   initialTab,
   initialTaskId,
+  initialPic = "",
+  initialStatus = "",
+  initialSprint = "",
   initialTypeFilter,
   guide,
 }: {
@@ -88,6 +91,9 @@ export default function ProjectWorkspace({
   initialProjectId: string | null;
   initialTab: string | null;
   initialTaskId: string | null;
+  initialPic?: string;
+  initialStatus?: "" | TaskStatus;
+  initialSprint?: string;
   initialTypeFilter: ProjectType | "";
   guide?: React.ReactNode;
 }) {
@@ -163,6 +169,7 @@ export default function ProjectWorkspace({
   );
 
   const [selectedScope, setSelectedScope] = useState<ScopeView>(() => {
+    if (initialProjectId === "semua") return "all";
     if (initialProjectId && initialProjects.some((p) => p.id === initialProjectId)) return initialProjectId;
     if (initialProjectId === "saya") return "mine";
     return "mine";
@@ -331,16 +338,28 @@ export default function ProjectWorkspace({
 
   const totalOpenTasksAll = useMemo(() => tasks.filter((t) => t.status !== "done").length, [tasks]);
   const totalOpenTasksMine = useMemo(
-    () => tasks.filter((t) => t.status !== "done" && t.project_id && memberProjectIds.has(t.project_id)).length,
-    [tasks, memberProjectIds],
+    () =>
+      tasks.filter(
+        (t) =>
+          t.status !== "done" &&
+          ((t.project_id != null && memberProjectIds.has(t.project_id)) ||
+            t.task_people.some((p) => p.employee_id === me.id)),
+      ).length,
+    [tasks, memberProjectIds, me.id],
   );
 
   // Tugas yang ditampilkan untuk scope aktif
   const scopedTasks = useMemo(() => {
     if (selectedProject) return tasks.filter((t) => t.project_id === selectedProject.id);
-    if (selectedScope === "mine") return tasks.filter((t) => t.project_id && memberProjectIds.has(t.project_id));
+    if (selectedScope === "mine") {
+      return tasks.filter(
+        (t) =>
+          (t.project_id != null && memberProjectIds.has(t.project_id)) ||
+          t.task_people.some((p) => p.employee_id === me.id),
+      );
+    }
     return tasks;
-  }, [tasks, selectedProject, selectedScope, memberProjectIds]);
+  }, [tasks, selectedProject, selectedScope, memberProjectIds, me.id]);
 
   // Proyek yang ditampilkan di tab "Daftar Proyek" (mode Semua / Proyek Saya)
   const overviewProjects = useMemo(() => {
@@ -839,6 +858,9 @@ export default function ProjectWorkspace({
                 today={today}
                 memberProjectIds={memberProjectIds}
                 leadProjectIds={leadProjectIds}
+                initialPicFilter={initialPic}
+                initialStatusFilter={initialStatus}
+                initialSprintFilter={initialSprint}
                 canQuickAdd={canQuickAddInCurrentScope}
                 onSelectTask={(id) => setActiveTaskId(id)}
                 onTaskCreated={(t) => setTasks((cur) => [t, ...cur])}
@@ -1197,6 +1219,9 @@ export default function ProjectWorkspace({
                 today={today}
                 memberProjectIds={memberProjectIds}
                 leadProjectIds={leadProjectIds}
+                initialPicFilter={initialPic}
+                initialStatusFilter={initialStatus}
+                initialSprintFilter={initialSprint}
                 canQuickAdd={true}
                 onSelectTask={(id) => setActiveTaskId(id)}
                 onTaskCreated={(t) => setTasks((cur) => [t, ...cur])}
