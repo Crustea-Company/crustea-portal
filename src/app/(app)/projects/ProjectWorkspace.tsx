@@ -28,7 +28,13 @@ import {
   type ProjectColor,
   type ProjectType,
 } from "@/lib/aquaculture";
+import { useWorkTimer } from "@/components/WorkTimerProvider";
+import type { KpiChoice } from "@/lib/kpi-choices";
+import { defaultTaskLogActivity, groupLogsByTask, type TaskWorkLog } from "@/lib/task-logs";
+import { FREQUENCY_SHORT_LABEL, type TaskRecurrence } from "@/lib/task-recurrence";
 import type { EmployeeLite, Sprint, Task, TaskNote } from "@/lib/tasks";
+import QuickTaskLogModal from "@/app/(app)/tugas/QuickTaskLogModal";
+import RecurrenceManagerModal from "@/app/(app)/tugas/RecurrenceManagerModal";
 import BulkProjectMilestoneSheet from "./BulkProjectMilestoneSheet";
 import ProjectOverviewTab from "./ProjectOverviewTab";
 import ProjectTaskModal from "./ProjectTaskModal";
@@ -47,6 +53,11 @@ export default function ProjectWorkspace({
   initialProjects,
   initialTasks,
   initialNotes,
+  initialWorkLogs = [],
+  initialRecurrences = [],
+  recurrencesReady = true,
+  holidays = [],
+  kpis = [],
   incomeByProject,
   departments,
   employees,
@@ -62,6 +73,11 @@ export default function ProjectWorkspace({
   initialProjects: AquaProject[];
   initialTasks: Task[];
   initialNotes: TaskNote[];
+  initialWorkLogs?: TaskWorkLog[];
+  initialRecurrences?: TaskRecurrence[];
+  recurrencesReady?: boolean;
+  holidays?: string[];
+  kpis?: KpiChoice[];
   incomeByProject: Record<string, number>;
   departments: { code: string; name: string }[];
   employees: EmployeeLite[];
@@ -77,6 +93,71 @@ export default function ProjectWorkspace({
   const [projects, setProjects] = useState<AquaProject[]>(initialProjects);
   const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [notes, setNotes] = useState<TaskNote[]>(initialNotes);
+  const [workLogs, setWorkLogs] = useState<TaskWorkLog[]>(initialWorkLogs);
+  const [recurrences, setRecurrences] = useState<TaskRecurrence[]>(initialRecurrences);
+  const [quickLogTask, setQuickLogTask] = useState<Task | null>(null);
+  const [donePromptTask, setDonePromptTask] = useState<Task | null>(null);
+  const [showRecurrenceModal, setShowRecurrenceModal] = useState(false);
+  const [focusRecurrenceId, setFocusRecurrenceId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const { timer: activeTimer, start: startWorkTimer, openFinish: openFinishTimer } = useWorkTimer();
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 4500);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  const logsByTask = useMemo(() => groupLogsByTask(workLogs, me.id), [workLogs, me.id]);
+  const recurrenceMap = useMemo(() => new Map(recurrences.map((r) => [r.id, r])), [recurrences]);
+  const activeRecurrenceCount = useMemo(() => recurrences.filter((r) => r.is_active).length, [recurrences]);
+
+  const timerStateOf = useCallback(
+    (taskId: string): "none" | "running" | "paused" => {
+      if (activeTimer?.task_id !== taskId) return "none";
+      return activeTimer.running_since ? "running" : "paused";
+    },
+    [activeTimer],
+  );
+
+  const handleTaskTimer = useCallback(
+    (t: Task) => {
+      if (activeTimer?.task_id === t.id) {
+        openFinishTimer();
+        return;
+      }
+      void startWorkTimer({
+        activity: defaultTaskLogActivity(t),
+        taskId: t.id,
+        kpiItemId: t.kpi_item_id ?? null,
+      });
+    },
+    [activeTimer, openFinishTimer, startWorkTimer],
+  );
+
+  const recurrenceBadgeOf = useCallback(
+    (t: Task): { id: string; label: string; title: string } | null => {
+      if (!t.recurrence_id) return null;
+      const rec = recurrenceMap.get(t.recurrence_id);
+      const freqLabel = rec ? FREQUENCY_SHORT_LABEL[rec.frequency] : "Rutin";
+      return {
+        id: t.recurrence_id,
+        label: freqLabel,
+        title: rec ? `Tugas rutin (${freqLabel}): ${rec.title}` : "Tugas rutin otomatis",
+      };
+    },
+    [recurrenceMap],
+  );
+
+  const recurrencePrograms = useMemo(
+    () =>
+      projects
+        .filter((p) => p.stage !== "completed" && p.stage !== "cancelled")
+        .map((p) => ({ id: p.id, name: p.name }))
+        .sort((a, b) => a.name.localeCompare(b.name, "id")),
+    [projects],
+  );
 
   const [selectedScope, setSelectedScope] = useState<ScopeView>(() => {
     if (initialProjectId && initialProjects.some((p) => p.id === initialProjectId)) return initialProjectId;
@@ -560,6 +641,19 @@ export default function ProjectWorkspace({
 
       {/* ==================== PANEL KANAN (AREA KERJA UTAMA) ==================== */}
       <main className="flex min-w-0 flex-1 flex-col gap-4">
+        {toast && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2 text-xs font-medium text-brand-900">
+            <span>{toast}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="rounded px-1.5 py-0.5 text-brand-700 hover:bg-brand-100"
+              aria-label="Tutup notifikasi"
+            >
+              ✕
+            </button>
+          </div>
+        )}
         {selectedProject ? (
           /* -------------------- MODE PROYEK / RUANG KERJA TERPILIH -------------------- */
           <>
@@ -623,6 +717,22 @@ export default function ProjectWorkspace({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFocusRecurrenceId(null);
+                      setShowRecurrenceModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    title="Kelola jadwal tugas rutin otomatis"
+                  >
+                    <span>↻ Tugas Rutin</span>
+                    {activeRecurrenceCount > 0 && (
+                      <span className="rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-bold text-brand-800">
+                        {activeRecurrenceCount}
+                      </span>
+                    )}
+                  </button>
                   {canManageProject(selectedProject, me) && (
                     <button
                       type="button"
@@ -707,6 +817,9 @@ export default function ProjectWorkspace({
                 projects={projects}
                 tasks={scopedTasks}
                 notesByTask={notesByTask}
+                logsByTask={logsByTask}
+                recurrenceBadgeOf={recurrenceBadgeOf}
+                timerStateOf={timerStateOf}
                 employees={employees}
                 me={me}
                 today={today}
@@ -715,6 +828,16 @@ export default function ProjectWorkspace({
                 onSelectTask={(id) => setActiveTaskId(id)}
                 onTaskCreated={(t) => setTasks((cur) => [t, ...cur])}
                 onTaskUpdated={(t) => setTasks((cur) => cur.map((x) => (x.id === t.id ? t : x)))}
+                onTimerClick={handleTaskTimer}
+                onOpenQuickLog={(t) => {
+                  setQuickLogTask(t);
+                  setDonePromptTask(null);
+                }}
+                onOpenRecurrence={(recId) => {
+                  setFocusRecurrenceId(recId);
+                  setShowRecurrenceModal(true);
+                }}
+                onTaskMarkedDone={(t) => setDonePromptTask(t)}
               />
             )}
 
@@ -818,6 +941,22 @@ export default function ProjectWorkspace({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFocusRecurrenceId(null);
+                      setShowRecurrenceModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    title="Kelola jadwal tugas rutin otomatis"
+                  >
+                    <span>↻ Tugas Rutin</span>
+                    {activeRecurrenceCount > 0 && (
+                      <span className="rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-bold text-brand-800">
+                        {activeRecurrenceCount}
+                      </span>
+                    )}
+                  </button>
                   <Link
                     href="/projects/dashboard"
                     className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -1015,6 +1154,9 @@ export default function ProjectWorkspace({
                 projects={projects}
                 tasks={scopedTasks}
                 notesByTask={notesByTask}
+                logsByTask={logsByTask}
+                recurrenceBadgeOf={recurrenceBadgeOf}
+                timerStateOf={timerStateOf}
                 employees={employees}
                 me={me}
                 today={today}
@@ -1023,6 +1165,16 @@ export default function ProjectWorkspace({
                 onSelectTask={(id) => setActiveTaskId(id)}
                 onTaskCreated={(t) => setTasks((cur) => [t, ...cur])}
                 onTaskUpdated={(t) => setTasks((cur) => cur.map((x) => (x.id === t.id ? t : x)))}
+                onTimerClick={handleTaskTimer}
+                onOpenQuickLog={(t) => {
+                  setQuickLogTask(t);
+                  setDonePromptTask(null);
+                }}
+                onOpenRecurrence={(recId) => {
+                  setFocusRecurrenceId(recId);
+                  setShowRecurrenceModal(true);
+                }}
+                onTaskMarkedDone={(t) => setDonePromptTask(t)}
               />
             )}
 
@@ -1134,12 +1286,99 @@ export default function ProjectWorkspace({
         memberProjectIds={memberProjectIds}
         leadProjectIds={leadProjectIds}
         onClose={() => setActiveTaskId(null)}
-        onTaskUpdated={(updated) => setTasks((cur) => cur.map((x) => (x.id === updated.id ? updated : x)))}
+        onTaskUpdated={(updated) => {
+          setTasks((cur) => {
+            const prev = cur.find((x) => x.id === updated.id);
+            if (prev && prev.status !== "done" && updated.status === "done") {
+              setDonePromptTask(updated);
+            }
+            return cur.map((x) => (x.id === updated.id ? updated : x));
+          });
+        }}
         onTaskDeleted={(deletedId) => setTasks((cur) => cur.filter((x) => x.id !== deletedId))}
         onNotesUpdated={(taskId, nextNotes) =>
           setNotes((cur) => [...cur.filter((n) => n.task_id !== taskId), ...nextNotes])
         }
       />
+
+      {/* Modal Catat Log Kerja (ATS) Cepat */}
+      {quickLogTask && (
+        <QuickTaskLogModal
+          task={quickLogTask}
+          today={today}
+          employeeId={me.id}
+          onClose={() => setQuickLogTask(null)}
+          onSaved={(log, msg) => {
+            setWorkLogs((cur) => [log, ...cur]);
+            setQuickLogTask(null);
+            setToast(msg);
+          }}
+        />
+      )}
+
+      {/* Modal Kelola Tugas Rutin Otomatis */}
+      {showRecurrenceModal && (
+        <RecurrenceManagerModal
+          recurrences={recurrences}
+          employees={employees}
+          departments={departments}
+          programs={recurrencePrograms}
+          kpis={kpis}
+          holidays={holidays}
+          defaultDept={selectedProject?.dept_code ?? me.dept_code ?? departments[0]?.code ?? ""}
+          focusId={focusRecurrenceId}
+          today={today}
+          me={me}
+          migrationReady={recurrencesReady}
+          onClose={() => {
+            setShowRecurrenceModal(false);
+            setFocusRecurrenceId(null);
+          }}
+          onChanged={(next, msg) => {
+            setRecurrences(next);
+            if (msg) setToast(msg);
+          }}
+          onSpawned={(task, updatedRec, msg) => {
+            setTasks((cur) => (cur.some((x) => x.id === task.id) ? cur : [task, ...cur]));
+            setRecurrences((cur) => cur.map((r) => (r.id === updatedRec.id ? updatedRec : r)));
+            setToast(msg);
+          }}
+        />
+      )}
+
+      {/* Tawaran Catat Log Kerja saat tugas ditandai Selesai */}
+      {donePromptTask && !quickLogTask && (
+        <div className="anim-pop-in fixed bottom-4 right-4 z-40 max-w-sm rounded-2xl border border-brand-600 bg-white p-3.5 shadow-xl">
+          <p className="text-xs font-bold text-brand-800">Tugas ditandai Selesai!</p>
+          <p className="mt-0.5 line-clamp-2 text-xs text-slate-700">
+            Mau sekalian catat pekerjaan{" "}
+            <strong>
+              {donePromptTask.code ? `${donePromptTask.code} · ` : ""}
+              {donePromptTask.title}
+            </strong>{" "}
+            ke Log Kerja (ATS)?
+          </p>
+          <div className="mt-2.5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setQuickLogTask(donePromptTask);
+                setDonePromptTask(null);
+              }}
+              className="rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800"
+            >
+              + Catat Log Sekarang
+            </button>
+            <button
+              type="button"
+              onClick={() => setDonePromptTask(null)}
+              className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100"
+            >
+              Nanti saja
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

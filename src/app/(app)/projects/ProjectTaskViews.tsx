@@ -5,6 +5,7 @@ import TaskStatusFilterButtons from "@/components/TaskStatusFilterButtons";
 import type { Employee } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { checklistProgress, newChecklistItemId, normalizeChecklist, type TaskChecklistItem } from "@/lib/task-checklist";
+import { formatCompactMinutes, type TaskLogSummary } from "@/lib/task-logs";
 import {
   STATUS_LABEL,
   STATUS_ORDER,
@@ -38,6 +39,9 @@ export default function ProjectTaskViews({
   projects,
   tasks,
   notesByTask,
+  logsByTask,
+  recurrenceBadgeOf,
+  timerStateOf,
   employees,
   me,
   today,
@@ -46,12 +50,19 @@ export default function ProjectTaskViews({
   onSelectTask,
   onTaskCreated,
   onTaskUpdated,
+  onTimerClick,
+  onOpenQuickLog,
+  onOpenRecurrence,
+  onTaskMarkedDone,
 }: {
   mode: "list" | "board";
   project: AquaProject | null;
   projects: AquaProject[];
   tasks: Task[];
   notesByTask: Map<string, TaskNote[]>;
+  logsByTask?: Map<string, TaskLogSummary>;
+  recurrenceBadgeOf?: (task: Task) => { id: string; label: string; title: string } | null;
+  timerStateOf?: (taskId: string) => "none" | "running" | "paused";
   employees: EmployeeLite[];
   me: Pick<Employee, "id" | "app_role" | "dept_code">;
   today: string;
@@ -60,6 +71,10 @@ export default function ProjectTaskViews({
   onSelectTask: (taskId: string) => void;
   onTaskCreated: (task: Task) => void;
   onTaskUpdated: (task: Task) => void;
+  onTimerClick?: (task: Task) => void;
+  onOpenQuickLog?: (task: Task) => void;
+  onOpenRecurrence?: (recurrenceId: string) => void;
+  onTaskMarkedDone?: (task: Task) => void;
 }) {
   const [groupBy, setGroupBy] = useState<GroupMode>(project ? "none" : "project");
   const [statusFilter, setStatusFilter] = useState<"" | TaskStatus>("");
@@ -127,6 +142,7 @@ export default function ProjectTaskViews({
 
   const handlePatch = (task: Task, patch: Parameters<typeof inlineUpdateProjectTask>[1]) => {
     setErr(null);
+    const markedDoneNow = patch.status === "done" && task.status !== "done";
     const optimistic = { ...task, ...patch } as Task;
     onTaskUpdated(optimistic);
     start(async () => {
@@ -137,6 +153,7 @@ export default function ProjectTaskViews({
         return;
       }
       onTaskUpdated(res.task);
+      if (markedDoneNow) onTaskMarkedDone?.(res.task);
     });
   };
 
@@ -403,8 +420,11 @@ export default function ProjectTaskViews({
                         <th scope="col" className="w-28 px-2 py-2.5">
                           Deadline
                         </th>
-                        <th scope="col" className="w-32 pl-2 pr-4 py-2.5">
+                        <th scope="col" className="w-32 px-2 py-2.5">
                           Status
+                        </th>
+                        <th scope="col" className="w-36 pl-2 pr-4 py-2.5">
+                          Log / Timer
                         </th>
                       </tr>
                     </thead>
@@ -417,9 +437,12 @@ export default function ProjectTaskViews({
                         const expanded = expandedIds.has(t.id);
                         const pics = t.task_people.filter((p) => p.role === "pic");
                         const noteCount = notesByTask.get(t.id)?.length ?? 0;
+                        const logSum = logsByTask?.get(t.id);
+                        const recBadge = recurrenceBadgeOf?.(t) ?? null;
+                        const timerState = timerStateOf?.(t.id) ?? "none";
                         const tProj =
                           !project && groupBy !== "project" && t.project_id ? projectMap.get(t.project_id) : null;
-                        const hasMetaRow = Boolean(tProj) || cl.total > 0 || noteCount > 0;
+                        const hasMetaRow = Boolean(tProj) || Boolean(recBadge) || Boolean(logSum) || cl.total > 0 || noteCount > 0;
 
                         return (
                           <Fragment key={t.id}>
@@ -475,6 +498,28 @@ export default function ProjectTaskViews({
                                           >
                                             {tProj.name}
                                           </span>
+                                        )}
+
+                                        {recBadge && (
+                                          <button
+                                            type="button"
+                                            onClick={() => onOpenRecurrence?.(recBadge.id)}
+                                            title={recBadge.title}
+                                            className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                                          >
+                                            ↻ {recBadge.label}
+                                          </button>
+                                        )}
+
+                                        {logSum && (
+                                          <button
+                                            type="button"
+                                            onClick={() => onOpenQuickLog?.(t)}
+                                            title={`Total tercatat ${formatCompactMinutes(logSum.totalMinutes)} (${logSum.count} log)`}
+                                            className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-brand-800 hover:bg-brand-100"
+                                          >
+                                            ⏱ {formatCompactMinutes(logSum.totalMinutes)}
+                                          </button>
                                         )}
 
                                         {cl.total > 0 && (
@@ -641,12 +686,54 @@ export default function ProjectTaskViews({
                                   </span>
                                 )}
                               </td>
+
+                              {/* Aksi Timer & Catat Log Kerja */}
+                              <td className="pl-2 pr-4 py-2 whitespace-nowrap">
+                                <div className="flex items-center gap-1">
+                                  {onTimerClick && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onTimerClick(t)}
+                                      title={
+                                        timerState === "running"
+                                          ? "Timer berjalan — klik untuk selesai & catat log"
+                                          : timerState === "paused"
+                                            ? "Timer dijeda — klik untuk lanjutkan atau selesai"
+                                            : "Mulai timer kerja untuk tugas ini"
+                                      }
+                                      className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                                        timerState === "running"
+                                          ? "border-brand-600 bg-brand-600 text-white hover:bg-brand-700"
+                                          : timerState === "paused"
+                                            ? "border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                            : "border-slate-200 bg-white text-slate-600 hover:border-brand-400 hover:text-brand-800"
+                                      }`}
+                                    >
+                                      {timerState === "running"
+                                        ? "⏱ Aktif"
+                                        : timerState === "paused"
+                                          ? "⏸ Dijeda"
+                                          : "▶ Timer"}
+                                    </button>
+                                  )}
+                                  {onOpenQuickLog && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenQuickLog(t)}
+                                      title="Catat log kerja cepat (ATS)"
+                                      className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-brand-400 hover:text-brand-800"
+                                    >
+                                      + Log
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
                             </tr>
 
                             {/* Baris Sub-tugas (Expandable langsung di bawah baris utama) */}
                             {expanded && (
                               <tr className="bg-slate-50/70">
-                                <td colSpan={6} className="py-2.5 pl-12 pr-4">
+                                <td colSpan={7} className="py-2.5 pl-12 pr-4">
                                   <div className="flex flex-col gap-1.5">
                                     {checklist.length === 0 ? (
                                       <p className="text-xs text-slate-400">Belum ada sub-tugas.</p>
@@ -727,6 +814,9 @@ export default function ProjectTaskViews({
                     const overdue = isOverdue(t, today);
                     const cl = checklistProgress(normalizeChecklist(t.checklist));
                     const pics = t.task_people.filter((p) => p.role === "pic");
+                    const logSum = logsByTask?.get(t.id);
+                    const recBadge = recurrenceBadgeOf?.(t) ?? null;
+                    const timerState = timerStateOf?.(t.id) ?? "none";
                     return (
                       <li key={t.id} className="flex flex-col gap-2 p-3">
                         <div className="flex items-start justify-between gap-2">
@@ -769,7 +859,53 @@ export default function ProjectTaskViews({
                             </span>
                           )}
                           {cl.total > 0 && <span>· ☑ {cl.done}/{cl.total}</span>}
+                          {recBadge && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenRecurrence?.(recBadge.id)}
+                              className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700"
+                            >
+                              ↻ {recBadge.label}
+                            </button>
+                          )}
+                          {logSum && (
+                            <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-brand-800">
+                              ⏱ {formatCompactMinutes(logSum.totalMinutes)}
+                            </span>
+                          )}
                         </div>
+                        {(onTimerClick || onOpenQuickLog) && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {onTimerClick && (
+                              <button
+                                type="button"
+                                onClick={() => onTimerClick(t)}
+                                className={`rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                                  timerState === "running"
+                                    ? "border-brand-600 bg-brand-600 text-white"
+                                    : timerState === "paused"
+                                      ? "border-amber-400 bg-amber-50 text-amber-800"
+                                      : "border-slate-200 bg-white text-slate-600"
+                                }`}
+                              >
+                                {timerState === "running"
+                                  ? "⏱ Aktif"
+                                  : timerState === "paused"
+                                    ? "⏸ Dijeda"
+                                    : "▶ Timer"}
+                              </button>
+                            )}
+                            {onOpenQuickLog && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenQuickLog(t)}
+                                className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-600"
+                              >
+                                + Log
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </li>
                     );
                   })}
@@ -849,6 +985,9 @@ export default function ProjectTaskViews({
                     const overdue = isOverdue(t, today);
                     const cl = checklistProgress(normalizeChecklist(t.checklist));
                     const pics = t.task_people.filter((p) => p.role === "pic");
+                    const logSum = logsByTask?.get(t.id);
+                    const recBadge = recurrenceBadgeOf?.(t) ?? null;
+                    const timerState = timerStateOf?.(t.id) ?? "none";
                     return (
                       <article
                         key={t.id}
@@ -872,10 +1011,57 @@ export default function ProjectTaskViews({
                             <span className={overdue ? "font-semibold text-red-700" : ""}>{formatDate(t.deadline)}</span>
                           )}
                         </div>
-                        {cl.total > 0 && (
-                          <p className="mt-1 text-[11px] text-slate-500">
-                            ☑ Sub-tugas {cl.done}/{cl.total}
-                          </p>
+                        {(cl.total > 0 || recBadge || logSum) && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                            {cl.total > 0 && <span>☑ {cl.done}/{cl.total}</span>}
+                            {recBadge && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenRecurrence?.(recBadge.id)}
+                                title={recBadge.title}
+                                className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                              >
+                                ↻ {recBadge.label}
+                              </button>
+                            )}
+                            {logSum && (
+                              <span className="rounded-full bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-brand-800">
+                                ⏱ {formatCompactMinutes(logSum.totalMinutes)}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        {(onTimerClick || onOpenQuickLog) && (
+                          <div className="mt-2 flex items-center gap-1">
+                            {onTimerClick && (
+                              <button
+                                type="button"
+                                onClick={() => onTimerClick(t)}
+                                className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
+                                  timerState === "running"
+                                    ? "border-brand-600 bg-brand-600 text-white hover:bg-brand-700"
+                                    : timerState === "paused"
+                                      ? "border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                      : "border-slate-200 bg-white text-slate-600 hover:border-brand-400 hover:text-brand-800"
+                                }`}
+                              >
+                                {timerState === "running"
+                                  ? "⏱ Aktif"
+                                  : timerState === "paused"
+                                    ? "⏸ Dijeda"
+                                    : "▶ Timer"}
+                              </button>
+                            )}
+                            {onOpenQuickLog && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenQuickLog(t)}
+                                className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:border-brand-400 hover:text-brand-800"
+                              >
+                                + Log
+                              </button>
+                            )}
+                          </div>
                         )}
                         {editable && (
                           <div className="mt-2 pt-2 border-t border-slate-100">

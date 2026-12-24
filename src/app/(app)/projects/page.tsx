@@ -10,8 +10,11 @@ import {
 } from "@/lib/aquaculture";
 import { getCurrentEmployee } from "@/lib/auth";
 import { todayJakarta } from "@/lib/format";
+import type { KpiChoice } from "@/lib/kpi-choices";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
+import type { TaskWorkLog } from "@/lib/task-logs";
+import type { TaskRecurrence } from "@/lib/task-recurrence";
 import { TASK_SELECT, type EmployeeLite, type Sprint, type Task, type TaskNote } from "@/lib/tasks";
 import ProjectWorkspace from "./ProjectWorkspace";
 
@@ -36,6 +39,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
   const initialTaskId = /^[0-9a-f-]{36}$/i.test(rawTugas) ? rawTugas : null;
 
   const supabase = await createClient();
+  const today = todayJakarta();
   // Semua query dijalankan bersamaan (Promise.all) — memuat project_members & project_milestones
   // secara paralel (bukan nested embed) agar cepat dan tidak bergantung pada cache relasi PostgREST.
   const [
@@ -50,6 +54,10 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
     sprintsRes,
     incomeRes,
     capitalRes,
+    workLogsRes,
+    recurrencesRes,
+    holidaysRes,
+    kpisRes,
   ] = await Promise.all([
     getCurrentEmployee(),
     fetchAll(() =>
@@ -100,6 +108,22 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
         .eq("kind", "capital_in")
         .eq("status", "paid"),
     ),
+    fetchAll<TaskWorkLog>(() =>
+      supabase
+        .from("work_logs")
+        .select("id, task_id, employee_id, log_date, activity, minutes, proof, is_correction")
+        .not("task_id", "is", null)
+        .order("log_date", { ascending: false })
+        .order("created_at", { ascending: false })
+        .order("id"),
+    ),
+    supabase
+      .from("task_recurrences")
+      .select("*")
+      .order("is_active", { ascending: false })
+      .order("created_at", { ascending: false }),
+    supabase.from("holidays").select("date").gte("date", today),
+    supabase.from("kpi_items").select("id, dept_code, objective_code, objective, item").order("dept_code").order("objective_code"),
   ]);
 
   const loadError = projectRes.error ?? tasksRes.error ?? deptsRes.error ?? empsRes.error;
@@ -175,21 +199,29 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
     if (aquagrowth.has(t.project_id)) addIncome(t.project_id, t.amount);
   }
 
-  // Saring catatan hanya untuk tugas yang terhubung ke proyek (supaya payload klien ringan)
+  // Saring catatan & log kerja hanya untuk tugas yang terhubung ke proyek (supaya payload klien ringan)
   const taskIdSet = new Set(tasksRes.data.map((t) => t.id));
   const projectNotes = notesRes.error ? [] : notesRes.data.filter((n) => taskIdSet.has(n.task_id));
+  const projectWorkLogs = workLogsRes.error
+    ? []
+    : workLogsRes.data.filter((l) => l.task_id != null && taskIdSet.has(l.task_id));
 
   return (
     <ProjectWorkspace
       initialProjects={allProjects}
       initialTasks={tasksRes.data}
       initialNotes={projectNotes}
+      initialWorkLogs={projectWorkLogs}
+      initialRecurrences={(recurrencesRes.data ?? []) as TaskRecurrence[]}
+      recurrencesReady={!recurrencesRes.error}
+      holidays={(holidaysRes.data ?? []).map((h) => h.date)}
+      kpis={(kpisRes.data ?? []) as KpiChoice[]}
       incomeByProject={incomeByProject}
       departments={(deptsRes.data ?? []) as { code: string; name: string }[]}
       employees={employees}
       sprints={(sprintsRes.data ?? []) as Sprint[]}
       me={me!}
-      today={todayJakarta()}
+      today={today}
       initialProjectId={initialProjectId}
       initialTab={initialTab}
       initialTaskId={initialTaskId}
