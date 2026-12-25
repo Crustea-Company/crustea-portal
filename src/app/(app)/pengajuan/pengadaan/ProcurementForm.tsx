@@ -17,7 +17,7 @@ const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
 const hintClass = "font-normal text-slate-500";
 const optionClass = "flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm";
 
-export type ProcurementInitial = { id: string; input: ProcurementInput; attachments: AttachmentItem[]; charge?: ChargeInput };
+export type ProcurementInitial = { id?: string; input: ProcurementInput; attachments: AttachmentItem[]; charge?: ChargeInput };
 
 export default function ProcurementForm({
   employeeId,
@@ -225,7 +225,7 @@ export default function ProcurementForm({
         <input
           type="date"
           required
-          min={initial ? undefined : today}
+          min={initial?.id ? undefined : today}
           value={neededDate}
           onChange={(e) => setNeededDate(e.target.value)}
           className={inputClass}
@@ -253,7 +253,7 @@ export default function ProcurementForm({
         disabled={pending}
         className="rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
       >
-        {pending ? "Mengirim..." : initial ? "Simpan & kirim ulang" : "Kirim permohonan"}
+        {pending ? "Mengirim..." : initial?.id ? "Simpan & kirim ulang" : "Kirim permohonan"}
       </button>
     </form>
   );

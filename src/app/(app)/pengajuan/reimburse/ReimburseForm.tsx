@@ -49,7 +49,7 @@ const MISSION_FIELDS: { key: keyof MissionReport; label: string }[] = [
 type DraftItem = { key: string; label: string; amount: number };
 
 export type ReimburseInitial = {
-  id: string;
+  id?: string;
   input: ReimburseInput;
   attachments: AttachmentItem[];
   charge?: ChargeInput;
@@ -535,7 +535,7 @@ export default function ReimburseForm({
         disabled={pending}
         className="rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
       >
-        {pending ? "Mengirim..." : initial ? "Simpan & kirim ulang" : "Kirim pengajuan"}
+        {pending ? "Mengirim..." : initial?.id ? "Simpan & kirim ulang" : "Kirim pengajuan"}
       </button>
     </form>
   );

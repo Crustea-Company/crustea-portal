@@ -25,7 +25,7 @@ const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
 const hintClass = "font-normal text-slate-500";
 
 export type Assigner = { id: string; full_name: string; job_title: string | null };
-export type TravelInitial = { id: string; input: TravelInput; charge?: ChargeInput };
+export type TravelInitial = { id?: string; input: TravelInput; charge?: ChargeInput };
 
 const EMPTY: TravelInput = {
   assigner_id: "",
@@ -348,7 +348,7 @@ export default function TravelForm({
         disabled={pending}
         className="rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
       >
-        {pending ? "Mengirim..." : initial ? "Simpan & kirim ulang" : "Kirim penugasan"}
+        {pending ? "Mengirim..." : initial?.id ? "Simpan & kirim ulang" : "Kirim penugasan"}
       </button>
     </form>
   );

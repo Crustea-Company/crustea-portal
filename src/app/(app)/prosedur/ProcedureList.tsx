@@ -5,6 +5,9 @@ import { useMemo, useState } from "react";
 import Highlight from "@/components/Highlight";
 import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate } from "@/lib/format";
+import { exportProceduresHtml } from "@/lib/procedure-html";
+import { exportProceduresPdf, type ProcedurePdfDoc } from "@/lib/procedure-pdf";
+import { showToast } from "@/lib/toast";
 import { findRanges, normalizeText, searchTerms } from "@/lib/search";
 import {
   PROCEDURE_KIND_LABELS,
@@ -62,6 +65,12 @@ function ProcedureCard({
   featured = false,
   isOpen,
   onToggle,
+  selectMode = false,
+  selected = false,
+  onToggleSelect,
+  onExportHtml,
+  onExportPdf,
+  exportingId,
 }: {
   row: ProcedureRow;
   terms: string[];
@@ -70,6 +79,12 @@ function ProcedureCard({
   featured?: boolean;
   isOpen: boolean;
   onToggle: () => void;
+  selectMode?: boolean;
+  selected?: boolean;
+  onToggleSelect?: () => void;
+  onExportHtml?: () => void;
+  onExportPdf?: () => void;
+  exportingId?: string | null;
 }) {
   const kind = procedureKindOf(row.sop_code);
   const status: ReadStatus = readStatusOf(row.revision, row.my_read);
@@ -79,21 +94,36 @@ function ProcedureCard({
   return (
     <div
       className={`overflow-hidden rounded-2xl border bg-white transition ${
-        isOpen
-          ? "border-brand-300 shadow-sm ring-1 ring-brand-200"
-          : featured
-            ? row.is_mandatory && status !== "read"
-              ? "border-amber-300 bg-gradient-to-br from-amber-50/50 to-white shadow-xs hover:border-amber-400"
-              : "border-brand-200 bg-gradient-to-br from-brand-50/40 to-white shadow-xs hover:border-brand-300"
-            : "border-slate-200 shadow-2xs hover:border-brand-300"
+        selectMode && selected
+          ? "border-brand-500 bg-brand-50/40 shadow-sm ring-1 ring-brand-300"
+          : isOpen
+            ? "border-brand-300 shadow-sm ring-1 ring-brand-200"
+            : featured
+              ? row.is_mandatory && status !== "read"
+                ? "border-amber-300 bg-gradient-to-br from-amber-50/50 to-white shadow-xs hover:border-amber-400"
+                : "border-brand-200 bg-gradient-to-br from-brand-50/40 to-white shadow-xs hover:border-brand-300"
+              : "border-slate-200 shadow-2xs hover:border-brand-300"
       }`}
     >
       <button
         type="button"
-        onClick={onToggle}
-        aria-expanded={isOpen}
+        onClick={selectMode ? onToggleSelect : onToggle}
+        aria-expanded={selectMode ? undefined : isOpen}
+        aria-pressed={selectMode ? selected : undefined}
         className="flex w-full items-start justify-between gap-3 p-3 text-left hover:bg-slate-50/60"
       >
+        {selectMode && (
+          <span
+            aria-hidden
+            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border text-xs font-bold transition-colors ${
+              selected
+                ? "border-brand-700 bg-brand-700 text-white"
+                : "border-slate-300 bg-white text-transparent"
+            }`}
+          >
+            ✓
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             {row.sop_code && (
@@ -136,12 +166,14 @@ function ProcedureCard({
             </p>
           )}
         </div>
-        <span className="mt-1 shrink-0 text-xs text-slate-400" aria-hidden>
-          {isOpen ? "▴" : "▾"}
-        </span>
+        {!selectMode && (
+          <span className="mt-1 shrink-0 text-xs text-slate-400" aria-hidden>
+            {isOpen ? "▴" : "▾"}
+          </span>
+        )}
       </button>
 
-      {isOpen && (
+      {!selectMode && isOpen && (
         <div className="border-t border-slate-100 bg-slate-50/70 px-3.5 py-3 text-xs text-slate-700">
           <p className="leading-relaxed text-slate-600">
             <Highlight text={previewText} terms={terms} />
@@ -159,6 +191,27 @@ function ProcedureCard({
             >
               Baca prosedur →
             </Link>
+            {onExportHtml && (
+              <button
+                type="button"
+                onClick={onExportHtml}
+                className="inline-flex items-center gap-1 rounded-lg border border-brand-300 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-800 hover:bg-brand-100"
+              >
+                <span>🌐</span>
+                <span>Simpan HTML</span>
+              </button>
+            )}
+            {onExportPdf && (
+              <button
+                type="button"
+                onClick={onExportPdf}
+                disabled={exportingId === row.id}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              >
+                <span>📄</span>
+                <span>{exportingId === row.id ? "Menyiapkan…" : "Simpan PDF"}</span>
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -184,6 +237,10 @@ export default function ProcedureList({
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [groupOpenMap, setGroupOpenMap] = useState<Record<string, boolean>>({});
   const [featuredOpen, setFeaturedOpen] = useState(true);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [exportingBulk, setExportingBulk] = useState(false);
+  const [exportingSingleId, setExportingSingleId] = useState<string | null>(null);
   const toggleExpand = (key: string) => setExpandedKey((cur) => (cur === key ? null : key));
 
   const terms = useMemo(() => searchTerms(query), [query]);
@@ -303,6 +360,99 @@ export default function ProcedureList({
     setGroupOpenMap({});
   };
 
+  const toPdfDoc = (r: ProcedureRow): ProcedurePdfDoc => ({
+    sop_code: r.sop_code,
+    title: r.title,
+    dept_code: r.dept_code,
+    dept_name: r.dept_code ? deptNameMap.get(r.dept_code) : undefined,
+    summary: r.summary,
+    body: r.body,
+    revision: r.revision,
+    updated_at: r.updated_at,
+  });
+
+  const toggleSelectMode = () => {
+    setSelectMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setGroupOpenMap(Object.fromEntries(groups.map((g) => [g.key, true])));
+      } else {
+        setSelectedIds(new Set());
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectId = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const selectAllVisible = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const r of visible) next.add(r.id);
+      return next;
+    });
+  };
+
+  const exportSingleHtml = (r: ProcedureRow) => {
+    try {
+      exportProceduresHtml([toPdfDoc(r)]);
+      showToast("HTML offline prosedur berhasil diunduh");
+    } catch {
+      showToast("Gagal membuat HTML offline. Coba lagi.", { variant: "error" });
+    }
+  };
+
+  const exportSinglePdf = async (r: ProcedureRow) => {
+    if (exportingSingleId) return;
+    setExportingSingleId(r.id);
+    try {
+      await exportProceduresPdf([toPdfDoc(r)]);
+      showToast("PDF prosedur berhasil diunduh");
+    } catch {
+      showToast("Gagal membuat PDF. Coba lagi.", { variant: "error" });
+    } finally {
+      setExportingSingleId(null);
+    }
+  };
+
+  const exportSelectedHtml = () => {
+    if (selectedIds.size === 0) return;
+    const chosen = rows.filter((r) => selectedIds.has(r.id));
+    if (chosen.length === 0) return;
+    try {
+      exportProceduresHtml(chosen.map(toPdfDoc));
+      showToast(`${chosen.length} SOP berhasil diekspor ke HTML offline`);
+      setSelectMode(false);
+      setSelectedIds(new Set());
+    } catch {
+      showToast("Gagal mengekspor HTML offline. Coba lagi.", { variant: "error" });
+    }
+  };
+
+  const exportSelectedPdf = async () => {
+    if (exportingBulk || selectedIds.size === 0) return;
+    const chosen = rows.filter((r) => selectedIds.has(r.id));
+    if (chosen.length === 0) return;
+    setExportingBulk(true);
+    try {
+      await exportProceduresPdf(chosen.map(toPdfDoc));
+      showToast(`${chosen.length} SOP berhasil diekspor ke PDF`);
+      setSelectMode(false);
+      setSelectedIds(new Set());
+    } catch {
+      showToast("Gagal mengekspor PDF. Coba lagi.", { variant: "error" });
+    } finally {
+      setExportingBulk(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-5">
       {/* Progres baca SOP wajib pribadi */}
@@ -393,41 +543,99 @@ export default function ProcedureList({
               className="h-10 w-full rounded-xl border border-slate-300 bg-slate-50/50 pl-9 pr-4 text-sm outline-none focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
             />
           </div>
-          <div className="relative flex shrink-0 items-center">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <SearchableSelect
               value={sort}
               onChange={(v) => setSort(v as ProcedureSort)}
               searchable={false}
               ariaLabel="Urutkan prosedur"
-              className="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 sm:w-auto"
+              className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700"
               options={PROCEDURE_SORT_OPTIONS.map((o) => ({
                 value: o.value,
                 label: `Urutkan: ${o.label}`,
               }))}
             />
+            <button
+              type="button"
+              onClick={toggleSelectMode}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                selectMode
+                  ? "border-brand-700 bg-brand-700 text-white hover:bg-brand-800"
+                  : "border-brand-300 bg-brand-50 text-brand-800 hover:bg-brand-100"
+              }`}
+            >
+              <span>📥</span>
+              <span>{selectMode ? "Batal pilih" : "Pilih & Ekspor"}</span>
+            </button>
           </div>
         </div>
 
-        {/* Chip departemen (bisa digeser horizontal di HP) */}
-        <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
-          {deptOptions.map((d) => {
-            const active = deptFilter === d.key;
-            return (
+        {selectMode && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50/70 px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-brand-900">{selectedIds.size} SOP dipilih</span>
               <button
-                key={d.key}
                 type="button"
-                onClick={() => setDeptFilter(d.key)}
-                title={"fullName" in d ? d.fullName : d.label}
-                className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                  active
-                    ? "border-brand-700 bg-brand-50 font-semibold text-brand-900"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
-                }`}
+                onClick={selectAllVisible}
+                className="font-semibold text-brand-700 hover:underline"
               >
-                {d.label} <span className="opacity-70">({d.count})</span>
+                Pilih semua ({visible.length})
               </button>
-            );
-          })}
+              {selectedIds.size > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="font-medium text-slate-500 hover:text-slate-800 hover:underline"
+                >
+                  Kosongkan
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={exportSelectedHtml}
+                disabled={selectedIds.size === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-800 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-brand-900 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span>🌐</span>
+                <span>Ekspor HTML Offline ({selectedIds.size})</span>
+              </button>
+              <button
+                type="button"
+                onClick={exportSelectedPdf}
+                disabled={selectedIds.size === 0 || exportingBulk}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-brand-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-brand-800 shadow-2xs transition-colors hover:bg-brand-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span>📄</span>
+                <span>{exportingBulk ? "Menyiapkan PDF…" : `Ekspor PDF (${selectedIds.size})`}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Chip departemen (wrap rapi, sembunyikan yang kosong) */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {deptOptions
+            .filter((d) => d.key === "all" || d.count > 0 || deptFilter === d.key)
+            .map((d) => {
+              const active = deptFilter === d.key;
+              return (
+                <button
+                  key={d.key}
+                  type="button"
+                  onClick={() => setDeptFilter(d.key)}
+                  title={"fullName" in d ? d.fullName : d.label}
+                  className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    active
+                      ? "border-brand-700 bg-brand-50 font-semibold text-brand-900"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                  }`}
+                >
+                  {d.label} <span className="opacity-70">({d.count})</span>
+                </button>
+              );
+            })}
         </div>
 
         {hasFilters && (
@@ -486,6 +694,12 @@ export default function ProcedureList({
                     featured
                     isOpen={expandedKey === key}
                     onToggle={() => toggleExpand(key)}
+                    selectMode={selectMode}
+                    selected={selectedIds.has(r.id)}
+                    onToggleSelect={() => toggleSelectId(r.id)}
+                    onExportHtml={() => exportSingleHtml(r)}
+                    onExportPdf={() => exportSinglePdf(r)}
+                    exportingId={exportingSingleId}
                   />
                 );
               })}
@@ -569,6 +783,12 @@ export default function ProcedureList({
                       showDeptBadge={g.key === "flat"}
                       isOpen={expandedKey === r.id}
                       onToggle={() => toggleExpand(r.id)}
+                      selectMode={selectMode}
+                      selected={selectedIds.has(r.id)}
+                      onToggleSelect={() => toggleSelectId(r.id)}
+                      onExportHtml={() => exportSingleHtml(r)}
+                      onExportPdf={() => exportSinglePdf(r)}
+                      exportingId={exportingSingleId}
                     />
                   ))}
                 </div>

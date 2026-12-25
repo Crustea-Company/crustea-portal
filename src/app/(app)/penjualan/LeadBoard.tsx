@@ -7,7 +7,9 @@ import PicGroupCard from "@/components/PicGroupCard";
 import SearchableMultiSelect from "@/components/SearchableMultiSelect";
 import SearchableSelect from "@/components/SearchableSelect";
 import SalesPaymentPanel from "@/components/sales/SalesPaymentPanel";
+import { clearPageFilters, loadPageFilters, savePageFilters } from "@/lib/filter-storage";
 import { formatDate, formatNumber } from "@/lib/format";
+import { showToast } from "@/lib/toast";
 import { groupItemsByPic } from "@/lib/group-by-pic";
 import { normalizeText, searchTerms } from "@/lib/search";
 import {
@@ -440,6 +442,8 @@ export default function LeadBoard({
     return () => clearTimeout(t);
   }, [flashId]);
 
+  const [filterHydrated, setFilterHydrated] = useState(false);
+
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(VIEW_KEY);
@@ -448,10 +452,35 @@ export default function LeadBoard({
     } catch {
       // Abaikan.
     }
+    // Pulihkan filter terakhir hanya jika halaman dibuka tanpa parameter URL khusus.
+    const hasUrlFilter = new URLSearchParams(window.location.search).toString().length > 0;
+    if (!hasUrlFilter) {
+      const savedFilters = loadPageFilters<{
+        tab: SalesWorkbenchTab;
+        mine: boolean;
+        stages: LeadStage[];
+        techs: TechFamily[];
+        pics: string[];
+        payFilter: "" | "belum" | "dp" | "lunas";
+        sort: Sort;
+      }>("penjualan");
+      if (savedFilters) {
+        if (savedFilters.tab && SALES_WORKBENCH_TABS.some((t) => t.key === savedFilters.tab)) setTab(savedFilters.tab);
+        if (typeof savedFilters.mine === "boolean") setMine(savedFilters.mine);
+        if (Array.isArray(savedFilters.stages)) setStages(savedFilters.stages.filter((s) => ALL_STAGES.includes(s)));
+        if (Array.isArray(savedFilters.techs)) setTechs(savedFilters.techs.filter((t) => t in TECH_FAMILIES));
+        if (Array.isArray(savedFilters.pics)) setPics(savedFilters.pics);
+        if (savedFilters.payFilter && ["belum", "dp", "lunas"].includes(savedFilters.payFilter)) setPayFilter(savedFilters.payFilter);
+        if (savedFilters.sort && savedFilters.sort in SORTS) setSort(savedFilters.sort);
+      }
+    }
+    setFilterHydrated(true);
   }, []);
 
-  // Simpan pilihan di alamat halaman supaya tetap sama saat kembali dari halaman detail.
+  // Simpan pilihan di alamat halaman & localStorage supaya tetap sama saat kembali.
   useEffect(() => {
+    if (!filterHydrated) return;
+    savePageFilters("penjualan", { tab, mine, stages, techs, pics, payFilter, sort });
     const p = new URLSearchParams(window.location.search);
     const set = (k: string, v: string | null) => (v ? p.set(k, v) : p.delete(k));
     set("tab", tab === "prospek" ? null : tab);
@@ -463,7 +492,7 @@ export default function LeadBoard({
     set("urut", sort === "kerja" ? null : sort);
     const qs = p.toString();
     window.history.replaceState(window.history.state, "", qs ? `?${qs}` : window.location.pathname);
-  }, [tab, mine, q, stages, techs, pics, sort]);
+  }, [filterHydrated, tab, mine, q, stages, techs, pics, payFilter, sort]);
 
   const chooseView = (next: ViewMode) => {
     setView(next);
@@ -866,6 +895,9 @@ export default function LeadBoard({
                   setPics([]);
                   setMine(false);
                   setPayFilter("");
+                  setSort("kerja");
+                  clearPageFilters("penjualan");
+                  showToast("Filter penjualan direset", { variant: "info" });
                 }}
                 className="ml-1 font-semibold text-brand-700 hover:underline"
               >

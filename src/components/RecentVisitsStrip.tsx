@@ -14,6 +14,7 @@ import {
   togglePinRecentVisit,
   type RecentVisit,
 } from "@/lib/recent-visits";
+import { showToast } from "@/lib/toast";
 
 function PinIcon({ filled, className = "h-3.5 w-3.5" }: { filled: boolean; className?: string }) {
   return (
@@ -70,20 +71,28 @@ export default function RecentVisitsStrip({ employeeId }: { employeeId: string }
   const hasUnpinned = items.some((i) => !i.pinned);
 
   const handleTogglePin = (href: string) => {
+    const wasPinned = items.find((i) => i.href === href)?.pinned ?? false;
     const res = togglePinRecentVisit(employeeId, href);
     setItems(res.items);
-    if (res.limitReached) setPinLimitNotice(true);
-    else setPinLimitNotice(false);
+    if (res.limitReached) {
+      setPinLimitNotice(true);
+      showToast(`Maksimal ${MAX_PINNED_VISITS} halaman yang bisa disematkan`, { variant: "info" });
+    } else {
+      setPinLimitNotice(false);
+      showToast(wasPinned ? "Sematan dilepas" : "Disematkan ke depan");
+    }
   };
 
   const handleRemove = (href: string) => {
     setItems(removeRecentVisit(employeeId, href));
     setPinLimitNotice(false);
+    showToast("Dihapus dari terakhir dibuka", { variant: "info" });
   };
 
   const handleClearUnpinned = () => {
     setItems(clearUnpinnedVisits(employeeId));
     setPinLimitNotice(false);
+    showToast("Riwayat dibersihkan", { variant: "info" });
   };
 
   return (

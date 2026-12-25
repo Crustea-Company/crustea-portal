@@ -8,7 +8,9 @@ import NavLinks, { Icon } from "./NavLinks";
 import NotificationBell from "./NotificationBell";
 import PushPrompt from "./PushPrompt";
 import RecentVisitTracker from "./RecentVisitTracker";
+import ScrollToTopButton from "./ScrollToTopButton";
 import StickyHeader from "./StickyHeader";
+import ToastViewport from "./ToastViewport";
 import { RolePreviewBanner, RolePreviewSidebarControl } from "./RolePreviewSwitcher";
 import { WorkTimerBar } from "./WorkTimerProvider";
 import { clearAllDrafts } from "@/lib/draft-storage";
@@ -266,6 +268,8 @@ export default function AppShell({
           <RecentVisitTracker employeeId={employeeId} contentRef={contentRef} />
         </Suspense>
         <PushPrompt publicKey={pushKey} />
+        <ScrollToTopButton />
+        <ToastViewport />
       </div>
 
       {/* Bilah navigasi bawah khusus layar HP */}

@@ -27,7 +27,7 @@ const optionClass = "flex items-center gap-2 rounded-lg border border-slate-200 
 
 const OTHER = "Lainnya";
 
-export type PaymentInitial = { id: string; input: PaymentInput; attachments: AttachmentItem[]; charge?: ChargeInput };
+export type PaymentInitial = { id?: string; input: PaymentInput; attachments: AttachmentItem[]; charge?: ChargeInput };
 
 export default function PaymentForm({
   employeeId,
@@ -285,7 +285,7 @@ export default function PaymentForm({
         disabled={pending}
         className="rounded-lg bg-brand-700 px-4 py-3 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
       >
-        {pending ? "Mengirim..." : initial ? "Simpan & kirim ulang" : "Kirim permintaan"}
+        {pending ? "Mengirim..." : initial?.id ? "Simpan & kirim ulang" : "Kirim permintaan"}
       </button>
     </form>
   );

@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { clearPageFilters, loadPageFilters, savePageFilters } from "@/lib/filter-storage";
 import { formatDate } from "@/lib/format";
+import { showToast } from "@/lib/toast";
 import {
   LETTER_TYPES,
   computeLetterArchiveStatus,
@@ -125,11 +127,33 @@ export default function LetterNumbersClient({
   const [isPending, startTransition] = useTransition();
   const trackedSet = useMemo(() => new Set(trackedLetterIds), [trackedLetterIds]);
 
-  // Filter pencarian, multi-select button, & urutan
+  // Filter pencarian, multi-select button, & urutan (otomatis diingat di perangkat)
   const [search, setSearch] = useState("");
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<SortKey>("seq_desc");
+  const [filterHydrated, setFilterHydrated] = useState(false);
+
+  useEffect(() => {
+    const saved = loadPageFilters<{
+      selectedTypes: string[];
+      selectedStatuses: string[];
+      sortBy: SortKey;
+    }>("legal-surat");
+    if (saved) {
+      if (Array.isArray(saved.selectedTypes)) setSelectedTypes(saved.selectedTypes);
+      if (Array.isArray(saved.selectedStatuses)) setSelectedStatuses(saved.selectedStatuses);
+      if (saved.sortBy && ["seq_desc", "seq_asc", "date_desc", "date_asc"].includes(saved.sortBy)) {
+        setSortBy(saved.sortBy);
+      }
+    }
+    setFilterHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!filterHydrated) return;
+    savePageFilters("legal-surat", { selectedTypes, selectedStatuses, sortBy });
+  }, [filterHydrated, selectedTypes, selectedStatuses, sortBy]);
 
   // Banner umpan balik
   const [banner, setBanner] = useState<{ ok: boolean; text: string } | null>(null);
@@ -501,6 +525,9 @@ export default function LetterNumbersClient({
                 setSearch("");
                 setSelectedTypes([]);
                 setSelectedStatuses([]);
+                setSortBy("seq_desc");
+                clearPageFilters("legal-surat");
+                showToast("Filter penomoran surat direset", { variant: "info" });
               }}
               className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50"
             >

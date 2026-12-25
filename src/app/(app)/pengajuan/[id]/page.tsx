@@ -535,6 +535,30 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
           <CancelRequestButton id={req.id} mode={cancelMode} />
         </div>
       )}
+      {(() => {
+        const copyPath: Record<string, string> = {
+          reimburse: "/pengajuan/reimburse/baru",
+          payment: "/pengajuan/pembayaran/baru",
+          procurement: "/pengajuan/pengadaan/baru",
+          travel: "/pengajuan/dinas/baru",
+        };
+        const target = copyPath[req.kind];
+        if (!target) return null;
+        return (
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={`${target}?salin=${req.id}`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-800"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <rect x="9" y="9" width="13" height="13" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+              Buat pengajuan serupa
+            </Link>
+          </div>
+        );
+      })()}
 
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">

@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { clearPageFilters, loadPageFilters, savePageFilters } from "@/lib/filter-storage";
 import { formatDate } from "@/lib/format";
+import { showToast } from "@/lib/toast";
 import {
   LEGAL_DOC_CATEGORIES,
   LEGAL_DOC_STAGES,
@@ -165,7 +167,7 @@ export default function LegalDocumentsClient({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  // Pencarian, urutan, & filter tombol multi-select
+  // Pencarian, urutan, & filter tombol multi-select (otomatis diingat di perangkat)
   const [search, setSearch] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
@@ -174,6 +176,41 @@ export default function LegalDocumentsClient({
   const [selectedScopes, setSelectedScopes] = useState<string[]>([]);
   const [selectedStages, setSelectedStages] = useState<string[]>([]);
   const [selectedSigs, setSelectedSigs] = useState<string[]>([]);
+  const [filterHydrated, setFilterHydrated] = useState(false);
+
+  useEffect(() => {
+    const saved = loadPageFilters<{
+      selectedCategories: string[];
+      selectedStatuses: string[];
+      sortBy: SortKey;
+      selectedScopes: string[];
+      selectedStages: string[];
+      selectedSigs: string[];
+    }>("legal-dokumen");
+    if (saved) {
+      if (Array.isArray(saved.selectedCategories)) setSelectedCategories(saved.selectedCategories);
+      if (Array.isArray(saved.selectedStatuses)) setSelectedStatuses(saved.selectedStatuses);
+      if (saved.sortBy && ["expiring_soon", "newest", "title_asc", "end_desc"].includes(saved.sortBy)) {
+        setSortBy(saved.sortBy);
+      }
+      if (Array.isArray(saved.selectedScopes)) setSelectedScopes(saved.selectedScopes);
+      if (Array.isArray(saved.selectedStages)) setSelectedStages(saved.selectedStages);
+      if (Array.isArray(saved.selectedSigs)) setSelectedSigs(saved.selectedSigs);
+    }
+    setFilterHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!filterHydrated) return;
+    savePageFilters("legal-dokumen", {
+      selectedCategories,
+      selectedStatuses,
+      sortBy,
+      selectedScopes,
+      selectedStages,
+      selectedSigs,
+    });
+  }, [filterHydrated, selectedCategories, selectedStatuses, sortBy, selectedScopes, selectedStages, selectedSigs]);
 
   const [banner, setBanner] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -655,6 +692,9 @@ export default function LegalDocumentsClient({
                 setSelectedScopes([]);
                 setSelectedStages([]);
                 setSelectedSigs([]);
+                setSortBy("expiring_soon");
+                clearPageFilters("legal-dokumen");
+                showToast("Filter dokumen legal direset", { variant: "info" });
               }}
               className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50"
             >

@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import SearchableMultiSelect from "@/components/SearchableMultiSelect";
 import SearchableSelect from "@/components/SearchableSelect";
 import RequestList from "@/components/requests/RequestList";
+import { clearPageFilters, loadPageFilters, savePageFilters } from "@/lib/filter-storage";
 import { formatNumber } from "@/lib/format";
 import { REQUEST_SORTS, sortRequests, type RequestSort } from "@/lib/list-sort";
+import { showToast } from "@/lib/toast";
 import {
   KIND_LABEL,
   REVIEW_TABS,
@@ -34,6 +36,14 @@ type Props = {
   waiting: RequestRow[];
 };
 
+const FILTER_KEY = "pengajuan-saya";
+type SavedMyRequestFilters = {
+  kindFilters: RequestKind[];
+  statusFilters: RequestStatus[];
+  groupFilter: GroupFilter;
+  sort: RequestSort;
+};
+
 export default function MyRequestsBrowser({ rows, waiting }: Props) {
   const [q, setQ] = useState("");
   const [kindFilters, setKindFilters] = useState<RequestKind[]>([]);
@@ -41,6 +51,25 @@ export default function MyRequestsBrowser({ rows, waiting }: Props) {
   const [groupFilter, setGroupFilter] = useState<GroupFilter>("");
   const [sort, setSort] = useState<RequestSort>("terbaru");
   const [filterOpen, setFilterOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    const saved = loadPageFilters<SavedMyRequestFilters>(FILTER_KEY);
+    if (saved) {
+      if (Array.isArray(saved.kindFilters)) setKindFilters(saved.kindFilters);
+      if (Array.isArray(saved.statusFilters)) setStatusFilters(saved.statusFilters);
+      if (saved.groupFilter === "" || saved.groupFilter === "active" || saved.groupFilter === "done") {
+        setGroupFilter(saved.groupFilter);
+      }
+      if (saved.sort && saved.sort in REQUEST_SORTS) setSort(saved.sort);
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    savePageFilters<SavedMyRequestFilters>(FILTER_KEY, { kindFilters, statusFilters, groupFilter, sort });
+  }, [hydrated, kindFilters, statusFilters, groupFilter, sort]);
 
   const terms = useMemo(() => searchTerms(q), [q]);
 
@@ -80,6 +109,8 @@ export default function MyRequestsBrowser({ rows, waiting }: Props) {
     setStatusFilters([]);
     setGroupFilter("");
     setSort("terbaru");
+    clearPageFilters(FILTER_KEY);
+    showToast("Filter pengajuan direset", { variant: "info" });
   }
 
   return (

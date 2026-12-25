@@ -166,7 +166,17 @@ export default async function ProsedurDetail({ params }: { params: Promise<{ id:
           ← Semua prosedur
         </Link>
         <div className="flex flex-wrap items-center gap-2">
-          <ProcedureToolbar />
+          <ProcedureToolbar
+            doc={{
+              sop_code: p.sop_code,
+              title: p.title,
+              dept_code: p.dept_code,
+              summary: p.summary,
+              body: cleanBody,
+              revision: p.revision,
+              updated_at: p.updated_at,
+            }}
+          />
           {canManage && (
             <>
               <Link
