@@ -3,10 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import NavLinks, { Icon } from "./NavLinks";
 import NotificationBell from "./NotificationBell";
 import PushPrompt from "./PushPrompt";
+import RecentVisitTracker from "./RecentVisitTracker";
 import StickyHeader from "./StickyHeader";
 import { RolePreviewBanner, RolePreviewSidebarControl } from "./RolePreviewSwitcher";
 import { WorkTimerBar } from "./WorkTimerProvider";
@@ -46,6 +47,7 @@ const MOBILE_TABS: MobileTab[] = [
 // Kerangka halaman: sidebar kiri (di HP muncul dari samping lewat tombol ☰ atau tombol Menu di bilah bawah),
 // bilah atas berisi judul halaman serta lonceng notifikasi, dan bilah bawah khusus layar HP.
 export default function AppShell({
+  employeeId,
   fullName,
   role,
   isAdmin,
@@ -57,6 +59,7 @@ export default function AppShell({
   today,
   children,
 }: {
+  employeeId: string;
   fullName: string;
   role: string;
   isAdmin: boolean;
@@ -69,6 +72,7 @@ export default function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const contentRef = useRef<HTMLDivElement>(null);
   const [drawerOpen, setDrawerOpen] = useState(false); // HP
   const [collapsed, setCollapsed] = useState(false); // layar lebar
   const [menuQuery, setMenuQuery] = useState("");
@@ -255,9 +259,12 @@ export default function AppShell({
           {isRealAdmin && <RolePreviewBanner activePreviewKey={activePreviewKey} />}
           <WorkTimerBar today={today} />
         </StickyHeader>
-        <div key={pathname} className="anim-page-in">
+        <div ref={contentRef} key={pathname} className="anim-page-in">
           {children}
         </div>
+        <Suspense>
+          <RecentVisitTracker employeeId={employeeId} contentRef={contentRef} />
+        </Suspense>
         <PushPrompt publicKey={pushKey} />
       </div>
 

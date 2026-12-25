@@ -16,6 +16,7 @@ import {
   type HomeBannerConfig,
 } from "@/lib/procedures";
 import HomeProcedureBanner from "@/components/HomeProcedureBanner";
+import RecentVisitsStrip from "@/components/RecentVisitsStrip";
 import LogForm from "./log-kerja/LogForm";
 import { loadLogChoices, EMPTY_CHOICES } from "@/lib/work-log-choices";
 import { loadActivityShortcuts } from "@/lib/work-timer-server";
@@ -59,6 +60,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
           <p className="text-sm text-slate-500">{formatDayLong(today)}</p>
         </div>
         <HomeBannerSection me={employee} />
+        <RecentVisitsStrip employeeId={employee.id} />
       </div>
 
       <div className="flex flex-col gap-5 lg:col-start-1 lg:row-start-2">

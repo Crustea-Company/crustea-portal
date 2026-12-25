@@ -29,6 +29,7 @@ export default async function AppLayout({
   return (
     <WorkTimerProvider initialTimer={activeTimer} employeeId={employee.id} today={today}>
       <AppShell
+        employeeId={employee.id}
         fullName={employee.full_name}
         role={employee.app_role}
         isAdmin={employee.app_role === "admin"}

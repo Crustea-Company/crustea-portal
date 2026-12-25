@@ -695,6 +695,10 @@ const PAGE_TITLES: [string, string][] = [
   ["/digital-marketing", "Content Planning"],
   ["/kpi/target", "Target Kuartal"],
   ["/kpi", "KPI & Target"],
+  ["/legal/surat", "Penomoran Surat"],
+  ["/legal/dokumen", "Tracker Dokumen Legal"],
+  ["/legal", "Legal & Persuratan"],
+  ["/survei", "Survei & Lapangan"],
   ["/struktur-organisasi", "Struktur Organisasi"],
   ["/prosedur", "Prosedur"],
   ["/template", "Template & Materi"],
@@ -706,7 +710,45 @@ const PAGE_TITLES: [string, string][] = [
   ["/cari", "Cari"],
 ];
 
+const PAGE_ICONS: [string, IconName][] = [
+  ["/tugas", "clipboard"],
+  ["/tanggung-jawab", "clipboard"],
+  ["/projects", "folder"],
+  ["/program", "folder"],
+  ["/log-kerja", "clock"],
+  ["/kalender", "calendar"],
+  ["/reminder", "calendar"],
+  ["/pengajuan/review", "review"],
+  ["/pengajuan", "receipt"],
+  ["/cuti-lembur", "leave"],
+  ["/penjualan", "chart"],
+  ["/pelanggan", "chart"],
+  ["/produk", "chart"],
+  ["/stok", "box"],
+  ["/aset", "box"],
+  ["/pengiriman", "truck"],
+  ["/survei", "map-pin"],
+  ["/digital-marketing", "megaphone"],
+  ["/template", "megaphone"],
+  ["/dashboard", "target"],
+  ["/kpi", "target"],
+  ["/legal", "folder"],
+  ["/prosedur", "book"],
+  ["/struktur-organisasi", "org"],
+  ["/komunitas", "chat"],
+  ["/admin", "shield"],
+  ["/profil", "org"],
+];
+
 export function resolvePageTitle(pathname: string): string {
   if (pathname === "/") return "Beranda";
   return PAGE_TITLES.find(([prefix]) => pathMatches(pathname, prefix))?.[1] ?? "Crustea Portal";
+}
+
+export function resolvePageIcon(pathname: string, search?: string): IconName {
+  if (pathname === "/") return "home";
+  if (pathname === "/projects" && search && new URLSearchParams(search).get("tab") === "tasks") {
+    return "clipboard";
+  }
+  return PAGE_ICONS.find(([prefix]) => pathMatches(pathname, prefix))?.[1] ?? "folder";
 }
