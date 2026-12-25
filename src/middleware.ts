@@ -15,8 +15,19 @@ import {
 // /kalender/feed = langganan kalender pribadi .ics lewat kode (fungsi calendar_feed_items, kunci server);
 // halaman /kalender sendiri tetap butuh login.
 // /api/cron = penjadwal (pg_cron); tiap route wajib memeriksa header Authorization: Bearer CRON_SECRET.
+// /vendor-tiket & /api/vendor-tiket = form publik bertoken khusus per tiket untuk vendor eksternal (mis. HSP)
+// mengirim hasil diagnosa, tindakan perbaikan, & foto/BA tanpa akun portal.
 const PUSH_SEEN_PATH = "/api/push/diterima";
-const PUBLIC_PATHS = ["/login", "/auth", "/investor", "/verifikasi-slip", "/kalender/feed", "/api/cron"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/auth",
+  "/investor",
+  "/verifikasi-slip",
+  "/kalender/feed",
+  "/api/cron",
+  "/vendor-tiket",
+  "/api/vendor-tiket",
+];
 
 let warnedSecret = false;
 

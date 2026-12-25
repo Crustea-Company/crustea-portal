@@ -31,7 +31,7 @@ import {
   canUpdateLeadOnboarding,
 } from "@/lib/sales-order";
 import {
-  normalizePrecheck,
+  toAfterSalesTicket,
   type AfterSalesTicket,
   type TicketEventRow,
 } from "@/lib/after-sales";
@@ -83,7 +83,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     supabase
       .from("after_sales_tickets")
       .select(
-        "id, number, lead_id, asset_id, priority, level, status, program_label, title, symptoms, precheck, opened_by, assigned_to, root_cause, resolution, survey_score, survey_benefit, survey_improve, survey_at, opened_at, updated_at, closed_at, opener:employees!after_sales_tickets_opened_by_fkey(full_name), assignee:employees!after_sales_tickets_assigned_to_fkey(full_name), asset:assets(id, code, name)",
+        "*, opener:employees!after_sales_tickets_opened_by_fkey(full_name), assignee:employees!after_sales_tickets_assigned_to_fkey(full_name), asset:assets(id, code, name, device_uid)",
       )
       .eq("lead_id", id)
       .order("opened_at", { ascending: false }),
@@ -94,22 +94,21 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   const migration111Ready = !(ticketsRes.error && ticketsRes.error.code === "42P01");
   const unwrap = <T,>(v: unknown): T | null => (Array.isArray(v) ? ((v[0] as T) ?? null) : ((v as T) ?? null));
   const tickets: AfterSalesTicket[] = !ticketsRes.error
-    ? ((ticketsRes.data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
-        ...(r as unknown as AfterSalesTicket),
-        precheck: normalizePrecheck(r.precheck),
-        opener: unwrap<{ full_name: string }>(r.opener),
-        assignee: unwrap<{ full_name: string }>(r.assignee),
-        asset: unwrap<{ id: string; code: string | null; name: string }>(r.asset),
-      }))
+    ? ((ticketsRes.data ?? []) as unknown as Record<string, unknown>[]).map(toAfterSalesTicket)
     : [];
   const leadAssets = (leadAssetsRes.data ?? []) as { id: string; code: string | null; name: string }[];
   const eventsByTicket: Record<string, TicketEventRow[]> = {};
+  const attachmentsByTicket: Record<string, import("@/lib/module-attachments").ModuleAttachmentRow[]> = {};
   if (tickets.length > 0) {
-    const { data: evRows } = await supabase
-      .from("after_sales_ticket_events")
-      .select("id, ticket_id, action, note, created_at, actor:employees!after_sales_ticket_events_actor_fkey(full_name)")
-      .in("ticket_id", tickets.map((t) => t.id))
-      .order("created_at");
+    const ticketIds = tickets.map((t) => t.id);
+    const [{ data: evRows }, tkAtts] = await Promise.all([
+      supabase
+        .from("after_sales_ticket_events")
+        .select("id, ticket_id, action, note, created_at, actor:employees!after_sales_ticket_events_actor_fkey(full_name)")
+        .in("ticket_id", ticketIds)
+        .order("created_at"),
+      loadModuleAttachments(supabase, { module: "after_sales_ticket", recordIds: ticketIds }),
+    ]);
     for (const rawEv of (evRows ?? []) as unknown as Record<string, unknown>[]) {
       const tid = String(rawEv.ticket_id);
       const list = eventsByTicket[tid] ?? [];
@@ -122,6 +121,11 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
         actor: unwrap<{ full_name: string }>(rawEv.actor),
       });
       eventsByTicket[tid] = list;
+    }
+    for (const att of tkAtts) {
+      const list = attachmentsByTicket[att.record_id] ?? [];
+      list.push(att);
+      attachmentsByTicket[att.record_id] = list;
     }
   }
   const shipments = (shipmentRes.data ?? []) as {
@@ -292,8 +296,10 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
                 : ""
         }
         me={me}
+        today={today}
         tickets={tickets}
         eventsByTicket={eventsByTicket}
+        attachmentsByTicket={attachmentsByTicket}
         assets={leadAssets}
         techPeople={mentionPeople.map((p) => ({ id: p.id, full_name: p.full_name }))}
         migrationReady={migration111Ready}

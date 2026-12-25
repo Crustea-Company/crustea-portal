@@ -4,21 +4,33 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
-import { formatDateTime } from "@/lib/format";
+import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
+import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
+import { formatDate, formatDateTime } from "@/lib/format";
 import {
   PRECHECK_ITEMS,
   TICKET_LEVELS,
   TICKET_PRIORITIES,
+  TICKET_SLA_CATEGORIES,
   TICKET_STATUSES,
+  WARRANTY_DECISIONS,
   canManageTicket,
+  computeTicketSlaDue,
   countPrecheckDone,
+  ticketSlaAlertOf,
   type AfterSalesTicket,
   type TicketEventRow,
   type TicketLevel,
   type TicketPrecheck,
   type TicketPriority,
+  type TicketSlaCategory,
   type TicketStatus,
+  type WarrantyDecision,
 } from "@/lib/after-sales";
+import {
+  formItemsToModuleAttachments,
+  type ModuleAttachmentRow,
+} from "@/lib/module-attachments";
 import {
   createAfterSalesTicket,
   saveTicketSurvey,
@@ -34,8 +46,10 @@ export default function AfterSalesPanel({
   leadSalesId,
   defaultProgramLabel,
   me,
+  today,
   tickets,
   eventsByTicket,
+  attachmentsByTicket = {},
   assets,
   techPeople,
   migrationReady,
@@ -44,8 +58,10 @@ export default function AfterSalesPanel({
   leadSalesId: string;
   defaultProgramLabel: string;
   me: { id: string; app_role: string; dept_code: string | null };
+  today: string;
   tickets: AfterSalesTicket[];
   eventsByTicket: Record<string, TicketEventRow[]>;
+  attachmentsByTicket?: Record<string, ModuleAttachmentRow[]>;
   assets: { id: string; code: string | null; name: string }[];
   techPeople: { id: string; full_name: string }[];
   migrationReady: boolean;
@@ -53,11 +69,17 @@ export default function AfterSalesPanel({
   const router = useRouter();
   const [formOpen, setFormOpen] = useState(false);
   const [priority, setPriority] = useState<TicketPriority>("p2");
+  const [slaCategory, setSlaCategory] = useState<TicketSlaCategory>("non_plts");
+  const [warrantyDecision, setWarrantyDecision] = useState<WarrantyDecision>("pending");
+  const [vendorName, setVendorName] = useState("");
+  const [woNumber, setWoNumber] = useState("");
   const [title, setTitle] = useState("");
   const [symptoms, setSymptoms] = useState("");
   const [assetId, setAssetId] = useState("");
   const [programLabel, setProgramLabel] = useState(defaultProgramLabel);
   const [precheck, setPrecheck] = useState<TicketPrecheck>({});
+  const [attachments, setAttachments] = useState<AttachmentItem[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -71,8 +93,15 @@ export default function AfterSalesPanel({
 
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
     setError(null);
     startTransition(async () => {
+      const slaDueOn = computeTicketSlaDue({
+        slaCategory,
+        warrantyDecision,
+        servicePaidAt: null,
+        baseDate: today,
+      });
       const res = await createAfterSalesTicket({
         leadId,
         priority,
@@ -81,12 +110,21 @@ export default function AfterSalesPanel({
         precheck,
         assetId: assetId || undefined,
         programLabel,
+        slaCategory,
+        warrantyDecision,
+        vendorName,
+        woNumber,
+        slaDueOn: slaDueOn ?? undefined,
+        attachments: formItemsToModuleAttachments(attachments),
       });
       if (!res.ok) return setError(res.message);
       setTitle("");
       setSymptoms("");
       setPrecheck({});
       setAssetId("");
+      setVendorName("");
+      setWoNumber("");
+      setAttachments([]);
       setFormOpen(false);
       router.refresh();
     });
@@ -204,15 +242,74 @@ export default function AfterSalesPanel({
             </label>
 
             <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 sm:col-span-2">
-              Kronologi, waktu mulai, &amp; link foto/video
+              Kronologi &amp; detail gejala
               <textarea
                 rows={2}
                 value={symptoms}
                 onChange={(e) => setSymptoms(e.target.value)}
-                placeholder="Kapan mulai terjadi, tanda-tanda di alat/dashboard, link foto/video WA..."
+                placeholder="Kapan mulai terjadi, tanda-tanda di alat/dashboard..."
                 className={inputCls}
               />
             </label>
+
+            <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+              <span>Kategori SLA</span>
+              <SearchableSelect
+                value={slaCategory}
+                onChange={(v) => setSlaCategory(v as TicketSlaCategory)}
+                searchable={false}
+                ariaLabel="Kategori SLA"
+                className={inputCls}
+                options={(Object.entries(TICKET_SLA_CATEGORIES) as [TicketSlaCategory, { label: string }][]).map(
+                  ([k, v]) => ({ value: k, label: v.label }),
+                )}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+              <span>Status Garansi</span>
+              <SearchableSelect
+                value={warrantyDecision}
+                onChange={(v) => setWarrantyDecision(v as WarrantyDecision)}
+                searchable={false}
+                ariaLabel="Status garansi"
+                className={inputCls}
+                options={(Object.entries(WARRANTY_DECISIONS) as [WarrantyDecision, { label: string }][]).map(
+                  ([k, v]) => ({ value: k, label: v.label }),
+                )}
+              />
+            </div>
+
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+              Vendor pelaksana (opsional)
+              <input
+                value={vendorName}
+                onChange={(e) => setVendorName(e.target.value)}
+                placeholder="mis. HSP / Tim TechOps"
+                className={inputCls}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+              Nomor WO (opsional)
+              <input
+                value={woNumber}
+                onChange={(e) => setWoNumber(e.target.value)}
+                placeholder="mis. WO-2026-014"
+                className={inputCls}
+              />
+            </label>
+
+            <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700 sm:col-span-2">
+              <span>Lampiran foto / video / WO / dokumen (opsional)</span>
+              <FileOrLinkInput
+                compact
+                items={attachments}
+                onChange={setAttachments}
+                onUploadingChange={setUploading}
+                uploadContext={{ module: "after_sales_ticket", purpose: "ticket", employeeId: me.id }}
+              />
+            </div>
           </div>
 
           {/* Checklist 4 langkah cek awal sebelum kirim teknisi */}
@@ -243,10 +340,10 @@ export default function AfterSalesPanel({
           <div className="flex items-center gap-2">
             <button
               type="submit"
-              disabled={pending}
+              disabled={pending || uploading}
               className="rounded-lg bg-brand-700 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
             >
-              {pending ? "Membuka tiket..." : `Buka tiket ${TICKET_PRIORITIES[priority].code}`}
+              {pending ? "Membuka tiket..." : uploading ? "Menunggu unggahan..." : `Buka tiket ${TICKET_PRIORITIES[priority].code}`}
             </button>
             <button
               type="button"
@@ -268,7 +365,9 @@ export default function AfterSalesPanel({
             <TicketCard
               key={t.id}
               ticket={t}
+              today={today}
               events={eventsByTicket[t.id] ?? []}
+              attachments={attachmentsByTicket[t.id] ?? []}
               canManage={canManageTicket(me, t, leadSalesId)}
               techPeople={techPeople}
               onRequestSatisfactionTicket={() => openSatisfactionFollowUp(t.number)}
@@ -282,13 +381,17 @@ export default function AfterSalesPanel({
 
 function TicketCard({
   ticket,
+  today,
   events,
+  attachments,
   canManage,
   techPeople,
   onRequestSatisfactionTicket,
 }: {
   ticket: AfterSalesTicket;
+  today: string;
   events: TicketEventRow[];
+  attachments: ModuleAttachmentRow[];
   canManage: boolean;
   techPeople: { id: string; full_name: string }[];
   onRequestSatisfactionTicket: () => void;
@@ -311,6 +414,9 @@ function TicketCard({
   const prio = TICKET_PRIORITIES[ticket.priority];
   const lvl = TICKET_LEVELS[ticket.level];
   const st = TICKET_STATUSES[ticket.status];
+  const slaCat = TICKET_SLA_CATEGORIES[ticket.sla_category];
+  const slaAlert = ticketSlaAlertOf(ticket, today);
+  const warranty = WARRANTY_DECISIONS[ticket.warranty_decision];
   const precheckCount = countPrecheckDone(ticket.precheck);
 
   const handleUpdate = (e: React.FormEvent) => {
@@ -377,6 +483,13 @@ function TicketCard({
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${prio.badgeStyle}`}>{prio.label}</span>
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${lvl.style}`}>{lvl.label}</span>
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.style}`}>{st.label}</span>
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${slaCat.badgeStyle}`}>{slaCat.shortLabel}</span>
+            {slaAlert.state !== "none" && (
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${slaAlert.badgeStyle}`}>{slaAlert.label}</span>
+            )}
+            {ticket.warranty_decision !== "pending" && (
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${warranty.style}`}>{warranty.shortLabel}</span>
+            )}
             {ticket.program_label && (
               <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-900">
                 {ticket.program_label}
@@ -389,35 +502,50 @@ function TicketCard({
             {ticket.opener ? ` oleh ${ticket.opener.full_name}` : ""}
             {ticket.assignee ? ` · PIC: ${ticket.assignee.full_name}` : ""}
             {ticket.asset ? ` · Alat: ${ticket.asset.name}` : ""}
+            {ticket.vendor_name ? ` · Vendor: ${ticket.vendor_name}` : ""}
+            {ticket.wo_number ? ` · WO: ${ticket.wo_number}` : ""}
+            {ticket.sla_due_on ? ` · SLA s/d ${formatDate(ticket.sla_due_on)}` : ""}
             {` · Cek awal L1: ${precheckCount}/4`}
           </p>
         </div>
 
-        {canManage && (
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-            {ticket.status !== "closed" && ticket.level !== "l3" && (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={quickEscalateL3}
-                className="rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
-              >
-                ⬆️ Eskalasi L3
-              </button>
-            )}
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <Link
+            href={`/penjualan/tiket/${ticket.id}`}
+            className="rounded-lg bg-brand-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-800"
+          >
+            Detail, PDF &amp; Vendor →
+          </Link>
+          {canManage && ticket.status !== "closed" && ticket.level !== "l3" && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={quickEscalateL3}
+              className="rounded-lg border border-red-300 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+            >
+              ⬆️ Eskalasi L3
+            </button>
+          )}
+          {canManage && (
             <button
               type="button"
               onClick={() => setEditOpen((v) => !v)}
               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
-              {editOpen ? "Tutup" : "Update tiket"}
+              {editOpen ? "Tutup" : "Update cepat"}
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {ticket.symptoms && (
         <p className="mt-2 whitespace-pre-wrap rounded-lg bg-white/80 px-3 py-2 text-xs text-slate-700">{ticket.symptoms}</p>
+      )}
+
+      {attachments.length > 0 && (
+        <div className="mt-2">
+          <ModuleAttachmentList attachments={attachments} compact />
+        </div>
       )}
 
       {(ticket.root_cause || ticket.resolution) && (

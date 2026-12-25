@@ -12,12 +12,16 @@ import { groupItemsByPic } from "@/lib/group-by-pic";
 import {
   CONNECTION_TYPES,
   DATA_PLAN_PAYERS,
+  DEFAULT_WARRANTY_MONTHS,
   OWNERSHIP_TYPES,
+  addMonthsIso,
   dataPlanAlertOf,
+  warrantyAlertOf,
   type ConnectionType,
   type DataPlanPayer,
   type OwnershipType,
 } from "@/lib/asset-iot";
+import { isShippableAssetStatus } from "@/lib/shipments";
 import { formatDate, formatNumber } from "@/lib/format";
 import { ASSET_SORTS, sortAssets, type AssetSort } from "@/lib/list-sort";
 import {
@@ -56,6 +60,7 @@ type Props = {
   initialLocation: string;
   initialHolderId: string;
   initialKuotaSoon: boolean;
+  initialGaransiSoon: boolean;
   initialQ: string;
   initialSort: AssetSort;
 };
@@ -75,6 +80,7 @@ export default function AssetList({
   initialLocation,
   initialHolderId,
   initialKuotaSoon,
+  initialGaransiSoon,
   initialQ,
   initialSort,
 }: Props) {
@@ -84,6 +90,7 @@ export default function AssetList({
   const [selectedLocations, setSelectedLocations] = useState<string[]>(initialLocation ? [initialLocation] : []);
   const [holderIds, setHolderIds] = useState<string[]>(initialHolderId ? [initialHolderId] : []);
   const [kuotaSoon, setKuotaSoon] = useState(initialKuotaSoon);
+  const [garansiSoon, setGaransiSoon] = useState(initialGaransiSoon);
   const [q, setQ] = useState(initialQ);
   const [sort, setSort] = useState<AssetSort>(initialSort);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
@@ -119,6 +126,11 @@ export default function AssetList({
     [active, today],
   );
 
+  const garansiAlerts = useMemo(
+    () => active.filter((a) => warrantyAlertOf(a.warranty_expires_on, today).needsAction),
+    [active, today],
+  );
+
   const tabCounts = useMemo(() => {
     const counts: Record<AssetTab, number> = {
       all: 0,
@@ -146,6 +158,7 @@ export default function AssetList({
       (a) =>
         assetTabOf(a.status).includes(tab) &&
         (!kuotaSoon || (a.status !== "disposed" && dataPlanAlertOf(a.data_plan_expires_on, today).needsAction)) &&
+        (!garansiSoon || (a.status !== "disposed" && warrantyAlertOf(a.warranty_expires_on, today).needsAction)) &&
         (categories.length === 0 || categories.includes(a.category)) &&
         (productCodes.length === 0 || (Boolean(a.product_code) && productCodes.includes(a.product_code!))) &&
         (selectedLocations.length === 0 || selectedLocations.includes((a.location ?? "").trim())) &&
@@ -153,12 +166,12 @@ export default function AssetList({
         (!terms.length ||
           terms.every((t) =>
             normalizeText(
-              `${a.code ?? ""} ${a.name} ${a.product_code ? (productMap.get(a.product_code) ?? a.product_code) : ""} ${a.location ?? ""} ${a.holder ?? ""} ${a.reference ?? ""} ${a.device_uid ?? ""} ${a.sim_number ?? ""}`,
+              `${a.code ?? ""} ${a.name} ${a.product_code ? (productMap.get(a.product_code) ?? a.product_code) : ""} ${a.location ?? ""} ${a.holder ?? ""} ${a.reference ?? ""} ${a.device_uid ?? ""} ${a.sim_number ?? ""} ${a.imei ?? ""} ${a.vendor_name ?? ""} ${(a.custom_fields ?? []).map((cf) => `${cf.label} ${cf.value}`).join(" ")}`,
             ).includes(t),
           )),
     );
     return sortAssets(filtered, sort, today);
-  }, [assets, tab, kuotaSoon, today, categories, productCodes, selectedLocations, holderIds, terms, sort, productMap]);
+  }, [assets, tab, kuotaSoon, garansiSoon, today, categories, productCodes, selectedLocations, holderIds, terms, sort, productMap]);
 
   // Pengelompokan "Per aset" berdasarkan nama aset yang dinormalisasi agar unit-unit aset sejenis terpisah rapi.
   const groupedByAsset = useMemo(() => {
@@ -180,7 +193,8 @@ export default function AssetList({
     (productCodes.length > 0 ? 1 : 0) +
     (selectedLocations.length > 0 ? 1 : 0) +
     (holderIds.length > 0 ? 1 : 0) +
-    (kuotaSoon ? 1 : 0);
+    (kuotaSoon ? 1 : 0) +
+    (garansiSoon ? 1 : 0);
 
   const hasChanges = activeFilterCount > 0 || Boolean(q.trim()) || sort !== "terbaru";
 
@@ -191,6 +205,7 @@ export default function AssetList({
     setSelectedLocations([]);
     setHolderIds([]);
     setKuotaSoon(false);
+    setGaransiSoon(false);
     setSort("terbaru");
   }
 
@@ -208,11 +223,15 @@ export default function AssetList({
   const renderAssetRow = (a: Asset, opts: { showHolder: boolean }) => {
     const book = bookValue(a, today);
     const planAlert = a.status !== "disposed" ? dataPlanAlertOf(a.data_plan_expires_on, today) : null;
+    const wAlert = a.status !== "disposed" ? warrantyAlertOf(a.warranty_expires_on, today) : null;
     const productName = a.product_code ? (productMap.get(a.product_code) ?? a.product_code) : null;
     const isOpen = expandedId === a.id;
     const isEditing = editingId === a.id;
     const hasIot = Boolean(
       a.device_uid || a.connection_type || a.sim_number || a.sim_operator || a.data_plan_expires_on || a.data_plan_payer || a.ownership_type,
+    );
+    const hasWarranty = Boolean(
+      a.imei || a.warranty_expires_on || a.vendor_name || (a.custom_fields && a.custom_fields.length > 0),
     );
 
     return (
@@ -233,6 +252,11 @@ export default function AssetList({
               {planAlert && planAlert.level !== "none" && (planAlert.needsAction || sort === "kuota_asc") && (
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${planAlert.badgeStyle}`}>
                   📡 {planAlert.label}
+                </span>
+              )}
+              {wAlert && wAlert.level !== "none" && (wAlert.needsAction || sort === "garansi_asc") && (
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${wAlert.badgeStyle}`}>
+                  🛡️ {wAlert.label}
                 </span>
               )}
             </span>
@@ -335,6 +359,25 @@ export default function AssetList({
                   )}
                 </dl>
 
+                {hasWarranty && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-brand-200/80 bg-white px-2.5 py-1.5 text-[11px] text-slate-600">
+                    <span className="font-semibold text-slate-700">Garansi &amp; Perangkat:</span>
+                    {a.warranty_expires_on && (
+                      <span>
+                        Garansi s/d {formatDate(a.warranty_expires_on)}
+                        {wAlert && wAlert.level !== "none" ? ` (${wAlert.label})` : ""}
+                      </span>
+                    )}
+                    {a.imei && <span className="font-mono">IMEI {a.imei}</span>}
+                    {a.vendor_name && <span>Vendor: {a.vendor_name}</span>}
+                    {(a.custom_fields ?? []).map((cf, i) => (
+                      <span key={i}>
+                        <strong>{cf.label}:</strong> {cf.value}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 {hasIot && (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1.5 text-[11px] text-slate-600">
                     <span className="font-semibold text-slate-700">IoT/SIM:</span>
@@ -349,13 +392,48 @@ export default function AssetList({
 
                 {a.notes && <p className="text-slate-600">Catatan: {a.notes}</p>}
 
+                {/* Quick links manajemen aset (poin 5 backlog) */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2">
-                  <Link
-                    href={`/aset/${a.id}`}
-                    className="text-xs font-semibold text-brand-700 hover:underline"
-                  >
-                    Buka detail, status &amp; riwayat ↗
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Link
+                      href={`/aset/${a.id}`}
+                      className="rounded-lg border border-brand-200 bg-white px-2.5 py-1 text-xs font-semibold text-brand-800 hover:bg-brand-50"
+                    >
+                      Detail &amp; riwayat ↗
+                    </Link>
+                    {a.lead_id && (
+                      <Link
+                        href={`/penjualan/${a.lead_id}`}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-brand-300 hover:text-brand-800"
+                      >
+                        Lihat penjualan terkait
+                      </Link>
+                    )}
+                    {a.customer_id && (
+                      <Link
+                        href={`/pelanggan/${a.customer_id}`}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-brand-300 hover:text-brand-800"
+                      >
+                        Profil pelanggan
+                      </Link>
+                    )}
+                    {a.status !== "disposed" && (
+                      <Link
+                        href={`/penjualan/tiket?buat=1&aset=${a.id}`}
+                        className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                      >
+                        + Buat tiket keluhan
+                      </Link>
+                    )}
+                    {canManage && isShippableAssetStatus(a.status) && (
+                      <Link
+                        href={`/pengiriman/baru?aset=${a.id}`}
+                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-brand-300 hover:text-brand-800"
+                      >
+                        Kirim aset
+                      </Link>
+                    )}
+                  </div>
                   {canManage && (
                     <button
                       type="button"
@@ -376,14 +454,15 @@ export default function AssetList({
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         <StatButton
           label="Aset aktif"
           value={formatNumber(active.length)}
-          active={tab === "all" && !kuotaSoon && sort !== "nilai_desc"}
+          active={tab === "all" && !kuotaSoon && !garansiSoon && sort !== "nilai_desc"}
           onClick={() => {
             setTab("all");
             setKuotaSoon(false);
+            setGaransiSoon(false);
           }}
         />
         <StatButton
@@ -408,6 +487,7 @@ export default function AssetList({
           onClick={() => {
             setTab("attention");
             setKuotaSoon(false);
+            setGaransiSoon(false);
           }}
         />
         <StatButton
@@ -425,9 +505,24 @@ export default function AssetList({
             }
           }}
         />
+        <StatButton
+          label="Garansi ≤ 14 hari"
+          value={formatNumber(garansiAlerts.length)}
+          warn={garansiAlerts.length > 0}
+          active={garansiSoon}
+          hint={garansiSoon ? "Filter aktif (klik batal)" : "Pengingat H-14 / habis"}
+          onClick={() => {
+            const next = !garansiSoon;
+            setGaransiSoon(next);
+            if (next) {
+              if (tab === "disposed") setTab("all");
+              setSort("garansi_asc");
+            }
+          }}
+        />
       </div>
 
-      <nav className="flex gap-4 overflow-x-auto border-b border-slate-200 text-sm" aria-label="Kelompok aset">
+      <nav className="flex flex-wrap gap-x-4 gap-y-1 border-b border-slate-200 text-sm" aria-label="Kelompok aset">
         {(Object.keys(ASSET_TABS) as AssetTab[]).map((t) => (
           <button
             key={t}
@@ -450,7 +545,7 @@ export default function AssetList({
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Cari kode, nama aset, lokasi, penerima, PR, UID, atau nomor SIM…"
+              placeholder="Cari kode, nama aset, lokasi, penerima, IMEI, vendor, UID, atau nomor SIM…"
               aria-label="Cari aset"
               className="w-full rounded-xl border border-slate-300 bg-slate-50/70 px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
             />
@@ -591,6 +686,15 @@ export default function AssetList({
               />
               <span>Kuota SIM ≤ 7 hari / habis</span>
             </label>
+            <label className="flex cursor-pointer items-center gap-2 self-end rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={garansiSoon}
+                onChange={(e) => setGaransiSoon(e.target.checked)}
+                className="h-4 w-4 accent-brand-700"
+              />
+              <span>Garansi ≤ 14 hari / habis</span>
+            </label>
           </div>
         )}
 
@@ -721,7 +825,7 @@ function InlineAssetEditor({
   const [reference, setReference] = useState(a.reference ?? "");
   const [notes, setNotes] = useState(a.notes ?? "");
 
-  // Field IoT/SIM (dilipat agar form tetap ringkas; nilai lama tetap dipertahankan saat menyimpan).
+  // Field IoT/SIM & Garansi (dilipat agar form tetap ringkas; nilai lama tetap dipertahankan saat menyimpan).
   const [deviceUid, setDeviceUid] = useState(a.device_uid ?? "");
   const [connectionType, setConnectionType] = useState<ConnectionType | "">(a.connection_type ?? "");
   const [simNumber, setSimNumber] = useState(a.sim_number ?? "");
@@ -729,6 +833,9 @@ function InlineAssetEditor({
   const [dataPlanExpiresOn, setDataPlanExpiresOn] = useState(a.data_plan_expires_on ?? "");
   const [dataPlanPayer, setDataPlanPayer] = useState<DataPlanPayer | "">(a.data_plan_payer ?? "");
   const [ownershipType, setOwnershipType] = useState<OwnershipType | "">(a.ownership_type ?? "");
+  const [imei, setImei] = useState(a.imei ?? "");
+  const [warrantyExpiresOn, setWarrantyExpiresOn] = useState(a.warranty_expires_on ?? "");
+  const [vendorName, setVendorName] = useState(a.vendor_name ?? "");
 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -758,6 +865,10 @@ function InlineAssetEditor({
           data_plan_expires_on: dataPlanExpiresOn,
           data_plan_payer: dataPlanPayer,
           ownership_type: ownershipType,
+          imei,
+          warranty_expires_on: warrantyExpiresOn,
+          vendor_name: vendorName,
+          custom_fields: a.custom_fields ?? [],
         },
         a.id,
       );
@@ -875,8 +986,29 @@ function InlineAssetEditor({
       </div>
 
       <details className="rounded-lg border border-slate-200/80 bg-slate-50/60 px-2.5 py-1.5 text-xs">
-        <summary className="cursor-pointer font-medium text-slate-600">Perangkat IoT, SIM &amp; kepemilikan (opsional)</summary>
+        <summary className="cursor-pointer font-medium text-slate-600">Garansi, IMEI, Vendor &amp; IoT/SIM (opsional)</summary>
         <div className="mt-2 grid items-end gap-2 sm:grid-cols-12">
+          <label className={`${labelCls} sm:col-span-4`}>
+            <span>
+              Garansi habis
+              <button
+                type="button"
+                onClick={() => setWarrantyExpiresOn(addMonthsIso(receivedOn, DEFAULT_WARRANTY_MONTHS))}
+                className="ml-1.5 text-[10px] font-semibold text-brand-700 hover:underline"
+              >
+                (+6 bln)
+              </button>
+            </span>
+            <input type="date" value={warrantyExpiresOn} onChange={(e) => setWarrantyExpiresOn(e.target.value)} className={inputCls} />
+          </label>
+          <label className={`${labelCls} sm:col-span-4`}>
+            IMEI / Serial
+            <input value={imei} onChange={(e) => setImei(e.target.value)} placeholder="Opsional" className={inputCls} />
+          </label>
+          <label className={`${labelCls} sm:col-span-4`}>
+            Vendor pemasang
+            <input value={vendorName} onChange={(e) => setVendorName(e.target.value)} placeholder="mis. HSP" className={inputCls} />
+          </label>
           <label className={`${labelCls} sm:col-span-4`}>
             Device UID
             <input value={deviceUid} onChange={(e) => setDeviceUid(e.target.value)} className={inputCls} />

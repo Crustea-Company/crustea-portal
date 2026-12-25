@@ -35,8 +35,15 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
   const q = one(sp.q);
   const holderId = /^[0-9a-f-]{36}$/i.test(one(sp.pemegang)) ? one(sp.pemegang) : "";
   const kuotaSoon = one(sp.kuota) === "segera";
+  const garansiSoon = one(sp.garansi) === "segera";
   const rawSort = one(sp.urut);
-  const sort: AssetSort = isAssetSort(rawSort) ? rawSort : kuotaSoon ? "kuota_asc" : "terbaru";
+  const sort: AssetSort = isAssetSort(rawSort)
+    ? rawSort
+    : garansiSoon
+      ? "garansi_asc"
+      : kuotaSoon
+        ? "kuota_asc"
+        : "terbaru";
 
   const supabase = await createClient();
   const [me, { data }, peopleRes, productsRes] = await Promise.all([
@@ -81,6 +88,7 @@ export default async function AsetPage({ searchParams }: { searchParams: SearchP
         initialLocation={location}
         initialHolderId={holderId}
         initialKuotaSoon={kuotaSoon}
+        initialGaransiSoon={garansiSoon}
         initialQ={q}
         initialSort={sort}
       />

@@ -16,6 +16,8 @@ import {
   isConnectionType,
   isDataPlanPayer,
   isOwnershipType,
+  normalizeCustomFields,
+  type AssetCustomField,
   type ConnectionType,
   type DataPlanPayer,
   type OwnershipType,
@@ -398,6 +400,7 @@ export type Asset = {
   useful_life_months: number | null;
   reference: string | null;
   lead_id: string | null;
+  customer_id?: string | null;
   notes: string | null;
   registered_on: string | null;
   disposal_ceo_at: string | null;
@@ -413,6 +416,11 @@ export type Asset = {
   data_plan_expires_on?: string | null;
   data_plan_payer?: DataPlanPayer | null;
   ownership_type?: OwnershipType | null;
+  // Migrasi 124: Garansi (+6 bln otomatis), IMEI, vendor pemasang (HSP), & kolom bebas perangkat.
+  imei?: string | null;
+  warranty_expires_on?: string | null;
+  vendor_name?: string | null;
+  custom_fields?: AssetCustomField[];
 };
 
 // Tab di daftar aset: dikelompokkan menurut pekerjaan, bukan nama status.
@@ -446,6 +454,7 @@ export function toAsset(row: Record<string, unknown>): Asset {
   return {
     ...(row as unknown as Asset),
     product_code: typeof row.product_code === "string" ? row.product_code : null,
+    customer_id: typeof row.customer_id === "string" ? row.customer_id : null,
     value: row.value === null ? null : Number(row.value),
     device_uid: typeof row.device_uid === "string" ? row.device_uid : null,
     connection_type: isConnectionType(row.connection_type) ? row.connection_type : null,
@@ -454,11 +463,26 @@ export function toAsset(row: Record<string, unknown>): Asset {
     data_plan_expires_on: typeof row.data_plan_expires_on === "string" ? row.data_plan_expires_on : null,
     data_plan_payer: isDataPlanPayer(row.data_plan_payer) ? row.data_plan_payer : null,
     ownership_type: isOwnershipType(row.ownership_type) ? row.ownership_type : null,
+    imei: typeof row.imei === "string" ? row.imei : null,
+    warranty_expires_on: typeof row.warranty_expires_on === "string" ? row.warranty_expires_on : null,
+    vendor_name: typeof row.vendor_name === "string" ? row.vendor_name : null,
+    custom_fields: normalizeCustomFields(row.custom_fields),
   };
 }
 
+// Hak kelola aset: TechOps (TO), Finance (FA), Admin, dan Sales / BDS (migrasi 124).
 export function canManageAssets(me: Me): boolean {
-  return canManageStock(me);
+  return canManageStock(me) || me.dept_code === "BDS";
+}
+
+// Registrasi kode & nilai buku aset: Finance, BDS, Admin, CEO (migrasi 124).
+export function canRegisterAssets(me: Me): boolean {
+  return me.dept_code === "FA" || me.dept_code === "BDS" || me.app_role === "admin" || me.app_role === "ceo";
+}
+
+// Penempatan & tarik kembali aset: TechOps, BDS, Admin (migrasi 124).
+export function canPlaceAssets(me: Me): boolean {
+  return me.dept_code === "TO" || me.dept_code === "BDS" || me.app_role === "admin";
 }
 
 // Nilai buku garis lurus: nilai × (1 − bulan berjalan / umur manfaat), tidak kurang dari 0.

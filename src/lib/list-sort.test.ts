@@ -108,6 +108,17 @@ function makeTicket(overrides: Partial<AfterSalesTicket> & { id: string; number:
     opened_at: "2026-12-10T08:00:00Z",
     updated_at: "2026-12-10T08:00:00Z",
     closed_at: null,
+    sla_category: "non_plts",
+    warranty_decision: "pending",
+    warranty_reason: null,
+    vendor_name: null,
+    wo_number: null,
+    service_quote_status: "none",
+    service_quote_amount: null,
+    service_quote_items: [],
+    service_paid_at: null,
+    sla_due_on: null,
+    manufacturer_claim_status: "none",
     ...overrides,
   };
 }

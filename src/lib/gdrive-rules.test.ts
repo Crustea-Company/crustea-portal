@@ -102,6 +102,13 @@ describe("buildFolderSegments & buildDriveFileName", () => {
       "2026",
       "12-Des",
     ]);
+    expect(
+      buildFolderSegments({
+        module: "after_sales_ticket",
+        dateYmd: "2026-12-25",
+        sublabel: "TK-2026-0001",
+      }),
+    ).toEqual(["Tiket After Sales", "2026", "TK-2026-0001"]);
   });
 
   it("membersihkan nama file dan menambahkan awalan tanggal", () => {

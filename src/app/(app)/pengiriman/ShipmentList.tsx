@@ -186,7 +186,7 @@ export default function ShipmentList({
 
       {/* Tab tahap pengiriman (instan) */}
       <nav
-        className="flex gap-1.5 overflow-x-auto pb-1 text-xs sm:gap-2 sm:text-sm"
+        className="flex flex-wrap gap-1.5 text-xs sm:gap-2 sm:text-sm"
         aria-label="Tahap pengiriman"
       >
         {TAB_KEYS.map((t) => {

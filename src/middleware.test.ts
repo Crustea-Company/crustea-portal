@@ -14,6 +14,7 @@ describe("middleware matcher (audit P-18)", () => {
       "/offline.html",
       "/favicon.ico",
       "/brand/crustea-logo.png",
+      "/brand/kop-surat.png",
       "/icons/icon-192.png",
     ]) {
       expect(runs(url), url).toBe(false);
@@ -41,6 +42,9 @@ describe("middleware matcher (audit P-18)", () => {
       "/tugas",
       "/prosedur/gambar/app-01",
       "/investor",
+      "/vendor-tiket/abc123",
+      "/api/vendor-tiket/abc123",
+      "/api/vendor-tiket/abc123/file/00000000-0000-0000-0000-000000000001",
       "/api/cron/notifikasi",
       "/api/cron/tugas-berulang",
     ]) {

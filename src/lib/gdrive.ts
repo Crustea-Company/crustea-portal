@@ -21,6 +21,12 @@ const DRIVE_SCOPE = [
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 const CONFIG_CACHE_PREFIX = "__cfg:";
 
+// Hanya aktif saat menjalankan "Jalankan Mode Demo.bat" agar unggah/baca lampiran tetap 100% lokal (tidak menyentuh Google Drive asli).
+function demoLocalDriveUrl(): string | null {
+  const raw = process.env.DEMO_LOCAL_DRIVE_URL?.trim() ?? "";
+  return /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(raw) ? raw.replace(/\/+$/, "") : null;
+}
+
 export type DriveConnectionRow = {
   id: boolean;
   account_email: string;
@@ -382,6 +388,21 @@ async function getAccessTokenAndRow(): Promise<{ accessToken: string; row: Drive
 
 // Ambil status koneksi & sisa kuota (untuk tab Admin → Google Drive).
 export async function getDriveStatus(refreshLive = false): Promise<DriveStatusView> {
+  if (demoLocalDriveUrl()) {
+    return {
+      envConfigured: true,
+      missingEnv: [],
+      migrationMissing: false,
+      connected: true,
+      accountEmail: "demo-drive@crustea.local",
+      accountName: "Penyimpanan Lokal (Mode Demo)",
+      rootFolderId: "demo-root",
+      quotaLimitBytes: 16106127360,
+      quotaUsageBytes: 52428800,
+      quotaCheckedAt: new Date().toISOString(),
+      connectedAt: new Date().toISOString(),
+    };
+  }
   const env = gdriveEnvCheck();
   const loaded = await loadConnectionRow();
   if (!loaded.ok) {
@@ -549,6 +570,25 @@ export async function uploadToGoogleDrive(input: {
   body: ReadableStream<Uint8Array> | Uint8Array;
   folderSegments: string[];
 }): Promise<{ driveFileId: string; folderPath: string }> {
+  const demoUrl = demoLocalDriveUrl();
+  if (demoUrl) {
+    const folderPath = input.folderSegments.join("/");
+    const putInit: RequestInit & { duplex?: "half" } = {
+      method: "POST",
+      headers: {
+        "Content-Type": input.mimeType,
+        "X-Demo-Filename": encodeURIComponent(input.fileName),
+        "X-Demo-Folder": encodeURIComponent(folderPath),
+      },
+      body: input.body as BodyInit,
+      signal: AbortSignal.timeout(30_000),
+    };
+    if (!(input.body instanceof Uint8Array)) putInit.duplex = "half";
+    const res = await fetch(`${demoUrl}/upload`, putInit);
+    if (!res.ok) throw new Error(`Gagal menyimpan file Mode Demo (HTTP ${res.status}).`);
+    return (await res.json()) as { driveFileId: string; folderPath: string };
+  }
+
   const { accessToken, row } = await getAccessTokenAndRow();
   const { folderId, folderPath } = await ensureFolderPath(accessToken, row, input.folderSegments);
 
@@ -599,6 +639,14 @@ export async function uploadToGoogleDrive(input: {
 
 // Alirkan isi file dari Google Drive (mendukung Range header untuk pemutaran video di browser).
 export async function fetchDriveFileStream(driveFileId: string, rangeHeader?: string | null): Promise<Response> {
+  const demoUrl = demoLocalDriveUrl();
+  if (demoUrl) {
+    return fetch(`${demoUrl}/files/${encodeURIComponent(driveFileId)}`, {
+      method: "GET",
+      signal: AbortSignal.timeout(30_000),
+      cache: "no-store",
+    });
+  }
   const { accessToken } = await getAccessTokenAndRow();
   const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
   if (rangeHeader) headers.Range = rangeHeader;
@@ -620,6 +668,13 @@ export async function groupDriveFilesIntoSubfolder(input: {
 }): Promise<{ ok: true; folderId: string; folderPath: string } | { ok: false; message: string }> {
   const uniqueIds = [...new Set(input.driveFileIds.filter(Boolean))];
   if (uniqueIds.length === 0) return { ok: false, message: "Tidak ada file untuk dikelompokkan." };
+  if (demoLocalDriveUrl()) {
+    return {
+      ok: true,
+      folderId: "demo-subfolder",
+      folderPath: [...input.parentSegments, input.subfolderName].join("/"),
+    };
+  }
 
   try {
     const { accessToken, row } = await getAccessTokenAndRow();
@@ -667,6 +722,11 @@ export async function groupDriveFilesIntoSubfolder(input: {
 
 // Pindahkan file ke Trash (Sampah) Google Drive — dapat dipulihkan 30 hari lalu dibersihkan otomatis oleh Google.
 export async function trashGoogleDriveFile(driveFileId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const demoUrl = demoLocalDriveUrl();
+  if (demoUrl) {
+    await fetch(`${demoUrl}/files/${encodeURIComponent(driveFileId)}`, { method: "DELETE" }).catch(() => {});
+    return { ok: true };
+  }
   try {
     const { accessToken } = await getAccessTokenAndRow();
     const res = await fetch(`${DRIVE_API_BASE}/files/${encodeURIComponent(driveFileId)}`, {

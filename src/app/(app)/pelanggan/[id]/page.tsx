@@ -3,11 +3,20 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatDate, formatNumber, todayJakarta } from "@/lib/format";
 import { canManageCustomers } from "@/lib/customers";
 import { ASSET_STATUS_LABEL, STAGE_LABEL as LEAD_STAGE_LABEL, type AssetStatus, type LeadStage } from "@/lib/sales";
 import { SHIPMENT_STAGE_LABEL, type ShipmentStage } from "@/lib/shipments";
 import { STAGE_LABEL as PROJECT_STAGE_LABEL, TYPE_LABEL, type AquaStage, type ProjectType } from "@/lib/aquaculture";
+import {
+  TICKET_PRIORITIES,
+  TICKET_SLA_CATEGORIES,
+  TICKET_STATUSES,
+  WARRANTY_DECISIONS,
+  ticketSlaAlertOf,
+  toAfterSalesTicket,
+  type AfterSalesTicket,
+} from "@/lib/after-sales";
 import CustomerManage from "./CustomerManage";
 
 export const metadata: Metadata = { title: "Riwayat Pelanggan - Crustea Portal" };
@@ -17,12 +26,25 @@ type Project = { id: string; number: string | null; name: string; type: ProjectT
 type Shipment = { id: string; number: string | null; purpose: string; stage: ShipmentStage; ship_date: string | null; receiver_name: string | null; receiver_location: string | null };
 type Asset = { id: string; code: string | null; name: string; status: AssetStatus; location: string | null; holder: string | null };
 
-function Section({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
+function Section({
+  title,
+  count,
+  action,
+  children,
+}: {
+  title: string;
+  count: number;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4">
-      <h2 className="font-semibold text-slate-900">
-        {title} <span className="text-sm font-normal text-slate-500">({formatNumber(count)})</span>
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-slate-900">
+          {title} <span className="text-sm font-normal text-slate-500">({formatNumber(count)})</span>
+        </h2>
+        {action}
+      </div>
       {count === 0 ? <p className="text-sm text-slate-500">Belum ada.</p> : <ul className="flex flex-col divide-y divide-slate-100 text-sm">{children}</ul>}
     </section>
   );
@@ -47,7 +69,9 @@ export default async function PelangganDetailPage({ params }: { params: Promise<
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const manage = canManageCustomers(me);
-  const [custRes, namesRes, leadRes, projectRes, shipRes, assetRes, othersRes] = await Promise.all([
+  const today = todayJakarta();
+
+  const [custRes, namesRes, leadRes, projectRes, shipRes, assetRes, othersRes, directTicketsRes] = await Promise.all([
     supabase.from("customers").select("id, name, note, created_at").eq("id", id).maybeSingle(),
     supabase.from("customer_names").select("name_key").eq("customer_id", id),
     supabase.from("sales_leads").select("id, number, customer, stage, lead_date, contact, location").eq("customer_id", id).order("lead_date", { ascending: false }),
@@ -59,13 +83,54 @@ export default async function PelangganDetailPage({ params }: { params: Promise<
       .order("created_at", { ascending: false }),
     supabase.from("assets").select("id, code, name, status, location, holder").eq("customer_id", id).order("code"),
     manage ? supabase.from("customers").select("id, name").neq("id", id).order("name").limit(2000) : null,
+    // Tarik tiket yang tertaut langsung ke customer_id (migrasi 124).
+    supabase
+      .from("after_sales_tickets")
+      .select("*, asset:assets(id, code, name), lead:sales_leads(id, number, customer, sales_id)")
+      .eq("customer_id", id)
+      .order("opened_at", { ascending: false })
+      .limit(100),
   ]);
+
   const customer = custRes.data as { id: string; name: string; note: string | null; created_at: string } | null;
   if (!customer) notFound();
   const leads = (leadRes.data ?? []) as Lead[];
   const projects = (projectRes.data ?? []) as Project[];
   const shipments = (shipRes.data ?? []) as Shipment[];
   const assets = (assetRes.data ?? []) as Asset[];
+
+  // Tarik juga tiket yang terkait lewat lead_id atau asset_id milik pelanggan ini (menjamin tiket lama/migrasi 111 tetap muncul).
+  const leadIds = leads.map((l) => l.id);
+  const assetIds = assets.map((a) => a.id);
+  const [byLeadRes, byAssetRes] = await Promise.all([
+    leadIds.length > 0
+      ? supabase
+          .from("after_sales_tickets")
+          .select("*, asset:assets(id, code, name), lead:sales_leads(id, number, customer, sales_id)")
+          .in("lead_id", leadIds)
+          .order("opened_at", { ascending: false })
+          .limit(100)
+      : Promise.resolve({ data: [] as unknown[], error: null }),
+    assetIds.length > 0
+      ? supabase
+          .from("after_sales_tickets")
+          .select("*, asset:assets(id, code, name), lead:sales_leads(id, number, customer, sales_id)")
+          .in("asset_id", assetIds)
+          .order("opened_at", { ascending: false })
+          .limit(100)
+      : Promise.resolve({ data: [] as unknown[], error: null }),
+  ]);
+
+  const ticketMap = new Map<string, AfterSalesTicket>();
+  for (const res of [directTicketsRes, byLeadRes, byAssetRes]) {
+    if (res.error) continue;
+    for (const raw of (res.data ?? []) as unknown as Record<string, unknown>[]) {
+      const tk = toAfterSalesTicket(raw);
+      if (!ticketMap.has(tk.id)) ticketMap.set(tk.id, tk);
+    }
+  }
+  const tickets = [...ticketMap.values()].sort((a, b) => b.opened_at.localeCompare(a.opened_at));
+
   const failed = [leadRes, projectRes, shipRes, assetRes].some((r) => r.error);
   // Nama lain yang pernah dipakai (ejaan berbeda / hasil gabung), tanpa nama sekarang.
   const aliases = new Set(
@@ -116,6 +181,62 @@ export default async function PelangganDetailPage({ params }: { params: Promise<
       </div>
 
       {failed && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">Sebagian riwayat gagal dimuat. Muat ulang halaman.</p>}
+
+      {/* Seksi baru: Tiket & Riwayat Klaim pelanggan (poin 1 backlog) */}
+      <Section
+        title="Tiket & Riwayat Klaim"
+        count={tickets.length}
+        action={
+          <Link
+            href={`/penjualan/tiket?buat=1&pelanggan=${customer.id}`}
+            className="rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-900 hover:bg-brand-100"
+          >
+            + Buka tiket keluhan
+          </Link>
+        }
+      >
+        {tickets.map((t) => {
+          const prio = TICKET_PRIORITIES[t.priority];
+          const st = TICKET_STATUSES[t.status];
+          const slaCat = TICKET_SLA_CATEGORIES[t.sla_category];
+          const slaAlert = ticketSlaAlertOf(t, today);
+          const warranty = WARRANTY_DECISIONS[t.warranty_decision];
+          return (
+            <li key={t.id}>
+              <Link
+                href={`/penjualan/tiket/${t.id}`}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5 hover:bg-slate-50"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-xs font-bold text-slate-700">{t.number}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${prio.badgeStyle}`}>{prio.code}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${slaCat.badgeStyle}`}>{slaCat.shortLabel}</span>
+                    {t.warranty_decision !== "pending" && (
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${warranty.style}`}>
+                        {warranty.shortLabel}
+                      </span>
+                    )}
+                    {slaAlert.state !== "none" && (
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${slaAlert.badgeStyle}`}>
+                        {slaAlert.label}
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-0.5 block font-medium text-slate-900">{t.title}</span>
+                  <span className="block text-xs text-slate-500">
+                    Dibuka {formatDate(t.opened_at.slice(0, 10))}
+                    {t.asset ? ` · Alat: ${t.asset.name}` : ""}
+                    {t.wo_number ? ` · WO ${t.wo_number}` : ""}
+                    {t.vendor_name ? ` · Vendor ${t.vendor_name}` : ""}
+                  </span>
+                </span>
+                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.style}`}>{st.label}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </Section>
 
       <Section title="Lead penjualan" count={leads.length}>
         {leads.map((l) => (

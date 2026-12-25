@@ -9,6 +9,7 @@ import {
   validateDriveFile,
 } from "@/lib/gdrive-rules";
 import { canUploadSalesDoc } from "@/lib/sales-docs";
+import { canManageTicket } from "@/lib/after-sales";
 import { canManageTemplates } from "@/lib/templates";
 import { createServiceClient } from "@/lib/supabase/service";
 
@@ -95,6 +96,30 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Penjagaan khusus lampiran tiket after sales: BDS/Sales, TechOps, AQ, Order Owner, pembuat tiket, Admin, CEO.
+  if (rawModule === "after_sales_ticket" && recordId && UUID_RE.test(recordId)) {
+    const { data: tkRow } = await svc
+      .from("after_sales_tickets")
+      .select("id, opened_by, lead:sales_leads(sales_id)")
+      .eq("id", recordId)
+      .maybeSingle();
+    if (!tkRow) {
+      return NextResponse.json({ ok: false, message: "Tiket after sales tidak ditemukan." }, { status: 404 });
+    }
+    const leadRel = Array.isArray(tkRow.lead) ? tkRow.lead[0] : tkRow.lead;
+    const leadSalesId = (leadRel as { sales_id?: string | null } | null)?.sales_id ?? null;
+    if (!canManageTicket(me, { opened_by: tkRow.opened_by as string }, leadSalesId)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          message:
+            "Hanya tim Sales/BDS, TechOps, Aquaculture, Order Owner, pembuat tiket, Admin, atau CEO yang boleh mengunggah lampiran tiket.",
+        },
+        { status: 403 },
+      );
+    }
+  }
+
   const check = validateDriveFile({ name: file.name, size: file.size, type: file.type });
   if (!check.ok) {
     return NextResponse.json({ ok: false, message: check.message }, { status: 400 });
@@ -148,6 +173,9 @@ export async function POST(request: NextRequest) {
       } else if (rawModule === "field_survey" && error?.message.includes("drive_uploads_module_check")) {
         migrationHint =
           "Fitur unggah foto survei lapangan memerlukan migrasi database 117. Jalankan migrasi 117 di Supabase terlebih dahulu.";
+      } else if (rawModule === "after_sales_ticket" && error?.message.includes("drive_uploads_module_check")) {
+        migrationHint =
+          "Fitur unggah lampiran tiket after sales memerlukan migrasi database 124. Jalankan migrasi 124 di Supabase terlebih dahulu.";
       }
       return NextResponse.json({ ok: false, message: migrationHint }, { status: 500 });
     }

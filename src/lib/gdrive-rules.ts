@@ -18,6 +18,7 @@ export const DRIVE_MODULES = [
   "template",
   "dm_content",
   "field_survey",
+  "after_sales_ticket",
 ] as const;
 
 export type DriveModule = (typeof DRIVE_MODULES)[number];
@@ -35,6 +36,7 @@ export const DRIVE_MODULE_FOLDER: Record<DriveModule, string> = {
   template: "Template",
   dm_content: "Digital Marketing",
   field_survey: "Survei Lapangan",
+  after_sales_ticket: "Tiket After Sales",
 };
 
 // Nama sub-folder kategori di bawah "Crustea Portal / Template / ..."
@@ -261,6 +263,10 @@ export function buildFolderSegments(input: {
       SALES_DOC_FOLDER[purposeKey] ??
       (purposeKey ? sanitizeSegment(purposeKey, "13-Feedback-Lainnya", 40) : "13-Feedback-Lainnya");
     return [root, year, leadFolder, stageFolder];
+  }
+  if (input.module === "after_sales_ticket") {
+    const ticketFolder = input.sublabel ? sanitizeSegment(input.sublabel, "Tiket", 70) : monthLabel;
+    return [root, year, ticketFolder];
   }
   if (input.module === "template") {
     const key = (input.sublabel ?? "").trim().toLowerCase();

@@ -1,6 +1,6 @@
 import type { AfterSalesTicket, TicketPriority } from "./after-sales";
 import { stageRank, type AquaProject } from "./aquaculture";
-import { dataPlanAlertOf } from "./asset-iot";
+import { dataPlanAlertOf, warrantyAlertOf } from "./asset-iot";
 import { REVIEW_TABS, type RequestRow } from "./requests";
 import { bookValue, type Asset, type StockRow } from "./sales";
 
@@ -12,6 +12,7 @@ export const ASSET_SORTS = {
   terbaru: "Terbaru diterima",
   diperbarui: "Terakhir diperbarui",
   kuota_asc: "Kuota SIM paling cepat habis",
+  garansi_asc: "Garansi paling cepat habis",
   nilai_desc: "Nilai buku tertinggi",
   nama_asc: "Nama / Kode A–Z",
 } as const;
@@ -47,6 +48,20 @@ export function sortAssets(items: readonly Asset[], sort: AssetSort, today: stri
     return copy.sort((a, b) => {
       const da = a.status !== "disposed" ? dataPlanAlertOf(a.data_plan_expires_on, today).daysLeft : null;
       const db = b.status !== "disposed" ? dataPlanAlertOf(b.data_plan_expires_on, today).daysLeft : null;
+      if (da !== null && db !== null) {
+        if (da !== db) return da - db;
+        return collator.compare(a.name, b.name);
+      }
+      if (da !== null) return -1;
+      if (db !== null) return 1;
+      return byNewest(a, b);
+    });
+  }
+
+  if (sort === "garansi_asc") {
+    return copy.sort((a, b) => {
+      const da = a.status !== "disposed" ? warrantyAlertOf(a.warranty_expires_on, today).daysLeft : null;
+      const db = b.status !== "disposed" ? warrantyAlertOf(b.warranty_expires_on, today).daysLeft : null;
       if (da !== null && db !== null) {
         if (da !== db) return da - db;
         return collator.compare(a.name, b.name);
@@ -248,7 +263,14 @@ export function sortTickets(items: readonly AfterSalesTicket[], sort: TicketSort
       const closedA = a.status === "closed" ? 1 : 0;
       const closedB = b.status === "closed" ? 1 : 0;
       if (closedA !== closedB) return closedA - closedB;
-      // Tiket terbuka: paling lama masuk duluan (SLA paling mepet). Tiket ditutup: terbaru ditutup/masuk duluan.
+      if (closedA === 0) {
+        const dueA = a.sla_due_on ?? "";
+        const dueB = b.sla_due_on ?? "";
+        if (dueA && dueB && dueA !== dueB) return dueA.localeCompare(dueB);
+        if (dueA && !dueB) return -1;
+        if (!dueA && dueB) return 1;
+      }
+      // Tiket terbuka tanpa SLA atau sama: paling lama masuk duluan. Tiket ditutup: terbaru masuk duluan.
       const diff = closedA === 0 ? a.opened_at.localeCompare(b.opened_at) : b.opened_at.localeCompare(a.opened_at);
       if (diff !== 0) return diff;
       return ticketPriorityRank(a.priority) - ticketPriorityRank(b.priority);

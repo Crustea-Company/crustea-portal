@@ -10,14 +10,19 @@ import {
   DATA_PLAN_PAYERS,
   dataPlanAlertOf,
   shouldSeeDataPlanAlert,
+  shouldSeeWarrantyAlert,
+  warrantyAlertOf,
   type DataPlanPayer,
 } from "@/lib/asset-iot";
 import {
   TICKET_PRIORITIES,
   ticketActionFor,
+  ticketSlaAlertOf,
   type TicketLevel,
   type TicketPriority,
+  type TicketSlaCategory,
   type TicketStatus,
+  type WarrantyDecision,
 } from "@/lib/after-sales";
 import {
   assetItems,
@@ -49,7 +54,7 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
 
   const q = queuesFor(me);
   const none = Promise.resolve({ data: [] as unknown[], error: null });
-  const [{ data: taskRows }, { data: requestRows }, ship, asset, fb, lead, proj, leaveRes, iotPlanRes, ticketRes] = await Promise.all([
+  const [{ data: taskRows }, { data: requestRows }, ship, asset, fb, lead, proj, leaveRes, iotPlanRes, warrantyRes, ticketRes] = await Promise.all([
     supabase
       .from("tasks")
       .select("id, code, dept_code, title, status, deadline, task_people!inner(employee_id, role)")
@@ -95,10 +100,20 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
       .not("data_plan_expires_on", "is", null)
       .order("data_plan_expires_on")
       .limit(50),
-    // Paket D (migrasi 111): tiket after sales terbuka.
+    // Migrasi 124: pengingat masa garansi perangkat H-14 / H-7 / habis.
+    shouldSeeWarrantyAlert(me)
+      ? supabase
+          .from("assets")
+          .select("id, code, name, location, warranty_expires_on, vendor_name")
+          .neq("status", "disposed")
+          .not("warranty_expires_on", "is", null)
+          .order("warranty_expires_on")
+          .limit(50)
+      : none,
+    // Paket D (migrasi 111 & 124): tiket after sales terbuka.
     supabase
       .from("after_sales_tickets")
-      .select("id, number, lead_id, priority, level, status, title, opened_at, lead:sales_leads(customer, sales_id)")
+      .select("id, number, lead_id, opened_by, customer_name, priority, level, status, title, opened_at, sla_due_on, sla_category, warranty_decision, service_paid_at, lead:sales_leads(customer, sales_id)")
       .neq("status", "closed")
       .order("opened_at")
       .limit(50),
@@ -181,17 +196,48 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
         ];
       });
 
+  const warrantyItems: AttentionItem[] = warrantyRes.error
+    ? []
+    : ((warrantyRes.data ?? []) as {
+        id: string;
+        code: string | null;
+        name: string;
+        location: string | null;
+        warranty_expires_on: string | null;
+        vendor_name: string | null;
+      }[]).flatMap((a) => {
+        const alert = warrantyAlertOf(a.warranty_expires_on, today);
+        if (!alert.needsAction) return [];
+        return [
+          {
+            key: `war-${a.id}`,
+            href: `/aset/${a.id}`,
+            title: `Masa garansi: ${a.name}`,
+            meta: [a.code, a.location, a.vendor_name ? `Vendor ${a.vendor_name}` : null].filter(Boolean).join(" · "),
+            badge: alert.label,
+            since: `${a.warranty_expires_on}T00:00:00Z`,
+            late: alert.level === "expired" || alert.level === "h7",
+          },
+        ];
+      });
+
   const ticketItems: AttentionItem[] = ticketRes.error
     ? []
     : ((ticketRes.data ?? []) as unknown as {
         id: string;
         number: string;
-        lead_id: string;
+        lead_id: string | null;
+        opened_by: string | null;
+        customer_name?: string | null;
         priority: TicketPriority;
         level: TicketLevel;
         status: TicketStatus;
         title: string;
         opened_at: string;
+        sla_due_on?: string | null;
+        sla_category?: TicketSlaCategory;
+        warranty_decision?: WarrantyDecision;
+        service_paid_at?: string | null;
         lead: { customer: string; sales_id: string } | { customer: string; sales_id: string }[] | null;
       }[]).flatMap((t) => {
         const ld = Array.isArray(t.lead) ? t.lead[0] : t.lead;
@@ -199,24 +245,36 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
           status: t.status,
           level: t.level,
           priority: t.priority,
-          lead_sales_id: ld?.sales_id ?? "",
+          lead_sales_id: ld?.sales_id ?? null,
+          opened_by: t.opened_by ?? null,
         });
         if (!action) return [];
+        const slaAlert = ticketSlaAlertOf(
+          {
+            status: t.status,
+            sla_due_on: t.sla_due_on ?? null,
+            sla_category: t.sla_category ?? "non_plts",
+            warranty_decision: t.warranty_decision ?? "pending",
+            service_paid_at: t.service_paid_at ?? null,
+          },
+          today,
+        );
         return [
           {
             key: `tk-${t.id}`,
-            href: `/penjualan/${t.lead_id}#after-sales`,
+            href: `/penjualan/tiket/${t.id}`,
             title: `${t.number} · ${t.title}`,
-            meta: [TICKET_PRIORITIES[t.priority].label, ld?.customer].filter(Boolean).join(" · "),
-            badge: action,
+            meta: [TICKET_PRIORITIES[t.priority].label, ld?.customer || t.customer_name].filter(Boolean).join(" · "),
+            badge: slaAlert.state === "overdue" ? `${action} · ${slaAlert.label}` : action,
             since: t.opened_at,
-            late: t.priority === "p1" || t.level === "l3",
+            late: t.priority === "p1" || t.level === "l3" || slaAlert.state === "overdue",
           },
         ];
       });
 
   const waiting = [
     ...ticketItems,
+    ...warrantyItems,
     ...iotPlanItems,
     ...requestItems,
     ...leaveItems,

@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, formatDateTime, formatNumber, todayJakarta } from "@/lib/format";
-import { canApproveAsCeo, canReviewRequests, isFaHead, isTechOps } from "@/lib/requests";
+import { canApproveAsCeo, isFaHead } from "@/lib/requests";
 import {
   ASSET_CATEGORIES,
   ASSET_STATUS_LABEL,
@@ -14,6 +14,8 @@ import {
   WON_RANK,
   bookValue,
   canManageAssets,
+  canPlaceAssets,
+  canRegisterAssets,
   daysSince,
   toAsset,
   uniqueProducts,
@@ -25,7 +27,16 @@ import {
   OWNERSHIP_TYPES,
   dataPlanAlertOf,
   hasAssetIotInfo,
+  hasAssetWarrantyInfo,
+  warrantyAlertOf,
+  type AssetComponentSwap,
 } from "@/lib/asset-iot";
+import {
+  TICKET_PRIORITIES,
+  TICKET_STATUSES,
+  type TicketPriority,
+  type TicketStatus,
+} from "@/lib/after-sales";
 import {
   CONDITION_LABEL,
   OPEN_SHIPMENT_STAGES,
@@ -36,7 +47,7 @@ import {
   type Condition,
   type ShipmentStage,
 } from "@/lib/shipments";
-import { AssetDocumentsEditor, AssetLogForm, AssetPanel, EditAsset } from "./AssetPanel";
+import { AssetComponentSwapSection, AssetDocumentsEditor, AssetLogForm, AssetPanel, EditAsset } from "./AssetPanel";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import type { ModuleAttachmentRow } from "@/lib/module-attachments";
 import { loadModuleAttachments } from "@/lib/module-attachments-server";
@@ -69,7 +80,18 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
   const today = todayJakarta();
   // Semua query bersamaan (audit S-19; dulu pilihan lead & lead penempatan dimuat berurutan setelah aset).
   // Pilihan lead hanya dipakai TechOps saat aset Terdaftar/Rusak; disaring setelah status aset diketahui.
-  const [assetRes, eventRes, leadOptionsRes, peopleRes, productsRes, shipmentRes, customer, assetAttachments] = await Promise.all([
+  const [
+    assetRes,
+    eventRes,
+    leadOptionsRes,
+    peopleRes,
+    productsRes,
+    shipmentRes,
+    customer,
+    assetAttachments,
+    swapsRes,
+    ticketsRes,
+  ] = await Promise.all([
     // lead = lokasi klien tempat aset ditempatkan (ikut dalam query aset, tanpa query terpisah).
     supabase.from("assets").select("*, lead:sales_leads(number, customer)").eq("id", id).maybeSingle(),
     supabase
@@ -77,8 +99,8 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
       .select("id, action, from_status, to_status, note, done_on, created_at, actor:employees!asset_events_actor_fkey(full_name)")
       .eq("asset_id", id)
       .order("created_at"),
-    // Penjualan yang sudah closing, untuk pilihan penempatan di lokasi klien.
-    isTechOps(me)
+    // Penjualan yang sudah closing, untuk pilihan penempatan di lokasi klien (TechOps / BDS / Admin).
+    canPlaceAssets(me)
       ? supabase
           .from("sales_leads")
           .select("id, number, customer")
@@ -87,7 +109,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
           .limit(100)
       : null,
     // Pilihan pemegang karyawan (hanya untuk yang boleh mengubah aset).
-    canManageAssets(me) || isTechOps(me)
+    canManageAssets(me)
       ? supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name")
       : null,
     // Daftar produk / model dari master /produk.
@@ -102,6 +124,18 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
       .order("id", { ascending: false }),
     loadCustomerOf(supabase, "assets", id),
     loadModuleAttachments(supabase, { module: "asset", recordIds: [id] }),
+    supabase
+      .from("asset_component_swaps")
+      .select("id, asset_id, swapped_on, component_name, old_serial, new_serial, vendor_name, ticket_id, note, created_at, ticket:after_sales_tickets(id, number)")
+      .eq("asset_id", id)
+      .order("swapped_on", { ascending: false })
+      .order("id", { ascending: false }),
+    supabase
+      .from("after_sales_tickets")
+      .select("id, number, title, priority, status, opened_at")
+      .eq("asset_id", id)
+      .order("opened_at", { ascending: false })
+      .limit(50),
   ]);
   const people = (peopleRes?.data ?? []) as { id: string; full_name: string }[];
   const products = uniqueProducts((productsRes.data ?? []) as { code: string; name: string }[]);
@@ -137,7 +171,26 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
   const manage = canManageAssets(me);
   const book = bookValue(asset, today);
   const planAlert = dataPlanAlertOf(asset.data_plan_expires_on, today);
+  const wAlert = warrantyAlertOf(asset.warranty_expires_on, today);
   const showIotCard = hasAssetIotInfo(asset) || asset.category === "ebii" || asset.category === "smart_energy";
+  const swapMigrationReady = !(swapsRes.error && swapsRes.error.code === "42P01");
+  const unwrap = <T,>(v: unknown): T | null => (Array.isArray(v) ? ((v[0] as T) ?? null) : ((v as T) ?? null));
+  const swaps: AssetComponentSwap[] = !swapsRes.error
+    ? ((swapsRes.data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
+        ...(r as unknown as AssetComponentSwap),
+        ticket: unwrap<{ id: string; number: string }>(r.ticket),
+      }))
+    : [];
+  const assetTickets = !ticketsRes.error
+    ? ((ticketsRes.data ?? []) as {
+        id: string;
+        number: string;
+        title: string;
+        priority: TicketPriority;
+        status: TicketStatus;
+        opened_at: string;
+      }[])
+    : [];
 
   const leads: { id: string; label: string }[] =
     leadOptionsRes && (asset.status === "registered" || asset.status === "damaged")
@@ -198,6 +251,22 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
         <div className="rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900">
           Usulan penghapusan · CEO: {asset.disposal_ceo_at ? `disetujui ${formatDate(asset.disposal_ceo_at.slice(0, 10))}` : "belum"} · Head
           F&A: {asset.disposal_fa_at ? `disetujui ${formatDate(asset.disposal_fa_at.slice(0, 10))}` : "belum"}
+        </div>
+      )}
+
+      {wAlert.needsAction && asset.status !== "disposed" && (
+        <div
+          className={`rounded-xl px-3.5 py-2.5 text-sm ${
+            wAlert.level === "expired"
+              ? "border border-red-200 bg-red-50 text-red-900"
+              : "border border-amber-300 bg-amber-50 text-amber-950"
+          }`}
+        >
+          <p className="font-semibold">🛡️ {wAlert.label}</p>
+          <p className="mt-0.5 text-xs">
+            Masa garansi perangkat berakhir {formatDate(asset.warranty_expires_on)}
+            {asset.vendor_name ? ` · Vendor pemasang: ${asset.vendor_name}` : ""}. Cek apakah perbaikan berikutnya masuk garansi atau penawaran servis berbayar.
+          </p>
         </div>
       )}
 
@@ -281,6 +350,40 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
         {asset.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{asset.notes}</p>}
       </section>
 
+      {/* Blok khusus Garansi, IMEI, Vendor Pemasang & Kolom Bebas (migrasi 124) */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-slate-900">🛡️ Garansi, IMEI, Vendor &amp; Detail Perangkat</h2>
+          {wAlert.level !== "none" && (
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${wAlert.badgeStyle}`}>
+              {wAlert.label}
+            </span>
+          )}
+        </div>
+        {hasAssetWarrantyInfo(asset) ? (
+          <>
+            <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Tanggal habis garansi">
+                {asset.warranty_expires_on ? formatDate(asset.warranty_expires_on) : "-"}
+              </Field>
+              <Field label="IMEI Inverter / Modem / Serial">
+                <span className="font-mono">{asset.imei || "-"}</span>
+              </Field>
+              <Field label="Vendor Pemasang / Subkon">{asset.vendor_name || "-"}</Field>
+              {(asset.custom_fields ?? []).map((cf, i) => (
+                <Field key={i} label={cf.label}>
+                  {cf.value || "-"}
+                </Field>
+              ))}
+            </dl>
+          </>
+        ) : (
+          <p className="mt-1.5 text-xs text-slate-500">
+            Belum ada data garansi, IMEI, vendor pemasang, atau kolom bebas perangkat. Klik <strong>Ubah data aset</strong> di bawah untuk melengkapinya.
+          </p>
+        )}
+      </section>
+
       {showIotCard && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -345,17 +448,25 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
         </div>
       </section>
 
-      {manage && asset.status !== "disposed" && (
+      {asset.status !== "disposed" && (
         <div className="flex flex-wrap items-center gap-2">
-          <EditAsset
-            asset={asset}
-            today={today}
-            employeeId={me.id}
-            initialAttachments={generalAttachments}
-            people={people}
-            products={products}
-          />
-          {isShippableAssetStatus(asset.status) && (
+          {manage && (
+            <EditAsset
+              asset={asset}
+              today={today}
+              employeeId={me.id}
+              initialAttachments={generalAttachments}
+              people={people}
+              products={products}
+            />
+          )}
+          <Link
+            href={`/penjualan/tiket?buat=1&aset=${asset.id}`}
+            className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-950 hover:bg-amber-100"
+          >
+            + Buka tiket keluhan
+          </Link>
+          {manage && isShippableAssetStatus(asset.status) && (
             <Link
               href={`/pengiriman/baru?aset=${asset.id}`}
               className="rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-800"
@@ -373,9 +484,66 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
           leads={leads}
           people={people}
           myApprovalDone={myApprovalDone}
-          roles={{ manage, finance: canReviewRequests(me), techops: isTechOps(me), approver }}
+          roles={{ manage, finance: canRegisterAssets(me), techops: canPlaceAssets(me), approver }}
         />
       )}
+
+      {/* Riwayat tukar komponen & nomor seri part */}
+      <AssetComponentSwapSection
+        assetId={asset.id}
+        today={today}
+        defaultVendor={asset.vendor_name ?? ""}
+        manage={manage && asset.status !== "disposed"}
+        swaps={swaps}
+        tickets={assetTickets.map((t) => ({ id: t.id, number: t.number, title: t.title }))}
+        migrationReady={swapMigrationReady}
+      />
+
+      {/* Tiket keluhan / after sales terkait aset ini */}
+      <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-slate-900">
+            🎫 Tiket Keluhan &amp; After Sales <span className="text-sm font-normal text-slate-500">({assetTickets.length})</span>
+          </h2>
+          {asset.status !== "disposed" && (
+            <Link
+              href={`/penjualan/tiket?buat=1&aset=${asset.id}`}
+              className="text-xs font-semibold text-brand-700 hover:underline"
+            >
+              + Buka tiket untuk aset ini
+            </Link>
+          )}
+        </div>
+        {assetTickets.length === 0 ? (
+          <p className="text-sm text-slate-500">Belum ada tiket keluhan untuk aset ini.</p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-slate-100 text-sm">
+            {assetTickets.map((t) => (
+              <li key={t.id}>
+                <Link
+                  href={`/penjualan/tiket/${t.id}`}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2 hover:bg-slate-50"
+                >
+                  <span className="min-w-0">
+                    <span className="font-mono text-xs font-bold text-slate-700">{t.number}</span>
+                    {" · "}
+                    <span className="font-medium text-slate-900">{t.title}</span>
+                    <span className="block text-xs text-slate-500">Dibuka {formatDate(t.opened_at.slice(0, 10))}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${TICKET_PRIORITIES[t.priority].badgeStyle}`}>
+                      {TICKET_PRIORITIES[t.priority].code}
+                    </span>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${TICKET_STATUSES[t.status].style}`}>
+                      {TICKET_STATUSES[t.status].label}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {assetShipments.length > 0 && (
         <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

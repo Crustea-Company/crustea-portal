@@ -9,6 +9,8 @@ import {
   isConnectionType,
   isDataPlanPayer,
   isOwnershipType,
+  normalizeCustomFields,
+  type AssetCustomField,
   type ConnectionType,
   type DataPlanPayer,
   type OwnershipType,
@@ -41,17 +43,23 @@ export type AssetInput = {
   data_plan_expires_on?: string;
   data_plan_payer?: DataPlanPayer | "";
   ownership_type?: OwnershipType | "";
+  // Migrasi 124: Garansi (+6 bln otomatis), IMEI, vendor pemasang (HSP), & kolom bebas perangkat.
+  imei?: string;
+  warranty_expires_on?: string;
+  vendor_name?: string;
+  custom_fields?: AssetCustomField[];
 };
 
 function revalidateAsset(id?: string) {
   revalidatePath("/aset");
+  revalidatePath("/");
   if (id) {
     revalidatePath(`/aset/${id}`);
     revalidatePath(`/aset/${id}/lampiran`);
   }
 }
 
-// Serah terima aset baru (TechOps) atau ubah data aset. Status hanya lewat changeAssetStatus.
+// Serah terima aset baru atau ubah data aset (TechOps / Finance / BDS / Admin). Status hanya lewat changeAssetStatus.
 export async function saveAsset(
   input: AssetInput,
   id: string | null,
@@ -89,6 +97,12 @@ export async function saveAsset(
     input.data_plan_expires_on !== undefined ||
     input.ownership_type !== undefined;
 
+  const hasWarrantyPayload =
+    input.imei !== undefined ||
+    input.warranty_expires_on !== undefined ||
+    input.vendor_name !== undefined ||
+    input.custom_fields !== undefined;
+
   const hasProductPayload = input.product_code !== undefined;
   const productCode = input.product_code?.trim() || null;
 
@@ -107,8 +121,20 @@ export async function saveAsset(
     iotRow.ownership_type = isOwnershipType(input.ownership_type) ? input.ownership_type : null;
   }
 
+  const warrantyRow: Record<string, unknown> = {};
+  if (hasWarrantyPayload) {
+    const wExp = input.warranty_expires_on?.trim() || null;
+    if (wExp && !/^\d{4}-\d{2}-\d{2}$/.test(wExp)) {
+      return { ok: false, message: "Tanggal habis garansi tidak valid." };
+    }
+    if (input.imei !== undefined) warrantyRow.imei = input.imei.trim() || null;
+    if (input.warranty_expires_on !== undefined) warrantyRow.warranty_expires_on = wExp;
+    if (input.vendor_name !== undefined) warrantyRow.vendor_name = input.vendor_name.trim() || null;
+    if (input.custom_fields !== undefined) warrantyRow.custom_fields = normalizeCustomFields(input.custom_fields);
+  }
+
   const productRow: Record<string, unknown> = hasProductPayload ? { product_code: productCode } : {};
-  const row = { ...baseRow, ...iotRow, ...productRow };
+  const row = { ...baseRow, ...iotRow, ...productRow, ...warrantyRow };
   const supabase = await createClient();
   const runWrite = async (payload: Record<string, unknown>) =>
     id
@@ -116,9 +142,25 @@ export async function saveAsset(
       : await supabase.from("assets").insert(payload).select("id, code");
 
   let { data, error } = await runWrite(row);
-  if (error && error.code === "42703" && (hasIotPayload || hasProductPayload)) {
-    const missingProduct = /product_code/i.test(error.message ?? "");
-    if (missingProduct) {
+  if (error && error.code === "42703" && (hasIotPayload || hasProductPayload || hasWarrantyPayload)) {
+    const missingWarranty = /(imei|warranty_expires_on|vendor_name|custom_fields)/i.test(error.message ?? "");
+    if (missingWarranty) {
+      const usedWarranty =
+        Boolean(warrantyRow.imei) ||
+        Boolean(warrantyRow.warranty_expires_on) ||
+        Boolean(warrantyRow.vendor_name) ||
+        (Array.isArray(warrantyRow.custom_fields) && warrantyRow.custom_fields.length > 0);
+      if (usedWarranty) {
+        return {
+          ok: false,
+          message: "Kolom Garansi/IMEI/Vendor/Kolom Bebas belum tersedia di database. Jalankan migrasi 124 di Supabase terlebih dahulu.",
+        };
+      }
+      const retry = await runWrite({ ...baseRow, ...iotRow, ...productRow });
+      data = retry.data;
+      error = retry.error;
+    }
+    if (error && error.code === "42703" && /product_code/i.test(error.message ?? "")) {
       if (productCode) {
         return {
           ok: false,
@@ -143,7 +185,7 @@ export async function saveAsset(
     }
   }
   if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
-  if (!data?.length) return { ok: false, message: "Hanya TechOps / Finance yang bisa mengubah data aset." };
+  if (!data?.length) return { ok: false, message: "Hanya TechOps, Finance, BDS, atau Admin yang bisa mengubah data aset." };
   const savedId = data[0].id as string;
   const savedCode = (data[0].code as string | null) ?? null;
 
@@ -176,7 +218,7 @@ export async function saveAssetAttachments(
   const me = await getCurrentEmployee();
   if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
   if (!canManageAssets(me)) {
-    return { ok: false, message: "Hanya TechOps / Finance / Admin yang boleh mengubah dokumen aset." };
+    return { ok: false, message: "Hanya TechOps, Finance, BDS, atau Admin yang boleh mengubah dokumen aset." };
   }
   const check = await precheckModuleAttachments(list, me.id);
   if (!check.ok) return check;
@@ -272,8 +314,78 @@ export async function addAssetLog(
   return { ok: true };
 }
 
+// Catat riwayat tukar komponen / nomor seri part pada aset (migrasi 124).
+export async function addAssetComponentSwap(input: {
+  assetId: string;
+  swappedOn: string;
+  componentName: string;
+  oldSerial?: string;
+  newSerial?: string;
+  vendorName?: string;
+  ticketId?: string;
+  note?: string;
+}): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  if (!canManageAssets(me)) {
+    return { ok: false, message: "Hanya TechOps, Finance, BDS, atau Admin yang boleh mencatat tukar komponen." };
+  }
+  const comp = input.componentName.trim();
+  if (!comp) return { ok: false, message: "Nama komponen wajib diisi." };
+  const date = input.swappedOn.trim() || todayJakarta();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayJakarta()) {
+    return { ok: false, message: "Tanggal tukar komponen tidak valid atau di masa depan." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("asset_component_swaps").insert({
+    asset_id: input.assetId,
+    swapped_on: date,
+    component_name: comp,
+    old_serial: input.oldSerial?.trim() || null,
+    new_serial: input.newSerial?.trim() || null,
+    vendor_name: input.vendorName?.trim() || null,
+    ticket_id: input.ticketId?.trim() || null,
+    note: input.note?.trim() || null,
+    created_by: me.id,
+  });
+
+  if (error) {
+    if (error.code === "42P01") {
+      return {
+        ok: false,
+        message: "Tabel riwayat tukar komponen belum tersedia. Jalankan migrasi 124 di Supabase terlebih dahulu.",
+      };
+    }
+    return { ok: false, message: `Gagal menyimpan riwayat komponen: ${error.message}` };
+  }
+
+  revalidateAsset(input.assetId);
+  if (input.ticketId) revalidatePath(`/penjualan/tiket/${input.ticketId}`);
+  return { ok: true };
+}
+
+export async function deleteAssetComponentSwap(assetId: string, swapId: number): Promise<SimpleResult> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+  if (!canManageAssets(me)) {
+    return { ok: false, message: "Hanya TechOps, Finance, BDS, atau Admin yang boleh menghapus riwayat komponen." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("asset_component_swaps")
+    .delete()
+    .eq("id", swapId)
+    .eq("asset_id", assetId);
+
+  if (error) return { ok: false, message: `Gagal menghapus: ${error.message}` };
+  revalidateAsset(assetId);
+  return { ok: true };
+}
+
 // ---------- Impor Excel: aset (ekspor-ubah-impor massal) ----------
-// Memakai saveAsset yang sama dengan form; hak ubah dijaga database (TechOps/Finance/admin). Status & hapus tidak bisa lewat file.
+// Memakai saveAsset yang sama dengan form; hak ubah dijaga database (TechOps/Finance/BDS/admin). Status & hapus tidak bisa lewat file.
 
 export async function fetchAssetsForSheet(ids: string[]): Promise<{ ok: true; assets: Asset[] } | { ok: false; message: string }> {
   const me = await getCurrentEmployee();

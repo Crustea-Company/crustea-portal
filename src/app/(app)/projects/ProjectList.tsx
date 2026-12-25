@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import Highlight from "@/components/Highlight";
 import PicGroupCard from "@/components/PicGroupCard";
+import SearchableMultiSelect from "@/components/SearchableMultiSelect";
 import SearchableSelect from "@/components/SearchableSelect";
 import { groupItemsByPic } from "@/lib/group-by-pic";
 import {
@@ -64,10 +65,10 @@ export default function ProjectList({
   initialQ,
   initialSort,
 }: Props) {
-  const [type, setType] = useState<ProjectType | "">(initialType);
+  const [types, setTypes] = useState<ProjectType[]>(initialType ? [initialType] : []);
   const [view, setView] = useState<ProjectView>(initialView);
-  const [stageFilter, setStageFilter] = useState<AquaStage | "">(initialStage);
-  const [picId, setPicId] = useState(initialPicId);
+  const [stageFilters, setStageFilters] = useState<AquaStage[]>(initialStage ? [initialStage] : []);
+  const [picIds, setPicIds] = useState<string[]>(initialPicId ? [initialPicId] : []);
   const [q, setQ] = useState(initialQ);
   const [sort, setSort] = useState<ProjectSort>(initialSort);
   const [groupMode, setGroupMode] = useState<"list" | "pic">("list");
@@ -110,7 +111,7 @@ export default function ProjectList({
 
   const availableStages = useMemo(() => stagesForView(view), [view]);
 
-  const ofType = useMemo(() => (type ? projects.filter((p) => p.type === type) : projects), [projects, type]);
+  const ofType = useMemo(() => (types.length > 0 ? projects.filter((p) => types.includes(p.type)) : projects), [projects, types]);
 
   const terms = useMemo(() => searchTerms(q), [q]);
 
@@ -118,8 +119,8 @@ export default function ProjectList({
     const filtered = ofType.filter(
       (p) =>
         inView(p, view) &&
-        (!stageFilter || p.stage === stageFilter) &&
-        (!picId || p.pic_id === picId) &&
+        (stageFilters.length === 0 || stageFilters.includes(p.stage)) &&
+        (picIds.length === 0 || (p.pic_id ? picIds.includes(p.pic_id) : false)) &&
         (!terms.length ||
           terms.every((t) =>
             normalizeText(
@@ -128,28 +129,27 @@ export default function ProjectList({
           )),
     );
     return sortProjects(filtered, sort);
-  }, [ofType, view, stageFilter, picId, terms, sort]);
+  }, [ofType, view, stageFilters, picIds, terms, sort]);
 
   const groups = useMemo(() => {
     const stages: AquaStage[] = view === "batal" ? ["cancelled"] : view === "semua" ? [...STAGE_ORDER, "cancelled"] : [...STAGE_ORDER];
     return stages.map((s) => ({ stage: s, rows: list.filter((p) => p.stage === s) })).filter((g) => g.rows.length > 0);
   }, [list, view]);
 
-  const activeFilterCount = (type ? 1 : 0) + (stageFilter ? 1 : 0) + (picId ? 1 : 0);
+  const activeFilterCount = (types.length > 0 ? 1 : 0) + (stageFilters.length > 0 ? 1 : 0) + (picIds.length > 0 ? 1 : 0);
   const hasChanges = activeFilterCount > 0 || Boolean(q.trim()) || sort !== "tahap";
 
   function handleChangeView(next: ProjectView) {
     setView(next);
-    if (stageFilter && !stagesForView(next).includes(stageFilter)) {
-      setStageFilter("");
-    }
+    const allowed = stagesForView(next);
+    setStageFilters((prev) => prev.filter((s) => allowed.includes(s)));
   }
 
   function resetFilters() {
     setQ("");
-    setType("");
-    setStageFilter("");
-    setPicId("");
+    setTypes([]);
+    setStageFilters([]);
+    setPicIds([]);
     setSort("tahap");
   }
 
@@ -165,9 +165,11 @@ export default function ProjectList({
           <button
             key={s.type}
             type="button"
-            onClick={() => setType((prev) => (prev === s.type ? "" : s.type))}
+            onClick={() =>
+              setTypes((prev) => (prev.includes(s.type) ? prev.filter((x) => x !== s.type) : [...prev, s.type]))
+            }
             className={`card-hover flex flex-col gap-0.5 rounded-2xl border bg-white p-3 text-left shadow-sm hover:border-brand-300 ${
-              type === s.type ? "border-brand-600 ring-2 ring-brand-600/20" : "border-slate-200"
+              types.includes(s.type) ? "border-brand-600 ring-2 ring-brand-600/20" : "border-slate-200"
             }`}
           >
             <p className="font-semibold text-slate-900">{TYPE_LABEL[s.type]}</p>
@@ -282,56 +284,53 @@ export default function ProjectList({
 
         {filterOpen && (
           <div className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-3">
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Jenis proyek</span>
-              <SearchableSelect
+              <SearchableMultiSelect
                 ariaLabel="Jenis proyek"
                 searchable={false}
-                value={type}
-                onChange={(v) => setType(v as ProjectType | "")}
-                options={[
-                  { value: "", label: "Semua jenis" },
-                  ...PROJECT_TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t] })),
-                ]}
+                values={types}
+                onChange={(vals) => setTypes(vals as ProjectType[])}
+                placeholder="Semua jenis"
+                selectedLabel={(n) => `${n} jenis`}
+                options={PROJECT_TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t] }))}
                 className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:border-brand-400"
               />
-            </label>
+            </div>
 
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>Tahap</span>
-              <SearchableSelect
+              <SearchableMultiSelect
                 ariaLabel="Tahap proyek"
                 searchable={false}
-                value={stageFilter}
-                onChange={(v) => setStageFilter(v as AquaStage | "")}
-                options={[
-                  { value: "", label: "Semua tahap" },
-                  ...availableStages.map((s) => ({ value: s, label: STAGE_LABEL[s] })),
-                ]}
+                values={stageFilters}
+                onChange={(vals) => setStageFilters(vals as AquaStage[])}
+                placeholder="Semua tahap"
+                selectedLabel={(n) => `${n} tahap`}
+                options={availableStages.map((s) => ({ value: s, label: STAGE_LABEL[s] }))}
                 className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:border-brand-400"
               />
-            </label>
+            </div>
 
-            <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
+            <div className="flex flex-col gap-1 text-[11px] font-semibold text-slate-600">
               <span>PIC</span>
-              <SearchableSelect
+              <SearchableMultiSelect
                 ariaLabel="PIC proyek"
                 searchPlaceholder="Cari nama PIC…"
-                value={picId}
-                onChange={setPicId}
-                options={[
-                  { value: "", label: "Semua PIC" },
-                  ...pics.map(([id, name]) => ({ value: id, label: name })),
-                ]}
+                values={picIds}
+                onChange={setPicIds}
+                placeholder="Semua PIC"
+                selectedLabel={(n) => `${n} PIC`}
+                options={pics.map(([id, name]) => ({ value: id, label: name }))}
                 className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 hover:border-brand-400"
               />
-            </label>
+            </div>
           </div>
         )}
 
         <p className="text-xs text-slate-500">
           Menampilkan <strong className="tabular-nums text-slate-700">{formatNumber(list.length)}</strong> proyek
-          {type ? ` (${TYPE_LABEL[type]})` : ""}.
+          {types.length > 0 ? ` (${types.map((t) => TYPE_LABEL[t]).join(", ")})` : ""}.
         </p>
       </section>
 
