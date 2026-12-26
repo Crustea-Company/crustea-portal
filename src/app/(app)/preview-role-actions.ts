@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getRealCurrentEmployee } from "@/lib/auth";
 import { PREVIEW_ROLE_COOKIE, parsePreviewRole } from "@/lib/role-preview";
+import { COOKIE_SECURE } from "@/lib/session";
 
 export type PreviewRoleResult = {
   ok: boolean;
@@ -35,7 +36,7 @@ export async function setPreviewRole(roleKey: string | null): Promise<PreviewRol
   cookieStore.set(PREVIEW_ROLE_COOKIE, preset.key, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: COOKIE_SECURE,
     path: "/",
     maxAge: 60 * 60 * 12, // 12 jam
   });

@@ -93,10 +93,15 @@ export async function checkSession(cookie: string | undefined, claims: JwtClaims
   return { ok: true, refreshed: now - s.seen > TOUCH_EVERY_MS ? { ...s, seen: now } : null };
 }
 
+// Di produksi HTTPS cookie selalu secure: true. Hanya nonaktif jika alamat situs jelas http:// (server Mode Demo lokal).
+export const COOKIE_SECURE =
+  process.env.NODE_ENV === "production" &&
+  !(process.env.NEXT_PUBLIC_SITE_URL ?? "").startsWith("http://");
+
 export const SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
   sameSite: "lax" as const,
   path: "/",
-  secure: process.env.NODE_ENV === "production",
+  secure: COOKIE_SECURE,
   maxAge: MAX_SESSION_MS / 1000,
 };

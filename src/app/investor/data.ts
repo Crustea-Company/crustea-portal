@@ -4,11 +4,12 @@ import { clientIp } from "@/lib/client-ip";
 import { normalizeLedger, type LedgerData } from "@/lib/project-ledger";
 import type { AquaStage, ProjectType } from "@/lib/aquaculture";
 import type { PlanCommodity } from "@/lib/investor-performance";
+import { COOKIE_SECURE } from "@/lib/session";
 
 export const INVESTOR_COOKIE = "crustea_investor";
 export const INVESTOR_COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
+  secure: COOKIE_SECURE,
   sameSite: "lax" as const,
   path: "/investor",
   maxAge: 60 * 60 * 24 * 30, // 30 hari (kode tetap dicek ke database setiap halaman dibuka)

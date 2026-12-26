@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Mode standalone agar image Docker produksi hanya membawa dependensi runtime minimal (bukan devDependencies).
   output: "standalone",
+  // Folder build opsional khusus Mode Demo lokal (NEXT_DIST_DIR=.next-demo) agar tidak bentrok dengan npm run dev.
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   // Hanya untuk uji coba di laptop: izinkan HP di Wi-Fi yang sama membuka server
   // pengembangan lewat alamat IP laptop. Ganti kalau IP laptop berubah.
   allowedDevOrigins: ["192.168.1.185", "192.168.68.155"],
