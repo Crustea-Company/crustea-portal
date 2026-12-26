@@ -1,6 +1,5 @@
 "use client";
 
-import { createClient } from "@/lib/supabase/client";
 import { BUCKET, MAX_FILE_BYTES } from "@/lib/requests";
 
 // Kode acak. crypto.randomUUID hanya ada di https/localhost; saat dibuka dari HP
@@ -48,6 +47,9 @@ export async function uploadRequestFile(
   }
   const safe = ready.name.replace(/[^\w.\-]+/g, "_").slice(-80) || "file";
   const path = `${employeeId}/${randomId()}/${safe}`;
+  // Muat library Supabase client hanya saat jalur unggah lama ini benar-benar dipanggil,
+  // agar halaman aplikasi tidak perlu mengunduh ~257 KB @supabase/supabase-js di awal.
+  const { createClient } = await import("@/lib/supabase/client");
   const supabase = createClient();
   const { error } = await supabase.storage.from(BUCKET).upload(path, ready, { contentType: ready.type || undefined });
   if (error) return { ok: false, message: `Gagal mengunggah ${file.name}: ${error.message}` };

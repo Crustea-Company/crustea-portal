@@ -27,12 +27,13 @@ type Params = Promise<{ id: string }>;
 
 // Ubah pengajuan milik sendiri yang berstatus Draf / Perlu perbaikan, lalu kirim ulang.
 export default async function UbahPengajuanPage({ params }: { params: Params }) {
-  const me = (await getCurrentEmployee())!;
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const supabase = await createClient();
-  const [reqRes, fileRes, chargeRes, bankRes] = await Promise.all([
+  // Ronde 1: jalankan cek karyawan bersamaan dengan data pengajuan, lampiran, dan daftar proyek.
+  const [meRes, reqRes, fileRes, chargeRes] = await Promise.all([
+    getCurrentEmployee(),
     // "*" agar project_id/budget_line_id (migrasi 079) ikut terbaca bila sudah ada, tanpa error bila belum.
     supabase.from("requests").select("*").eq("id", id).maybeSingle(),
     supabase
@@ -42,13 +43,8 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
       .eq("purpose", "proof")
       .order("created_at"),
     loadChargeProjects(supabase),
-    supabase
-      .from("employee_bank_accounts")
-      .select("bank_name, account_number, account_holder")
-      .eq("employee_id", me.id)
-      .maybeSingle(),
   ]);
-  const profileBank = (!bankRes.error ? bankRes.data : null) as BankAccountLite | null;
+  const me = meRes!;
   const req = reqRes.data;
   if (!req) notFound();
   if (req.requester_id !== me.id || !["draft", "needs_revision"].includes(req.status) || !["reimburse", "payment", "travel", "procurement", "commission"].includes(req.kind)) {
@@ -74,9 +70,24 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
   const projects = CHARGE_KINDS.includes(req.kind as RequestKind) ? chargeOptions(chargeRes.projects, charge.project_id) : [];
   // Reimburse ongkir kiriman (audit I-3, migrasi 082): tautannya tetap, tanpa pilihan proyek.
   const shipmentId = (req as { shipment_id?: string | null }).shipment_id ?? null;
-  const shipmentRes = shipmentId
-    ? await supabase.from("shipments").select("number, purpose, total_cost, payer_name").eq("id", shipmentId).maybeSingle()
-    : null;
+
+  // Ronde 2: semua kebutuhan lanjutan per jenis pengajuan dijalankan paralel sekaligus.
+  const [bankRes, shipmentRes, travelProps, commissionBase, claimableLeads] = await Promise.all([
+    req.kind === "reimburse"
+      ? supabase
+          .from("employee_bank_accounts")
+          .select("bank_name, account_number, account_holder")
+          .eq("employee_id", me.id)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    shipmentId
+      ? supabase.from("shipments").select("number, purpose, total_cost, payer_name").eq("id", shipmentId).maybeSingle()
+      : Promise.resolve(null),
+    req.kind === "travel" ? loadTravelFormProps(supabase, me.id, todayJakarta()) : Promise.resolve(null),
+    req.kind === "commission" ? loadCommissionFormProps(supabase, me.id) : Promise.resolve(null),
+    req.kind === "commission" ? loadClaimableLeads(supabase, me.id, req.id as string) : Promise.resolve(null),
+  ]);
+  const profileBank = (!bankRes.error ? bankRes.data : null) as BankAccountLite | null;
   const sh = (shipmentRes?.data ?? null) as
     | { number: string | null; purpose: string; total_cost: number | null; payer_name: string | null }
     | null;
@@ -84,13 +95,9 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
     ? { id: null, number: sh.number, purpose: sh.purpose, total_cost: sh.total_cost ?? 0, payer_name: sh.payer_name }
     : undefined;
 
-  const travelProps = req.kind === "travel" ? await loadTravelFormProps(supabase, me.id, todayJakarta()) : null;
   const travel = req.data as TravelData;
   const procurement = req.data as ProcurementData;
-  const commissionProps =
-    req.kind === "commission"
-      ? { ...(await loadCommissionFormProps(supabase, me.id)), leads: await loadClaimableLeads(supabase, me.id, req.id as string) }
-      : null;
+  const commissionProps = commissionBase ? { ...commissionBase, leads: claimableLeads ?? [] } : null;
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6">

@@ -95,15 +95,25 @@ export type FlashRows = {
   employees: EmpLite[];
 };
 
-export async function fetchFlashRows(supabase: SupabaseClient, today: string): Promise<FlashRows> {
+export type FlashPrefetch = {
+  requests?: Promise<{ data: RequestRow[] | null; error: { message: string } | null }>;
+  tasks?: Promise<{ data: TaskRow[] | null; error: { message: string } | null }>;
+};
+
+export async function fetchFlashRows(
+  supabase: SupabaseClient,
+  today: string,
+  prefetched?: FlashPrefetch,
+): Promise<FlashRows> {
   const end = addDays(today, SOON_WINDOW_DAYS);
   const [tasksRes, msRes, projRes, membersRes, reqRes, shipRes, empRes] = await Promise.all([
-    supabase
-      .from("tasks")
-      .select("id, dept_code, title, deadline, task_people(employee_id, role)")
-      .neq("status", "done")
-      .not("deadline", "is", null)
-      .lte("deadline", end),
+    prefetched?.tasks ??
+      supabase
+        .from("tasks")
+        .select("id, dept_code, title, deadline, task_people(employee_id, role)")
+        .neq("status", "done")
+        .not("deadline", "is", null)
+        .lte("deadline", end),
     supabase
       .from("project_milestones")
       .select("id, project_id, title, due_date, pic_id")
@@ -115,10 +125,11 @@ export async function fetchFlashRows(supabase: SupabaseClient, today: string): P
       .select("id, name, stage, end_date, pic_id")
       .not("stage", "in", "(completed,cancelled)"),
     supabase.from("project_members").select("project_id, employee_id, is_lead"),
-    supabase
-      .from("requests")
-      .select(REQUEST_COLUMNS)
-      .not("status", "in", "(draft,completed,rejected)"),
+    prefetched?.requests ??
+      supabase
+        .from("requests")
+        .select(REQUEST_COLUMNS)
+        .not("status", "in", "(draft,completed,rejected)"),
     supabase
       .from("shipments")
       .select("id, number, stage, ship_date, requested_by")
@@ -169,8 +180,13 @@ export async function fetchFlashRows(supabase: SupabaseClient, today: string): P
       };
     });
 
+  const rawTasks = (tasksRes.data ?? []) as unknown as TaskRow[];
+  const tasks = prefetched?.tasks
+    ? rawTasks.filter((t) => t.deadline !== null && t.deadline <= end)
+    : rawTasks;
+
   return {
-    tasks: (tasksRes.data ?? []) as unknown as TaskRow[],
+    tasks,
     milestones,
     programs,
     requests: (reqRes.data ?? []) as unknown as RequestRow[],
@@ -186,9 +202,14 @@ export async function fetchFlashRows(supabase: SupabaseClient, today: string): P
  */
 export async function loadFlash(
   supabase: SupabaseClient,
-  { me, today, scope }: { me: Employee; today: string; scope: FlashScope },
+  {
+    me,
+    today,
+    scope,
+    prefetched,
+  }: { me: Employee; today: string; scope: FlashScope; prefetched?: FlashPrefetch },
 ): Promise<FlashItem[]> {
-  return buildFlash(await fetchFlashRows(supabase, today), { me, today, scope });
+  return buildFlash(await fetchFlashRows(supabase, today, prefetched), { me, today, scope });
 }
 
 /** Saring data mentah menjadi daftar Reminder untuk satu orang dan cakupannya (murni, tanpa database). */

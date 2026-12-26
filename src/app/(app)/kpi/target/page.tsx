@@ -28,21 +28,20 @@ function loadFailed(message: string) {
 
 export default async function TargetPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
-  const me = (await getCurrentEmployee())!;
-  const canManage = me.app_role === "admin" || me.app_role === "ceo";
-  const canRecord = canManage || me.dept_code === "FA";
   const supabase = await createClient();
 
   const today = todayJakarta();
   const nowQ = { year: Number(today.slice(0, 4)), quarter: Math.floor((Number(today.slice(5, 7)) - 1) / 3) + 1 };
-  // Tanpa ?q= hampir selalu kuartal berjalan: datanya dimuat bersamaan dengan daftar target (audit S-23).
+  // Tanpa ?q= hampir selalu kuartal berjalan: cek karyawan & data kuartal dimuat bersamaan (hemat ~200 ms latensi Sydney).
   const guess = sp.q ? null : nowQ;
+  let meRes;
   let targetRes;
   let guessRows: QuarterRows | null = null;
   let productRes;
   let projectRes;
   try {
-    [targetRes, guessRows, productRes, projectRes] = await Promise.all([
+    [meRes, targetRes, guessRows, productRes, projectRes] = await Promise.all([
+      getCurrentEmployee(),
       supabase
         .from("quarter_targets")
         .select("id, year, quarter, total, notes")
@@ -59,6 +58,9 @@ export default async function TargetPage({ searchParams }: { searchParams: Searc
   } catch (e) {
     return loadFailed((e as Error).message);
   }
+  const me = meRes!;
+  const canManage = me.app_role === "admin" || me.app_role === "ceo";
+  const canRecord = canManage || me.dept_code === "FA";
   if (targetRes.error) return loadFailed(targetRes.error.message);
   const targets = (targetRes.data ?? []) as QuarterTarget[];
   const products: StrategyProductOption[] = [

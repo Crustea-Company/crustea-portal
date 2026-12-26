@@ -103,9 +103,9 @@ function Num({ label, value, strong }: { label: string; value: string; strong?: 
 export default async function ProjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [projectRes, eventRes, incomeRes, labelRes, capitalRes, customer, projectAttachments, mentionPeople] = await Promise.all([
+  const [meRes, projectRes, eventRes, incomeRes, labelRes, capitalRes, customer, projectAttachments, mentionPeople] = await Promise.all([
+    getCurrentEmployee(),
     supabase.from("aqua_projects").select(PROJECT_COLUMNS).eq("id", id).maybeSingle(),
     supabase
       .from("aqua_project_events")
@@ -125,6 +125,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     loadModuleAttachments(supabase, { module: "project_report", recordIds: [id] }),
     loadActiveMentionPeople(supabase),
   ]);
+  const me = meRes!;
   const p = projectRes.data as unknown as AquaProject | null;
   if (!p) notFound();
   // Ruang Kerja / Program langsung diarahkan ke tampilan Workspace terpadu dengan sidebar.

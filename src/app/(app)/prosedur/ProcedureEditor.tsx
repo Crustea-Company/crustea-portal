@@ -1,11 +1,14 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import ProcedureReader from "@/components/ProcedureReader";
 import SearchableSelect from "@/components/SearchableSelect";
 import { VISUAL_BLOCK_TEMPLATES } from "@/lib/procedure-visuals";
 import { saveProcedure, type ProcedureInput } from "./actions";
+
+// Muat pratinjau Markdown (~146 KB) hanya saat admin benar-benar mengklik tab "Pratinjau".
+const ProcedureReader = dynamic(() => import("@/components/ProcedureReader"), { ssr: false });
 
 const fieldBase =
   "w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";

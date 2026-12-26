@@ -6,12 +6,18 @@ import type { ReferralOwner } from "@/lib/commission";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-// Pilihan produk (satu per kode, nama versi terbaru), kode referral, karyawan aktif (PIC sales; BDS di atas), dan proyek aktif.
-export async function loadLeadFormProps(supabase: Supabase): Promise<{
+export type LeadFormProps = {
   products: { code: string; name: string }[];
   referrals: ReferralOwner[];
   people: { id: string; full_name: string }[];
   projects: { id: string; number: string; name: string; type: string }[];
+};
+
+// Pilihan produk (satu per kode, nama versi terbaru), kode referral, karyawan aktif (PIC sales; BDS di atas), dan proyek aktif.
+// Juga mengembalikan daftar karyawan aktif apa adanya agar pemanggil (mis. /penjualan) tidak perlu query employees dua kali.
+export async function loadLeadFormPropsWithEmployees(supabase: Supabase): Promise<{
+  formProps: LeadFormProps;
+  employees: { id: string; full_name: string }[];
 }> {
   const [prodRes, empRes, projRes] = await Promise.all([
     supabase.from("products").select("code, name, valid_from").order("valid_from"),
@@ -28,14 +34,21 @@ export async function loadLeadFormProps(supabase: Supabase): Promise<{
   ].sort((a, b) => a.name.localeCompare(b.name));
   const emps = (empRes.data ?? []) as { id: string; full_name: string; dept_code: string | null; referral_code: string | null }[];
   return {
-    products,
-    referrals: emps.filter((e) => e.referral_code).map((e) => ({ code: e.referral_code as string, name: e.full_name })),
-    people: [...emps.filter((e) => e.dept_code === "BDS"), ...emps.filter((e) => e.dept_code !== "BDS")].map((e) => ({
-      id: e.id,
-      full_name: e.dept_code === "BDS" ? e.full_name : `${e.full_name} (${e.dept_code ?? "-"})`,
-    })),
-    projects: ((projRes.data ?? []) as { id: string; number: string; name: string; type: string }[]),
+    formProps: {
+      products,
+      referrals: emps.filter((e) => e.referral_code).map((e) => ({ code: e.referral_code as string, name: e.full_name })),
+      people: [...emps.filter((e) => e.dept_code === "BDS"), ...emps.filter((e) => e.dept_code !== "BDS")].map((e) => ({
+        id: e.id,
+        full_name: e.dept_code === "BDS" ? e.full_name : `${e.full_name} (${e.dept_code ?? "-"})`,
+      })),
+      projects: ((projRes.data ?? []) as { id: string; number: string; name: string; type: string }[]),
+    },
+    employees: emps.map((e) => ({ id: e.id, full_name: e.full_name })),
   };
+}
+
+export async function loadLeadFormProps(supabase: Supabase): Promise<LeadFormProps> {
+  return (await loadLeadFormPropsWithEmployees(supabase)).formProps;
 }
 
 export async function loadLeadClaims(supabase: Supabase, ids: string[]): Promise<LeadClaim[]> {

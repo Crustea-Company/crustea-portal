@@ -28,7 +28,8 @@ import PerformanceSection from "@/components/project-dashboard/Performance";
 import { BudgetSection, ProfitSection, StockSection, SummaryCards } from "@/components/project-dashboard/Views";
 import DashboardProjectList, { type DashboardListProject } from "./DashboardProjectList";
 import { AccessPanel, BudgetEditor, InteractiveBudgetSection, JournalEditor, ProjectPicker, StockEditor, type AccessCode } from "./Editors";
-import { groupAttachmentsByRecord, loadModuleAttachments } from "@/lib/module-attachments-server";
+import type { ModuleAttachmentRow } from "@/lib/module-attachments";
+import { MODULE_ATTACHMENT_COLUMNS, groupAttachmentsByRecord } from "@/lib/module-attachments-server";
 
 export const metadata: Metadata = { title: "Dashboard realisasi - Crustea Portal" };
 
@@ -53,19 +54,19 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 
 export default async function ProjectDashboardPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
-  const me = await getCurrentEmployee();
-  if (!me) return null;
   const supabase = await createClient();
   const projectId = first(sp.proyek);
   const tab: Tab = (Object.keys(TABS) as Tab[]).includes(first(sp.bagian) as Tab) ? (first(sp.bagian) as Tab) : "ringkasan";
 
   if (!projectId) {
-    // Daftar proyek: yang sudah punya anggaran/jurnal di atas.
-    const [projects, budgetIds, txIds] = await Promise.all([
+    // Daftar proyek: jalankan cek karyawan bersamaan dengan data proyek, anggaran, dan transaksi.
+    const [me, projects, budgetIds, txIds] = await Promise.all([
+      getCurrentEmployee(),
       supabase.from("aqua_projects").select("id, number, name, type, category, stage, pic_id, plan_id, investors").order("created_at", { ascending: false }),
       fetchAll<{ project_id: string }>(() => supabase.from("project_budget_lines").select("project_id")),
       fetchAll<{ project_id: string; amount: number; kind: string }>(() => supabase.from("project_transactions").select("project_id, amount, kind")),
     ]);
+    if (!me) return null;
     const list = ((projects.data ?? []) as ProjectRow[]).filter((p) => p.stage !== "cancelled");
     const withData = new Set([...budgetIds.data.map((r) => r.project_id), ...txIds.data.map((r) => r.project_id)]);
     const cost = new Map<string, number>();
@@ -99,7 +100,9 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
     );
   }
 
-  const [projectRes, listRes, budgetRes, txRes, itemsRes, movesRes, codesRes, productRes] = await Promise.all([
+  const needsStockMoves = tab === "ringkasan" || tab === "stok";
+  const [me, projectRes, listRes, budgetRes, txRes, itemsRes, movesRes, codesRes, productRes, journalAttRes] = await Promise.all([
+    getCurrentEmployee(),
     supabase
       .from("aqua_projects")
       .select("id, number, name, type, category, stage, pic_id, plan_id, investors, plan:requests!aqua_projects_plan_id_fkey(params:data->params, commodity:data->commodity, capex:data->capex, workcap:data->workcap, opex:data->opex, revenue:data->revenue)")
@@ -109,15 +112,32 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
     supabase.from("project_budget_lines").select(BUDGET_COLUMNS).eq("project_id", projectId).order("sort").order("created_at"),
     fetchAll(() => supabase.from("project_transactions").select(TX_COLUMNS).eq("project_id", projectId).order("tx_date").order("created_at")),
     supabase.from("project_stock_items").select(STOCK_ITEM_COLUMNS).eq("project_id", projectId).order("sort").order("name"),
-    fetchAll(() => supabase.from("project_stock_moves").select(STOCK_MOVE_COLUMNS).eq("project_id", projectId).order("move_date").order("id")),
-    supabase
-      .from("project_access_codes")
-      .select("id, label, code_hint, expires_on, revoked_at, created_at, last_used_at, use_count")
-      .eq("project_id", projectId)
-      .order("created_at", { ascending: false }),
-    // Pilihan kode Master produk untuk barang stok Produk jadi (migrasi 090); versi terbaru per kode.
-    supabase.from("products").select("code, name, valid_from").order("valid_from"),
+    // Mutasi stok (fetchAll) hanya dibutuhkan di tab Ringkasan & Stok, tidak di tab Jurnal/Anggaran/Akses.
+    needsStockMoves
+      ? fetchAll(() => supabase.from("project_stock_moves").select(STOCK_MOVE_COLUMNS).eq("project_id", projectId).order("move_date").order("id"))
+      : Promise.resolve({ data: [], error: null }),
+    tab === "akses"
+      ? supabase
+          .from("project_access_codes")
+          .select("id, label, code_hint, expires_on, revoked_at, created_at, last_used_at, use_count")
+          .eq("project_id", projectId)
+          .order("created_at", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
+    // Pilihan kode Master produk hanya dibutuhkan di tab Stok (migrasi 090).
+    tab === "stok"
+      ? supabase.from("products").select("code, name, valid_from").order("valid_from")
+      : Promise.resolve({ data: [], error: null }),
+    // Lampiran bukti jurnal hanya dimuat saat tab Jurnal aktif (paralel di ronde 1; 100% terpisah dari /investor).
+    tab === "jurnal"
+      ? supabase
+          .from("module_attachments")
+          .select(MODULE_ATTACHMENT_COLUMNS)
+          .eq("module", "project_journal")
+          .eq("purpose", "proof")
+          .order("created_at")
+      : Promise.resolve({ data: [], error: null }),
   ]);
+  if (!me) return null;
   const project = projectRes.data as
     | (ProjectRow & {
         plan: ({ params: Record<string, number> | null; commodity: PlanCommodity } & Pick<RabData, "capex" | "workcap" | "opex" | "revenue">) | null;
@@ -156,14 +176,11 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
   const aquaculture = project.type === "aquagrowth" || project.type === "mini_ras";
   const fileBase = `${project.number}-${project.name}`.replace(/[^\w-]+/g, "-");
   // Lampiran bukti jurnal hanya dimuat saat membuka tab Jurnal (100% terpisah dari halaman /investor).
+  const txIdSet = new Set(data.transactions.map((t) => t.id));
   const attachmentsByTx =
-    tab === "jurnal" && data.transactions.length > 0
+    tab === "jurnal" && !journalAttRes.error && data.transactions.length > 0
       ? groupAttachmentsByRecord(
-          await loadModuleAttachments(supabase, {
-            module: "project_journal",
-            recordIds: data.transactions.map((t) => t.id),
-            purpose: "proof",
-          }),
+          ((journalAttRes.data ?? []) as unknown as ModuleAttachmentRow[]).filter((a) => txIdSet.has(a.record_id)),
         )
       : {};
 

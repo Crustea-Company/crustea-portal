@@ -27,10 +27,13 @@ export default async function PengirimanPage({ searchParams }: { searchParams: S
   const tab: ShipmentTab = one(sp.tab) in SHIPMENT_TABS ? (one(sp.tab) as ShipmentTab) : "open";
   const q = one(sp.q);
   const sort: ShipmentSort = one(sp.urut) in SHIPMENT_SORTS ? (one(sp.urut) as ShipmentSort) : "terbaru";
-  const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const today = todayJakarta();
-  const res = await fetchAll(() => supabase.from("shipments").select(SHIPMENT_COLUMNS).order("number", { ascending: false }));
+  const [meRes, res] = await Promise.all([
+    getCurrentEmployee(),
+    fetchAll(() => supabase.from("shipments").select(SHIPMENT_COLUMNS).order("number", { ascending: false })),
+  ]);
+  const me = meRes!;
 
   if (res.error) {
     return (

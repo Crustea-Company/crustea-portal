@@ -6,7 +6,15 @@ import { loadNotifications, markAllNotificationsRead, markNotificationRead } fro
 import { describeNotification as describe, notificationPath, type NotificationItem } from "@/lib/notification-view";
 import PushToggle from "./PushToggle";
 
-const REFRESH_MS = 60_000;
+// Interval polling saat tab aktif (2 menit). Saat tab tersembunyi/HP dikunci, polling berhenti
+// sepenuhnya dan langsung menyegarkan begitu tab kembali dibuka.
+const REFRESH_MS = 120_000;
+// Sinkronisasi pengingat jatuh tempo (RPC tulis) cukup maks. tiap 5 menit, bukan tiap polling.
+const SYNC_INTERVAL_MS = 5 * 60_000;
+// Hindari permintaan ganda saat user baru saja menyegarkan (< 5 detik).
+const MIN_MANUAL_GAP_MS = 5_000;
+// Jeda minimal sebelum menyegarkan otomatis ketika tab kembali dibuka.
+const VISIBILITY_REFRESH_GAP_MS = 30_000;
 
 const LABEL_STYLE: Record<NotificationItem["kind"], string> = {
   reminder: "bg-violet-100 text-violet-800",
@@ -32,17 +40,51 @@ export default function NotificationBell({ pushKey }: { pushKey: string | null }
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unread, setUnread] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
+  const lastFetchRef = useRef<number>(0);
+  const lastSyncRef = useRef<number>(0);
+  const inFlightRef = useRef<boolean>(false);
 
-  const refresh = useCallback(async () => {
-    const res = await loadNotifications();
-    setItems(res.items);
-    setUnread(res.unread);
+  const refresh = useCallback(async (opts?: { force?: boolean }) => {
+    if (inFlightRef.current) return;
+    const now = Date.now();
+    if (!opts?.force && now - lastFetchRef.current < MIN_MANUAL_GAP_MS) return;
+
+    const shouldSync = lastSyncRef.current === 0 || now - lastSyncRef.current >= SYNC_INTERVAL_MS;
+    inFlightRef.current = true;
+    try {
+      const res = await loadNotifications({ sync: shouldSync });
+      lastFetchRef.current = Date.now();
+      if (shouldSync) lastSyncRef.current = lastFetchRef.current;
+      setItems(res.items);
+      setUnread(res.unread);
+    } finally {
+      inFlightRef.current = false;
+    }
   }, []);
 
   useEffect(() => {
-    refresh();
-    const timer = setInterval(refresh, REFRESH_MS);
-    return () => clearInterval(timer);
+    void refresh({ force: true });
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void refresh({ force: true });
+      }
+    }, REFRESH_MS);
+
+    const onVisibility = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastFetchRef.current >= VISIBILITY_REFRESH_GAP_MS
+      ) {
+        void refresh({ force: true });
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [refresh]);
 
   // Tutup panel saat mengklik di luar atau menekan tombol Escape.
@@ -83,7 +125,7 @@ export default function NotificationBell({ pushKey }: { pushKey: string | null }
           return;
         }
       }
-      refresh();
+      void refresh({ force: true });
       return;
     }
 
@@ -126,7 +168,7 @@ export default function NotificationBell({ pushKey }: { pushKey: string | null }
         type="button"
         onClick={() => {
           setOpen((o) => !o);
-          if (!open) refresh();
+          if (!open) void refresh();
         }}
         aria-label={`Notifikasi${unread ? `, ${unread} belum dibaca` : ""}`}
         className="relative rounded-lg border border-slate-300 p-1.5 text-slate-700 hover:bg-slate-100"

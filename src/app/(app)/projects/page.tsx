@@ -11,7 +11,8 @@ import {
 import { getCurrentEmployee } from "@/lib/auth";
 import { todayJakarta } from "@/lib/format";
 import type { KpiChoice } from "@/lib/kpi-choices";
-import { groupAttachmentsByRecord, loadModuleAttachments } from "@/lib/module-attachments-server";
+import type { ModuleAttachmentRow } from "@/lib/module-attachments";
+import { MODULE_ATTACHMENT_COLUMNS, groupAttachmentsByRecord } from "@/lib/module-attachments-server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 import type { TaskWorkLog } from "@/lib/task-logs";
@@ -68,6 +69,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
     recurrencesRes,
     holidaysRes,
     kpisRes,
+    attachmentsRes,
   ] = await Promise.all([
     getCurrentEmployee(),
     fetchAll(() =>
@@ -133,6 +135,15 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
       .order("created_at", { ascending: false }),
     supabase.from("holidays").select("date").gte("date", today),
     supabase.from("kpi_items").select("id, dept_code, objective_code, objective, item").order("dept_code").order("objective_code"),
+    // Lampiran tugas dimuat paralel di ronde pertama agar tidak antre ronde ke-2 (+200 ms) setelah daftar tugas selesai.
+    fetchAll<ModuleAttachmentRow>(() =>
+      supabase
+        .from("module_attachments")
+        .select(MODULE_ATTACHMENT_COLUMNS)
+        .eq("module", "project_report")
+        .order("created_at")
+        .order("id"),
+    ),
   ]);
 
   const loadError = projectRes.error ?? tasksRes.error ?? deptsRes.error ?? empsRes.error;
@@ -209,16 +220,14 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Sea
   }
 
   // Saring catatan, log kerja, dan lampiran tugas + sub-tugas
-  const taskIds = tasksRes.data.map((t) => t.id);
-  const taskIdSet = new Set(taskIds);
+  const taskIdSet = new Set(tasksRes.data.map((t) => t.id));
   const projectNotes = notesRes.error ? [] : notesRes.data.filter((n) => taskIdSet.has(n.task_id));
   const projectWorkLogs = workLogsRes.error
     ? []
     : workLogsRes.data.filter((l) => l.task_id != null && taskIdSet.has(l.task_id));
-  const taskAttachmentRows = await loadModuleAttachments(supabase, {
-    module: "project_report",
-    recordIds: taskIds,
-  });
+  const taskAttachmentRows = attachmentsRes.error
+    ? []
+    : attachmentsRes.data.filter((a) => taskIdSet.has(a.record_id));
   const initialAttachmentsByTask = groupAttachmentsByRecord(taskAttachmentRows);
 
   return (

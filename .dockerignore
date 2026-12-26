@@ -5,9 +5,21 @@ node_modules
 .next
 .git
 .claude
+.agents
 seed
 impor-gaji
 docs
 scripts
+video-tutorial
+WhatsApp chat update
+Tugas terlambat
+gemini export
+Microsoft
+persuratan
+procedures-dump.json
+ekspor-prosedur.mjs
+CLAUDE.md
 Jalankan Crustea Portal.bat
+Jalankan Mode Demo.bat
+*.tsbuildinfo
 npm-debug.log*

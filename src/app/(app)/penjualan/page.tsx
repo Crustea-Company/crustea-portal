@@ -6,7 +6,7 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { formatNumber, todayJakarta } from "@/lib/format";
 import { canReviewRequests, isTechOps } from "@/lib/requests";
 import { LEAD_COLUMNS, LEAD_COLUMNS_FULL, isSalesManager, toLead } from "@/lib/sales";
-import { loadLeadFormProps, loadLeadPaymentsMap } from "@/lib/sales-data";
+import { loadLeadFormPropsWithEmployees, loadLeadPaymentsMap } from "@/lib/sales-data";
 import { canUploadSalesDoc } from "@/lib/sales-docs";
 import {
   canRecordSalesPayment,
@@ -37,23 +37,24 @@ export default async function PenjualanPage({ searchParams }: { searchParams: Se
   const today = todayJakarta();
   const month = /^\d{4}-\d{2}$/.test(str("bulan")) ? str("bulan") : today.slice(0, 7);
 
-  const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [leadsRes, { data: productRows }, { data: employees }, paymentsByLead, formProps] = await Promise.all([
+  // Jalankan getCurrentEmployee bersamaan dengan seluruh query utama, dan pakai ulang
+  // products + employees dari loadLeadFormPropsWithEmployees (tanpa query ganda).
+  const [meRes, leadsRes, paymentsByLead, { formProps, employees }] = await Promise.all([
+    getCurrentEmployee(),
     fetchAll(() => supabase.from("sales_leads").select(LEAD_COLUMNS_FULL).order("created_at", { ascending: false })),
-    supabase.from("products").select("code, name, valid_from").order("valid_from"),
-    supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name"),
     loadLeadPaymentsMap(supabase),
-    loadLeadFormProps(supabase),
+    loadLeadFormPropsWithEmployees(supabase),
   ]);
+  const me = meRes!;
   let rows = leadsRes.data as unknown as Record<string, unknown>[];
   if (leadsRes.error && leadsRes.error.message.includes("order_channel")) {
     const legacy = await fetchAll(() => supabase.from("sales_leads").select(LEAD_COLUMNS).order("created_at", { ascending: false }));
     rows = legacy.data as unknown as Record<string, unknown>[];
   }
   const all = rows.map(toLead);
-  // Nama produk per kode (versi terbaru).
-  const productNames = Object.fromEntries(((productRows ?? []) as { code: string; name: string }[]).map((p) => [p.code, p.name]));
+  // Nama produk per kode (versi terbaru, sudah dideduplikasi di loadLeadFormPropsWithEmployees).
+  const productNames = Object.fromEntries(formProps.products.map((p) => [p.code, p.name]));
 
   // Laporan sales bulan terpilih (termasuk uang masuk DP & Pelunasan yang sinkron dengan KPI).
   const inMonth = (d: string | null) => !!d && d.startsWith(month);

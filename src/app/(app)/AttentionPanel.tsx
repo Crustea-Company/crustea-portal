@@ -4,7 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { weekRange } from "@/lib/ats";
 import type { TaskStatus } from "@/lib/tasks";
 import AttentionTabs from "./AttentionTabs";
-import { KIND_LABEL, REQUEST_COLUMNS, isOverdue, requestActionFor, statusLabel, type RequestRow } from "@/lib/requests";
+import { KIND_LABEL, isOverdue, requestActionFor, statusLabel, type RequestRow } from "@/lib/requests";
+import { getCachedDueTasks, getCachedOpenRequests, homeDueTaskBound } from "@/lib/home-queries";
 import { LEAVE_TYPE_LABEL, leaveActionFor, type LeaveType } from "@/lib/leave";
 import {
   DATA_PLAN_PAYERS,
@@ -54,17 +55,10 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
 
   const q = queuesFor(me);
   const none = Promise.resolve({ data: [] as unknown[], error: null });
-  const [{ data: taskRows }, { data: requestRows }, ship, asset, fb, lead, proj, leaveRes, iotPlanRes, warrantyRes, ticketRes] = await Promise.all([
-    supabase
-      .from("tasks")
-      .select("id, code, dept_code, title, status, deadline, task_people!inner(employee_id, role)")
-      .eq("task_people.employee_id", me.id)
-      .eq("task_people.role", "pic")
-      .neq("status", "done")
-      .not("deadline", "is", null)
-      .lte("deadline", week.end)
-      .order("deadline"),
-    supabase.from("requests").select(REQUEST_COLUMNS).not("status", "in", "(draft,completed,rejected)").order("status_since"),
+  const [{ data: dueTaskRows }, { data: requestRows }, ship, asset, fb, lead, proj, leaveRes, iotPlanRes, warrantyRes, ticketRes] = await Promise.all([
+    // Berbagi query tasks & requests dengan ReminderBrief dalam 1 request halaman (React cache).
+    getCachedDueTasks(homeDueTaskBound(today)),
+    getCachedOpenRequests(),
     q.shipments
       ? supabase.from("shipments").select("id, number, purpose, stage_since, receiver_name, paid_by").eq("stage", "requested").order("stage_since").limit(50)
       : none,
@@ -120,7 +114,21 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
   ]);
   // Galat tidak boleh tampil sebagai "tidak ada yang menunggu" (audit Kelompok S).
   const queueFailed = [ship, asset, fb, lead, proj].some((r) => r.error);
-  const tasks = (taskRows ?? []) as unknown as MyTask[];
+  const tasks: MyTask[] = (dueTaskRows ?? [])
+    .filter(
+      (t) =>
+        t.deadline !== null &&
+        t.deadline <= week.end &&
+        t.task_people.some((p) => p.employee_id === me.id && p.role === "pic"),
+    )
+    .map((t) => ({
+      id: t.id,
+      code: t.code,
+      dept_code: t.dept_code,
+      title: t.title,
+      status: t.status,
+      deadline: t.deadline as string,
+    }));
   const late = tasks.filter((t) => t.deadline < today);
   const requests = (requestRows ?? []) as unknown as RequestRow[];
   const requestItems: AttentionItem[] = requests.flatMap((r) => {

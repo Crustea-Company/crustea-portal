@@ -66,12 +66,12 @@ function Row({ href, title, sub, badge }: { href: string; title: string; sub?: s
 
 export default async function PelangganDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const manage = canManageCustomers(me);
   const today = todayJakarta();
 
-  const [custRes, namesRes, leadRes, projectRes, shipRes, assetRes, othersRes, directTicketsRes] = await Promise.all([
+  // Ronde 1: jalankan cek karyawan bersamaan dengan seluruh riwayat utama pelanggan.
+  const [meRes, custRes, namesRes, leadRes, projectRes, shipRes, assetRes, directTicketsRes] = await Promise.all([
+    getCurrentEmployee(),
     supabase.from("customers").select("id, name, note, created_at").eq("id", id).maybeSingle(),
     supabase.from("customer_names").select("name_key").eq("customer_id", id),
     supabase.from("sales_leads").select("id, number, customer, stage, lead_date, contact, location").eq("customer_id", id).order("lead_date", { ascending: false }),
@@ -82,7 +82,6 @@ export default async function PelangganDetailPage({ params }: { params: Promise<
       .eq("customer_id", id)
       .order("created_at", { ascending: false }),
     supabase.from("assets").select("id, code, name, status, location, holder").eq("customer_id", id).order("code"),
-    manage ? supabase.from("customers").select("id, name").neq("id", id).order("name").limit(2000) : null,
     // Tarik tiket yang tertaut langsung ke customer_id (migrasi 124).
     supabase
       .from("after_sales_tickets")
@@ -91,6 +90,8 @@ export default async function PelangganDetailPage({ params }: { params: Promise<
       .order("opened_at", { ascending: false })
       .limit(100),
   ]);
+  const me = meRes!;
+  const manage = canManageCustomers(me);
 
   const customer = custRes.data as { id: string; name: string; note: string | null; created_at: string } | null;
   if (!customer) notFound();
@@ -99,10 +100,10 @@ export default async function PelangganDetailPage({ params }: { params: Promise<
   const shipments = (shipRes.data ?? []) as Shipment[];
   const assets = (assetRes.data ?? []) as Asset[];
 
-  // Tarik juga tiket yang terkait lewat lead_id atau asset_id milik pelanggan ini (menjamin tiket lama/migrasi 111 tetap muncul).
+  // Ronde 2: tarik tiket terkait lewat lead_id/asset_id dan daftar pelanggan lain untuk tombol gabung (khusus pengelola).
   const leadIds = leads.map((l) => l.id);
   const assetIds = assets.map((a) => a.id);
-  const [byLeadRes, byAssetRes] = await Promise.all([
+  const [byLeadRes, byAssetRes, othersRes] = await Promise.all([
     leadIds.length > 0
       ? supabase
           .from("after_sales_tickets")
@@ -119,6 +120,7 @@ export default async function PelangganDetailPage({ params }: { params: Promise<
           .order("opened_at", { ascending: false })
           .limit(100)
       : Promise.resolve({ data: [] as unknown[], error: null }),
+    manage ? supabase.from("customers").select("id, name").neq("id", id).order("name").limit(2000) : null,
   ]);
 
   const ticketMap = new Map<string, AfterSalesTicket>();

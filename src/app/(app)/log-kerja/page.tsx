@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import GuideBox from "@/components/GuideBox";
 import { getCurrentEmployee, type Employee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { fetchAll } from "@/lib/supabase/fetch-all";
 import { formatDate, todayJakarta } from "@/lib/format";
 import {
   formatHours,
@@ -24,7 +23,8 @@ import { exportableEmployees } from "@/lib/access";
 import EmployeePicker from "./EmployeePicker";
 import { loadLogChoices, EMPTY_CHOICES } from "@/lib/work-log-choices";
 import { loadActivityShortcuts } from "@/lib/work-timer-server";
-import { groupAttachmentsByRecord, loadModuleAttachments } from "@/lib/module-attachments-server";
+import type { ModuleAttachmentRow } from "@/lib/module-attachments";
+import { MODULE_ATTACHMENT_COLUMNS, groupAttachmentsByRecord } from "@/lib/module-attachments-server";
 
 export const metadata: Metadata = { title: "Log Kerja - Crustea Portal" };
 
@@ -64,8 +64,17 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
   const choicesPromise = viewingOther ? Promise.resolve(EMPTY_CHOICES) : loadLogChoices(supabase, me.id, me.dept_code).catch(() => EMPTY_CHOICES);
   const shortcutsPromise = viewingOther ? Promise.resolve([]) : loadActivityShortcuts(supabase, me.id).catch(() => []);
 
+  // Batas 6 bulan terakhir untuk mendeteksi periode terbuka yang sudah punya log (periode lama
+  // yang sudah ditutup otomatis tersedia dari `period_snapshots` & `periods` tanpa menyedot ribuan baris).
+  const recentMonthStart = (() => {
+    const d = new Date(`${currentPeriod}T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() - 6);
+    return d.toISOString().slice(0, 10);
+  })();
+
   // Selalu batasi ke satu karyawan: admin, CEO, dan head juga boleh membaca log orang lain.
-  const [periodRes, weekRes, listRes, monthsRes, lockedRes, snapshotRes, salaryRes, slipsRes] = await Promise.all([
+  // Lampiran log kerja ikut dimuat paralel di ronde yang sama agar tidak antre ronde ekstra (~200 ms).
+  const [periodRes, weekRes, listRes, monthsRes, lockedRes, snapshotRes, salaryRes, slipsRes, attRes] = await Promise.all([
     supabase.from("work_logs").select("minutes").eq("employee_id", viewed.id).eq("period_month", currentPeriod),
     supabase
       .from("work_logs")
@@ -80,10 +89,12 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
       .eq("period_month", selectedPeriod)
       .order("log_date", { ascending: false })
       .order("created_at", { ascending: false }),
-    // Satu baris per log: mudah lewat 1.000 baris, jadi ambil semua halaman (audit S-6).
-    fetchAll(() =>
-      supabase.from("work_logs").select("period_month").eq("employee_id", viewed.id).order("period_month").order("id"),
-    ),
+    supabase
+      .from("work_logs")
+      .select("period_month")
+      .eq("employee_id", viewed.id)
+      .gte("period_month", recentMonthStart)
+      .limit(1000),
     supabase.from("periods").select("period_month").not("locked_at", "is", null),
     supabase
       .from("period_snapshots")
@@ -102,6 +113,12 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
           .select("*") // termasuk verify_code bila migrasi 040 sudah dijalankan
           .eq("employee_id", me.id)
           .order("period_month", { ascending: false }),
+    supabase
+      .from("module_attachments")
+      .select(MODULE_ATTACHMENT_COLUMNS)
+      .eq("module", "work_log")
+      .eq("purpose", "proof")
+      .order("created_at"),
   ]);
 
   const error =
@@ -122,23 +139,26 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
     exportPeriods.push(d.toISOString().slice(0, 10));
   }
   const logs = (listRes.data ?? []) as unknown as WorkLog[];
-  const [exportEmployees, choices, shortcuts, rawLogAttachments] = await Promise.all([
+  const [exportEmployees, choices, shortcuts] = await Promise.all([
     exportEmployeesPromise,
     choicesPromise,
     shortcutsPromise,
-    logs.length > 0
-      ? loadModuleAttachments(supabase, {
-          module: "work_log",
-          recordIds: logs.map((l) => l.id),
-          purpose: "proof",
-        })
-      : Promise.resolve([]),
   ]);
+  const logIdSet = new Set(logs.map((l) => l.id));
+  const rawLogAttachments = !attRes.error
+    ? ((attRes.data ?? []) as unknown as ModuleAttachmentRow[]).filter((a) => logIdSet.has(a.record_id))
+    : [];
   const attachmentsByLog = groupAttachmentsByRecord(rawLogAttachments);
 
   const lockedPeriods = new Set((lockedRes.data ?? []).map((p) => p.period_month as string));
   const periodOptions = [
-    ...new Set([currentPeriod, selectedPeriod, ...(monthsRes.data ?? []).map((r) => r.period_month as string)]),
+    ...new Set([
+      currentPeriod,
+      selectedPeriod,
+      ...(monthsRes.data ?? []).map((r) => r.period_month as string),
+      ...(snapshotRes.data ?? []).map((s) => s.period_month as string),
+      ...(viewed.ats_required ? [] : [...lockedPeriods]),
+    ]),
   ].sort((a, b) => b.localeCompare(a));
 
   return (

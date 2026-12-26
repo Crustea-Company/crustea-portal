@@ -15,15 +15,18 @@ export default async function AppLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [realEmployee, employee, activePreview] = await Promise.all([
+  const supabase = await createClient();
+  // Jalankan pengecekan karyawan dan muat timer aktif secara paralel (hemat ~200 ms latensi Sydney
+  // di seluruh halaman internal; RLS work_log_timers sudah membatasi ke karyawan yang login).
+  const [realEmployee, employee, activePreview, rawTimer] = await Promise.all([
     getRealCurrentEmployee(),
     getCurrentEmployee(),
     getActivePreviewRole(),
+    loadActiveWorkTimer(supabase),
   ]);
   if (!realEmployee || !employee) redirect("/akses-ditolak");
 
-  const supabase = await createClient();
-  const activeTimer = await loadActiveWorkTimer(supabase, employee.id);
+  const activeTimer = rawTimer && rawTimer.employee_id === employee.id ? rawTimer : null;
   const today = todayJakarta();
 
   return (

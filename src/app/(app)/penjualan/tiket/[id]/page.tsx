@@ -17,11 +17,12 @@ export const metadata: Metadata = { title: "Detail Tiket After Sales - Crustea P
 
 export default async function TicketDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const today = todayJakarta();
 
-  const [ticketRes, eventsRes, peopleRes, attachments] = await Promise.all([
+  // Jalankan cek karyawan, detail tiket, riwayat, lampiran, dan tukar komponen dalam satu ronde Promise.all.
+  const [meRes, ticketRes, eventsRes, peopleRes, attachments, swapsRes] = await Promise.all([
+    getCurrentEmployee(),
     supabase
       .from("after_sales_tickets")
       .select(
@@ -36,7 +37,16 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
       .order("created_at"),
     supabase.from("employees").select("id, full_name").eq("is_active", true).order("full_name"),
     loadModuleAttachments(supabase, { module: "after_sales_ticket", recordIds: [id] }),
+    // Muat riwayat tukar komponen KHUSUS milik tiket ini saja agar PDF Berita Acara (BA)
+    // tidak ikut mencetak penggantian komponen dari tiket-tiket lama pada aset yang sama.
+    supabase
+      .from("asset_component_swaps")
+      .select("id, asset_id, swapped_on, component_name, old_serial, new_serial, vendor_name, ticket_id, note, created_at")
+      .eq("ticket_id", id)
+      .order("swapped_on", { ascending: false })
+      .limit(30),
   ]);
+  const me = meRes!;
 
   let rawTicket = ticketRes.data as Record<string, unknown> | null;
   let migration124Ready = true;
@@ -65,20 +75,8 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   }));
   const people = (peopleRes.data ?? []) as { id: string; full_name: string }[];
 
-  // Muat riwayat tukar komponen KHUSUS milik tiket ini saja agar PDF Berita Acara (BA)
-  // tidak ikut mencetak penggantian komponen dari tiket-tiket lama pada aset yang sama.
-  let swaps: AssetComponentSwap[] = [];
-  if (migration124Ready) {
-    const swapsRes = await supabase
-      .from("asset_component_swaps")
-      .select("id, asset_id, swapped_on, component_name, old_serial, new_serial, vendor_name, ticket_id, note, created_at")
-      .eq("ticket_id", ticket.id)
-      .order("swapped_on", { ascending: false })
-      .limit(30);
-    if (!swapsRes.error) {
-      swaps = (swapsRes.data ?? []) as AssetComponentSwap[];
-    }
-  }
+  const swaps: AssetComponentSwap[] =
+    migration124Ready && !swapsRes.error ? ((swapsRes.data ?? []) as AssetComponentSwap[]) : [];
 
   const canManage = canManageTicket(me, ticket, ticket.lead?.sales_id ?? null);
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://internal.crustea.id").replace(/\/$/, "");

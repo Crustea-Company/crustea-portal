@@ -3,7 +3,8 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { todayJakarta } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import type { LeaveEventRow, LeaveRequestRow } from "@/lib/leave";
-import { groupAttachmentsByRecord, loadModuleAttachments } from "@/lib/module-attachments-server";
+import type { ModuleAttachmentRow } from "@/lib/module-attachments";
+import { MODULE_ATTACHMENT_COLUMNS, groupAttachmentsByRecord } from "@/lib/module-attachments-server";
 import LeaveWorkspace, { type LeaveEmployeeLite, type LeaveQuotaRow } from "./LeaveWorkspace";
 
 export const metadata: Metadata = { title: "Cuti & Izin - Crustea Portal" };
@@ -11,14 +12,15 @@ export const metadata: Metadata = { title: "Cuti & Izin - Crustea Portal" };
 type SearchParams = Promise<{ tab?: string; id?: string }>;
 
 export default async function CutiLemburPage({ searchParams }: { searchParams: SearchParams }) {
-  const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const today = todayJakarta();
   const currentYear = Number(today.slice(0, 4));
   const sp = await searchParams;
 
-  // Muat semua data paralel dalam satu Promise.all (latensi Sydney ~0,2s per request).
-  const [reqRes, evRes, quotaRes, empRes, holRes] = await Promise.all([
+  // Muat seluruh data (termasuk cek karyawan & lampiran cuti) paralel dalam satu Promise.all
+  // agar memangkas 2 ronde antrean (~400 ms latensi Sydney).
+  const [meRes, reqRes, evRes, quotaRes, empRes, holRes, attRes] = await Promise.all([
+    getCurrentEmployee(),
     supabase
       .from("leave_requests")
       .select(
@@ -45,7 +47,14 @@ export default async function CutiLemburPage({ searchParams }: { searchParams: S
       .select("date")
       .gte("date", `${currentYear}-01-01`)
       .lte("date", `${currentYear + 1}-12-31`),
+    supabase
+      .from("module_attachments")
+      .select(MODULE_ATTACHMENT_COLUMNS)
+      .eq("module", "leave")
+      .eq("purpose", "proof")
+      .order("created_at"),
   ]);
+  const me = meRes!;
 
   const migrationMissing = Boolean(
     reqRes.error &&
@@ -62,13 +71,10 @@ export default async function CutiLemburPage({ searchParams }: { searchParams: S
     }
   }
 
+  const requestIdSet = new Set(requests.map((r) => r.id));
   const rawAtts =
-    !migrationMissing && requests.length > 0
-      ? await loadModuleAttachments(supabase, {
-          module: "leave",
-          recordIds: requests.map((r) => r.id),
-          purpose: "proof",
-        })
+    !migrationMissing && !attRes.error
+      ? ((attRes.data ?? []) as unknown as ModuleAttachmentRow[]).filter((a) => requestIdSet.has(a.record_id))
       : [];
   const attachmentsByLeave = groupAttachmentsByRecord(rawAtts);
 

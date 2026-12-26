@@ -5,7 +5,7 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { STATUS_LABEL, type TaskStatus } from "@/lib/tasks";
-import ProcedureReader from "@/components/ProcedureReader";
+import ServerProcedureReader from "@/components/ServerProcedureReader";
 import { stripGuideImages } from "@/lib/procedure-images";
 import { availableGuideImages } from "@/lib/procedure-images-server";
 import {
@@ -38,31 +38,20 @@ type ProcDetail = {
 
 export default async function ProsedurDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const me = (await getCurrentEmployee())!;
-  const canManage = canManageProcedures(me);
   const supabase = await createClient();
 
-  // Muat prosedur, daftar gambar, dan status baca secara paralel (hemat latensi database Sydney).
-  const [procRes, images, myReadRes, allReadsRes, activeEmpRes] = await Promise.all([
+  // Ronde 1: jalankan cek karyawan bersamaan dengan isi prosedur dan daftar gambar ilustrasi.
+  const [meRes, procRes, images] = await Promise.all([
+    getCurrentEmployee(),
     supabase
       .from("procedures")
       .select("id, sop_code, title, dept_code, body, summary, is_pinned, is_mandatory, revision, updated_at, updated_by")
       .eq("id", id)
       .maybeSingle(),
     availableGuideImages(),
-    supabase
-      .from("procedure_reads")
-      .select("revision, read_at")
-      .eq("procedure_id", id)
-      .eq("employee_id", me.id)
-      .maybeSingle(),
-    canManage
-      ? supabase.from("procedure_reads").select("employee_id, revision").eq("procedure_id", id)
-      : Promise.resolve({ data: null, error: null }),
-    canManage
-      ? supabase.from("employees").select("id", { count: "exact", head: true }).eq("is_active", true)
-      : Promise.resolve({ count: null, error: null }),
   ]);
+  const me = meRes!;
+  const canManage = canManageProcedures(me);
 
   let p: ProcDetail | null = null;
   let migrationReady = true;
@@ -105,8 +94,20 @@ export default async function ProsedurDetail({ params }: { params: Promise<{ id:
 
   const sopCode = p.sop_code?.trim() || null;
 
-  // Muat nama editor dan tugas terkait secara paralel.
-  const [editorRes, taskRes] = await Promise.all([
+  // Ronde 2: muat status baca, statistik pembaca, nama editor, dan tugas terkait bersamaan.
+  const [myReadRes, allReadsRes, activeEmpRes, editorRes, taskRes] = await Promise.all([
+    supabase
+      .from("procedure_reads")
+      .select("revision, read_at")
+      .eq("procedure_id", id)
+      .eq("employee_id", me.id)
+      .maybeSingle(),
+    canManage
+      ? supabase.from("procedure_reads").select("employee_id, revision").eq("procedure_id", id)
+      : Promise.resolve({ data: null, error: null }),
+    canManage
+      ? supabase.from("employees").select("id", { count: "exact", head: true }).eq("is_active", true)
+      : Promise.resolve({ count: null, error: null }),
     p.updated_by
       ? supabase.from("employees").select("full_name").eq("id", p.updated_by).maybeSingle()
       : Promise.resolve({ data: null }),
@@ -262,7 +263,7 @@ export default async function ProsedurDetail({ params }: { params: Promise<{ id:
         <div className="flex min-w-0 flex-col gap-5">
           <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs sm:p-8">
             {cleanBody.trim() ? (
-              <ProcedureReader body={cleanBody} canManage={canManage} />
+              <ServerProcedureReader body={cleanBody} canManage={canManage} />
             ) : (
               <p className="text-sm text-slate-500">Isi prosedur ini belum ditulis.</p>
             )}

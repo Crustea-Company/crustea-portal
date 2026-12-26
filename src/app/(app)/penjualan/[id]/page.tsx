@@ -65,16 +65,16 @@ function describe(e: LeadEvent): string {
 
 export default async function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [leadRes, eventRes, productRes, payments, shipmentRes, customer, mentionPeople, ticketsRes, leadAssetsRes, leadDocs, formProps] = await Promise.all([
+  // Jalankan cek karyawan, klaim komisi, dan seluruh data lead secara paralel (hemat 2 ronde latensi Sydney + hapus query ganda products).
+  const [meRes, leadRes, eventRes, payments, shipmentRes, customer, mentionPeople, ticketsRes, leadAssetsRes, leadDocs, formProps, claims] = await Promise.all([
+    getCurrentEmployee(),
     supabase.from("sales_leads").select(LEAD_COLUMNS_FULL).eq("id", id).maybeSingle(),
     supabase
       .from("sales_lead_events")
       .select("id, action, from_stage, to_stage, note, created_at, actor:employees!sales_lead_events_actor_fkey(full_name)")
       .eq("lead_id", id)
       .order("created_at"),
-    supabase.from("products").select("code, name, valid_from").order("valid_from"),
     loadLeadPayments(supabase, id),
     // Pengiriman alat untuk lead ini (migrasi 036; kosong bila belum dijalankan).
     supabase.from("shipments").select("id, number, stage, ship_date, received_on").eq("lead_id", id).order("number"),
@@ -90,7 +90,9 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     supabase.from("assets").select("id, code, name").eq("lead_id", id).neq("status", "disposed").order("name"),
     loadModuleAttachments(supabase, { module: "sales_lead", recordIds: [id] }),
     loadLeadFormProps(supabase),
+    loadLeadClaims(supabase, [id]),
   ]);
+  const me = meRes!;
   const migration111Ready = !(ticketsRes.error && ticketsRes.error.code === "42P01");
   const unwrap = <T,>(v: unknown): T | null => (Array.isArray(v) ? ((v[0] as T) ?? null) : ((v as T) ?? null));
   const tickets: AfterSalesTicket[] = !ticketsRes.error
@@ -148,8 +150,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   const channelInfo = ORDER_CHANNELS[lead.order_channel];
   const showOnboarding = Boolean(lead.installed_on || lead.stage === "installed" || lead.stage === "feedback");
   const events = (eventRes.data ?? []) as unknown as LeadEvent[];
-  const productNames = Object.fromEntries(((productRes.data ?? []) as { code: string; name: string }[]).map((p) => [p.code, p.name]));
-  const claims = await loadLeadClaims(supabase, [lead.id]);
+  const productNames = Object.fromEntries(formProps.products.map((p) => [p.code, p.name]));
   const paymentProg = computeLeadPaymentProgress(lead, payments);
   const today = todayJakarta();
 

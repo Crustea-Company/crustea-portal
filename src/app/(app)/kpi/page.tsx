@@ -11,7 +11,6 @@ import {
   autoRealization,
   autoSalesUnitRealization,
   canManageKpi,
-  inferSalesUnitFamily,
   parseQuarter,
   quarterOf,
   quarterParam,
@@ -46,12 +45,12 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
   const thisQuarter = quarterOf(today);
   const quarter = parseQuarter(typeof sp.kuartal === "string" ? sp.kuartal : undefined, thisQuarter);
 
-  const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const manageDepts = DEPT_ORDER.filter((d) => canManageKpi(me, d));
 
-  // Semua query dijalankan bersamaan (Promise.all) demi kecepatan latensi Sydney.
+  // Semua query (termasuk cek karyawan & data kuartal untuk realisasi otomatis) dijalankan
+  // dalam satu ronde Promise.all agar memangkas ~400 ms antrean latensi Sydney.
   const [
+    meRes,
     { data: rows },
     { data: depts },
     { data: people },
@@ -62,17 +61,15 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
     { data: linkedTasks },
     { data: linkedLogs },
     { data: kpiAttRows },
+    qRows,
   ] = await Promise.all([
+    getCurrentEmployee(),
     fetchAll(() => supabase.from("kpi_items").select(KPI_COLUMNS).order("objective_code").order("id")),
     supabase.from("departments").select("code, name"),
-    manageDepts.length
-      ? supabase.from("employees").select("id, full_name, dept_code").eq("is_active", true).order("full_name")
-      : Promise.resolve({ data: [] }),
+    supabase.from("employees").select("id, full_name, dept_code").eq("is_active", true).order("full_name"),
     fetchAll<KpiRealization>(() => supabase.from("kpi_realizations").select("kpi_id, year, quarter, value, note")),
-    manageDepts.length
-      ? supabase.from("aqua_projects").select("id, name").not("stage", "in", "(completed,cancelled)").order("name")
-      : Promise.resolve({ data: [] }),
-    manageDepts.length ? supabase.from("target_sources").select("alloc_label") : Promise.resolve({ data: [] }),
+    supabase.from("aqua_projects").select("id, name").not("stage", "in", "(completed,cancelled)").order("name"),
+    supabase.from("target_sources").select("alloc_label"),
     supabase.from("quarter_targets").select("id, year, quarter, total, notes").eq("year", quarter.year).eq("quarter", quarter.quarter).maybeSingle(),
     fetchAll<KpiLinkedTask>(() =>
       supabase.from("tasks").select("id, code, title, status, deadline, dept_code, kpi_item_id").not("kpi_item_id", "is", null),
@@ -86,7 +83,10 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
       .eq("module", "kpi")
       .eq("purpose", "proof")
       .order("created_at"),
+    loadQuarterRows(supabase, quarter).catch(() => null),
   ]);
+  const me = meRes!;
+  const manageDepts = DEPT_ORDER.filter((d) => canManageKpi(me, d));
 
   const activityById = buildKpiActivity(linkedTasks ?? [], linkedLogs ?? [], today);
 
@@ -108,15 +108,6 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
   }
 
   // Realisasi otomatis dari target kuartal (Rp, migrasi 087) dan dari Pipeline Penjualan (unit Lunas/DP).
-  const needsQuarterData = all.some((k) => Boolean(k.alloc_label) || inferSalesUnitFamily(k) != null);
-  let qRows: Awaited<ReturnType<typeof loadQuarterRows>> | null = null;
-  if (needsQuarterData) {
-    try {
-      qRows = await loadQuarterRows(supabase, quarter);
-    } catch {
-      qRows = null;
-    }
-  }
   const targetReal = targetRow && qRows ? realization(targetRow as QuarterTarget, qRows.sources, qRows.revenues, qRows.leads) : null;
 
   const isQ = (r: KpiRealization) => r.year === quarter.year && r.quarter === quarter.quarter;

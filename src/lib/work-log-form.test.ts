@@ -15,7 +15,7 @@ const base = { log_date: "2026-12-04", activity: "Rapat", hours: "1", minutes: "
 describe("parseLogForm", () => {
   it("isian benar = menit total, bukti kosong jadi null", () => {
     expect(parseLogForm(form(base), TODAY)).toEqual({
-      values: { log_date: "2026-12-04", activity: "Rapat", minutes: 90, proof: null, task_id: null, project_id: null },
+      values: { log_date: "2026-12-04", activity: "Rapat", minutes: 90, proof: null, task_id: null, project_id: null, kpi_item_id: null },
     });
   });
 

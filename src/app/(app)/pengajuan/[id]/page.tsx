@@ -338,13 +338,13 @@ function MissionDetails({ data }: { data: ReimburseData }) {
 }
 
 export default async function PengajuanDetailPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
-  const me = (await getCurrentEmployee())!;
-  const { id } = await params;
-  const sent = (await searchParams).terkirim === "1";
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const sent = sp.terkirim === "1";
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const supabase = await createClient();
-  const [reqRes, eventRes, fileRes, allActivePeople] = await Promise.all([
+  const [meRes, reqRes, eventRes, fileRes, allActivePeople] = await Promise.all([
+    getCurrentEmployee(),
     // "*" agar kolom received_items (migrasi 034) ikut terbaca bila sudah ada, tanpa error bila belum.
     supabase.from("requests").select("*, requester:employees!requests_requester_id_fkey(full_name)").eq("id", id).maybeSingle(),
     supabase
@@ -360,6 +360,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
       .order("created_at"),
     loadActiveMentionPeople(supabase),
   ]);
+  const me = meRes!;
 
   // RLS: kalau tidak berhak melihat, pengajuan dianggap tidak ada.
   const req = reqRes.data as unknown as RequestRow | null;

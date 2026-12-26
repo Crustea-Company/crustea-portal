@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
 import TaskStatusFilterButtons from "@/components/TaskStatusFilterButtons";
@@ -23,8 +24,6 @@ import {
 } from "@/lib/tasks";
 import { PROJECT_COLOR_DOT, type AquaProject, type ProjectColor } from "@/lib/aquaculture";
 import { saveTaskChecklist } from "@/app/(app)/tugas/actions";
-import BulkBar from "@/app/(app)/tugas/BulkBar";
-import BulkTaskSheet from "@/app/(app)/tugas/BulkTaskSheet";
 import {
   inlineSetTaskPeople,
   inlineUpdateProjectTask,
@@ -40,8 +39,12 @@ import {
   type SavedTaskViewFilters,
   type TaskGroupMode,
 } from "./saved-views";
-import ProjectWorkloadView from "./ProjectWorkloadView";
 import { findSprintForDate, isTaskInCurrentPeriod } from "./sprint-utils";
+
+// Muat tampilan beban kerja, bilah aksi massal, dan ekspor/impor Excel secara on-demand.
+const BulkBar = dynamic(() => import("@/app/(app)/tugas/BulkBar"), { ssr: false });
+const BulkTaskSheet = dynamic(() => import("@/app/(app)/tugas/BulkTaskSheet"), { ssr: false });
+const ProjectWorkloadView = dynamic(() => import("./ProjectWorkloadView"), { ssr: false });
 
 type GroupMode = TaskGroupMode;
 

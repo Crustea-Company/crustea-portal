@@ -49,6 +49,7 @@ describe("buildNavSections", () => {
       "Survei & Lapangan",
       "Digital Marketing",
       "Kinerja & Tim",
+      "Legal & Persuratan",
     ]);
     const dm = bisnis.items.find((i) => i.id === "digital-marketing")!;
     expect(dm.children?.map((c) => c.label)).toEqual([

@@ -1,4 +1,5 @@
-# Crustea Portal - image produksi (versi dari Vio, TechOps).
+# Crustea Portal - image produksi multi-stage (output standalone Next.js).
+# Perintah build & run untuk Vio tetap 100% sama:
 #
 #   docker build \
 #     --build-arg NEXT_PUBLIC_SUPABASE_URL=https://<proyek>.supabase.co \
@@ -9,53 +10,50 @@
 # SESSION_SECRET rahasia dan hanya dibaca saat berjalan (jangan jadikan build-arg). Lihat docs/HANDOVER-VIO.md 3a.
 
 # ==========================================
-# 1. Base image
+# Tahap 1: Install dependencies
 # ==========================================
-FROM node:22-alpine
-
-# ==========================================
-# 2. Direktori kerja
-# ==========================================
+FROM node:22-alpine AS deps
 WORKDIR /app
-
-# ==========================================
-# 3. Build arguments untuk Supabase
-# ==========================================
-ARG NEXT_PUBLIC_SUPABASE_URL
-ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-
-# Tersedia selama build Next.js
-ENV NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
-ENV NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
-
-# ==========================================
-# 4. Install dependencies
-# ==========================================
 COPY package*.json ./
 RUN npm ci
 
 # ==========================================
-# 5. Copy source code
+# Tahap 2: Build Next.js (standalone)
 # ==========================================
+FROM node:22-alpine AS builder
+WORKDIR /app
+
+ARG NEXT_PUBLIC_SUPABASE_URL
+ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+
+ENV NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
+ENV NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+ENV NEXT_TELEMETRY_DISABLED=1
+
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-# ==========================================
-# 6. Validasi konfigurasi Supabase
-# ==========================================
+# Validasi konfigurasi Supabase sebelum build
 RUN test -n "$NEXT_PUBLIC_SUPABASE_URL" \
     && test -n "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
 
-# ==========================================
-# 7. Build Next.js
-# ==========================================
 RUN npm run build
 
 # ==========================================
-# 8. Port aplikasi
+# Tahap 3: Image runtime minimal (tanpa devDependencies & cache build)
 # ==========================================
+FROM node:22-alpine AS runner
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3001
+ENV HOSTNAME=0.0.0.0
+
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+
 EXPOSE 3001
 
-# ==========================================
-# 9. Jalankan aplikasi
-# ==========================================
-CMD ["npm", "run", "start", "--", "-p", "3001"]
+CMD ["node", "server.js"]

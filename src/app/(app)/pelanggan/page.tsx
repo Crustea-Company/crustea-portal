@@ -21,10 +21,10 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export default async function PelangganPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
-  const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  // Semua riwayat diambil sekaligus (paralel) supaya rincian tiap pelanggan bisa dibuka langsung di daftar.
-  const [custRes, leadRes, projectRes, shipRes, assetRes] = await Promise.all([
+  // Semua riwayat dan cek karyawan diambil sekaligus (paralel) dalam 1 ronde ke Sydney.
+  const [meRes, custRes, leadRes, projectRes, shipRes, assetRes] = await Promise.all([
+    getCurrentEmployee(),
     fetchAll(() => supabase.from("customers").select("id, name, note, created_at, updated_at").order("name")),
     fetchAll(() =>
       supabase
@@ -53,6 +53,7 @@ export default async function PelangganPage({ searchParams }: { searchParams: Se
       supabase.from("assets").select("id, code, name, status, location, holder, customer_id, created_at, updated_at").not("customer_id", "is", null).order("id"),
     ),
   ]);
+  const me = meRes!;
 
   const customers = custRes.data as unknown as { id: string; name: string; note: string | null; created_at: string; updated_at?: string }[];
   const leads: CustLead[] = (leadRes.data as unknown as Record<string, unknown>[]).map((r) => {

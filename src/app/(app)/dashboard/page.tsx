@@ -22,24 +22,15 @@ export const metadata: Metadata = { title: "Dashboard tim - Crustea Portal" };
 type DashEmployee = Pick<Employee, "id" | "full_name" | "dept_code" | "emp_status" | "app_role">;
 
 export default async function DashboardPage() {
-  const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
   const today = todayJakarta();
   const week = weekRange(today);
   const currentPeriod = periodOf(today);
 
-  // Hak akses ATS (sama dengan aturan database): admin & CEO semua karyawan,
-  // head karyawan departemennya, lainnya hanya diri sendiri.
-  let employeesQuery = supabase
-    .from("employees")
-    .select("id, full_name, dept_code, emp_status, app_role")
-    .eq("is_active", true)
-    .eq("ats_required", true)
-    .order("full_name");
-  if (me.app_role === "head") employeesQuery = employeesQuery.eq("dept_code", me.dept_code ?? "");
-  else if (me.app_role === "staff") employeesQuery = employeesQuery.eq("id", me.id);
-
+  // Jalankan cek karyawan bersamaan dengan seluruh query utama (hemat ~200 ms latensi Sydney);
+  // penyaringan daftar karyawan ATS menurut peran dilakukan setelahnya di memori.
   const [
+    meRes,
     tasksRes,
     departmentsRes,
     employeesRes,
@@ -47,9 +38,15 @@ export default async function DashboardPage() {
     weekLogsRes,
     lockedRes,
   ] = await Promise.all([
+    getCurrentEmployee(),
     fetchAll<Task>(() => supabase.from("tasks").select(TASK_SELECT).neq("status", "done").order("id")),
     supabase.from("departments").select("code, name").order("code"),
-    employeesQuery,
+    supabase
+      .from("employees")
+      .select("id, full_name, dept_code, emp_status, app_role")
+      .eq("is_active", true)
+      .eq("ats_required", true)
+      .order("full_name"),
     fetchAll<{ employee_id: string; minutes: number }>(() =>
       supabase.from("work_logs").select("employee_id, minutes").eq("period_month", currentPeriod),
     ),
@@ -67,6 +64,14 @@ export default async function DashboardPage() {
       .order("period_month", { ascending: false })
       .limit(1),
   ]);
+  const me = meRes!;
+  // Hak akses ATS (sama dengan aturan database): admin & CEO semua karyawan,
+  // head karyawan departemennya, lainnya hanya diri sendiri.
+  const scopedEmployees = ((employeesRes.data ?? []) as DashEmployee[]).filter((e) => {
+    if (me.app_role === "head") return e.dept_code === (me.dept_code ?? "");
+    if (me.app_role === "staff") return e.id === me.id;
+    return true;
+  });
 
   const lastLocked = (lockedRes.data?.[0]?.period_month as string | undefined) ?? null;
   const snapshotsRes = lastLocked
@@ -120,7 +125,7 @@ export default async function DashboardPage() {
     (snapshotsRes.data ?? []).map((s) => [s.employee_id as string, Number(s.achievement)]),
   );
 
-  const employees = (employeesRes.data ?? []) as DashEmployee[];
+  const employees = scopedEmployees;
   const atsRows = employees.map((e) => {
     const minutes = periodMinutes.get(e.id) ?? 0;
     return {

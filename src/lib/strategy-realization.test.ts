@@ -121,7 +121,7 @@ describe("computeStrategyRealization", () => {
     expect(mini.value).toBe(10_000_000);
   });
 
-  it("menghitung realisasi strategi proyek TechOps (CSR) dan melewati modal investor Aquagrowth", () => {
+  it("menghitung realisasi strategi proyek TechOps (CSR) dan pemasukan Aquagrowth", () => {
     const techSource = { from_sales: false, division: "TechOps", alloc_label: "Open Project/CSR" };
     const revenues: StrategyRevenueRow[] = [
       {
@@ -166,7 +166,7 @@ describe("computeStrategyRealization", () => {
       products,
       projects,
     );
-    expect(aquaRes.value).toBe(0);
+    expect(aquaRes.value).toBe(87_000_000);
   });
 
   it("nilai manual tetap dipakai jika admin mengisinya secara sadar", () => {

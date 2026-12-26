@@ -3,6 +3,7 @@ import type { Employee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import CopyButton from "@/components/reminder/CopyButton";
 import { loadFlash, resolveScope, type FlashScope, type FlashScopeRequest } from "@/lib/reminder-brief-data";
+import { getCachedDueTasks, getCachedOpenRequests, homeDueTaskBound } from "@/lib/home-queries";
 import {
   BUCKETS,
   bucketHeading,
@@ -79,7 +80,15 @@ export default async function ReminderBrief({
   let raw: FlashItem[] = [];
   let loadError = false;
   try {
-    raw = await loadFlash(supabase, { me, today, scope });
+    raw = await loadFlash(supabase, {
+      me,
+      today,
+      scope,
+      prefetched: {
+        requests: getCachedOpenRequests(),
+        tasks: getCachedDueTasks(homeDueTaskBound(today)),
+      },
+    });
   } catch (e) {
     console.error("ReminderBrief:", (e as Error).message);
     loadError = true;

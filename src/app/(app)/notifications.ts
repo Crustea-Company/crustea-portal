@@ -1,20 +1,23 @@
 "use server";
 
-import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 import type { NotificationItem } from "@/lib/notification-view";
 
 export type { NotificationItem };
 
-// Membuat notifikasi yang sudah jatuh waktu (pengingat, deadline H-3/H-2/H-1),
-// lalu mengambil 30 notifikasi terbaru milik pengguna.
-export async function loadNotifications(): Promise<{ items: NotificationItem[]; unread: number }> {
-  const me = await getCurrentEmployee();
-  if (!me) return { items: [], unread: 0 };
-
+// Mengambil 30 notifikasi terbaru & jumlah belum dibaca milik pengguna yang sedang login.
+// RLS `read_own_notifications` sudah membatasi ke pemiliknya, sehingga tidak perlu query ekstra
+// ke tabel employees. Parameter `sync` (default true) hanya dijalankan saat muat awal / berkala
+// per 5 menit agar polling rutin cukup 1 ronde paralel (~200 ms) tanpa RPC tulis berulang.
+export async function loadNotifications(
+  options?: { sync?: boolean },
+): Promise<{ items: NotificationItem[]; unread: number }> {
   const supabase = await createClient();
-  await supabase.rpc("sync_my_notifications");
+  const shouldSync = options?.sync !== false;
+  if (shouldSync) {
+    await supabase.rpc("sync_my_notifications");
+  }
 
   const [listRes, unreadRes] = await Promise.all([
     supabase

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
@@ -35,14 +36,17 @@ import type { ModuleAttachmentRow } from "@/lib/module-attachments";
 import { defaultTaskLogActivity, groupLogsByTask, type TaskWorkLog } from "@/lib/task-logs";
 import { FREQUENCY_SHORT_LABEL, type TaskRecurrence } from "@/lib/task-recurrence";
 import type { EmployeeLite, Sprint, Task, TaskNote, TaskStatus } from "@/lib/tasks";
-import PeriodManagerModal from "@/app/(app)/tugas/PeriodManagerModal";
-import QuickTaskLogModal from "@/app/(app)/tugas/QuickTaskLogModal";
-import RecurrenceManagerModal from "@/app/(app)/tugas/RecurrenceManagerModal";
-import BulkProjectMilestoneSheet from "./BulkProjectMilestoneSheet";
-import ProjectOverviewTab from "./ProjectOverviewTab";
-import ProjectTaskModal from "./ProjectTaskModal";
 import ProjectTaskViews from "./ProjectTaskViews";
-import ProjectWorkspaceModal from "./ProjectWorkspaceModal";
+
+// Muat modal dan tab sekunder secara on-demand (hanya diunduh ketika benar-benar dibuka),
+// sehingga tab "Tugas" di HP tidak perlu mengunduh ~150+ KB kode modal di kunjungan pertama.
+const PeriodManagerModal = dynamic(() => import("@/app/(app)/tugas/PeriodManagerModal"), { ssr: false });
+const QuickTaskLogModal = dynamic(() => import("@/app/(app)/tugas/QuickTaskLogModal"), { ssr: false });
+const RecurrenceManagerModal = dynamic(() => import("@/app/(app)/tugas/RecurrenceManagerModal"), { ssr: false });
+const BulkProjectMilestoneSheet = dynamic(() => import("./BulkProjectMilestoneSheet"), { ssr: false });
+const ProjectOverviewTab = dynamic(() => import("./ProjectOverviewTab"), { ssr: false });
+const ProjectTaskModal = dynamic(() => import("./ProjectTaskModal"), { ssr: false });
+const ProjectWorkspaceModal = dynamic(() => import("./ProjectWorkspaceModal"), { ssr: false });
 
 type ScopeView = "all" | "mine" | string; // "all", "mine", atau UUID proyek
 type ProjectTab = "list" | "board" | "workload" | "overview" | "pipeline";
@@ -1514,55 +1518,59 @@ export default function ProjectWorkspace({
       </main>
 
       {/* Modal Buat / Pengaturan Ruang Kerja & Tim */}
-      <ProjectWorkspaceModal
-        open={modalOpen}
-        project={editingProject}
-        defaultDeptCode={modalDefaultDept}
-        me={me}
-        departments={departments}
-        employees={employees}
-        onClose={() => setModalOpen(false)}
-        onSaved={(saved, isNew) => {
-          setProjects((cur) => (isNew ? [saved, ...cur] : cur.map((x) => (x.id === saved.id ? saved : x))));
-          selectProject(saved.id);
-        }}
-        onDeleted={(deletedId) => {
-          setProjects((cur) => cur.filter((x) => x.id !== deletedId));
-          setTasks((cur) => cur.map((t) => (t.project_id === deletedId ? { ...t, project_id: null } : t)));
-          if (selectedScope === deletedId) selectProject("all");
-        }}
-      />
+      {modalOpen && (
+        <ProjectWorkspaceModal
+          open={modalOpen}
+          project={editingProject}
+          defaultDeptCode={modalDefaultDept}
+          me={me}
+          departments={departments}
+          employees={employees}
+          onClose={() => setModalOpen(false)}
+          onSaved={(saved, isNew) => {
+            setProjects((cur) => (isNew ? [saved, ...cur] : cur.map((x) => (x.id === saved.id ? saved : x))));
+            selectProject(saved.id);
+          }}
+          onDeleted={(deletedId) => {
+            setProjects((cur) => cur.filter((x) => x.id !== deletedId));
+            setTasks((cur) => cur.map((t) => (t.project_id === deletedId ? { ...t, project_id: null } : t)));
+            if (selectedScope === deletedId) selectProject("all");
+          }}
+        />
+      )}
 
       {/* Modal Detail Tugas Bergaya ClickUp (2 Kolom: Isi + Sub-tugas | Komentar) */}
-      <ProjectTaskModal
-        task={activeTask}
-        notes={activeTask ? notesByTask.get(activeTask.id) ?? [] : []}
-        attachments={activeTask ? attachmentsByTask[activeTask.id] ?? [] : []}
-        projects={projects}
-        sprints={sprintsState}
-        employees={employees}
-        me={me}
-        today={today}
-        memberProjectIds={memberProjectIds}
-        leadProjectIds={leadProjectIds}
-        onClose={() => setActiveTaskId(null)}
-        onTaskUpdated={(updated) => {
-          setTasks((cur) => {
-            const prev = cur.find((x) => x.id === updated.id);
-            if (prev && prev.status !== "done" && updated.status === "done") {
-              setDonePromptTask(updated);
-            }
-            return cur.map((x) => (x.id === updated.id ? updated : x));
-          });
-        }}
-        onTaskDeleted={(deletedId) => setTasks((cur) => cur.filter((x) => x.id !== deletedId))}
-        onNotesUpdated={(taskId, nextNotes) =>
-          setNotes((cur) => [...cur.filter((n) => n.task_id !== taskId), ...nextNotes])
-        }
-        onAttachmentsUpdated={(taskId, nextAttachments) =>
-          setAttachmentsByTask((cur) => ({ ...cur, [taskId]: nextAttachments }))
-        }
-      />
+      {activeTask && (
+        <ProjectTaskModal
+          task={activeTask}
+          notes={notesByTask.get(activeTask.id) ?? []}
+          attachments={attachmentsByTask[activeTask.id] ?? []}
+          projects={projects}
+          sprints={sprintsState}
+          employees={employees}
+          me={me}
+          today={today}
+          memberProjectIds={memberProjectIds}
+          leadProjectIds={leadProjectIds}
+          onClose={() => setActiveTaskId(null)}
+          onTaskUpdated={(updated) => {
+            setTasks((cur) => {
+              const prev = cur.find((x) => x.id === updated.id);
+              if (prev && prev.status !== "done" && updated.status === "done") {
+                setDonePromptTask(updated);
+              }
+              return cur.map((x) => (x.id === updated.id ? updated : x));
+            });
+          }}
+          onTaskDeleted={(deletedId) => setTasks((cur) => cur.filter((x) => x.id !== deletedId))}
+          onNotesUpdated={(taskId, nextNotes) =>
+            setNotes((cur) => [...cur.filter((n) => n.task_id !== taskId), ...nextNotes])
+          }
+          onAttachmentsUpdated={(taskId, nextAttachments) =>
+            setAttachmentsByTask((cur) => ({ ...cur, [taskId]: nextAttachments }))
+          }
+        />
+      )}
 
       {/* Modal Catat Log Kerja (ATS) Cepat */}
       {quickLogTask && (

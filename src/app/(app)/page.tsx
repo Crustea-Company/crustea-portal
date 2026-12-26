@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -46,11 +47,25 @@ const chip =
   "shrink-0 whitespace-nowrap rounded-full border border-brand-800 bg-white px-3 py-1.5 text-sm font-semibold text-brand-800 hover:bg-brand-50";
 const chipPrimary = "shrink-0 whitespace-nowrap rounded-full bg-brand-800 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-900";
 
+function SectionSkeleton({ lines = 3 }: { lines?: number }) {
+  return (
+    <div
+      aria-busy="true"
+      className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+    >
+      <div className="h-4 w-36 animate-pulse rounded bg-slate-200" />
+      {Array.from({ length: lines }).map((_, i) => (
+        <div key={i} className="h-3.5 w-full animate-pulse rounded bg-slate-100" />
+      ))}
+    </div>
+  );
+}
+
 // Beranda = pekerjaan saya hari ini: sapaan, Reminder, perlu perhatian, catat pekerjaan, pintasan, target.
 export default async function Home({ searchParams }: { searchParams: Promise<{ flash?: string | string[] }> }) {
-  const employee = (await getCurrentEmployee())!;
+  const [emp, sp] = await Promise.all([getCurrentEmployee(), searchParams]);
+  const employee = emp!;
   const today = todayJakarta();
-  const sp = await searchParams;
 
   return (
     <main className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:items-start">
@@ -59,17 +74,25 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
           <h1 className="text-xl font-bold leading-tight text-slate-900 md:text-xl">Halo, {employee.full_name}</h1>
           <p className="text-sm text-slate-500">{formatDayLong(today)}</p>
         </div>
-        <HomeBannerSection me={employee} />
+        <Suspense fallback={null}>
+          <HomeBannerSection me={employee} />
+        </Suspense>
         <RecentVisitsStrip employeeId={employee.id} />
       </div>
 
       <div className="flex flex-col gap-5 lg:col-start-1 lg:row-start-2">
-        <ReminderBrief me={employee} today={today} flash={parseFlash(sp.flash)} />
-        <AttentionPanel me={employee} today={today} />
+        <Suspense fallback={<SectionSkeleton lines={5} />}>
+          <ReminderBrief me={employee} today={today} flash={parseFlash(sp.flash)} />
+        </Suspense>
+        <Suspense fallback={<SectionSkeleton lines={4} />}>
+          <AttentionPanel me={employee} today={today} />
+        </Suspense>
       </div>
 
       <div className="flex flex-col gap-5 lg:col-start-2 lg:row-start-2">
-        <LogSection meId={employee.id} deptCode={employee.dept_code} today={today} />
+        <Suspense fallback={<SectionSkeleton lines={2} />}>
+          <LogSection meId={employee.id} deptCode={employee.dept_code} today={today} />
+        </Suspense>
 
         <nav className="flex min-w-0 flex-col gap-2" aria-label="Pintasan">
           <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
@@ -111,7 +134,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
           </details>
         </nav>
 
-        <TargetCard today={today} />
+        <Suspense fallback={<SectionSkeleton lines={2} />}>
+          <TargetCard today={today} />
+        </Suspense>
       </div>
     </main>
   );

@@ -43,18 +43,20 @@ export function mapRawTimer(row: RawTimerRow | null): WorkTimerSnapshot | null {
 /**
  * Muat timer kerja aktif milik karyawan (maksimal 1 baris).
  * Aman jika migrasi 105 belum dijalankan: mengembalikan null tanpa mematahkan halaman.
+ * Jika `employeeId` tidak diberikan, RLS `work_log_timers_select_own` sudah membatasi
+ * ke karyawan yang sedang login sehingga query bisa dijalankan paralel dengan cek karyawan.
  */
 export async function loadActiveWorkTimer(
   supabase: SupabaseClient,
-  employeeId: string,
+  employeeId?: string,
 ): Promise<WorkTimerSnapshot | null> {
-  const { data, error } = await supabase
+  let query = supabase
     .from("work_log_timers")
     .select(
       "employee_id, activity, task_id, project_id, kpi_item_id, started_at, running_since, accumulated_seconds, updated_at, task:tasks(code, title), project:aqua_projects(number, name), kpi:kpi_items(objective_code, item)",
-    )
-    .eq("employee_id", employeeId)
-    .maybeSingle();
+    );
+  if (employeeId) query = query.eq("employee_id", employeeId);
+  const { data, error } = await query.maybeSingle();
 
   if (error || !data) return null;
   return mapRawTimer(data as unknown as RawTimerRow);
