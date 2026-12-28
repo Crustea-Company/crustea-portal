@@ -83,7 +83,8 @@ export async function loadPayroll(
     ),
     supabase
       .from("payroll_adjustments")
-      .select("id, employee_id, kind, label, amount, note")
+      // select("*") agar tetap jalan sebelum migrasi 127 (kolom created_by_label) dijalankan.
+      .select("*")
       .eq("period_month", period)
       .order("id"),
     // select("*") agar tetap jalan sebelum migrasi 040 (kolom verify_code) dijalankan.
@@ -108,15 +109,15 @@ export async function loadPayroll(
     ),
     // Rekening bank karyawan (migrasi 092; diabaikan bila migrasi belum dijalankan).
     supabase.from("employee_bank_accounts").select("employee_id, bank_name, account_number, account_holder"),
-    // Catatan HR & CEO per karyawan (migrasi 126; diabaikan bila migrasi belum dijalankan).
+    // Catatan HR & CEO per karyawan (migrasi 126/127; diabaikan bila migrasi belum dijalankan).
     supabase
       .from("payroll_review_notes")
-      .select("employee_id, hr_note, hr_updated_at, ceo_note, ceo_updated_at")
+      .select("*")
       .eq("period_month", period),
-    // Catatan umum & persetujuan CEO periode ini (migrasi 126).
+    // Catatan umum & persetujuan CEO periode ini (migrasi 126/127).
     supabase
       .from("payroll_period_reviews")
-      .select("hr_summary, hr_updated_at, ceo_summary, ceo_updated_at, ceo_approved_at, ceo_approved_label, last_adjusted_at")
+      .select("*")
       .eq("period_month", period)
       .maybeSingle(),
     // Riwayat slip gaji 12 bulan terakhir sebelum periode ini (untuk perbandingan bulan lalu & histori).
@@ -182,6 +183,9 @@ export async function loadPayroll(
       label: a.label,
       amount: Number(a.amount),
       note: a.note,
+      createdByLabel:
+        (a.created_by_label as string | null | undefined) ??
+        (a.created_by ? (empById.get(a.created_by as string)?.full_name ?? null) : null),
     });
     adjOf.set(a.employee_id, list);
   }
@@ -211,6 +215,9 @@ export async function loadPayroll(
         hrNoteAt: (n.hr_updated_at as string | null) ?? null,
         ceoNote: (n.ceo_note as string | null) ?? null,
         ceoNoteAt: (n.ceo_updated_at as string | null) ?? null,
+        ceoNoteBy:
+          (n.ceo_updated_label as string | null | undefined) ??
+          (n.ceo_updated_by ? (empById.get(n.ceo_updated_by as string)?.full_name ?? null) : null),
       },
     ]),
   );
@@ -248,6 +255,7 @@ export async function loadPayroll(
       hrNoteAt: note?.hrNoteAt ?? null,
       ceoNote: note?.ceoNote ?? null,
       ceoNoteAt: note?.ceoNoteAt ?? null,
+      ceoNoteBy: note?.ceoNoteBy ?? null,
       prevNet: prev ? prev.net : null,
       prevPeriod: prev ? prev.periodMonth : null,
       history,
@@ -405,6 +413,9 @@ export async function loadPayroll(
         hrUpdatedAt: (pr.hr_updated_at as string | null) ?? null,
         ceoSummary: (pr.ceo_summary as string | null) ?? null,
         ceoUpdatedAt: (pr.ceo_updated_at as string | null) ?? null,
+        ceoUpdatedLabel:
+          (pr.ceo_updated_label as string | null | undefined) ??
+          (pr.ceo_updated_by ? (empById.get(pr.ceo_updated_by as string)?.full_name ?? null) : null),
         ceoApprovedAt: (pr.ceo_approved_at as string | null) ?? null,
         ceoApprovedLabel: (pr.ceo_approved_label as string | null) ?? null,
         lastAdjustedAt: (pr.last_adjusted_at as string | null) ?? null,

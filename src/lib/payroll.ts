@@ -17,6 +17,7 @@ export type Adjustment = {
   amount: number;
   note?: string | null;
   request_id?: string; // baris komisi otomatis dari klaim komisi (audit I-12), bukan dari payroll_adjustments
+  createdByLabel?: string | null; // jejak pembuat (nama / label + …XXXX kode akses, migrasi 127)
 };
 
 export type PayrollHistoryItem = {
@@ -28,11 +29,18 @@ export type PayrollHistoryItem = {
   source: "slip" | "import";
 };
 
+export type PayrollAccessMode = "read_only" | "review";
+export const PAYROLL_ACCESS_MODE_LABEL: Record<PayrollAccessMode, string> = {
+  read_only: "Hanya baca",
+  review: "Review & setujui",
+};
+
 export type PayrollPeriodReview = {
   hrSummary: string | null;
   hrUpdatedAt: string | null;
   ceoSummary: string | null;
   ceoUpdatedAt: string | null;
+  ceoUpdatedLabel?: string | null;
   ceoApprovedAt: string | null;
   ceoApprovedLabel: string | null;
   lastAdjustedAt: string | null;
@@ -42,6 +50,7 @@ export type PayrollAccessCodeInfo = {
   id: string;
   label: string;
   codeHint: string;
+  accessMode: PayrollAccessMode;
   expiresOn: string | null;
   revokedAt: string | null;
   createdAt: string;
@@ -77,6 +86,7 @@ export type PayrollRow = {
   hrNoteAt?: string | null;
   ceoNote?: string | null;
   ceoNoteAt?: string | null;
+  ceoNoteBy?: string | null;
   prevNet?: number | null; // gaji bersih 1 periode sebelumnya (dari slip/impor terakhir sebelum periode ini)
   prevPeriod?: string | null;
   history?: PayrollHistoryItem[]; // riwayat hingga 12 bulan terakhir sebelum periode ini

@@ -8,6 +8,7 @@ import { ADJUSTMENT_LABEL, type AdjustmentKind } from "@/lib/payroll";
 import {
   PAYROLL_REVIEW_COOKIE,
   PAYROLL_REVIEW_COOKIE_OPTIONS,
+  actorTraceLabel,
   resolvePayrollReviewActor,
   verifyPayrollCode,
 } from "@/lib/payroll-review-auth";
@@ -40,6 +41,9 @@ async function requireEditableContext(periodMonth: string) {
   const { actor } = await resolvePayrollReviewActor(false);
   if (!actor) {
     return { ok: false as const, message: "Sesi review tidak valid atau kode akses sudah dicabut. Muat ulang halaman." };
+  }
+  if (actor.kind === "code" && actor.accessMode === "read_only") {
+    return { ok: false as const, message: "Kode akses ini hanya untuk melihat (mode hanya-baca)." };
   }
   const sb = createServiceClient();
   if (!sb) {
@@ -86,6 +90,7 @@ export async function saveCeoPayrollNote(input: {
       employee_id: input.employeeId,
       ceo_note: ceoNote,
       ceo_updated_by: ctx.actor.kind === "employee" ? ctx.actor.employeeId : null,
+      ceo_updated_label: actorTraceLabel(ctx.actor),
       ceo_updated_at: new Date().toISOString(),
     },
     { onConflict: "period_month,employee_id" },
@@ -110,6 +115,7 @@ export async function saveCeoPeriodSummary(input: {
       period_month: input.periodMonth,
       ceo_summary: ceoSummary,
       ceo_updated_by: ctx.actor.kind === "employee" ? ctx.actor.employeeId : null,
+      ceo_updated_label: actorTraceLabel(ctx.actor),
       ceo_updated_at: new Date().toISOString(),
     },
     { onConflict: "period_month" },
@@ -151,6 +157,7 @@ export async function addCeoPayrollAdjustment(input: {
     amount: input.amount,
     note,
     created_by: ctx.actor.kind === "employee" ? ctx.actor.employeeId : null,
+    created_by_label: actorTraceLabel(ctx.actor),
   });
   if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
 
@@ -196,7 +203,7 @@ export async function setCeoPeriodApproval(input: {
         period_month: input.periodMonth,
         ceo_approved_at: now,
         ceo_approved_by: ctx.actor.kind === "employee" ? ctx.actor.employeeId : null,
-        ceo_approved_label: ctx.actor.label.slice(0, 120),
+        ceo_approved_label: actorTraceLabel(ctx.actor),
       }
     : {
         period_month: input.periodMonth,

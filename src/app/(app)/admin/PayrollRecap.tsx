@@ -39,7 +39,7 @@ export default async function PayrollRecap({
     loadPayroll(supabase, selected),
     supabase
       .from("payroll_access_codes")
-      .select("id, label, code_hint, expires_on, revoked_at, created_at, last_used_at, use_count")
+      .select("*")
       .order("created_at", { ascending: false }),
   ]);
   const {
@@ -66,6 +66,7 @@ export default async function PayrollRecap({
         id: c.id as string,
         label: c.label as string,
         codeHint: c.code_hint as string,
+        accessMode: c.access_mode === "read_only" ? "read_only" : "review",
         expiresOn: (c.expires_on as string | null) ?? null,
         revokedAt: (c.revoked_at as string | null) ?? null,
         createdAt: c.created_at as string,

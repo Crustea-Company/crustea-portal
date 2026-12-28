@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createServiceClient } from "@/lib/supabase/service";
 import { clientIp } from "@/lib/client-ip";
+import type { PayrollAccessMode } from "@/lib/payroll";
 import { COOKIE_SECURE } from "@/lib/session";
 
 export const PAYROLL_REVIEW_COOKIE = "crustea_review_gaji";
@@ -16,10 +17,17 @@ export const PAYROLL_REVIEW_COOKIE_OPTIONS = {
 
 export type ReviewActor =
   | { kind: "employee"; employeeId: string; role: "ceo" | "admin"; label: string }
-  | { kind: "code"; codeId: string; label: string };
+  | { kind: "code"; codeId: string; label: string; codeHint: string; accessMode: PayrollAccessMode };
+
+export function actorTraceLabel(actor: ReviewActor): string {
+  if (actor.kind === "code") {
+    return `${actor.label} (…${actor.codeHint})`.slice(0, 120);
+  }
+  return actor.label.slice(0, 120);
+}
 
 export type VerifyCodeResult =
-  | { ok: true; codeId: string; label: string }
+  | { ok: true; codeId: string; label: string; codeHint: string; accessMode: PayrollAccessMode }
   | { ok: false; reason: "invalid" | "limited" | "unavailable"; message: string };
 
 export async function verifyPayrollCode(
@@ -58,8 +66,9 @@ export async function verifyPayrollCode(
       message: "Kode tidak dikenal, sudah dicabut, atau sudah kedaluwarsa.",
     };
   }
-  const row = data as { id: string; label: string };
-  return { ok: true, codeId: row.id, label: row.label };
+  const row = data as { id: string; label: string; code_hint?: string; access_mode?: string };
+  const accessMode: PayrollAccessMode = row.access_mode === "read_only" ? "read_only" : "review";
+  return { ok: true, codeId: row.id, label: row.label, codeHint: row.code_hint ?? "", accessMode };
 }
 
 // Periksa apakah pengunjung /review-gaji boleh mengakses halaman:
@@ -88,7 +97,13 @@ export async function resolvePayrollReviewActor(
   if (!verified.ok) return { actor: null, notice: verified.message };
 
   return {
-    actor: { kind: "code", codeId: verified.codeId, label: verified.label },
+    actor: {
+      kind: "code",
+      codeId: verified.codeId,
+      label: verified.label,
+      codeHint: verified.codeHint,
+      accessMode: verified.accessMode,
+    },
     notice: null,
   };
 }

@@ -125,6 +125,9 @@ function AdjustmentEditor({ row, period }: { row: PayrollRow; period: string }) 
                 </span>{" "}
                 · <span className="font-medium text-slate-800">{a.label}</span>
                 {a.note && <span className="text-slate-500"> · {a.note}</span>}
+                {a.createdByLabel && (
+                  <span className="text-slate-400"> · oleh {a.createdByLabel}</span>
+                )}
               </span>
               <span className="flex shrink-0 items-center gap-2">
                 <span className="tabular-nums">
@@ -254,6 +257,9 @@ function HrNoteEditor({ row, period }: { row: PayrollRow; period: string }) {
         <div className="rounded-lg border border-brand-200 bg-brand-50/70 px-3 py-2 text-xs text-slate-800">
           <p className="font-semibold text-brand-900">
             Catatan CEO
+            {row.ceoNoteBy && (
+              <span className="ml-1.5 font-normal text-slate-600">oleh {row.ceoNoteBy}</span>
+            )}
             {row.ceoNoteAt && (
               <span className="ml-1.5 font-normal text-slate-500">· {formatDateTime(row.ceoNoteAt)}</span>
             )}
@@ -325,6 +331,9 @@ function PeriodSummaryCard({
         <div className="rounded-lg border border-brand-200 bg-brand-50/70 px-3 py-2 text-xs text-slate-800">
           <p className="font-semibold text-brand-900">
             Catatan umum CEO
+            {review.ceoUpdatedLabel && (
+              <span className="ml-1.5 font-normal text-slate-600">oleh {review.ceoUpdatedLabel}</span>
+            )}
             {review.ceoUpdatedAt && (
               <span className="ml-1.5 font-normal text-slate-500">· {formatDateTime(review.ceoUpdatedAt)}</span>
             )}

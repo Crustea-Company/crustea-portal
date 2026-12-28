@@ -451,17 +451,20 @@ export async function saveHrPeriodSummary(input: {
 export async function createPayrollAccessCode(input: {
   label: string;
   expiresOn: string | null;
+  accessMode: "read_only" | "review";
 }): Promise<Result & { code?: string }> {
   const me = await getCurrentEmployee();
   if (me?.app_role !== "admin") return { ok: false, message: "Hanya admin yang boleh melakukan ini." };
   const label = input.label.trim();
   if (!label || label.length > 80) return { ok: false, message: "Isi label kode akses (maks. 80 huruf)." };
   const expiresOn = input.expiresOn?.trim() || null;
+  const accessMode = input.accessMode === "read_only" ? "read_only" : "review";
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_payroll_access_code", {
     p_label: label,
     p_expires: expiresOn,
+    p_mode: accessMode,
   });
   if (error) return { ok: false, message: `Gagal membuat kode akses: ${error.message}` };
 

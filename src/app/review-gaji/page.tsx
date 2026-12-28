@@ -68,7 +68,9 @@ export default async function ReviewGajiPage({ searchParams }: { searchParams: S
 
   const payroll = selected ? await loadPayroll(sb, selected) : null;
 
+  const isReadOnlyCode = actor.kind === "code" && actor.accessMode === "read_only";
   const canEdit =
+    !isReadOnlyCode &&
     Boolean(payroll) &&
     !payroll!.error &&
     payroll!.adjustmentsReady &&
@@ -78,13 +80,15 @@ export default async function ReviewGajiPage({ searchParams }: { searchParams: S
 
   const readOnlyReason = !payroll || payroll.error
     ? null
-    : !payroll.reviewReady
-      ? "Fitur review CEO belum diaktifkan di database (migrasi 126_review_gaji_ceo.sql belum dijalankan)."
-      : payroll.importedPeriod
-        ? "Periode ini hasil impor dari Excel Remunerasi 2026."
-        : payroll.published.length > 0
-          ? "Slip gaji periode ini sudah diterbitkan ke karyawan. Perubahan catatan dan penyesuaian hanya aktif sebelum slip diterbitkan."
-          : null;
+    : isReadOnlyCode
+      ? "Kode akses ini menggunakan mode Hanya baca (tidak dapat mengubah catatan, tambahan/potongan, atau menyetujui rekap)."
+      : !payroll.reviewReady
+        ? "Fitur review CEO belum diaktifkan di database (migrasi 126_review_gaji_ceo.sql belum dijalankan)."
+        : payroll.importedPeriod
+          ? "Periode ini hasil impor dari Excel Remunerasi 2026."
+          : payroll.published.length > 0
+            ? "Slip gaji periode ini sudah diterbitkan ke karyawan. Perubahan catatan dan penyesuaian hanya aktif sebelum slip diterbitkan."
+            : null;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -95,7 +99,15 @@ export default async function ReviewGajiPage({ searchParams }: { searchParams: S
             <div>
               <p className="text-sm font-bold text-slate-900">Crustea · Review Gaji</p>
               <p className="text-xs text-slate-500">
-                Masuk sebagai: <span className="font-medium text-slate-700">{actor.label}</span>
+                Masuk sebagai:{" "}
+                <span className="font-medium text-slate-700">
+                  {actor.kind === "code" ? `${actor.label} (…${actor.codeHint})` : actor.label}
+                </span>
+                {isReadOnlyCode && (
+                  <span className="ml-1.5 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                    Hanya baca
+                  </span>
+                )}
               </p>
             </div>
           </div>

@@ -128,6 +128,9 @@ function CeoAdjustmentEditor({
                 </span>{" "}
                 · <span className="font-medium text-slate-800">{a.label}</span>
                 {a.note && <span className="text-slate-500"> · {a.note}</span>}
+                {a.createdByLabel && (
+                  <span className="text-slate-400"> · oleh {a.createdByLabel}</span>
+                )}
               </span>
               <span className="flex shrink-0 items-center gap-2">
                 <span className="tabular-nums">
@@ -326,12 +329,15 @@ function CeoEmployeeCard({
           )}
 
           <div className="mt-2.5 flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label htmlFor={`ceo-note-${row.employeeId}`} className="text-xs font-semibold text-brand-900">
                 Catatan CEO
               </label>
-              {row.ceoNoteAt && (
-                <span className="text-[11px] text-slate-400">Diperbarui {formatDateTime(row.ceoNoteAt)}</span>
+              {(row.ceoNoteBy || row.ceoNoteAt) && (
+                <span className="text-[11px] text-slate-400">
+                  {row.ceoNoteBy ? `Oleh ${row.ceoNoteBy}` : "Diperbarui"}
+                  {row.ceoNoteAt ? ` · ${formatDateTime(row.ceoNoteAt)}` : ""}
+                </span>
               )}
             </div>
             {canEdit ? (
@@ -619,13 +625,14 @@ export default function ReviewClient({
         )}
 
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="ceo-period-summary" className="text-xs font-semibold text-brand-900">
               Catatan umum CEO
             </label>
-            {periodReview?.ceoUpdatedAt && (
+            {(periodReview?.ceoUpdatedLabel || periodReview?.ceoUpdatedAt) && (
               <span className="text-[11px] text-slate-400">
-                Diperbarui {formatDateTime(periodReview.ceoUpdatedAt)}
+                {periodReview.ceoUpdatedLabel ? `Oleh ${periodReview.ceoUpdatedLabel}` : "Diperbarui"}
+                {periodReview.ceoUpdatedAt ? ` · ${formatDateTime(periodReview.ceoUpdatedAt)}` : ""}
               </span>
             )}
           </div>

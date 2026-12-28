@@ -4,8 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import CollapsibleCard from "@/components/CollapsibleCard";
+import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate, formatDateTime } from "@/lib/format";
-import type { PayrollAccessCodeInfo } from "@/lib/payroll";
+import {
+  PAYROLL_ACCESS_MODE_LABEL,
+  type PayrollAccessCodeInfo,
+  type PayrollAccessMode,
+} from "@/lib/payroll";
 import { createPayrollAccessCode, revokePayrollAccessCode } from "./actions";
 
 const inputClass =
@@ -20,8 +25,9 @@ export default function PayrollAccessCodeCard({
 }) {
   const router = useRouter();
   const [label, setLabel] = useState("CEO - Mba Nafi'ah");
+  const [accessMode, setAccessMode] = useState<PayrollAccessMode>("review");
   const [expiresOn, setExpiresOn] = useState("");
-  const [newCode, setNewCode] = useState<string | null>(null);
+  const [newCode, setNewCode] = useState<{ code: string; mode: PayrollAccessMode } | null>(null);
   const [copied, setCopied] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -31,10 +37,10 @@ export default function PayrollAccessCodeCard({
 
   const create = () =>
     start(async () => {
-      const res = await createPayrollAccessCode({ label, expiresOn: expiresOn || null });
+      const res = await createPayrollAccessCode({ label, expiresOn: expiresOn || null, accessMode });
       setMsg({ ok: res.ok, text: res.message });
       if (res.ok && res.code) {
-        setNewCode(res.code);
+        setNewCode({ code: res.code, mode: accessMode });
         setCopied(false);
         router.refresh();
       }
@@ -50,7 +56,7 @@ export default function PayrollAccessCodeCard({
   const copyShareText = async () => {
     if (!newCode) return;
     const origin = typeof window !== "undefined" ? window.location.origin : "https://internal.crustea.id";
-    const text = `Link Review Gaji CEO:\n${origin}/review-gaji?periode=${period}\n\nKode akses: ${newCode}`;
+    const text = `Link Review Gaji (${PAYROLL_ACCESS_MODE_LABEL[newCode.mode]}):\n${origin}/review-gaji?periode=${period}\n\nKode akses: ${newCode.code}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -95,6 +101,23 @@ export default function PayrollAccessCodeCard({
           />
         </div>
         <div className="flex flex-col gap-1">
+          <label htmlFor="code-mode" className="text-xs font-medium text-slate-600">
+            Hak akses
+          </label>
+          <SearchableSelect
+            id="code-mode"
+            ariaLabel="Hak akses kode"
+            searchable={false}
+            value={accessMode}
+            onChange={(v) => setAccessMode(v as PayrollAccessMode)}
+            className={inputClass}
+            options={[
+              { value: "review", label: "Review & setujui (CEO)" },
+              { value: "read_only", label: "Hanya baca (mis. Finance)" },
+            ]}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
           <label htmlFor="code-expires" className="text-xs font-medium text-slate-600">
             Kedaluwarsa (opsional)
           </label>
@@ -118,10 +141,12 @@ export default function PayrollAccessCodeCard({
 
       {newCode && (
         <div className="rounded-xl border border-brand-200 bg-brand-50 p-3 text-xs text-brand-900">
-          <p className="font-semibold">Kode akses baru (salin sekarang, tidak akan tampil lagi):</p>
+          <p className="font-semibold">
+            Kode akses baru ({PAYROLL_ACCESS_MODE_LABEL[newCode.mode]}) — salin sekarang, tidak akan tampil lagi:
+          </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             <code className="rounded-lg bg-white px-3 py-1.5 font-mono text-sm font-bold tracking-wider text-slate-900 ring-1 ring-brand-200">
-              {newCode}
+              {newCode.code}
             </code>
             <button
               type="button"
@@ -146,8 +171,18 @@ export default function PayrollAccessCodeCard({
               className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs"
             >
               <div className="min-w-0">
-                <p className="font-medium text-slate-900">
-                  {c.label} <span className="font-mono text-slate-500">(…{c.codeHint})</span>
+                <p className="flex flex-wrap items-center gap-1.5 font-medium text-slate-900">
+                  <span>{c.label}</span>
+                  <span className="font-mono text-slate-500">(…{c.codeHint})</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      c.accessMode === "read_only"
+                        ? "bg-slate-200 text-slate-700"
+                        : "bg-brand-100 text-brand-800"
+                    }`}
+                  >
+                    {PAYROLL_ACCESS_MODE_LABEL[c.accessMode]}
+                  </span>
                 </p>
                 <p className="text-slate-500">
                   Dibuat {formatDateTime(c.createdAt)}
