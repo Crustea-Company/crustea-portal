@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
@@ -99,6 +100,18 @@ export default function StagePanel({
   const st = s.stage;
   const customerPays = s.paid_by === "customer";
   const canBookNow = (st === "approved" || st === "booked" || (st === "requested" && customerPays)) && rights.own;
+  const panelTitle =
+    st === "requested" && rights.finance && !customerPays
+      ? "Setujui ongkir (F&A)"
+      : canBookNow
+        ? st === "booked"
+          ? "Barang sudah berangkat?"
+          : "Booking & kirim"
+        : st === "in_transit" && rights.own
+          ? "Barang diterima"
+          : st === "received" && rights.manage
+            ? "Lengkapi nota & pembayaran"
+            : "Tindakan & catatan pengiriman";
   const shipFields = (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
       <label className={labelClass}>
@@ -119,10 +132,9 @@ export default function StagePanel({
   );
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
+    <CollapsibleCard title={panelTitle} tone="brand-outline" bodyClassName="flex flex-col gap-3">
       {st === "requested" && rights.finance && !customerPays && (
         <div className="flex flex-col gap-2">
-          <h2 className="font-semibold text-slate-900">Setujui ongkir (F&A)</h2>
           {s.options.length === 0 ? (
             <p className="text-sm text-slate-600">Belum ada opsi ongkir. Minta peminta mengisi opsi lewat Ubah, atau tulis catatan.</p>
           ) : (
@@ -142,9 +154,6 @@ export default function StagePanel({
       )}
       {canBookNow && (
         <div className="flex flex-col gap-2">
-          <h2 className="font-semibold text-slate-900">
-            {st === "booked" ? "Barang sudah berangkat?" : "Booking & kirim"}
-          </h2>
           <p className="text-sm text-slate-600">
             {customerPays
               ? "Ongkir ditanggung customer — tidak perlu persetujuan F&A. Informasikan biaya ongkir ke Sales/customer, lalu lanjut booking ekspedisi (target SLA 1×24 jam) dan catat nomor resi."
@@ -167,7 +176,6 @@ export default function StagePanel({
       )}
       {st === "in_transit" && rights.own && (
         <div className="flex flex-col gap-2">
-          <h2 className="font-semibold text-slate-900">Barang diterima</h2>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <label className={labelClass}>
               Tanggal terima
@@ -213,7 +221,6 @@ export default function StagePanel({
       )}
       {st === "received" && rights.manage && (
         <div className="flex flex-col gap-2">
-          <h2 className="font-semibold text-slate-900">Lengkapi nota & pembayaran</h2>
           <div className="flex flex-wrap gap-3 text-sm">
             {(["finance", "employee", "customer"] as PaidBy[]).map((key) => (
               <label key={key} className="flex items-center gap-2">
@@ -339,6 +346,6 @@ export default function StagePanel({
           </button>
         )}
       </div>
-    </section>
+    </CollapsibleCard>
   );
 }

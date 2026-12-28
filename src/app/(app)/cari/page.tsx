@@ -3,6 +3,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { cleanQuery, visibleGroups, MIN_QUERY } from "@/lib/global-search";
 import { globalSearch } from "@/lib/global-search-data";
+import CollapsibleCard from "@/components/CollapsibleCard";
 
 export const metadata: Metadata = { title: "Cari - Crustea Portal" };
 
@@ -39,10 +40,18 @@ export default async function CariPage({ searchParams }: { searchParams: SearchP
       )}
 
       {groups.map((g) => (
-        <section key={g.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="mb-2 text-sm font-semibold text-slate-900">
-            {g.label} {g.hits.length > 0 && <span className="font-normal text-slate-500">({g.hits.length}{g.hits.length >= 8 ? "+" : ""})</span>}
-          </h2>
+        <CollapsibleCard
+          key={g.id}
+          title={g.label}
+          badge={
+            g.hits.length > 0 ? (
+              <span className="text-xs font-normal text-slate-500">
+                ({g.hits.length}
+                {g.hits.length >= 8 ? "+" : ""})
+              </span>
+            ) : undefined
+          }
+        >
           {g.failed ? (
             <p className="text-sm text-red-700">Gagal memuat hasil bagian ini.</p>
           ) : (
@@ -57,7 +66,7 @@ export default async function CariPage({ searchParams }: { searchParams: SearchP
               ))}
             </ul>
           )}
-        </section>
+        </CollapsibleCard>
       ))}
     </main>
   );

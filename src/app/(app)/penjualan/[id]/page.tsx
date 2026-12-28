@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import CustomerLink, { loadCustomerOf } from "@/components/CustomerLink";
 import MentionText from "@/components/MentionText";
 import SalesPaymentPanel from "@/components/sales/SalesPaymentPanel";
@@ -307,10 +308,11 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
       />
 
       {legacyComplaints.length > 0 && (
-        <section className="rounded-2xl border border-orange-200 bg-orange-50/70 p-4">
-          <h2 className="mb-2 text-sm font-semibold text-orange-900">
-            Arsip keluhan lama ({legacyComplaints.length})
-          </h2>
+        <CollapsibleCard
+          title={`Arsip keluhan lama (${legacyComplaints.length})`}
+          tone="orange"
+          titleClassName="text-sm font-semibold text-orange-900"
+        >
           <ul className="flex flex-col gap-2 text-xs text-orange-900 sm:text-sm">
             {legacyComplaints.map((c) => (
               <li key={c.id}>
@@ -318,17 +320,19 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               </li>
             ))}
           </ul>
-        </section>
+        </CollapsibleCard>
       )}
 
       {(shipments.length > 0 || (closed && !shipmentRes.error)) && (
-        <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold text-slate-900">Pengiriman alat</h2>
+        <CollapsibleCard
+          title="Pengiriman alat"
+          bodyClassName="flex flex-col gap-2"
+          actions={
             <Link href={`/pengiriman/baru?lead=${lead.id}`} className="text-sm font-medium text-brand-700 hover:underline">
               + Buat pengiriman
             </Link>
-          </div>
+          }
+        >
           {shipments.length === 0 ? (
             <p className="text-sm text-slate-500">Belum ada pengiriman untuk penjualan ini.</p>
           ) : (
@@ -348,7 +352,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
               ))}
             </ul>
           )}
-        </section>
+        </CollapsibleCard>
       )}
 
       <LeadDocumentsPanel
@@ -384,8 +388,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
         remainingAmount={paymentProg.remainingAmount}
       />
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold text-slate-900">Riwayat</h2>
+      <CollapsibleCard title="Riwayat" bodyClassName="flex flex-col gap-3">
         <ol className="flex flex-col">
           {[...events].reverse().map((e) => (
             <li key={e.id} className="relative border-l-2 border-slate-200 pb-4 pl-4 last:pb-0">
@@ -409,7 +412,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
           ))}
         </ol>
         <LeadNoteForm id={lead.id} employeeId={me.id} mentionPeople={mentionPeople} />
-      </section>
+      </CollapsibleCard>
 
       <Link href="/penjualan" className="text-sm font-medium text-brand-700 hover:underline">
         ← Pipeline penjualan

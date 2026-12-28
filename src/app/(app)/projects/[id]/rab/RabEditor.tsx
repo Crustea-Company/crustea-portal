@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
 import {
@@ -22,7 +23,6 @@ import XlsxButtons from "../../XlsxButtons";
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-base outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 disabled:bg-slate-50 disabled:text-slate-700";
 const labelClass = "flex flex-col gap-1 text-xs font-medium text-slate-600";
-const card = "flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
 
 const rp = (n: number) => `Rp${formatNumber(Math.round(n))}`;
 const pct = (n: number | null) => (n === null ? "-" : `${formatNumber(Math.round(n * 10000) / 100)}%`);
@@ -153,14 +153,17 @@ export default function RabEditor({
     const lines = d[s] as (CostLine | CapexLine)[];
     const total = s === "capex" ? r.capex : s === "workcap" ? r.workcap : r.opex;
     return (
-      <section key={s} className={card}>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold text-slate-900">{SECTION_TITLE[s]}</h2>
-          <p className="text-sm">
+      <CollapsibleCard
+        key={s}
+        title={SECTION_TITLE[s]}
+        badge={
+          <span className="text-xs font-normal text-slate-600 sm:text-sm">
             Total <span className="font-bold tabular-nums text-slate-900">{rp(total)}</span>
             {s === "capex" && <span className="text-slate-500"> · depresiasi {rp(r.depreciation)}/bulan</span>}
-          </p>
-        </div>
+          </span>
+        }
+        bodyClassName="flex flex-col gap-3"
+      >
         {lines.length === 0 && <p className="text-sm text-slate-500">Belum ada baris.</p>}
         {ro ? (
           <LineTable
@@ -255,14 +258,14 @@ export default function RabEditor({
             + Tambah baris
           </button>
         )}
-      </section>
+      </CollapsibleCard>
     );
   };
 
   const c = d.commodity;
   return (
     <div className="flex flex-col gap-4">
-      <section className={card}>
+      <CollapsibleCard title="Judul paket" bodyClassName="flex flex-col gap-3">
         <label className={labelClass}>
           Judul paket
           <input type="text" disabled={ro} value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
@@ -294,10 +297,9 @@ export default function RabEditor({
             }}
           />
         )}
-      </section>
+      </CollapsibleCard>
 
-      <section className={card}>
-        <h2 className="font-semibold text-slate-900">Informasi umum</h2>
+      <CollapsibleCard title="Informasi umum" bodyClassName="flex flex-col gap-3">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {(
             [
@@ -315,10 +317,16 @@ export default function RabEditor({
             </label>
           ))}
         </div>
-      </section>
+      </CollapsibleCard>
 
-      <section className={card}>
-        <h2 className="font-semibold text-slate-900">Informasi komoditas {!isAquagrowth && <span className="font-normal text-slate-500">(isi bila ada budidaya)</span>}</h2>
+      <CollapsibleCard
+        title={
+          <>
+            Informasi komoditas {!isAquagrowth && <span className="font-normal text-slate-500">(isi bila ada budidaya)</span>}
+          </>
+        }
+        bodyClassName="flex flex-col gap-3"
+      >
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <label className={labelClass}>
             Komoditas
@@ -340,19 +348,21 @@ export default function RabEditor({
             <div><dt className="text-xs text-slate-500">Total pakan</dt><dd className="font-semibold tabular-nums">{dec(r.commodity.feed)} kg</dd></div>
           </dl>
         )}
-      </section>
+      </CollapsibleCard>
 
       {costSection("capex")}
       {costSection("workcap")}
       {costSection("opex")}
 
-      <section className={card}>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-semibold text-slate-900">Proyeksi pendapatan (per siklus)</h2>
-          <p className="text-sm">
+      <CollapsibleCard
+        title="Proyeksi pendapatan (per siklus)"
+        badge={
+          <span className="text-xs font-normal text-slate-600 sm:text-sm">
             Total <span className="font-bold tabular-nums text-slate-900">{rp(r.revenue)}</span>
-          </p>
-        </div>
+          </span>
+        }
+        bodyClassName="flex flex-col gap-3"
+      >
         {d.revenue.length === 0 && <p className="text-sm text-slate-500">Belum ada baris.</p>}
         {ro ? (
           <LineTable
@@ -406,10 +416,9 @@ export default function RabEditor({
             + Tambah baris
           </button>
         )}
-      </section>
+      </CollapsibleCard>
 
-      <section className={card}>
-        <h2 className="font-semibold text-slate-900">Asumsi bagi hasil & BEP</h2>
+      <CollapsibleCard title="Asumsi bagi hasil & BEP" bodyClassName="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <NumInput label="Bonus tim teknis (% laba kotor)" value={d.params.bonus_pct} disabled={ro} onChange={(n) => patch("params", { bonus_pct: n })} />
           <NumInput label="Zakat / dana sosial (%)" value={d.params.zakat_pct} disabled={ro} onChange={(n) => patch("params", { zakat_pct: n })} />
@@ -419,11 +428,10 @@ export default function RabEditor({
             <input type="text" disabled={ro} value={d.params.bep_unit} onChange={(e) => patch("params", { bep_unit: e.target.value })} className={inputClass} />
           </label>
         </div>
-      </section>
+      </CollapsibleCard>
 
       {/* Laba rugi */}
-      <section className={card}>
-        <h2 className="font-semibold text-slate-900">Laba rugi (per siklus)</h2>
+      <CollapsibleCard title="Laba rugi (per siklus)" bodyClassName="flex flex-col gap-3">
         <table className="w-full text-sm">
           <tbody className="[&_td]:py-1.5 [&_tr]:border-b [&_tr]:border-slate-100">
             <Row k="A" label="Capex" value={rp(r.capex)} />
@@ -443,12 +451,13 @@ export default function RabEditor({
             )}
           </tbody>
         </table>
-      </section>
+      </CollapsibleCard>
 
-      <section className={card}>
-        <h2 className="font-semibold text-slate-900">
-          Ringkasan per tahun <span className="font-normal text-slate-500">({dec(r.cyclesPerYear)} siklus/tahun)</span>
-        </h2>
+      <CollapsibleCard
+        title="Ringkasan per tahun"
+        badge={<span className="text-xs font-normal text-slate-500">({dec(r.cyclesPerYear)} siklus/tahun)</span>}
+        bodyClassName="flex flex-col gap-3"
+      >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[360px] text-sm">
             <thead>
@@ -480,10 +489,9 @@ export default function RabEditor({
             </tbody>
           </table>
         </div>
-      </section>
+      </CollapsibleCard>
 
-      <section className={card}>
-        <h2 className="font-semibold text-slate-900">Kelayakan finansial</h2>
+      <CollapsibleCard title="Kelayakan finansial" bodyClassName="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Stat label={d.params.investor_pct > 0 ? "Return investor / tahun" : "Laba bersih / tahun"} value={rp(r.investorReturnYear)} />
           <Stat label="ROI / tahun" value={pct(r.roiYear)} sub={r.roiYear === null ? undefined : `${pct(r.roiYear / 12)} per bulan`} />
@@ -508,10 +516,9 @@ export default function RabEditor({
           BEP memakai baris pendapatan bersatuan &quot;{r.bep.unit || "-"}&quot;. Biaya tetap = Capex + Opex, biaya variabel = modal
           kerja ÷ jumlah unit. Pendapatan lain ({rp(r.bep.otherRevenue)}) mengurangi biaya yang harus ditutup.
         </p>
-      </section>
+      </CollapsibleCard>
 
-      <section className={card}>
-        <h2 className="font-semibold text-slate-900">Skenario optimis – normal – pesimis</h2>
+      <CollapsibleCard title="Skenario optimis – normal – pesimis" bodyClassName="flex flex-col gap-3">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm">
             <thead>
@@ -545,10 +552,9 @@ export default function RabEditor({
           Potensi laba bersih per siklus: <span className="font-semibold">{rp(r.scenarios[2].net)}</span> sampai{" "}
           <span className="font-semibold">{rp(r.scenarios[0].net)}</span>.
         </p>
-      </section>
+      </CollapsibleCard>
 
-      <section className={card}>
-        <h2 className="font-semibold text-slate-900">Timeline</h2>
+      <CollapsibleCard title="Timeline" bodyClassName="flex flex-col gap-3">
         {d.timeline.length === 0 && <p className="text-sm text-slate-500">Belum ada kegiatan.</p>}
         <ol className="flex flex-col gap-2">
           {d.timeline.map((t, i) => (
@@ -585,7 +591,7 @@ export default function RabEditor({
           Ringkasan kelayakan & asumsi (sumber asumsi, risiko, catatan untuk F&A)
           <textarea rows={4} disabled={ro} value={d.summary} onChange={(e) => setD((x) => ({ ...x, summary: e.target.value }))} className={inputClass} />
         </label>
-      </section>
+      </CollapsibleCard>
 
       {!ro && (
         <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur">

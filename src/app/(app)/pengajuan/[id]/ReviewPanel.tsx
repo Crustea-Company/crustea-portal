@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import MentionTextarea from "@/components/MentionTextarea";
 import type { MentionPerson } from "@/lib/mentions";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -246,14 +247,13 @@ export function ReviewPanel({
   const btnSize = compact ? "rounded-lg px-3 py-1.5 text-xs" : "rounded-lg px-4 py-2.5 text-sm";
 
   return (
-    <section
-      className={
-        compact
-          ? "flex flex-col gap-2.5 rounded-xl border border-brand-600/40 bg-white p-3 text-xs"
-          : "flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4"
-      }
+    <CollapsibleCard
+      title={HEADING[mode]}
+      tone={compact ? "default" : "brand-outline"}
+      size={compact ? "sm" : "md"}
+      titleClassName={compact ? "text-xs font-semibold text-slate-900" : "text-sm font-semibold text-slate-900 sm:text-base"}
+      bodyClassName={compact ? "flex flex-col gap-2.5 text-xs" : "flex flex-col gap-3"}
     >
-      <h2 className={`font-semibold text-slate-900 ${compact ? "text-xs" : ""}`}>{HEADING[mode]}</h2>
       {commission && status === "approved" && (
         <p className={`rounded-xl bg-slate-50 text-slate-600 ${compact ? "p-2.5 text-xs" : "p-3 text-sm"}`}>
           Komisi dibayar lewat slip gaji: klaim ini otomatis masuk Admin &gt; Rekap gaji pemohon dan berstatus Ditransfer saat
@@ -388,7 +388,7 @@ export function ReviewPanel({
           </button>
         )}
       </div>
-    </section>
+    </CollapsibleCard>
   );
 }
 

@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import FormattedNumberInput from "@/components/FormattedNumberInput";
 import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -146,27 +147,27 @@ export default function FieldCalculator({
   return (
     <div className="flex flex-col gap-5">
       {/* Bagian A: Kalkulator Budidaya */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-logo-leaf">Kalkulator 1</p>
-            <h2 className="text-lg font-bold text-slate-900">Kalkulator Budidaya &amp; Kebutuhan Aerator</h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Mengacu pada rumus resmi Kalkulator Budidaya Crustea (oksigen 700 mg O₂/kg/jam, Aerator Mini 357,14 kg,
-              Aerator Brush 1.200–1.300 kg).
-            </p>
-          </div>
+      <CollapsibleCard
+        title="Kalkulator Budidaya & Kebutuhan Aerator"
+        subtitle="Mengacu pada rumus resmi Kalkulator Budidaya Crustea (oksigen 700 mg O₂/kg/jam, Aerator Mini 357,14 kg, Aerator Brush 1.200–1.300 kg)."
+        titleClassName="text-base font-bold text-slate-900 sm:text-lg"
+        badge={
+          <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-logo-leaf">
+            Kalkulator 1
+          </span>
+        }
+        actions={
           <button
             type="button"
             onClick={() => setBudInput(defaultBudidayaInput())}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             Reset angka
           </button>
-        </div>
-
+        }
+      >
         {/* Preset cepat komoditas */}
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
           <span className="text-xs font-medium text-slate-500">Isi cepat komoditas:</span>
           {Object.keys(COMMODITY_PRESETS).map((c) => (
             <button
@@ -414,38 +415,38 @@ export default function FieldCalculator({
             </dl>
           </div>
         </div>
-      </section>
+      </CollapsibleCard>
 
       {/* Bagian B: Kalkulator PLTS */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-logo-leaf">Kalkulator 2</p>
-            <h2 className="text-lg font-bold text-slate-900">Kalkulator PLTS &amp; Kebutuhan Listrik Tambak</h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Mengacu pada parameter resmi Kalkulator PLTS Crustea (PSH lokasi, modul 300–720 Wp, batas luas atap 5,58
-              m²/kWp, PR 85%).
-            </p>
-          </div>
+      <CollapsibleCard
+        title="Kalkulator PLTS & Kebutuhan Listrik Tambak"
+        subtitle="Mengacu pada parameter resmi Kalkulator PLTS Crustea (PSH lokasi, modul 300–720 Wp, batas luas atap 5,58 m²/kWp, PR 85%)."
+        titleClassName="text-base font-bold text-slate-900 sm:text-lg"
+        badge={
+          <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-logo-leaf">
+            Kalkulator 2
+          </span>
+        }
+        actions={
           <button
             type="button"
             onClick={() => {
               setPltsInput(defaultPltsInput());
               setBridgeNotice(null);
             }}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             Reset angka
           </button>
-        </div>
-
+        }
+      >
         {bridgeNotice && (
-          <div className="mt-3 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-900">
+          <div className="mb-3 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-900">
             {bridgeNotice}
           </div>
         )}
 
-        <div className="mt-4 grid gap-5 lg:grid-cols-12">
+        <div className="mt-1 grid gap-5 lg:grid-cols-12">
           {/* Input PLTS */}
           <div className="grid gap-3 sm:grid-cols-2 lg:col-span-7">
             <div className="sm:col-span-2">
@@ -710,20 +711,22 @@ export default function FieldCalculator({
             </p>
           </div>
         </div>
-      </section>
+      </CollapsibleCard>
 
       {/* Bagian C: Rekomendasi Produk Otomatis & Simpan ke Survei */}
-      <section className="rounded-2xl border border-brand-200 bg-white p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-logo-leaf">Rekomendasi Otomatis</p>
-            <h2 className="text-lg font-bold text-slate-900">Paket Produk Crustea yang Disarankan</h2>
-          </div>
-        </div>
-
-        <div className="mt-3 grid gap-3 md:grid-cols-3">
+      <CollapsibleCard
+        title="Paket Produk Crustea yang Disarankan"
+        tone="brand"
+        titleClassName="text-base font-bold text-slate-900 sm:text-lg"
+        badge={
+          <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-logo-leaf">
+            Rekomendasi Otomatis
+          </span>
+        }
+      >
+        <div className="grid gap-3 md:grid-cols-3">
           {recommendations.map((rec) => (
-            <div key={rec.category} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+            <div key={rec.category} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5">
               <div>
                 <span className="inline-block rounded-full bg-brand-100 px-2.5 py-0.5 text-[11px] font-semibold text-brand-800">
                   {rec.category === "aerator" ? "Aerasi" : rec.category === "plts" ? "Energi Surya" : "Monitoring IoT"}
@@ -784,7 +787,7 @@ export default function FieldCalculator({
             {saveMessage.text}
           </p>
         )}
-      </section>
+      </CollapsibleCard>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import MentionTextarea from "@/components/MentionTextarea";
 import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -342,14 +343,13 @@ export function StagePanel({
   if (blocks.length === 0 && !canLose) return null;
 
   return (
-    <section
-      className={
-        compact
-          ? "flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 text-xs md:text-sm"
-          : "flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4"
-      }
+    <CollapsibleCard
+      title="Ubah tahap"
+      tone={compact ? "default" : "brand-outline"}
+      size={compact ? "sm" : "md"}
+      titleClassName={compact ? "text-sm font-bold text-slate-900 md:text-base" : "text-sm font-semibold text-slate-900 sm:text-base"}
+      bodyClassName={compact ? "flex flex-col gap-2.5 text-xs md:text-sm" : "flex flex-col gap-3"}
     >
-      <h2 className={compact ? "text-sm font-bold text-slate-900 md:text-base" : "font-semibold text-slate-900"}>Ubah tahap</h2>
       <label className={lblCls}>
         <span>
           Catatan <span className="font-normal text-slate-500">(wajib untuk gagal, mundur tahap, buka lagi, dan feedback)</span>
@@ -427,7 +427,7 @@ export function StagePanel({
           Tandai gagal (tulis alasan)
         </button>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }
 

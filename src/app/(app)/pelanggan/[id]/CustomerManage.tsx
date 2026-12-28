@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import SearchableSelect from "@/components/SearchableSelect";
 import { mergeCustomers, updateCustomer } from "../actions";
 
@@ -53,8 +54,7 @@ export default function CustomerManage({
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4">
-      <h2 className="font-semibold text-slate-900">Kelola pelanggan</h2>
+    <CollapsibleCard title="Kelola pelanggan" bodyClassName="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={labelClass}>
           Nama tampilan
@@ -98,6 +98,6 @@ export default function CustomerManage({
         </div>
       </div>
       {msg && <p className={`text-sm ${msg.ok ? "text-emerald-700" : "text-red-700"}`}>{msg.text}</p>}
-    </section>
+    </CollapsibleCard>
   );
 }

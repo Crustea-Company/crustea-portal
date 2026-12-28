@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import SearchableSelect from "@/components/SearchableSelect";
 import type { Employee } from "@/lib/auth";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -1069,16 +1070,17 @@ export default function ProjectWorkspace({
             )}
 
             {projectTab === "pipeline" && !isWorkspaceType(selectedProject.type) && (
-              <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Ringkasan Pipeline &amp; Keuangan</h2>
-                    <p className="text-xs text-slate-500">
-                      Tahap saat ini: <b>{STAGE_LABEL[selectedProject.stage]}</b> · sejak{" "}
-                      {formatDate(selectedProject.stage_since.slice(0, 10))}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
+              <CollapsibleCard
+                title="Ringkasan Pipeline & Keuangan"
+                titleClassName="text-base font-bold text-slate-900"
+                subtitle={
+                  <>
+                    Tahap saat ini: <b>{STAGE_LABEL[selectedProject.stage]}</b> · sejak{" "}
+                    {formatDate(selectedProject.stage_since.slice(0, 10))}
+                  </>
+                }
+                actions={
+                  <>
                     <Link
                       href={`/projects/${selectedProject.id}`}
                       className="rounded-lg bg-brand-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-800"
@@ -1093,9 +1095,10 @@ export default function ProjectWorkspace({
                         Buka Dashboard Realisasi
                       </Link>
                     )}
-                  </div>
-                </div>
-
+                  </>
+                }
+                bodyClassName="flex flex-col gap-4"
+              >
                 <ol className="flex gap-1 overflow-x-auto pb-1" aria-label="Tahap proyek">
                   {stagesOf(selectedProject.type).map((s) => {
                     const reached =
@@ -1135,7 +1138,7 @@ export default function ProjectWorkspace({
                     </dd>
                   </div>
                 </dl>
-              </section>
+              </CollapsibleCard>
             )}
           </>
         ) : (
@@ -1443,16 +1446,12 @@ export default function ProjectWorkspace({
 
             {/* Tab 3: Kalender Milestone 90 Hari + Excel Massal */}
             {allTab === "milestones" && (
-              <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Kalender Milestone (90 Hari ke Depan)</h2>
-                    <p className="text-xs text-slate-500">
-                      Milestone yang terlambat dan jatuh tempo dalam 90 hari dari seluruh proyek aktif.
-                    </p>
-                  </div>
-                </div>
-
+              <CollapsibleCard
+                title="Kalender Milestone (90 Hari ke Depan)"
+                titleClassName="text-base font-bold text-slate-900"
+                subtitle="Milestone yang terlambat dan jatuh tempo dalam 90 hari dari seluruh proyek aktif."
+                bodyClassName="flex flex-col gap-4"
+              >
                 <details className="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs">
                   <summary className="cursor-pointer font-medium text-slate-700">
                     Ubah milestone banyak proyek lewat Excel
@@ -1511,7 +1510,7 @@ export default function ProjectWorkspace({
                     </div>
                   ))
                 )}
-              </section>
+              </CollapsibleCard>
             )}
           </>
         )}

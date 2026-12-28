@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { DRIVE_FILE_ACCEPT } from "@/lib/gdrive-rules";
 
 const inputCls =
@@ -97,14 +98,13 @@ export default function VendorTicketForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div>
-        <h2 className="text-base font-bold text-slate-900">Kirim Hasil Diagnosa, Tindakan &amp; Lampiran BA</h2>
-        <p className="mt-0.5 text-xs text-slate-500">
-          Isian ini langsung tercatat pada tiket di Crustea Portal (ditambahkan ke riwayat tanpa menimpa laporan sebelumnya) dan otomatis memberi notifikasi ke tim Crustea.
-        </p>
-      </div>
-
+    <CollapsibleCard
+      title="Kirim Hasil Diagnosa, Tindakan & Lampiran BA"
+      subtitle="Isian ini langsung tercatat pada tiket di Crustea Portal (ditambahkan ke riwayat tanpa menimpa laporan sebelumnya) dan otomatis memberi notifikasi ke tim Crustea."
+      defaultOpen={true}
+      titleClassName="text-base font-bold text-slate-900"
+    >
+      <form onSubmit={onSubmit} className="flex flex-col gap-4 pt-1">
       {doneMsg && (
         <div className="rounded-xl border border-brand-300 bg-brand-50 px-4 py-3 text-sm font-semibold text-brand-900">
           ✓ {doneMsg}
@@ -273,6 +273,7 @@ export default function VendorTicketForm({
       >
         {pending ? "Mengirim laporan…" : "Kirim Laporan ke Crustea"}
       </button>
-    </form>
+      </form>
+    </CollapsibleCard>
   );
 }

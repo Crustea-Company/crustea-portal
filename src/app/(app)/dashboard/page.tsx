@@ -218,12 +218,10 @@ export default async function DashboardPage() {
         </div>
       </CollapsibleSection>
 
-      <section>
-        <h2 className="font-semibold text-slate-900">Ketercapaian ATS</h2>
-        <p className="mb-3 text-sm text-slate-600">
-          {atsScope} · periode berjalan {periodLabelWithRange(currentPeriod)}
-        </p>
-
+      <CollapsibleSection
+        title="Ketercapaian ATS"
+        summary={`${atsScope} · periode berjalan ${periodLabelWithRange(currentPeriod)}`}
+      >
         {atsByDept.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
             Tidak ada karyawan wajib ATS yang bisa Anda lihat.
@@ -282,7 +280,7 @@ export default async function DashboardPage() {
             ))}
           </div>
         )}
-      </section>
+      </CollapsibleSection>
     </main>
   );
 }

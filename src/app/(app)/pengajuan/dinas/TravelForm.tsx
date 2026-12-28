@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import DraftBanner from "@/components/DraftBanner";
 import SearchableSelect from "@/components/SearchableSelect";
 import { useFormDraft } from "@/lib/use-form-draft";
@@ -316,8 +317,7 @@ export default function TravelForm({
         </div>
       </fieldset>
 
-      <section className="flex flex-col gap-1.5 rounded-2xl border border-brand-200 bg-brand-50 p-4 text-sm">
-        <h2 className="mb-1 font-semibold text-slate-900">Perhitungan estimasi</h2>
+      <CollapsibleCard title="Perhitungan estimasi" tone="brand" bodyClassName="flex flex-col gap-1.5 text-sm">
         {calc ? (
           <>
             <Row label="Jumlah hari" value={`${calc.days} hari (${calc.nights} malam)`} />
@@ -337,7 +337,7 @@ export default function TravelForm({
         ) : (
           <p className="text-slate-600">Isi tanggal berangkat dan kembali untuk melihat perhitungan.</p>
         )}
-      </section>
+      </CollapsibleCard>
 
       <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} kind="travel" />
 

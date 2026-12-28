@@ -48,6 +48,7 @@ import {
   type ShipmentStage,
 } from "@/lib/shipments";
 import { AssetComponentSwapSection, AssetDocumentsEditor, AssetLogForm, AssetPanel, EditAsset } from "./AssetPanel";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import type { ModuleAttachmentRow } from "@/lib/module-attachments";
 import { loadModuleAttachments } from "@/lib/module-attachments-server";
@@ -286,7 +287,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
         </div>
       )}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <CollapsibleCard title="Detail aset">
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {asset.product_code && (
             <Field label="Produk / Model">
@@ -348,54 +349,54 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
           )}
         </dl>
         {asset.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{asset.notes}</p>}
-      </section>
+      </CollapsibleCard>
 
       {/* Blok khusus Garansi, IMEI, Vendor Pemasang & Kolom Bebas (migrasi 124) */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold text-slate-900">🛡️ Garansi, IMEI, Vendor &amp; Detail Perangkat</h2>
-          {wAlert.level !== "none" && (
+      <CollapsibleCard
+        title="🛡️ Garansi, IMEI, Vendor & Detail Perangkat"
+        badge={
+          wAlert.level !== "none" ? (
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${wAlert.badgeStyle}`}>
               {wAlert.label}
             </span>
-          )}
-        </div>
+          ) : undefined
+        }
+      >
         {hasAssetWarrantyInfo(asset) ? (
-          <>
-            <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Tanggal habis garansi">
-                {asset.warranty_expires_on ? formatDate(asset.warranty_expires_on) : "-"}
+          <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Tanggal habis garansi">
+              {asset.warranty_expires_on ? formatDate(asset.warranty_expires_on) : "-"}
+            </Field>
+            <Field label="IMEI Inverter / Modem / Serial">
+              <span className="font-mono">{asset.imei || "-"}</span>
+            </Field>
+            <Field label="Vendor Pemasang / Subkon">{asset.vendor_name || "-"}</Field>
+            {(asset.custom_fields ?? []).map((cf, i) => (
+              <Field key={i} label={cf.label}>
+                {cf.value || "-"}
               </Field>
-              <Field label="IMEI Inverter / Modem / Serial">
-                <span className="font-mono">{asset.imei || "-"}</span>
-              </Field>
-              <Field label="Vendor Pemasang / Subkon">{asset.vendor_name || "-"}</Field>
-              {(asset.custom_fields ?? []).map((cf, i) => (
-                <Field key={i} label={cf.label}>
-                  {cf.value || "-"}
-                </Field>
-              ))}
-            </dl>
-          </>
+            ))}
+          </dl>
         ) : (
-          <p className="mt-1.5 text-xs text-slate-500">
+          <p className="text-xs text-slate-500">
             Belum ada data garansi, IMEI, vendor pemasang, atau kolom bebas perangkat. Klik <strong>Ubah data aset</strong> di bawah untuk melengkapinya.
           </p>
         )}
-      </section>
+      </CollapsibleCard>
 
       {showIotCard && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold text-slate-900">📡 Perangkat IoT, SIM &amp; Paket Data</h2>
-            {planAlert.level !== "none" && (
+        <CollapsibleCard
+          title="📡 Perangkat IoT, SIM & Paket Data"
+          badge={
+            planAlert.level !== "none" ? (
               <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${planAlert.badgeStyle}`}>
                 {planAlert.label}
               </span>
-            )}
-          </div>
+            ) : undefined
+          }
+        >
           {hasAssetIotInfo(asset) ? (
-            <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {asset.device_uid && <Field label="ID perangkat / Dashboard">{asset.device_uid}</Field>}
               {asset.ownership_type && <Field label="Kepemilikan">{OWNERSHIP_TYPES[asset.ownership_type]}</Field>}
               {asset.connection_type && <Field label="Jenis koneksi">{CONNECTION_TYPES[asset.connection_type]}</Field>}
@@ -412,41 +413,40 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
               )}
             </dl>
           ) : (
-            <p className="mt-1.5 text-xs text-slate-500">
+            <p className="text-xs text-slate-500">
               Belum ada data konektivitas/SIM. Klik <strong>Ubah data aset</strong> di bawah untuk mencatat ID perangkat, nomor SIM, dan masa aktif paket data agar pengingat H-7 &amp; H-2 aktif.
             </p>
           )}
-        </section>
+        </CollapsibleCard>
       )}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div>
-          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-medium text-slate-500">Foto &amp; dokumen aset</p>
-            {assetAttachments.length > 0 && (
-              <Link
-                href={`/aset/${asset.id}/lampiran`}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-brand-700 hover:bg-slate-100"
-              >
-                📁 Semua lampiran ({assetAttachments.length})
-              </Link>
-            )}
-          </div>
-          <ModuleAttachmentList
-            attachments={generalAttachments}
-            folderHref={`/aset/${asset.id}/lampiran?bagian=proof`}
-            emptyText="Belum ada foto atau dokumen aset."
-            compact
+      <CollapsibleCard
+        title="Foto & dokumen aset"
+        actions={
+          assetAttachments.length > 0 ? (
+            <Link
+              href={`/aset/${asset.id}/lampiran`}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-brand-700 hover:bg-slate-100"
+            >
+              📁 Semua lampiran ({assetAttachments.length})
+            </Link>
+          ) : undefined
+        }
+      >
+        <ModuleAttachmentList
+          attachments={generalAttachments}
+          folderHref={`/aset/${asset.id}/lampiran?bagian=proof`}
+          emptyText="Belum ada foto atau dokumen aset."
+          compact
+        />
+        {manage && asset.status !== "disposed" && (
+          <AssetDocumentsEditor
+            assetId={asset.id}
+            employeeId={me.id}
+            initialAttachments={generalAttachments}
           />
-          {manage && asset.status !== "disposed" && (
-            <AssetDocumentsEditor
-              assetId={asset.id}
-              employeeId={me.id}
-              initialAttachments={generalAttachments}
-            />
-          )}
-        </div>
-      </section>
+        )}
+      </CollapsibleCard>
 
       {asset.status !== "disposed" && (
         <div className="flex flex-wrap items-center gap-2">
@@ -500,20 +500,25 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
       />
 
       {/* Tiket keluhan / after sales terkait aset ini */}
-      <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold text-slate-900">
-            🎫 Tiket Keluhan &amp; After Sales <span className="text-sm font-normal text-slate-500">({assetTickets.length})</span>
-          </h2>
-          {asset.status !== "disposed" && (
+      <CollapsibleCard
+        title={
+          <>
+            🎫 Tiket Keluhan &amp; After Sales{" "}
+            <span className="text-sm font-normal text-slate-500">({assetTickets.length})</span>
+          </>
+        }
+        actions={
+          asset.status !== "disposed" ? (
             <Link
               href={`/penjualan/tiket?buat=1&aset=${asset.id}`}
               className="text-xs font-semibold text-brand-700 hover:underline"
             >
               + Buka tiket untuk aset ini
             </Link>
-          )}
-        </div>
+          ) : undefined
+        }
+        bodyClassName="flex flex-col gap-2"
+      >
         {assetTickets.length === 0 ? (
           <p className="text-sm text-slate-500">Belum ada tiket keluhan untuk aset ini.</p>
         ) : (
@@ -543,18 +548,20 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
             ))}
           </ul>
         )}
-      </section>
+      </CollapsibleCard>
 
       {assetShipments.length > 0 && (
-        <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold text-slate-900">Riwayat pengiriman</h2>
-            {manage && isShippableAssetStatus(asset.status) && (
+        <CollapsibleCard
+          title="Riwayat pengiriman"
+          actions={
+            manage && isShippableAssetStatus(asset.status) ? (
               <Link href={`/pengiriman/baru?aset=${asset.id}`} className="text-sm font-medium text-brand-700 hover:underline">
                 + Kirim aset ini
               </Link>
-            )}
-          </div>
+            ) : undefined
+          }
+          bodyClassName="flex flex-col gap-2"
+        >
           <ul className="flex flex-col divide-y divide-slate-100 text-sm">
             {assetShipments.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -588,11 +595,10 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
               </li>
             ))}
           </ul>
-        </section>
+        </CollapsibleCard>
       )}
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold text-slate-900">Riwayat, pemeliharaan & opname</h2>
+      <CollapsibleCard title="Riwayat, pemeliharaan & opname" bodyClassName="flex flex-col gap-3">
         <ol className="flex flex-col">
           {[...events].reverse().map((e) => {
             const evFiles = eventAttByPurpose.get(`event:${e.id}`) ?? [];
@@ -624,7 +630,7 @@ export default async function AsetDetailPage({ params }: { params: Promise<{ id:
           })}
         </ol>
         <AssetLogForm id={asset.id} today={today} manage={manage} employeeId={me.id} />
-      </section>
+      </CollapsibleCard>
 
       <Link href="/aset" className="text-sm font-medium text-brand-700 hover:underline">
         ← Daftar aset

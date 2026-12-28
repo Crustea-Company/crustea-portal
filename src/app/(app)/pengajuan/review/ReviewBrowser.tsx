@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import SearchableMultiSelect from "@/components/SearchableMultiSelect";
 import SearchableSelect from "@/components/SearchableSelect";
 import PaymentProgressPanel from "@/components/requests/PaymentProgressPanel";
@@ -1090,57 +1091,65 @@ export default function ReviewBrowser({
             const groupPayableIds = g.rows.filter((r) => canMarkPaidRow(actor, r)).map((r) => r.id);
             const allIn = groupPayableIds.length > 0 && groupPayableIds.every((id) => selected.has(id));
             const groupTotal = tab === "proses_tf" ? g.totalAmount : g.rows.reduce((sum, r) => sum + r.amount, 0);
+            const hasGroupActions =
+              (isReviewer && groupPayableIds.length > 0) || Boolean(g.bankLabel && g.copyableAccount);
             return (
-              <div key={g.requesterId} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
-                  <div className="flex items-center gap-2.5">
-                    {isReviewer && groupPayableIds.length > 0 && (
-                      <input
-                        type="checkbox"
-                        checked={allIn}
-                        onChange={() => toggleGroupSelect(groupPayableIds)}
-                        aria-label={`Pilih semua pengajuan ${g.requesterName}`}
-                        className="h-4 w-4 accent-brand-700"
-                      />
-                    )}
-                    <div>
-                      <p className="font-bold text-slate-900">
-                        {g.requesterName}{" "}
-                        {g.deptCode && <span className="text-xs font-normal text-slate-500">({g.deptCode})</span>}
-                      </p>
-                      {g.bankLabel ? (
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
-                          <span className="font-mono text-slate-700">{g.bankLabel}</span>
-                          {g.copyableAccount && (
-                            <button
-                              type="button"
-                              onClick={() => copyAccount(`grp-${g.requesterId}`, g.copyableAccount)}
-                              className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:border-brand-600"
-                            >
-                              {copiedId === `grp-${g.requesterId}` ? "Tersalin" : "Salin No. Rek"}
-                            </button>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="mt-0.5 text-xs text-amber-700">Rekening belum diisi di Profil</p>
+              <CollapsibleCard
+                key={g.requesterId}
+                title={
+                  <>
+                    {g.requesterName}{" "}
+                    {g.deptCode && <span className="text-xs font-normal text-slate-500">({g.deptCode})</span>}
+                  </>
+                }
+                badge={
+                  <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold tabular-nums text-brand-800">
+                    {g.rows.length} pengajuan{tab === "proses_tf" ? " (sisa belum TF)" : ""} · Rp{formatNumber(groupTotal)}
+                  </span>
+                }
+                subtitle={
+                  g.bankLabel ? (
+                    <span className="font-mono text-slate-700">{g.bankLabel}</span>
+                  ) : (
+                    <span className="text-amber-700">Rekening belum diisi di Profil</span>
+                  )
+                }
+                actions={
+                  hasGroupActions ? (
+                    <>
+                      {isReviewer && groupPayableIds.length > 0 && (
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                          <input
+                            type="checkbox"
+                            checked={allIn}
+                            onChange={() => toggleGroupSelect(groupPayableIds)}
+                            aria-label={`Pilih semua pengajuan ${g.requesterName}`}
+                            className="h-3.5 w-3.5 accent-brand-700"
+                          />
+                          <span>Pilih semua</span>
+                        </label>
                       )}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs text-slate-500">
-                      {g.rows.length} pengajuan{tab === "proses_tf" ? " (sisa belum TF)" : ""}
-                    </p>
-                    <p className="text-base font-bold tabular-nums text-brand-800">Rp{formatNumber(groupTotal)}</p>
-                  </div>
-                </div>
-                <ul className="divide-y divide-slate-100">
+                      {g.bankLabel && g.copyableAccount && (
+                        <button
+                          type="button"
+                          onClick={() => copyAccount(`grp-${g.requesterId}`, g.copyableAccount)}
+                          className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:border-brand-600"
+                        >
+                          {copiedId === `grp-${g.requesterId}` ? "Tersalin" : "Salin No. Rek"}
+                        </button>
+                      )}
+                    </>
+                  ) : undefined
+                }
+              >
+                <ul className="divide-y divide-slate-100 border-t border-slate-100">
                   {g.rows.map((r) => {
                     const s = summaries.get(r.id)!;
                     const open = expanded.has(r.id);
                     const payable = canMarkPaidRow(actor, r);
                     const displayAmount = tab === "proses_tf" ? remainingAmountOf(r) : r.amount;
                     return (
-                      <li key={r.id} className={`px-4 py-3 transition-colors ${flashId === r.id ? "anim-flash" : ""}`}>
+                      <li key={r.id} className={`py-3 transition-colors ${flashId === r.id ? "anim-flash" : ""}`}>
                         <div
                           onClick={() => toggleRow(r.id)}
                           className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm"
@@ -1184,7 +1193,7 @@ export default function ReviewBrowser({
                     );
                   })}
                 </ul>
-              </div>
+              </CollapsibleCard>
             );
           })}
         </div>

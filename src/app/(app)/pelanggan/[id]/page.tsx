@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, formatNumber, todayJakarta } from "@/lib/format";
@@ -38,15 +39,14 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold text-slate-900">
-          {title} <span className="text-sm font-normal text-slate-500">({formatNumber(count)})</span>
-        </h2>
-        {action}
-      </div>
+    <CollapsibleCard
+      title={title}
+      badge={<span className="text-sm font-normal text-slate-500">({formatNumber(count)})</span>}
+      actions={action}
+      bodyClassName="flex flex-col gap-2"
+    >
       {count === 0 ? <p className="text-sm text-slate-500">Belum ada.</p> : <ul className="flex flex-col divide-y divide-slate-100 text-sm">{children}</ul>}
-    </section>
+    </CollapsibleCard>
   );
 }
 

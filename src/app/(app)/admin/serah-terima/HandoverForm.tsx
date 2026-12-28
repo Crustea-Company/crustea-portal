@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { HANDOVER_LABEL, HANDOVER_PARTS, type HandoverPart } from "@/lib/handover";
 import { handoverWork } from "../actions";
 
@@ -40,8 +41,7 @@ export default function HandoverForm({
   };
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
-      <h2 className="font-semibold text-slate-900">Pindahkan ke</h2>
+    <CollapsibleCard title="Pindahkan ke" tone="brand-outline" bodyClassName="flex flex-col gap-3">
       <SearchableSelect
         value={to}
         onChange={setTo}
@@ -78,6 +78,6 @@ export default function HandoverForm({
       >
         {pending ? "Memindahkan…" : "Pindahkan pekerjaan"}
       </button>
-    </section>
+    </CollapsibleCard>
   );
 }

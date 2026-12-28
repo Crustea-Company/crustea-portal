@@ -5,6 +5,7 @@ import { formatDateTime } from "@/lib/format";
 import { formatBytesId, quotaAlertLevel } from "@/lib/gdrive-rules";
 import type { DriveStatusView } from "@/lib/gdrive";
 import type { LegalGoogleConfig } from "@/lib/gsheets";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import {
   cleanupPendingDriveAction,
   disconnectDriveAction,
@@ -156,60 +157,56 @@ export default function DriveManager({
       )}
 
       {/* Kartu status sambungan */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="font-semibold text-slate-900">Status Sambungan</h3>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  status.connected
-                    ? "bg-brand-100 text-brand-800"
-                    : status.envConfigured
-                      ? "bg-amber-100 text-amber-800"
-                      : "bg-slate-200 text-slate-700"
-                }`}
-              >
-                {status.connected
-                  ? "Terhubung"
-                  : status.envConfigured
-                    ? "Belum dihubungkan"
-                    : "Belum diatur di server"}
-              </span>
-            </div>
-            {status.connected ? (
-              <div className="mt-2 space-y-0.5 text-sm text-slate-600">
-                <p>
-                  Akun Gmail pusat:{" "}
-                  <strong className="text-slate-900">{status.accountEmail}</strong>
-                  {status.accountName ? ` (${status.accountName})` : ""}
-                </p>
-                {status.connectedAt && (
-                  <p className="text-xs text-slate-500">
-                    Terhubung sejak: {formatDateTime(status.connectedAt)} · Folder induk:{" "}
-                    <span className="font-medium text-slate-700">Crustea Portal</span>
-                  </p>
-                )}
-              </div>
-            ) : (
-              <p className="mt-2 text-sm text-slate-600">
-                Hubungkan 1 akun Gmail pusat perusahaan agar karyawan bisa langsung mengunggah foto, dokumen, atau video
-                pendek tanpa perlu login Google masing-masing.
+      <CollapsibleCard
+        title="Status Sambungan"
+        badge={
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+              status.connected
+                ? "bg-brand-100 text-brand-800"
+                : status.envConfigured
+                  ? "bg-amber-100 text-amber-800"
+                  : "bg-slate-200 text-slate-700"
+            }`}
+          >
+            {status.connected
+              ? "Terhubung"
+              : status.envConfigured
+                ? "Belum dihubungkan"
+                : "Belum diatur di server"}
+          </span>
+        }
+        actions={
+          status.envConfigured && !status.migrationMissing ? (
+            <a
+              href="/api/admin/drive/connect"
+              className="inline-flex items-center justify-center rounded-lg bg-brand-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-brand-800"
+            >
+              {status.connected ? "Ganti / Sambung Ulang Akun" : "Hubungkan Google Drive"}
+            </a>
+          ) : undefined
+        }
+      >
+        {status.connected ? (
+          <div className="space-y-0.5 text-sm text-slate-600">
+            <p>
+              Akun Gmail pusat:{" "}
+              <strong className="text-slate-900">{status.accountEmail}</strong>
+              {status.accountName ? ` (${status.accountName})` : ""}
+            </p>
+            {status.connectedAt && (
+              <p className="text-xs text-slate-500">
+                Terhubung sejak: {formatDateTime(status.connectedAt)} · Folder induk:{" "}
+                <span className="font-medium text-slate-700">Crustea Portal</span>
               </p>
             )}
           </div>
-
-          <div className="flex flex-wrap gap-2">
-            {status.envConfigured && !status.migrationMissing && (
-              <a
-                href="/api/admin/drive/connect"
-                className="inline-flex items-center justify-center rounded-lg bg-brand-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-brand-800"
-              >
-                {status.connected ? "Ganti / Sambung Ulang Akun" : "Hubungkan Google Drive"}
-              </a>
-            )}
-          </div>
-        </div>
+        ) : (
+          <p className="text-sm text-slate-600">
+            Hubungkan 1 akun Gmail pusat perusahaan agar karyawan bisa langsung mengunggah foto, dokumen, atau video
+            pendek tanpa perlu login Google masing-masing.
+          </p>
+        )}
 
         {status.error && (
           <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
@@ -275,23 +272,23 @@ export default function DriveManager({
             )}
           </div>
         )}
-      </div>
+      </CollapsibleCard>
 
       {/* Kartu pemakaian kuota Google Drive */}
       {status.connected && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="font-semibold text-slate-900">Pemakaian Kuota Google Drive</h3>
-            {status.quotaCheckedAt && (
-              <span className="text-xs text-slate-500">
+        <CollapsibleCard
+          title="Pemakaian Kuota Google Drive"
+          badge={
+            status.quotaCheckedAt ? (
+              <span className="text-xs font-normal text-slate-500">
                 Terakhir dicek: {formatDateTime(status.quotaCheckedAt)}
               </span>
-            )}
-          </div>
-
+            ) : undefined
+          }
+        >
           {quota.percent !== null ? (
             <>
-              <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-slate-100">
+              <div className="mt-2 h-3 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
                   className={`h-full rounded-full transition-all ${
                     quota.level === "critical"
@@ -327,18 +324,17 @@ export default function DriveManager({
               )}
             </>
           ) : (
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-slate-500">
               Informasi kuota belum tersedia. Klik <strong>Cek Kuota Terbaru</strong> di atas.
             </p>
           )}
-        </div>
+        </CollapsibleCard>
       )}
 
       {/* Pengaturan Folder & Google Sheets untuk Modul Legal & Persuratan */}
       {status.connected && (
-        <div className="rounded-xl border border-slate-200 bg-white p-4">
-          <h3 className="font-semibold text-slate-900">Folder &amp; Google Sheets (Legal &amp; Persuratan)</h3>
-          <p className="mt-1 text-xs text-slate-600">
+        <CollapsibleCard title="Folder & Google Sheets (Legal & Persuratan)">
+          <p className="text-xs text-slate-600">
             Tempel tautan (URL) atau ID masing-masing Google Sheets dan folder Google Drive tujuan. Setelah izin baru
             aktif, klik <strong>Ganti / Sambung Ulang Akun</strong> di atas sekali, lalu uji akses di sini.
           </p>
@@ -436,13 +432,17 @@ export default function DriveManager({
               ))}
             </ul>
           )}
-        </div>
+        </CollapsibleCard>
       )}
 
       {/* Ringkasan aturan keamanan & privasi */}
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
-        <p className="font-semibold text-slate-800">Ringkasan Keamanan Penyimpanan</p>
-        <ul className="mt-1.5 list-disc space-y-1 pl-4">
+      <CollapsibleCard
+        title="Ringkasan Keamanan Penyimpanan"
+        tone="muted"
+        titleClassName="text-xs font-semibold text-slate-800"
+        bodyClassName="text-xs text-slate-600"
+      >
+        <ul className="list-disc space-y-1 pl-4">
           <li>
             Koneksi memakai izin <strong>Google Drive</strong> &amp; <strong>Google Sheets</strong> pada akun Gmail pusat
             perusahaan agar portal dapat mengunggah dokumen ke folder yang sudah ada serta menyinkronkan data Legal &amp;
@@ -458,7 +458,7 @@ export default function DriveManager({
             <strong>Trash (Sampah) Google Drive</strong> selama 30 hari sebelum dibersihkan otomatis oleh Google.
           </li>
         </ul>
-      </div>
+      </CollapsibleCard>
     </div>
   );
 }

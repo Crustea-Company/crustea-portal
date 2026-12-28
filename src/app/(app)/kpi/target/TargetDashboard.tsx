@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { formatDate, formatNumber } from "@/lib/format";
 import {
   OTHER_KEY,
@@ -92,9 +93,10 @@ export default function TargetDashboard({
   const [dataTab, setDataTab] = useState<DataTab>("pendapatan");
   const [revFilter, setRevFilter] = useState<RevFilter>("semua");
   const [revQuery, setRevQuery] = useState("");
+  const [dataCardOpen, setDataCardOpen] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [flashKey, setFlashKey] = useState<string | null>(null);
-  const dataSectionRef = useRef<HTMLElement | null>(null);
+  const dataSectionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!flashKey) return;
@@ -209,7 +211,10 @@ export default function TargetDashboard({
     setDataTab("pendapatan");
     setRevFilter("issue");
     setRevQuery("");
-    dataSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setDataCardOpen(true);
+    requestAnimationFrame(() => {
+      dataSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   }
 
   // Skala grafik bulanan
@@ -227,28 +232,19 @@ export default function TargetDashboard({
       )}
 
       {/* 1. Ringkasan Eksekutif Perusahaan */}
-      <section className={`rounded-2xl border border-slate-200/90 bg-white p-5 transition-colors ${flashKey === "summary" ? "anim-flash" : ""}`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold text-slate-700">
-              Progres {division ? `divisi ${division}` : "perusahaan"} · {qName}
-            </p>
-            <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="text-2xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-3xl">{rp(shownReal)}</span>
-              <span className="text-sm tabular-nums text-slate-600">
-                dari target <strong className="text-slate-800">{rp(shownTargetBase)}</strong>
-              </span>
-              <span
-                className={`text-sm font-bold tabular-nums ${
-                  shownPct >= 100 ? "text-logo-leaf" : shownPct >= 50 ? "text-brand-700" : "text-amber-700"
-                }`}
-              >
-                ({shownPct}%)
-              </span>
-            </div>
-          </div>
-
-          {canManage && (
+      <CollapsibleCard
+        title={`Progres ${division ? `divisi ${division}` : "perusahaan"} · ${qName}`}
+        badge={
+          <span
+            className={`text-xs font-bold tabular-nums sm:text-sm ${
+              shownPct >= 100 ? "text-logo-leaf" : shownPct >= 50 ? "text-brand-700" : "text-amber-700"
+            }`}
+          >
+            ({shownPct}%)
+          </span>
+        }
+        actions={
+          canManage ? (
             <TargetEditor
               target={picked}
               sources={sources}
@@ -258,7 +254,22 @@ export default function TargetDashboard({
               projects={projects}
               onSaved={() => notifySaved(`Target & strategi ${qName} berhasil diperbarui.`, "summary")}
             />
-          )}
+          ) : undefined
+        }
+        className={`transition-colors ${flashKey === "summary" ? "anim-flash" : ""}`}
+      >
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-2xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-3xl">{rp(shownReal)}</span>
+          <span className="text-sm tabular-nums text-slate-600">
+            dari target <strong className="text-slate-800">{rp(shownTargetBase)}</strong>
+          </span>
+          <span
+            className={`text-sm font-bold tabular-nums ${
+              shownPct >= 100 ? "text-logo-leaf" : shownPct >= 50 ? "text-brand-700" : "text-amber-700"
+            }`}
+          >
+            ({shownPct}%)
+          </span>
         </div>
 
         {/* Progress bar utama */}
@@ -327,21 +338,18 @@ export default function TargetDashboard({
             )}
           </div>
         ) : null}
-      </section>
+      </CollapsibleCard>
 
       {/* 2. Visualisasi Grafik Bulanan + Perbandingan Divisi */}
       <section aria-label="Grafik tren dan divisi" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Grafik batang realisasi per bulan */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4">
-          <div className="flex items-baseline justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">Realisasi per bulan{division ? ` · ${division}` : ""}</h2>
-              <p className="text-xs text-slate-500">Total dana lunas yang masuk di tiap bulan {qName}</p>
-            </div>
-            <span className="text-xs font-semibold tabular-nums text-brand-800">{rp(shownReal)}</span>
-          </div>
-
-          <div className="mt-5 grid grid-cols-3 items-end gap-4 pt-4">
+        <CollapsibleCard
+          title={`Realisasi per bulan${division ? ` · ${division}` : ""}`}
+          subtitle={`Total dana lunas yang masuk di tiap bulan ${qName}`}
+          titleClassName="text-sm font-semibold text-slate-900"
+          badge={<span className="text-xs font-semibold tabular-nums text-brand-800">{rp(shownReal)}</span>}
+        >
+          <div className="mt-3 grid grid-cols-3 items-end gap-4 pt-4">
             {months.map((m, i) => {
               const val = shownMonths[i] ?? 0;
               const hPct = val > 0 ? Math.max(8, Math.round((val / maxMonthVal) * 100)) : 2;
@@ -371,26 +379,25 @@ export default function TargetDashboard({
               );
             })}
           </div>
-        </div>
+        </CollapsibleCard>
 
         {/* Perbandingan antar divisi (klik untuk filter) */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4">
-          <div className="flex items-baseline justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">Performa per divisi</h2>
-              <p className="text-xs text-slate-500">Klik nama divisi untuk fokus melihat rincian & strateginya</p>
-            </div>
-            {division && (
+        <CollapsibleCard
+          title="Performa per divisi"
+          subtitle="Klik nama divisi untuk fokus melihat rincian & strateginya"
+          titleClassName="text-sm font-semibold text-slate-900"
+          actions={
+            division ? (
               <button type="button" onClick={() => setDivision(null)} className="text-xs font-medium text-brand-700 hover:underline">
                 Semua divisi
               </button>
-            )}
-          </div>
-
+            ) : undefined
+          }
+        >
           {allDivisions.length === 0 ? (
             <p className="py-8 text-center text-sm text-slate-500">Belum ada divisi yang memiliki sumber target di {qName}.</p>
           ) : (
-            <div className="mt-4 flex flex-col gap-2.5">
+            <div className="mt-2 flex flex-col gap-2.5">
               {allDivisions.map((d, i) => {
                 const pReal = pct(d.real, d.target);
                 const pProj = pct(d.projection, d.target);
@@ -438,7 +445,7 @@ export default function TargetDashboard({
               })}
             </div>
           )}
-        </div>
+        </CollapsibleCard>
       </section>
 
       {/* 3. Bilah Filter Divisi & Switcher Mode Tampilan */}
@@ -508,92 +515,90 @@ export default function TargetDashboard({
             const detailed = strategyResults.reduce((n, x) => n + (x.res.value ?? 0), 0);
 
             return (
-              <article key={s.id} className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white">
-                <div className="flex flex-col gap-3 p-4">
-                  {/* Baris judul sumber (rapi kiri-kanan di HP maupun desktop) */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-base font-bold text-slate-900 md:text-lg">{s.name}</h3>
-                      <p className="mt-0.5 text-xs text-slate-600 md:text-sm">
-                        Divisi <strong className="text-slate-800">{s.division}</strong>
-                        {s.weight != null && ` · Bobot ${formatNumber(s.weight)}%`}
-                        {s.from_sales ? " · Realisasi otomatis dari Pipeline penjualan" : ` · Label alokasi: ${s.alloc_label}`}
-                      </p>
-                    </div>
-                    <div className="shrink-0 rounded-xl bg-slate-50 px-3 py-1.5 text-right">
-                      <p className="text-[11px] font-medium text-slate-500">Capaian</p>
-                      <p
-                        className={`text-lg font-bold leading-tight tabular-nums md:text-xl ${
-                          sTarget <= 0 ? "text-slate-700" : sPct >= 100 ? "text-logo-leaf" : sPct >= 50 ? "text-brand-800" : "text-amber-700"
-                        }`}
-                      >
-                        {sTarget > 0 ? `${sPct}%` : "—"}
-                      </p>
-                    </div>
+              <CollapsibleCard
+                key={s.id}
+                title={s.name}
+                titleClassName="text-base font-bold text-slate-900 md:text-lg"
+                subtitle={
+                  <>
+                    Divisi <strong className="text-slate-800">{s.division}</strong>
+                    {s.weight != null && ` · Bobot ${formatNumber(s.weight)}%`}
+                    {s.from_sales ? " · Realisasi otomatis dari Pipeline penjualan" : ` · Label alokasi: ${s.alloc_label}`}
+                  </>
+                }
+                badge={
+                  <span
+                    className={`rounded-lg bg-slate-100 px-2 py-0.5 text-xs font-bold tabular-nums ${
+                      sTarget <= 0 ? "text-slate-700" : sPct >= 100 ? "text-logo-leaf" : sPct >= 50 ? "text-brand-800" : "text-amber-700"
+                    }`}
+                  >
+                    Capaian {sTarget > 0 ? `${sPct}%` : "—"}
+                  </span>
+                }
+                className="overflow-hidden"
+                bodyClassName="flex flex-col gap-3"
+              >
+                {/* Progress bar sumber */}
+                {sTarget > 0 && (
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className={`anim-bar-grow h-full rounded-full transition-[width,background-color] duration-300 ease-out ${sPct >= 100 ? "bg-logo-leaf" : "bg-brand-600"}`}
+                      style={{ width: `${Math.min(100, sPct)}%` }}
+                    />
                   </div>
+                )}
 
-                  {/* Progress bar sumber */}
-                  {sTarget > 0 && (
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className={`anim-bar-grow h-full rounded-full transition-[width,background-color] duration-300 ease-out ${sPct >= 100 ? "bg-logo-leaf" : "bg-brand-600"}`}
-                        style={{ width: `${Math.min(100, sPct)}%` }}
-                      />
-                    </div>
-                  )}
-
-                  {/* 4 angka inti sumber */}
-                  <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50/80 p-3 sm:grid-cols-4">
-                    <div className="min-w-0">
-                      <p className="text-xs text-slate-500 md:text-[13px]">Target alokasi</p>
-                      <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900 md:text-base">{hasTarget(s) ? rp(sTarget) : "—"}</p>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-slate-500 md:text-[13px]">Proyeksi strategi</p>
-                      <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900 md:text-base">{rp(sProj)}</p>
-                      {sTarget > 0 && (
-                        <p className={`text-[11px] tabular-nums md:text-xs ${sProj < sTarget ? "text-amber-700" : "text-slate-500"}`}>
-                          {sProjPct}% dari target
-                        </p>
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-slate-500 md:text-[13px]">Realisasi lunas</p>
-                      <p className="mt-0.5 text-sm font-bold tabular-nums text-brand-800 md:text-base">{rp(sReal)}</p>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs text-slate-500 md:text-[13px]">Sisa target</p>
-                      <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900 md:text-base">{sTarget > 0 ? rp(sRemain) : "—"}</p>
-                    </div>
+                {/* 4 angka inti sumber */}
+                <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50/80 p-3 sm:grid-cols-4">
+                  <div className="min-w-0">
+                    <p className="text-xs text-slate-500 md:text-[13px]">Target alokasi</p>
+                    <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900 md:text-base">{hasTarget(s) ? rp(sTarget) : "—"}</p>
                   </div>
-
-                  {/* Rincian 3 bulan: di HP tersusun ke bawah agar angka penuh tidak pernah bertabrakan/terpotong; di tablet/desktop 3 kolom */}
-                  <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white sm:grid sm:grid-cols-3 sm:gap-2 sm:divide-y-0 sm:border-0 sm:bg-transparent">
-                    {months.map((m, i) => (
-                      <div
-                        key={m}
-                        className="flex items-baseline justify-between gap-2 px-3 py-2 sm:flex-col sm:gap-0.5 sm:rounded-xl sm:border sm:border-slate-200/80 sm:bg-white md:flex-row md:items-baseline md:justify-between"
-                      >
-                        <span className="text-xs font-semibold text-slate-500 md:text-sm">{monthName(m)}</span>
-                        <span
-                          className={`text-xs font-bold tabular-nums md:text-sm ${
-                            mVals[i] > 0 ? "text-slate-900" : "text-slate-400"
-                          }`}
-                        >
-                          {mVals[i] > 0 ? rp(mVals[i]) : "—"}
-                        </span>
-                      </div>
-                    ))}
+                  <div className="min-w-0">
+                    <p className="text-xs text-slate-500 md:text-[13px]">Proyeksi strategi</p>
+                    <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900 md:text-base">{rp(sProj)}</p>
+                    {sTarget > 0 && (
+                      <p className={`text-[11px] tabular-nums md:text-xs ${sProj < sTarget ? "text-amber-700" : "text-slate-500"}`}>
+                        {sProjPct}% dari target
+                      </p>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs text-slate-500 md:text-[13px]">Realisasi lunas</p>
+                    <p className="mt-0.5 text-sm font-bold tabular-nums text-brand-800 md:text-base">{rp(sReal)}</p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs text-slate-500 md:text-[13px]">Sisa target</p>
+                    <p className="mt-0.5 text-sm font-bold tabular-nums text-slate-900 md:text-base">{sTarget > 0 ? rp(sRemain) : "—"}</p>
                   </div>
                 </div>
 
+                {/* Rincian 3 bulan: di HP tersusun ke bawah agar angka penuh tidak pernah bertabrakan/terpotong; di tablet/desktop 3 kolom */}
+                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white sm:grid sm:grid-cols-3 sm:gap-2 sm:divide-y-0 sm:border-0 sm:bg-transparent">
+                  {months.map((m, i) => (
+                    <div
+                      key={m}
+                      className="flex items-baseline justify-between gap-2 px-3 py-2 sm:flex-col sm:gap-0.5 sm:rounded-xl sm:border sm:border-slate-200/80 sm:bg-white md:flex-row md:items-baseline md:justify-between"
+                    >
+                      <span className="text-xs font-semibold text-slate-500 md:text-sm">{monthName(m)}</span>
+                      <span
+                        className={`text-xs font-bold tabular-nums md:text-sm ${
+                          mVals[i] > 0 ? "text-slate-900" : "text-slate-400"
+                        }`}
+                      >
+                        {mVals[i] > 0 ? rp(mVals[i]) : "—"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
                 {/* Rincian Strategi (buka-tutup) */}
-                <details open={division != null} className="group border-t border-slate-200/80 bg-slate-50/40">
+                <details open={division != null} className="group/strat -mx-4 -mb-4 mt-1 border-t border-slate-200/80 bg-slate-50/40">
                   <summary className="flex cursor-pointer list-none flex-col gap-1 px-4 py-3 text-xs font-semibold text-brand-800 transition-colors hover:bg-slate-100/70 sm:flex-row sm:items-center sm:justify-between md:text-sm [&::-webkit-details-marker]:hidden">
                     <span className="flex items-center gap-2">
                       <svg
                         viewBox="0 0 16 16"
-                        className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-open:rotate-90"
+                        className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-open/strat:rotate-90"
                         fill="currentColor"
                         aria-hidden
                       >
@@ -679,22 +684,19 @@ export default function TargetDashboard({
                     </p>
                   </div>
                 </details>
-              </article>
+              </CollapsibleCard>
             );
           })}
 
           {/* Baris khusus Alokasi lain bila ada nilainya */}
           {!division && sum(other) > 0 && (
-            <article className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/50 p-4">
-              <div>
-                <h3 className="text-sm font-bold text-amber-950">Alokasi lain / belum dipilih</h3>
-                <p className="mt-0.5 text-xs text-amber-900">
-                  Pendapatan lunas yang label alokasinya kosong atau belum cocok dengan sumber target {qName}.
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="text-base font-bold tabular-nums text-amber-950">{rp(sum(other))}</span>
-                {issues.length > 0 && (
+            <CollapsibleCard
+              tone="amber"
+              title="Alokasi lain / belum dipilih"
+              titleClassName="text-sm font-bold text-amber-950"
+              badge={<span className="text-sm font-bold tabular-nums text-amber-950">{rp(sum(other))}</span>}
+              actions={
+                issues.length > 0 ? (
                   <button
                     type="button"
                     onClick={jumpToAllocationIssues}
@@ -702,16 +704,23 @@ export default function TargetDashboard({
                   >
                     Rapikan alokasi
                   </button>
-                )}
-              </div>
-            </article>
+                ) : undefined
+              }
+            >
+              <p className="text-xs text-amber-900">
+                Pendapatan lunas yang label alokasinya kosong atau belum cocok dengan sumber target {qName}.
+              </p>
+            </CollapsibleCard>
           )}
         </section>
       ) : (
         /* Mode Tabel Lengkap (untuk audit & rekap penuh) */
         <div key={`${division ?? "all"}-tabel`} className="anim-page-in flex flex-col gap-4">
-          <section className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white p-4">
-            <h2 className="text-base font-bold text-slate-900">Tabel target & proyeksi{division ? ` · ${division}` : ""}</h2>
+          <CollapsibleCard
+            title={`Tabel target & proyeksi${division ? ` · ${division}` : ""}`}
+            titleClassName="text-base font-bold text-slate-900"
+            bodyClassName="flex flex-col gap-3"
+          >
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] text-sm">
                 <thead>
@@ -761,10 +770,13 @@ export default function TargetDashboard({
                 </tbody>
               </table>
             </div>
-          </section>
+          </CollapsibleCard>
 
-          <section className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white p-4">
-            <h2 className="text-base font-bold text-slate-900">Tabel realisasi bulanan{division ? ` · ${division}` : ""}</h2>
+          <CollapsibleCard
+            title={`Tabel realisasi bulanan${division ? ` · ${division}` : ""}`}
+            titleClassName="text-base font-bold text-slate-900"
+            bodyClassName="flex flex-col gap-3"
+          >
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-sm">
                 <thead>
@@ -835,15 +847,36 @@ export default function TargetDashboard({
                 </tbody>
               </table>
             </div>
-          </section>
+          </CollapsibleCard>
         </div>
       )}
 
       {/* 5. Sumber Data Realisasi (Pendapatan Lain & Penjualan Lunas) */}
-      <section ref={dataSectionRef} className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white">
-        {/* Header tab */}
-        <div className="flex flex-col gap-3 border-b border-slate-200/80 bg-slate-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="inline-flex rounded-xl bg-slate-200/70 p-1" role="tablist" aria-label="Sumber data realisasi">
+      <div ref={dataSectionRef}>
+        <CollapsibleCard
+          title="Rincian pendapatan & penjualan"
+          subtitle={`Catatan sumber realisasi ${qName}${division ? ` · ${division}` : ""}`}
+          badge={
+            <span className="text-xs font-normal tabular-nums text-slate-500">
+              {formatNumber(shownRevenues.length)} pendapatan{showLeads ? ` · ${formatNumber(leads.length)} penjualan` : ""}
+            </span>
+          }
+          open={dataCardOpen}
+          onOpenChange={setDataCardOpen}
+          actions={
+            dataTab === "pendapatan" && canRecord ? (
+              <RevenueEditor
+                revenue={null}
+                labels={manualAllocLabels}
+                defaultDate={today}
+                onSaved={() => notifySaved("Catatan pendapatan baru berhasil disimpan.")}
+              />
+            ) : undefined
+          }
+          bodyClassName="flex flex-col gap-3"
+        >
+          {/* Tab sumber data */}
+          <div className="inline-flex self-start rounded-xl bg-slate-100 p-1" role="tablist" aria-label="Sumber data realisasi">
             <button
               type="button"
               role="tab"
@@ -870,19 +903,9 @@ export default function TargetDashboard({
             )}
           </div>
 
-          {dataTab === "pendapatan" && canRecord && (
-            <RevenueEditor
-              revenue={null}
-              labels={manualAllocLabels}
-              defaultDate={today}
-              onSaved={() => notifySaved("Catatan pendapatan baru berhasil disimpan.")}
-            />
-          )}
-        </div>
-
-        {/* Isi Tab Pendapatan Lain */}
-        {dataTab === "pendapatan" && (
-          <div key="tab-pendapatan" className="anim-page-in flex flex-col gap-3 p-4">
+          {/* Isi Tab Pendapatan Lain */}
+          {dataTab === "pendapatan" && (
+            <div key="tab-pendapatan" className="anim-page-in flex flex-col gap-3">
             <p className="text-xs text-slate-600">
               Pendapatan proyek, trading, grant, dan lainnya yang dicatat F&A / admin / CEO. Hanya yang berstatus{" "}
               <strong>Lunas (PAID)</strong> yang dihitung sebagai realisasi.
@@ -999,46 +1022,47 @@ export default function TargetDashboard({
           </div>
         )}
 
-        {/* Isi Tab Penjualan Lunas */}
-        {dataTab === "penjualan" && showLeads && (
-          <div key="tab-penjualan" className="anim-page-in flex flex-col gap-3 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-              <p>
-                Diambil otomatis dari <strong>Pipeline penjualan</strong> (tahap Lunas) dan masuk ke sumber{" "}
-                <strong>{salesSource ? `"${salesSource.name}"` : "Alokasi lain"}</strong>.
-              </p>
-              <span className="font-semibold tabular-nums text-slate-900">Total dihitung: {rp(leadsCountedTotal)}</span>
-            </div>
+          {/* Isi Tab Penjualan Lunas */}
+          {dataTab === "penjualan" && showLeads && (
+            <div key="tab-penjualan" className="anim-page-in flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                <p>
+                  Diambil otomatis dari <strong>Pipeline penjualan</strong> (tahap Lunas) dan masuk ke sumber{" "}
+                  <strong>{salesSource ? `"${salesSource.name}"` : "Alokasi lain"}</strong>.
+                </p>
+                <span className="font-semibold tabular-nums text-slate-900">Total dihitung: {rp(leadsCountedTotal)}</span>
+              </div>
 
-            {leads.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-sm text-slate-500">
-                Belum ada penjualan lunas pada {qName}.
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-100 text-sm">
-                {leads.map((l) => (
-                  <li key={l.number} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                    <div className="min-w-0">
-                      <p className="font-medium text-slate-900">
-                        <span className="mr-1.5 text-xs font-normal tabular-nums text-slate-500">{l.number}</span>
-                        {l.customer}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        Lunas {formatDate(l.paid_on)}
-                        {l.linked && " · sudah dihitung dari pendapatan tertaut (tidak dihitung dobel)"}
-                        {l.linkedUnpaid && " · pendapatan tertaut belum lunas, sementara dihitung dari nilai lead"}
-                      </p>
-                    </div>
-                    <span className={`font-semibold tabular-nums ${l.linked ? "text-slate-400 line-through" : "text-slate-900"}`}>
-                      {rp(l.value)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </section>
+              {leads.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-sm text-slate-500">
+                  Belum ada penjualan lunas pada {qName}.
+                </p>
+              ) : (
+                <ul className="divide-y divide-slate-100 text-sm">
+                  {leads.map((l) => (
+                    <li key={l.number} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-900">
+                          <span className="mr-1.5 text-xs font-normal tabular-nums text-slate-500">{l.number}</span>
+                          {l.customer}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          Lunas {formatDate(l.paid_on)}
+                          {l.linked && " · sudah dihitung dari pendapatan tertaut (tidak dihitung dobel)"}
+                          {l.linkedUnpaid && " · pendapatan tertaut belum lunas, sementara dihitung dari nilai lead"}
+                        </p>
+                      </div>
+                      <span className={`font-semibold tabular-nums ${l.linked ? "text-slate-400 line-through" : "text-slate-900"}`}>
+                        {rp(l.value)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </CollapsibleCard>
+      </div>
     </div>
   );
 }

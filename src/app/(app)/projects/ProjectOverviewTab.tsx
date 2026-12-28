@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import SearchableSelect from "@/components/SearchableSelect";
 import type { Employee } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/format";
@@ -192,22 +193,26 @@ export default function ProjectOverviewTab({
       )}
 
       {/* Deskripsi, Jadwal & Prioritas */}
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className={`rounded-full px-2.5 py-0.5 font-semibold ${PROJECT_PRIORITY_STYLE[project.priority ?? 2]}`}>
+      <CollapsibleCard
+        title="Ringkasan & Jadwal Proyek"
+        titleClassName="text-sm font-bold text-slate-900"
+        badge={
+          <>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${PROJECT_PRIORITY_STYLE[project.priority ?? 2]}`}>
               Prioritas {PROJECT_PRIORITY_LABEL[project.priority ?? 2]}
             </span>
-            <span className={`rounded-full px-2.5 py-0.5 font-semibold ${PROJECT_HEALTH_STYLE[project.health ?? "on_track"]}`}>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${PROJECT_HEALTH_STYLE[project.health ?? "on_track"]}`}>
               {PROJECT_HEALTH_LABEL[project.health ?? "on_track"]}
             </span>
-            {(project.start_date || project.end_date) && (
-              <span className="text-slate-500">
-                {formatDate(project.start_date)} – {formatDate(project.end_date)}
-              </span>
-            )}
-          </div>
-          {canPrio && (
+          </>
+        }
+        subtitle={
+          project.start_date || project.end_date
+            ? `${formatDate(project.start_date)} – ${formatDate(project.end_date)}`
+            : undefined
+        }
+        actions={
+          canPrio ? (
             <SearchableSelect
               ariaLabel="Ubah prioritas proyek"
               searchable={false}
@@ -220,9 +225,10 @@ export default function ProjectOverviewTab({
               }))}
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-slate-300"
             />
-          )}
-        </div>
-
+          ) : undefined
+        }
+        bodyClassName="flex flex-col gap-3"
+      >
         {project.description ? (
           <p className="whitespace-pre-wrap rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700">
             {project.description}
@@ -240,18 +246,15 @@ export default function ProjectOverviewTab({
             <span>{formatDate(project.end_date)}</span>
           </div>
         )}
-      </section>
+      </CollapsibleCard>
 
       {/* Anggota Tim */}
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900">Tim & Anggota ({members.length})</h2>
-            <p className="text-xs text-slate-500">
-              Seluruh anggota yang terdaftar di sini bisa langsung memperbarui tugas tim di proyek ini.
-            </p>
-          </div>
-          {canManage && (
+      <CollapsibleCard
+        title={`Tim & Anggota (${members.length})`}
+        titleClassName="text-sm font-bold text-slate-900"
+        subtitle="Seluruh anggota yang terdaftar di sini bisa langsung memperbarui tugas tim di proyek ini."
+        actions={
+          canManage ? (
             <button
               type="button"
               onClick={onOpenSettings}
@@ -259,8 +262,10 @@ export default function ProjectOverviewTab({
             >
               Kelola anggota
             </button>
-          )}
-        </div>
+          ) : undefined
+        }
+        bodyClassName="flex flex-col gap-3"
+      >
         {members.length === 0 ? (
           <p className="text-xs text-slate-500">Belum ada anggota tambahan selain PIC utama.</p>
         ) : (
@@ -279,16 +284,14 @@ export default function ProjectOverviewTab({
             ))}
           </ul>
         )}
-      </section>
+      </CollapsibleCard>
 
       {/* Timeline & Milestone */}
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-slate-900">
-            Milestone ({milestones.filter((m) => m.done_at).length}/{milestones.length} selesai)
-          </h2>
-        </div>
-
+      <CollapsibleCard
+        title={`Milestone (${milestones.filter((m) => m.done_at).length}/${milestones.length} selesai)`}
+        titleClassName="text-sm font-bold text-slate-900"
+        bodyClassName="flex flex-col gap-3"
+      >
         {milestones.length === 0 ? (
           <p className="text-xs text-slate-500">Belum ada milestone untuk proyek ini.</p>
         ) : (
@@ -385,12 +388,15 @@ export default function ProjectOverviewTab({
             />
           </div>
         </details>
-      </section>
+      </CollapsibleCard>
 
       {/* KPI Terkait */}
       {kpis.length > 0 && (
-        <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <h2 className="text-sm font-bold text-slate-900">KPI Terkait ({kpis.length})</h2>
+        <CollapsibleCard
+          title={`KPI Terkait (${kpis.length})`}
+          titleClassName="text-sm font-bold text-slate-900"
+          bodyClassName="flex flex-col gap-2"
+        >
           <ul className="flex flex-col gap-1.5 text-xs">
             {kpis.map((k) => (
               <li key={k.id} className="flex items-start gap-2">
@@ -406,13 +412,15 @@ export default function ProjectOverviewTab({
               </li>
             ))}
           </ul>
-        </section>
+        </CollapsibleCard>
       )}
 
       {/* Laporan Status */}
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-        <h2 className="text-sm font-bold text-slate-900">Laporan Status Berkala</h2>
-
+      <CollapsibleCard
+        title="Laporan Status Berkala"
+        titleClassName="text-sm font-bold text-slate-900"
+        bodyClassName="flex flex-col gap-3"
+      >
         {canEditMemberContent && (
           <form onSubmit={handleAddUpdate} className="flex flex-col gap-2 rounded-xl bg-slate-50 p-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -471,7 +479,7 @@ export default function ProjectOverviewTab({
             ))}
           </ol>
         )}
-      </section>
+      </CollapsibleCard>
     </div>
   );
 }

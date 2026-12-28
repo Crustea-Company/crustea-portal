@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import GuideBox from "@/components/GuideBox";
 import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -76,11 +77,11 @@ export default async function ProdukPage() {
       )}
 
       {projectStock.size > 0 && (
-        <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4">
-          <h2 className="font-semibold text-slate-900">Stok produk di proyek</h2>
-          <p className="text-xs text-slate-500">
-            Produk jadi di stok proyek (Dashboard realisasi &gt; Stok) yang ditautkan ke kode produk. Stok perusahaan ada di halaman Stok.
-          </p>
+        <CollapsibleCard
+          title="Stok produk di proyek"
+          subtitle="Produk jadi di stok proyek (Dashboard realisasi > Stok) yang ditautkan ke kode produk. Stok perusahaan ada di halaman Stok."
+          bodyClassName="flex flex-col gap-2"
+        >
           <ul className="flex flex-col divide-y divide-slate-100 text-sm">
             {[...projectStock.entries()].map(([code, rows]) =>
               rows.map((r, i) => (
@@ -99,7 +100,7 @@ export default async function ProdukPage() {
               )),
             )}
           </ul>
-        </section>
+        </CollapsibleCard>
       )}
 
       <ProductBrowser

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { formatHours, formatPercent } from "@/lib/ats";
 import {
@@ -413,22 +414,10 @@ export default function PayrollList({
 
       {/* Slip gaji: terbitkan agar karyawan bisa melihat slipnya sendiri di Log Kerja */}
       {adjustmentsReady && !importedPeriod && (
-        <section className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-semibold text-slate-900">Slip gaji {periodLabel}</p>
-              <p className="text-xs text-slate-600">
-                {published.length === 0
-                  ? "Belum diterbitkan. Karyawan belum bisa melihat slipnya."
-                  : `${published.length} slip terbit, terakhir ${formatDateTime(lastPublished)}. Karyawan bisa melihatnya di Log Kerja.`}
-                {published.length > 0 && changedCount > 0 && (
-                  <span className="text-amber-700">
-                    {" "}
-                    {changedCount} slip berbeda dengan angka sekarang; terbitkan ulang agar ikut berubah.
-                  </span>
-                )}
-              </p>
-            </div>
+        <CollapsibleCard
+          title={`Slip gaji ${periodLabel}`}
+          size="sm"
+          actions={
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -444,7 +433,20 @@ export default function PayrollList({
                 </button>
               )}
             </div>
-          </div>
+          }
+          bodyClassName="flex flex-col gap-2 text-sm"
+        >
+          <p className="text-xs text-slate-600">
+            {published.length === 0
+              ? "Belum diterbitkan. Karyawan belum bisa melihat slipnya."
+              : `${published.length} slip terbit, terakhir ${formatDateTime(lastPublished)}. Karyawan bisa melihatnya di Log Kerja.`}
+            {published.length > 0 && changedCount > 0 && (
+              <span className="text-amber-700">
+                {" "}
+                {changedCount} slip berbeda dengan angka sekarang; terbitkan ulang agar ikut berubah.
+              </span>
+            )}
+          </p>
           {confirmUnpublish && (
             <div className="rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-900">
               Tarik semua slip {periodLabel}? Karyawan tidak lagi bisa melihatnya. Potongan & tambahan tetap tersimpan,
@@ -465,7 +467,7 @@ export default function PayrollList({
             </div>
           )}
           <MsgLine msg={msg} />
-        </section>
+        </CollapsibleCard>
       )}
 
       <div className="flex flex-wrap items-center gap-2 text-sm">

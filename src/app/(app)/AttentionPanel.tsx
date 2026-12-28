@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { weekRange } from "@/lib/ats";
 import type { TaskStatus } from "@/lib/tasks";
 import AttentionTabs from "./AttentionTabs";
+import CollapsibleCard from "@/components/CollapsibleCard";
+import CollapsibleSection from "@/components/CollapsibleSection";
 import { KIND_LABEL, isOverdue, requestActionFor, statusLabel, type RequestRow } from "@/lib/requests";
 import { getCachedDueTasks, getCachedOpenRequests, homeDueTaskBound } from "@/lib/home-queries";
 import { LEAVE_TYPE_LABEL, leaveActionFor, type LeaveType } from "@/lib/leave";
@@ -299,82 +301,86 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
     .sort((a, b) => Number(b.status === "needs_revision") - Number(a.status === "needs_revision"));
 
   return (
-    <section className="flex flex-col gap-3 lg:col-span-3">
-      <h2 className="text-lg font-bold text-slate-900">Perlu perhatian saya</h2>
-      <AttentionTabs
-        tabs={[
-          {
-            key: "tugas",
-            label: "Tugas saya",
-            count: tasks.length,
-            content: (
-              <Card
-                title="Tugas saya"
-                sub={late.length > 0 ? `${late.length} terlambat · ${tasks.length - late.length} jatuh tempo minggu ini` : `${tasks.length} jatuh tempo minggu ini`}
-                more={{ href: "/tugas?pic=saya", label: "Semua tugas saya" }}
-                empty="Tidak ada tugas yang terlambat atau jatuh tempo minggu ini."
-                count={tasks.length}
-                plain
-              >
-                <p className="text-[15px] text-slate-600 md:text-sm">
-                  {tasks.length} tugas terlambat atau jatuh tempo minggu ini. Yang paling mendesak ada di Reminder di atas.
-                </p>
-              </Card>
-            ),
-          },
-          {
-            key: "menunggu",
-            label: "Menunggu saya",
-            count: waiting.length,
-            content: (
-              <Card
-                title="Menunggu tindakan saya"
-                sub={`${waiting.length} hal`}
-                more={me.dept_code === "FA" || me.app_role === "ceo" ? { href: "/pengajuan/review", label: "Buka Review" } : undefined}
-                empty={queueFailed ? "Sebagian antrian gagal dimuat. Muat ulang halaman." : "Tidak ada yang menunggu tindakan Anda."}
-                count={waiting.length}
-              >
-                {waiting.slice(0, WAITING_LIMIT).map((i) => (
-                  <Item key={i.key} href={i.href} title={i.title} meta={i.meta} badge={i.badge} alert={i.late === true} />
-                ))}
-                {waiting.length > WAITING_LIMIT && (
-                  <li className="py-2 text-[13px] text-slate-500 md:text-xs">
-                    dan {waiting.length - WAITING_LIMIT} lainnya. Buka menu terkait untuk melihat semuanya.
-                  </li>
-                )}
-                {queueFailed && (
-                  <li className="py-2 text-[13px] text-red-700 md:text-xs">Sebagian antrian gagal dimuat; daftar ini mungkin belum lengkap.</li>
-                )}
-              </Card>
-            ),
-          },
-          {
-            key: "pengajuan",
-            label: "Pengajuan saya",
-            count: mine.length,
-            content: (
-              <Card
-                title="Pengajuan saya"
-                sub={`${mine.length} sedang berjalan`}
-                more={{ href: "/pengajuan", label: "Semua pengajuan saya" }}
-                empty="Tidak ada pengajuan Anda yang sedang berjalan."
-                count={mine.length}
-              >
-                {mine.slice(0, LIMIT).map((r) => (
-                  <Item
-                    key={r.id}
-                    href={`/pengajuan/${r.id}`}
-                    title={r.title}
-                    meta={`${r.number} · ${KIND_LABEL[r.kind]}`}
-                    badge={statusLabel(r.status, r.kind)}
-                    alert={r.status === "needs_revision"}
-                  />
-                ))}
-              </Card>
-            ),
-          },
-        ]}
-      />
+    <section className="lg:col-span-3">
+      <CollapsibleSection
+        title="Perlu perhatian saya"
+        summary={`${tasks.length} tugas · ${waiting.length} menunggu · ${mine.length} pengajuan`}
+      >
+        <AttentionTabs
+          tabs={[
+            {
+              key: "tugas",
+              label: "Tugas saya",
+              count: tasks.length,
+              content: (
+                <Card
+                  title="Tugas saya"
+                  sub={late.length > 0 ? `${late.length} terlambat · ${tasks.length - late.length} jatuh tempo minggu ini` : `${tasks.length} jatuh tempo minggu ini`}
+                  more={{ href: "/tugas?pic=saya", label: "Semua tugas saya" }}
+                  empty="Tidak ada tugas yang terlambat atau jatuh tempo minggu ini."
+                  count={tasks.length}
+                  plain
+                >
+                  <p className="text-[15px] text-slate-600 md:text-sm">
+                    {tasks.length} tugas terlambat atau jatuh tempo minggu ini. Yang paling mendesak ada di Reminder di atas.
+                  </p>
+                </Card>
+              ),
+            },
+            {
+              key: "menunggu",
+              label: "Menunggu saya",
+              count: waiting.length,
+              content: (
+                <Card
+                  title="Menunggu tindakan saya"
+                  sub={`${waiting.length} hal`}
+                  more={me.dept_code === "FA" || me.app_role === "ceo" ? { href: "/pengajuan/review", label: "Buka Review" } : undefined}
+                  empty={queueFailed ? "Sebagian antrian gagal dimuat. Muat ulang halaman." : "Tidak ada yang menunggu tindakan Anda."}
+                  count={waiting.length}
+                >
+                  {waiting.slice(0, WAITING_LIMIT).map((i) => (
+                    <Item key={i.key} href={i.href} title={i.title} meta={i.meta} badge={i.badge} alert={i.late === true} />
+                  ))}
+                  {waiting.length > WAITING_LIMIT && (
+                    <li className="py-2 text-[13px] text-slate-500 md:text-xs">
+                      dan {waiting.length - WAITING_LIMIT} lainnya. Buka menu terkait untuk melihat semuanya.
+                    </li>
+                  )}
+                  {queueFailed && (
+                    <li className="py-2 text-[13px] text-red-700 md:text-xs">Sebagian antrian gagal dimuat; daftar ini mungkin belum lengkap.</li>
+                  )}
+                </Card>
+              ),
+            },
+            {
+              key: "pengajuan",
+              label: "Pengajuan saya",
+              count: mine.length,
+              content: (
+                <Card
+                  title="Pengajuan saya"
+                  sub={`${mine.length} sedang berjalan`}
+                  more={{ href: "/pengajuan", label: "Semua pengajuan saya" }}
+                  empty="Tidak ada pengajuan Anda yang sedang berjalan."
+                  count={mine.length}
+                >
+                  {mine.slice(0, LIMIT).map((r) => (
+                    <Item
+                      key={r.id}
+                      href={`/pengajuan/${r.id}`}
+                      title={r.title}
+                      meta={`${r.number} · ${KIND_LABEL[r.kind]}`}
+                      badge={statusLabel(r.status, r.kind)}
+                      alert={r.status === "needs_revision"}
+                    />
+                  ))}
+                </Card>
+              ),
+            },
+          ]}
+        />
+      </CollapsibleSection>
     </section>
   );
 }
@@ -397,22 +403,27 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div>
-        <p className="font-semibold text-slate-900">{title}</p>
-        {count > 0 && <p className="text-[13px] text-slate-500 md:text-xs">{sub}</p>}
-      </div>
+    <CollapsibleCard
+      title={title}
+      subtitle={count > 0 ? sub : undefined}
+      bodyClassName="flex flex-col gap-2"
+    >
       {count === 0 ? (
         <p className="py-2 text-[15px] text-slate-500 md:text-sm">{empty}</p>
+      ) : plain ? (
+        children
       ) : (
-        plain ? children : <ul className="flex flex-col divide-y divide-slate-100">{children}</ul>
+        <ul className="flex flex-col divide-y divide-slate-100">{children}</ul>
       )}
       {more && (
-        <Link href={more.href} className="mt-auto self-start text-[13px] font-medium md:text-xs text-brand-700 hover:underline">
+        <Link
+          href={more.href}
+          className="mt-1 inline-flex items-center text-[13px] font-medium text-brand-700 hover:underline md:text-xs"
+        >
           {count > LIMIT ? `${more.label} (${count}) →` : `${more.label} →`}
         </Link>
       )}
-    </div>
+    </CollapsibleCard>
   );
 }
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { formatDate } from "@/lib/format";
 import {
   TICKET_SLA_CATEGORIES,
@@ -88,20 +89,25 @@ export default async function VendorTicketPublicPage({ params }: { params: Promi
         </p>
       </header>
 
-      <section className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="font-mono text-sm font-bold text-slate-800">{ticket.number}</span>
-          {ticket.wo_number && (
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-800">
-              WO: {ticket.wo_number}
-            </span>
-          )}
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.style}`}>{st.label}</span>
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${slaCat.badgeStyle}`}>{slaCat.shortLabel}</span>
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${warranty.style}`}>{warranty.shortLabel}</span>
-        </div>
-
-        <h2 className="text-base font-bold text-slate-900">{ticket.title}</h2>
+      <CollapsibleCard
+        title={ticket.title}
+        badge={
+          <>
+            <span className="font-mono text-xs font-bold text-slate-800">{ticket.number}</span>
+            {ticket.wo_number && (
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-800">
+                WO: {ticket.wo_number}
+              </span>
+            )}
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.style}`}>{st.label}</span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${slaCat.badgeStyle}`}>{slaCat.shortLabel}</span>
+            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${warranty.style}`}>{warranty.shortLabel}</span>
+          </>
+        }
+        defaultOpen={true}
+        titleClassName="text-base font-bold text-slate-900"
+        bodyClassName="flex flex-col gap-2.5"
+      >
         {ticket.symptoms && (
           <p className="whitespace-pre-wrap rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">{ticket.symptoms}</p>
         )}
@@ -174,7 +180,7 @@ export default async function VendorTicketPublicPage({ params }: { params: Promi
             </div>
           </div>
         )}
-      </section>
+      </CollapsibleCard>
 
       {ticket.status === "closed" ? (
         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-center text-sm text-slate-600">

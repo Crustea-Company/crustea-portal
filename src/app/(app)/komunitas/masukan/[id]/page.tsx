@@ -15,6 +15,7 @@ import {
   type FeedbackStatus,
 } from "@/lib/feedback";
 import { NoteForm, PostEditor, ReviewPanel } from "./ReviewPanel";
+import CollapsibleCard from "@/components/CollapsibleCard";
 
 export const metadata: Metadata = { title: "Detail Masukan - Crustea Portal" };
 
@@ -98,23 +99,26 @@ export default async function MasukanDetailPage({ params }: { params: Promise<{ 
         </p>
       </div>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <CollapsibleCard title="Detail masukan">
         <dl className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Tentang">{targetText(f)}</Field>
           <Field label="Pengirim">{senderText}</Field>
           <Field label="Dikirim">{formatDate(f.created_at.slice(0, 10))}</Field>
         </dl>
         <p className="whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-800">{f.body}</p>
-      </section>
+      </CollapsibleCard>
 
       {post && (
-        <section className="rounded-2xl border border-brand-200 bg-brand-50 p-4">
-          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold text-brand-900">Tampil di papan komunitas</h2>
+        <CollapsibleCard
+          title="Tampil di papan komunitas"
+          titleClassName="text-sm font-semibold text-brand-900 sm:text-base"
+          tone="brand"
+          actions={
             <Link href={`/komunitas/${f.id}`} className="text-sm font-medium text-brand-700 hover:underline">
               Lihat postingan →
             </Link>
-          </div>
+          }
+        >
           {reviewer ? (
             <PostEditor id={f.id} title={post.title} summary={post.summary} />
           ) : (
@@ -123,13 +127,12 @@ export default async function MasukanDetailPage({ params }: { params: Promise<{ 
               <p className="whitespace-pre-wrap text-sm text-slate-700">{post.summary}</p>
             </>
           )}
-        </section>
+        </CollapsibleCard>
       )}
 
       {reviewer && <ReviewPanel key={f.status} id={f.id} status={f.status} subject={f.subject} />}
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold text-slate-900">Riwayat & catatan</h2>
+      <CollapsibleCard title="Riwayat & catatan" bodyClassName="flex flex-col gap-3">
         <ol className="flex flex-col">
           {[...events].reverse().map((e) => (
             <li key={e.id} className="relative border-l-2 border-slate-200 pb-4 pl-4 last:pb-0">
@@ -151,7 +154,7 @@ export default async function MasukanDetailPage({ params }: { params: Promise<{ 
           ))}
         </ol>
         <NoteForm id={f.id} canInternal={reviewer && !mine} />
-      </section>
+      </CollapsibleCard>
 
       <Link href={reviewer && !mine ? "/komunitas/tinjau" : "/komunitas/masukan"} className="text-sm font-medium text-brand-700 hover:underline">
         ← {reviewer && !mine ? "Tinjauan CA" : "Masukan saya"}

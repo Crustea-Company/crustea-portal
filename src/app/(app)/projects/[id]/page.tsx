@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import CustomerLink, { loadCustomerOf } from "@/components/CustomerLink";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -266,8 +267,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         </div>
       )}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="mb-3 font-semibold text-slate-900">Data peluang</h2>
+      <CollapsibleCard title="Data peluang">
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Lokasi">{p.location || "-"}</Field>
           <Field label="Mitra / investor / peserta">{p.partner || "-"}</Field>
@@ -279,18 +279,20 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           <Field label="Dicatat">{formatDate(p.created_at.slice(0, 10))}</Field>
         </dl>
         {p.description && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{p.description}</p>}
-      </section>
+      </CollapsibleCard>
 
       {!simple && (
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold text-slate-900">Kelayakan finansial & RAB</h2>
-          {plan && (
+      <CollapsibleCard
+        title="Kelayakan finansial & RAB"
+        badge={
+          plan ? (
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLE[plan.status]}`}>
               {statusLabel(plan.status, "aqua_plan")}
             </span>
-          )}
-        </div>
+          ) : undefined
+        }
+        bodyClassName="flex flex-col gap-3"
+      >
         {plan && calc ? (
           <>
             <p className="text-sm text-slate-600">
@@ -348,12 +350,11 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             )}
           </>
         )}
-      </section>
+      </CollapsibleCard>
       )}
 
       {!simple && (rank >= stageRank("contract") || p.investors.length > 0) && p.stage !== "cancelled" && (
-        <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="font-semibold text-slate-900">Kontrak</h2>
+        <CollapsibleCard title="Kontrak" bodyClassName="flex flex-col gap-3">
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Field label="Nomor kontrak">{p.contract_number || "-"}</Field>
             <Field label="Ditandatangani">{formatDate(p.contract_signed_on)}</Field>
@@ -381,21 +382,23 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
               </table>
             </div>
           )}
-        </section>
+        </CollapsibleCard>
       )}
 
       {hasIncome && (
-        <section
+        <CollapsibleCard
           id="dana-masuk"
-          className={`flex scroll-mt-24 flex-col gap-3 rounded-2xl border bg-white p-4 shadow-sm ${incomeDue ? "border-2 border-brand-600/60" : "border-slate-200"}`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold text-slate-900">{capitalMode ? "Dana masuk (modal investor)" : "Dana masuk"}</h2>
-            <p className="text-sm">
+          title={capitalMode ? "Dana masuk (modal investor)" : "Dana masuk"}
+          tone={incomeDue ? "brand-outline" : "default"}
+          className="scroll-mt-24"
+          badge={
+            <span className="text-xs font-normal text-slate-600 sm:text-sm">
               Total <span className="font-bold tabular-nums text-brand-800">{rp(incomeTotal)}</span>
               {capitalMode && promisedCapital > 0 && <span className="text-slate-500"> dari modal kontrak {rp(promisedCapital)}</span>}
-            </p>
-          </div>
+            </span>
+          }
+          bodyClassName="flex flex-col gap-3"
+        >
           {incomeDue && (
             <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800">
               Proyek sudah masuk Eksekusi & monitoring. F&A sudah dikabari untuk mencatat dana masuk di sini.
@@ -468,7 +471,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           {(canReviewRequests(me) || me.app_role === "ceo") && (
             <IncomeForm id={p.id} today={today} labels={labels} defaultLabel={DEFAULT_ALLOCATION} capital={capitalMode} />
           )}
-        </section>
+        </CollapsibleCard>
       )}
 
       {simple ? (
@@ -488,19 +491,19 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       />
       )}
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-semibold text-slate-900">Dokumen &amp; laporan proyek</h2>
-            <p className="text-xs text-slate-500">Arsip internal proyek (privat · tidak tampil di halaman investor).</p>
-          </div>
+      <CollapsibleCard
+        title="Dokumen & laporan proyek"
+        subtitle="Arsip internal proyek (privat · tidak tampil di halaman investor)."
+        actions={
           <Link
             href={`/projects/${p.id}/lampiran`}
             className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-brand-700 hover:bg-slate-100"
           >
             📁 Semua lampiran proyek
           </Link>
-        </div>
+        }
+        bodyClassName="flex flex-col gap-3"
+      >
         <ModuleAttachmentList
           attachments={generalDocuments}
           folderHref={`/projects/${p.id}/lampiran?bagian=general`}
@@ -514,10 +517,9 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             initialAttachments={generalDocuments}
           />
         )}
-      </section>
+      </CollapsibleCard>
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold text-slate-900">Riwayat & laporan</h2>
+      <CollapsibleCard title="Riwayat & laporan" bodyClassName="flex flex-col gap-3">
         <ol className="flex flex-col">
           {[...events].reverse().map((e) => {
             const eventFiles =
@@ -565,7 +567,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           projectName={p.name}
           mentionPeople={mentionPeople}
         />
-      </section>
+      </CollapsibleCard>
 
       <Link href={`/projects?jenis=${p.type}`} className="text-sm font-medium text-brand-700 hover:underline">
         ← Project berjalan

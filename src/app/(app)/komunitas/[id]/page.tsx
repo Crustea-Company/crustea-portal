@@ -14,6 +14,7 @@ import {
   type FeedbackStatus,
 } from "@/lib/feedback";
 import MentionText from "@/components/MentionText";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { loadActiveMentionPeople } from "@/lib/mentions-server";
 import { CommentForm, DeleteCommentButton } from "./CommentForm";
 
@@ -68,9 +69,8 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
         )}
       </div>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="mb-3 font-semibold text-slate-900">Progres</h2>
-        <ol className="mb-4 grid grid-cols-3 gap-1 text-center text-xs">
+      <CollapsibleCard title="Progres">
+        <ol className="mb-4 mt-1 grid grid-cols-3 gap-1 text-center text-xs">
           {PUBLIC_STEPS.map((s, i) => (
             <li key={s} className="flex flex-col gap-1">
               <span className={`h-2 rounded-full ${i <= step ? "bg-brand-600" : "bg-slate-200"}`} />
@@ -91,10 +91,9 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
             </li>
           ))}
         </ol>
-      </section>
+      </CollapsibleCard>
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold text-slate-900">Komentar ({comments.length})</h2>
+      <CollapsibleCard title={`Komentar (${comments.length})`} bodyClassName="flex flex-col gap-3">
         {comments.length === 0 && <p className="text-sm text-slate-500">Belum ada komentar. Jadilah yang pertama.</p>}
         <ul className="flex flex-col gap-3">
           {comments.map((c) => (
@@ -112,7 +111,7 @@ export default async function PostPage({ params }: { params: Promise<{ id: strin
           ))}
         </ul>
         <CommentForm postId={post.feedback_id} employeeId={me.id} mentionPeople={mentionPeople} />
-      </section>
+      </CollapsibleCard>
 
       <Link href="/komunitas" className="text-sm font-medium text-brand-700 hover:underline">
         ← Papan komunitas

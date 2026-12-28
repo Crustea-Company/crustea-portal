@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { formatDateTime } from "@/lib/format";
 import { readStatusOf } from "@/lib/procedures";
 import { markProcedureRead } from "../actions";
+import CollapsibleCard from "@/components/CollapsibleCard";
 
 // Kartu konfirmasi "Saya sudah baca & paham" di bagian bawah halaman baca SOP.
 export default function ReadAckCard({
@@ -38,21 +39,25 @@ export default function ReadAckCard({
     });
   };
 
+  const tone = status === "read" ? "brand" : isMandatory ? "amber" : "default";
+  const heading =
+    status === "read"
+      ? "Anda sudah membaca prosedur ini"
+      : status === "outdated"
+        ? `Prosedur ini baru diperbarui (versi ${revision})`
+        : isMandatory
+          ? "SOP Wajib Dibaca — Sudah selesai membaca?"
+          : "Sudah selesai membaca prosedur ini?";
+
   return (
-    <section
+    <CollapsibleCard
       id="konfirmasi-baca"
-      className={`scroll-mt-24 rounded-2xl border p-4 sm:p-5 print:hidden ${
-        status === "read"
-          ? "border-brand-200 bg-brand-50/60"
-          : isMandatory
-            ? "border-amber-300 bg-amber-50/70"
-            : "border-slate-200 bg-white"
-      }`}
-    >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3">
-          <div
-            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base font-bold ${
+      tone={tone}
+      className="scroll-mt-24 print:hidden"
+      title={
+        <span className="inline-flex items-center gap-2">
+          <span
+            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${
               status === "read"
                 ? "bg-brand-700 text-white"
                 : isMandatory
@@ -62,50 +67,41 @@ export default function ReadAckCard({
             aria-hidden
           >
             {status === "read" ? "✓" : isMandatory ? "!" : "📖"}
-          </div>
-          <div>
-            {status === "read" ? (
-              <>
-                <p className="text-sm font-bold text-brand-950">Anda sudah membaca prosedur ini</p>
-                <p className="mt-0.5 text-xs text-brand-800">
-                  Tercatat pada {formatDateTime(readMark!.read_at)} (versi {readMark!.revision}).
-                </p>
-              </>
-            ) : status === "outdated" ? (
-              <>
-                <p className="text-sm font-bold text-amber-950">Prosedur ini baru diperbarui (versi {revision})</p>
-                <p className="mt-0.5 text-xs text-amber-900">
-                  Terakhir Anda membaca versi {readMark!.revision}. Silakan baca ulang bagian yang diperbarui lalu konfirmasi lagi.
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="text-sm font-bold text-slate-900">
-                  {isMandatory ? "SOP Wajib Dibaca — Sudah selesai membaca?" : "Sudah selesai membaca prosedur ini?"}
-                </p>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  {isMandatory
-                    ? "Klik tombol di samping untuk mencatat bahwa Anda telah membaca dan memahami prosedur ini."
-                    : "Tandai sudah dibaca agar mudah melacak SOP mana saja yang sudah Anda pahami."}
-                </p>
-              </>
-            )}
-          </div>
-        </div>
-
-        {status !== "read" && (
+          </span>
+          <span>{heading}</span>
+        </span>
+      }
+      titleClassName={`text-sm font-bold ${
+        status === "read" ? "text-brand-950" : status === "outdated" ? "text-amber-950" : "text-slate-900"
+      }`}
+      actions={
+        status !== "read" ? (
           <button
             type="button"
             disabled={pending}
             onClick={handleConfirm}
-            className={`shrink-0 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-xs disabled:opacity-60 ${
-              isMandatory ? "bg-brand-700 hover:bg-brand-800" : "bg-brand-700 hover:bg-brand-800"
-            }`}
+            className="shrink-0 rounded-xl bg-brand-700 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-800 disabled:opacity-60"
           >
             {pending ? "Menyimpan..." : status === "outdated" ? "✓ Konfirmasi baca versi terbaru" : "✓ Saya sudah baca & paham"}
           </button>
-        )}
-      </div>
+        ) : undefined
+      }
+    >
+      {status === "read" ? (
+        <p className="text-xs text-brand-800">
+          Tercatat pada {formatDateTime(readMark!.read_at)} (versi {readMark!.revision}).
+        </p>
+      ) : status === "outdated" ? (
+        <p className="text-xs text-amber-900">
+          Terakhir Anda membaca versi {readMark!.revision}. Silakan baca ulang bagian yang diperbarui lalu konfirmasi lagi.
+        </p>
+      ) : (
+        <p className="text-xs text-slate-600">
+          {isMandatory
+            ? "Klik tombol di atas untuk mencatat bahwa Anda telah membaca dan memahami prosedur ini."
+            : "Tandai sudah dibaca agar mudah melacak SOP mana saja yang sudah Anda pahami."}
+        </p>
+      )}
 
       {error && <p className="mt-2.5 text-xs font-medium text-red-700">{error}</p>}
 
@@ -120,6 +116,6 @@ export default function ReadAckCard({
           </Link>
         </div>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }

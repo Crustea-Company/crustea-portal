@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import GuideBox from "@/components/GuideBox";
 import { getCurrentEmployee, type Employee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -212,21 +213,21 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
       )}
 
       {!viewingOther && (
-        <section className="rounded-xl border border-slate-200 bg-white p-4">
-          <h2 className="mb-3 font-semibold text-slate-900">Catat pekerjaan</h2>
+        <CollapsibleCard title="Catat pekerjaan">
           <LogForm today={today} employeeId={me.id} choices={choices} shortcuts={shortcuts} />
-        </section>
+        </CollapsibleCard>
       )}
 
-      <section>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold text-slate-900">{viewingOther ? "Daftar log" : "Log saya"}</h2>
+      <CollapsibleCard
+        title={viewingOther ? "Daftar log" : "Log saya"}
+        actions={
           <PeriodPicker
             employeeId={viewingOther ? viewed.id : null}
             value={selectedPeriod}
             options={periodOptions.map((p) => ({ value: p, label: periodLabelWithRange(p) }))}
           />
-        </div>
+        }
+      >
         <LogList
           logs={logs}
           employeeId={me.id}
@@ -236,7 +237,7 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
           today={today}
           choices={viewingOther ? undefined : choices}
         />
-      </section>
+      </CollapsibleCard>
 
       <ExportPanel
         employees={exportEmployees}
@@ -257,8 +258,7 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
         />
       )}
 
-      <section>
-        <h2 className="mb-3 font-semibold text-slate-900">Riwayat ketercapaian (periode ditutup)</h2>
+      <CollapsibleCard title="Riwayat ketercapaian (periode ditutup)">
         {(snapshotRes.data ?? []).length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
             Belum ada periode yang ditutup.
@@ -293,7 +293,7 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
             </table>
           </div>
         )}
-      </section>
+      </CollapsibleCard>
     </main>
   );
 }

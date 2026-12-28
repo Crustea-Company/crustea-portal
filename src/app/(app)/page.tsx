@@ -18,6 +18,7 @@ import {
 } from "@/lib/procedures";
 import HomeProcedureBanner from "@/components/HomeProcedureBanner";
 import RecentVisitsStrip from "@/components/RecentVisitsStrip";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import LogForm from "./log-kerja/LogForm";
 import { loadLogChoices, EMPTY_CHOICES } from "@/lib/work-log-choices";
 import { loadActivityShortcuts } from "@/lib/work-timer-server";
@@ -206,20 +207,26 @@ async function TargetCard({ today }: { today: string }) {
   const share = pct(totalReal, target.total);
 
   return (
-    <section className="flex flex-col gap-1.5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" aria-label="Target kuartal">
-      <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[15px] text-slate-800 md:text-sm">
-          <span className="font-semibold">{quarterLabel(target)}</span> · {rpShort(totalReal)} dari {rpShort(target.total)}{" "}
-          <span className="font-semibold tabular-nums">({share}%)</span>
-        </p>
+    <CollapsibleCard
+      title={quarterLabel(target)}
+      badge={
+        <span className="text-xs font-normal text-slate-600">
+          {rpShort(totalReal)} dari {rpShort(target.total)}{" "}
+          <span className="font-semibold tabular-nums text-slate-800">({share}%)</span>
+        </span>
+      }
+      actions={
         <Link href={`/kpi/target?q=${target.id}`} className="shrink-0 text-[13px] font-medium text-brand-700 hover:underline md:text-xs">
           Rincian →
         </Link>
-      </div>
+      }
+      size="sm"
+      ariaLabel="Target kuartal"
+    >
       <div className="h-2 overflow-hidden rounded-full bg-slate-200">
         <div className="h-full rounded-full bg-brand-700" style={{ width: `${Math.min(share, 100)}%` }} />
       </div>
-    </section>
+    </CollapsibleCard>
   );
 }
 

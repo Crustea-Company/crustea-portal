@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { formatDate, formatNumber } from "@/lib/format";
 import { statusLabel, type RequestStatus } from "@/lib/requests";
 import { LEAD_SOURCES, itemLabel, type Lead, type LeadClaim } from "@/lib/sales";
@@ -142,7 +143,7 @@ export default function LeadDetailCard({
         </div>
       ) : (
         <>
-          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <CollapsibleCard title="Detail lead & produk">
             <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Tanggal lead masuk">{formatDate(lead.lead_date)}</Field>
               <Field label="Sumber & Jalur Order">
@@ -214,14 +215,14 @@ export default function LeadDetailCard({
               )}
             </table>
             {lead.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{lead.notes}</p>}
-          </section>
+          </CollapsibleCard>
 
           {/* Data Teknis & Baseline Tambak (SOP Tahap 1 & 2) */}
           {(hasSpecs || canEdit) && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-semibold text-slate-900">Data Teknis &amp; Baseline Tambak</h2>
-                {canEdit && (
+            <CollapsibleCard
+              title="Data Teknis & Baseline Tambak"
+              actions={
+                canEdit ? (
                   <button
                     type="button"
                     onClick={() => openEditor("pond_specs")}
@@ -229,10 +230,11 @@ export default function LeadDetailCard({
                   >
                     {hasSpecs ? "Ubah data teknis" : "+ Lengkapi data teknis & baseline"}
                   </button>
-                )}
-              </div>
+                ) : undefined
+              }
+            >
               {hasSpecs ? (
-                <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {lead.pond_specs.commodity && <Field label="Komoditas">{lead.pond_specs.commodity}</Field>}
                   {(lead.pond_specs.pond_count || lead.pond_specs.pond_area_m2) && (
                     <Field label="Jumlah & luas kolam">
@@ -253,11 +255,11 @@ export default function LeadDetailCard({
                   )}
                 </dl>
               ) : (
-                <p className="mt-1.5 text-xs text-slate-500">
+                <p className="text-xs text-slate-500">
                   Belum diisi. Lengkapi komoditas, listrik, sinyal, serta baseline energi/panen sebagai acuan cek teknis &amp; pemastian manfaat.
                 </p>
               )}
-            </section>
+            </CollapsibleCard>
           )}
         </>
       )}

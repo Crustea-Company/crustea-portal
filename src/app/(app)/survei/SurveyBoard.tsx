@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import AutoUrlInput from "@/components/AutoUrlInput";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import FormattedNumberInput from "@/components/FormattedNumberInput";
 import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -627,14 +628,10 @@ export default function SurveyBoard({
       </div>
 
       {/* Tabel Riwayat Lokasi */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">
-            Riwayat Lokasi Survei ({formatNumber(filteredLocations.length)})
-          </h2>
-          <span className="text-xs text-slate-500">Klik baris lokasi untuk melihat baseline &amp; riwayat kunjungan</span>
-        </div>
-
+      <CollapsibleCard
+        title={`Riwayat Lokasi Survei (${formatNumber(filteredLocations.length)})`}
+        subtitle="Klik baris lokasi untuk melihat baseline & riwayat kunjungan"
+      >
         {filteredLocations.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">
             {locations.length === 0
@@ -642,7 +639,7 @@ export default function SurveyBoard({
               : "Tidak ada lokasi yang cocok dengan filter pencarian."}
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="-mx-4 overflow-x-auto border-t border-slate-100">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
@@ -705,65 +702,35 @@ export default function SurveyBoard({
             </table>
           </div>
         )}
-      </section>
+      </CollapsibleCard>
 
       {/* Panel Detail Lokasi & Riwayat Kunjungan */}
       {selectedLocation && (
-        <section className="flex flex-col gap-4 rounded-2xl border border-brand-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-bold text-slate-900">{selectedLocation.name}</h2>
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${SURVEY_LOCATION_STATUS_COLORS[selectedLocation.status]}`}
-                >
-                  {SURVEY_LOCATION_STATUSES[selectedLocation.status]}
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-slate-600">
-                {[selectedLocation.district_village, selectedLocation.regency, selectedLocation.province]
-                  .filter(Boolean)
-                  .join(", ")}
-                {selectedLocation.owner_name ? ` · Petambak/PIC: ${selectedLocation.owner_name}` : ""}
-                {selectedLocation.owner_phone ? ` (${selectedLocation.owner_phone})` : ""}
-              </p>
-              {selectedLocation.address && <p className="mt-0.5 text-xs text-slate-500">{selectedLocation.address}</p>}
-              {selectedLocation.notes && <p className="mt-1 text-xs text-slate-700">{selectedLocation.notes}</p>}
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                {selectedLocation.customer_id && customerMap.get(selectedLocation.customer_id) ? (
-                  <Link
-                    href={`/pelanggan/${selectedLocation.customer_id}`}
-                    className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 font-medium text-brand-800 hover:bg-brand-100"
-                  >
-                    Pelanggan: {customerMap.get(selectedLocation.customer_id)!.name} →
-                  </Link>
-                ) : null}
-                {selectedLocation.project_id && projectMap.get(selectedLocation.project_id) ? (
-                  <Link
-                    href={`/projects/${selectedLocation.project_id}`}
-                    className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-800 hover:bg-emerald-100"
-                  >
-                    Proyek: {projectMap.get(selectedLocation.project_id)!.number ? `${projectMap.get(selectedLocation.project_id)!.number} ` : ""}
-                    {projectMap.get(selectedLocation.project_id)!.name} →
-                  </Link>
-                ) : (
-                  <Link
-                    href="/projects/baru"
-                    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-medium text-slate-600 hover:bg-slate-100"
-                  >
-                    + Buat peluang proyek
-                  </Link>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
+        <CollapsibleCard
+          key={selectedLocation.id}
+          title={selectedLocation.name}
+          titleClassName="text-base font-bold text-slate-900 sm:text-lg"
+          tone="brand"
+          badge={
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${SURVEY_LOCATION_STATUS_COLORS[selectedLocation.status]}`}
+            >
+              {SURVEY_LOCATION_STATUSES[selectedLocation.status]}
+            </span>
+          }
+          subtitle={`${[selectedLocation.district_village, selectedLocation.regency, selectedLocation.province]
+            .filter(Boolean)
+            .join(", ")}${selectedLocation.owner_name ? ` · Petambak/PIC: ${selectedLocation.owner_name}` : ""}${
+            selectedLocation.owner_phone ? ` (${selectedLocation.owner_phone})` : ""
+          }`}
+          actions={
+            <>
               {buildGoogleMapsLink(selectedLocation) && (
                 <a
                   href={buildGoogleMapsLink(selectedLocation)!}
                   target="_blank"
                   rel="noreferrer"
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Buka Google Maps
                 </a>
@@ -771,7 +738,7 @@ export default function SurveyBoard({
               <button
                 type="button"
                 onClick={() => openEditLocation(selectedLocation)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 Ubah lokasi
               </button>
@@ -787,10 +754,42 @@ export default function SurveyBoard({
                   type="button"
                   disabled={isPending}
                   onClick={() => handleDeleteLocation(selectedLocation)}
-                  className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                  className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
                 >
                   Hapus
                 </button>
+              )}
+            </>
+          }
+          bodyClassName="flex flex-col gap-4"
+        >
+          <div className="border-b border-brand-200/70 pb-3">
+            {selectedLocation.address && <p className="text-xs text-slate-600">{selectedLocation.address}</p>}
+            {selectedLocation.notes && <p className="mt-1 text-xs text-slate-700">{selectedLocation.notes}</p>}
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              {selectedLocation.customer_id && customerMap.get(selectedLocation.customer_id) ? (
+                <Link
+                  href={`/pelanggan/${selectedLocation.customer_id}`}
+                  className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-white px-2.5 py-0.5 font-medium text-brand-800 hover:bg-brand-100"
+                >
+                  Pelanggan: {customerMap.get(selectedLocation.customer_id)!.name} →
+                </Link>
+              ) : null}
+              {selectedLocation.project_id && projectMap.get(selectedLocation.project_id) ? (
+                <Link
+                  href={`/projects/${selectedLocation.project_id}`}
+                  className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-800 hover:bg-emerald-100"
+                >
+                  Proyek: {projectMap.get(selectedLocation.project_id)!.number ? `${projectMap.get(selectedLocation.project_id)!.number} ` : ""}
+                  {projectMap.get(selectedLocation.project_id)!.name} →
+                </Link>
+              ) : (
+                <Link
+                  href="/projects/baru"
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-medium text-slate-600 hover:bg-slate-100"
+                >
+                  + Buat peluang proyek
+                </Link>
               )}
             </div>
           </div>
@@ -801,7 +800,7 @@ export default function SurveyBoard({
               Riwayat Kunjungan &amp; Baseline ({selectedSurveys.length})
             </h3>
             {selectedSurveys.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+              <p className="rounded-xl border border-dashed border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
                 Belum ada catatan kunjungan untuk lokasi ini. Klik &quot;+ Catat kunjungan di sini&quot; untuk mulai mengisi baseline.
               </p>
             ) : (
@@ -809,17 +808,15 @@ export default function SurveyBoard({
                 const atts = attachmentsBySurvey[s.id] ?? [];
                 const totalWatt = summarizeExistingPowerWatt(s.tech_baseline);
                 return (
-                  <article key={s.id} className="rounded-xl border border-slate-200 bg-slate-50/50 p-3.5">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900">
-                          {formatDate(s.survey_date)} · {SURVEY_PURPOSES[s.purpose]}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Tim lapangan: {s.surveyor_names || s.surveyor?.full_name || "—"}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
+                  <CollapsibleCard
+                    key={s.id}
+                    size="sm"
+                    tone="default"
+                    title={`${formatDate(s.survey_date)} · ${SURVEY_PURPOSES[s.purpose]}`}
+                    titleClassName="text-sm font-semibold text-slate-900"
+                    subtitle={`Tim lapangan: ${s.surveyor_names || s.surveyor?.full_name || "—"}`}
+                    actions={
+                      <>
                         <button
                           type="button"
                           onClick={() => openSurveyInCalculator(s, selectedLocation)}
@@ -852,14 +849,14 @@ export default function SurveyBoard({
                             Hapus
                           </button>
                         )}
-                      </div>
-                    </div>
+                      </>
+                    }
+                  >
+                    {s.summary && <p className="text-sm text-slate-800">{s.summary}</p>}
 
-                    {s.summary && <p className="mt-2 text-sm text-slate-800">{s.summary}</p>}
-
-                    <div className="mt-3 grid gap-3 md:grid-cols-2">
+                    <div className="mt-2.5 grid gap-3 md:grid-cols-2">
                       {/* Ringkasan Baseline Budidaya */}
-                      <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs">
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-xs">
                         <p className="font-semibold text-slate-900">Baseline Budidaya (Aqua)</p>
                         <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-slate-700">
                           <dt className="text-slate-500">Komoditas</dt>
@@ -909,7 +906,7 @@ export default function SurveyBoard({
                       </div>
 
                       {/* Ringkasan Baseline Listrik & Teknis */}
-                      <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs">
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-xs">
                         <p className="font-semibold text-slate-900">Baseline Listrik &amp; Teknis (Tech)</p>
                         <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-slate-700">
                           <dt className="text-slate-500">Sumber &amp; Daya</dt>
@@ -977,12 +974,12 @@ export default function SurveyBoard({
                         <span className="font-semibold">Tindak lanjut:</span> {s.follow_up_action}
                       </p>
                     )}
-                  </article>
+                  </CollapsibleCard>
                 );
               })
             )}
           </div>
-        </section>
+        </CollapsibleCard>
       )}
         </>
       )}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { createCalendarFeed, revokeCalendarFeed } from "@/app/(app)/kalender/actions";
+import CollapsibleCard from "@/components/CollapsibleCard";
 
 // Langganan kalender pribadi (.ics) untuk Google Calendar dll. (migrasi 042).
 // Alamat lengkap hanya tampil sekali setelah dibuat; database hanya menyimpan sidiknya.
@@ -58,24 +59,8 @@ export default function CalendarFeed({ feed, collapsible = false }: { feed: Feed
   const primary = `${btn} bg-brand-700 text-white hover:bg-brand-800`;
   const secondary = `${btn} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`;
 
-  if (collapsible && !open) {
-    return (
-      <button type="button" onClick={() => setOpen(true)} className={`${secondary} self-start`}>
-        📅 Tampilkan di Google Calendar
-      </button>
-    );
-  }
-
-  return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-2">
-        <h2 className="font-semibold text-slate-900">Tampilkan di Google Calendar</h2>
-        {collapsible && (
-          <button type="button" onClick={() => setOpen(false)} className="text-sm text-slate-500 hover:text-slate-800" aria-label="Tutup">
-            ✕
-          </button>
-        )}
-      </div>
+  const body = (
+    <>
       <p className="text-sm text-slate-600">
         Jadwal Anda dari aplikasi ikut tampil di Google Calendar (hanya-baca): tenggat tugas Anda (PIC/support), milestone Anda,
         acara (untuk semua karyawan, departemen Anda, atau yang Anda buat/ikuti), dan hari libur. Tanpa nilai rupiah dan tanpa catatan.
@@ -152,6 +137,34 @@ export default function CalendarFeed({ feed, collapsible = false }: { feed: Feed
         </div>
       )}
       {error && <p className="text-sm text-red-700">{error}</p>}
+    </>
+  );
+
+  if (!collapsible) {
+    return (
+      <CollapsibleCard title="Tampilkan di Google Calendar" defaultOpen={true} bodyClassName="flex flex-col gap-3">
+        {body}
+      </CollapsibleCard>
+    );
+  }
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={`${secondary} self-start`}>
+        📅 Tampilkan di Google Calendar
+      </button>
+    );
+  }
+
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-start justify-between gap-2">
+        <h2 className="font-semibold text-slate-900">Tampilkan di Google Calendar</h2>
+        <button type="button" onClick={() => setOpen(false)} className="text-sm text-slate-500 hover:text-slate-800" aria-label="Tutup">
+          ✕
+        </button>
+      </div>
+      {body}
     </section>
   );
 }

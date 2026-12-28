@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import SearchableSelect from "@/components/SearchableSelect";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -67,6 +68,7 @@ export default function AfterSalesPanel({
   migrationReady: boolean;
 }) {
   const router = useRouter();
+  const [cardOpen, setCardOpen] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [priority, setPriority] = useState<TicketPriority>("p2");
   const [slaCategory, setSlaCategory] = useState<TicketSlaCategory>("non_plts");
@@ -88,6 +90,7 @@ export default function AfterSalesPanel({
     setTitle(`Tindak lanjut kepuasan pasca ${ticketNumber}`);
     setSymptoms("Skor survei kepuasan ≤ 3. Perlu ditindaklanjuti bersama Tim Teknologi dalam ≤ 2 HK lalu survei diulang.");
     setPrecheck({});
+    setCardOpen(true);
     setFormOpen(true);
   };
 
@@ -133,40 +136,43 @@ export default function AfterSalesPanel({
   const openCount = tickets.filter((t) => t.status !== "closed").length;
 
   return (
-    <section
+    <CollapsibleCard
       id="after-sales"
-      className="scroll-mt-24 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="font-semibold text-slate-900">Tiket After Sales &amp; Kendala</h2>
-            {openCount > 0 && (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
-                {openCount} terbuka
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-slate-500">
-            Satu pintu lewat Order Owner · Prioritas P1/P2/P3 · Eskalasi L1 → L2 → L3.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+      title="Tiket After Sales & Kendala"
+      subtitle="Satu pintu lewat Order Owner · Prioritas P1/P2/P3 · Eskalasi L1 → L2 → L3."
+      badge={
+        openCount > 0 ? (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">
+            {openCount} terbuka
+          </span>
+        ) : undefined
+      }
+      actions={
+        <>
           <Link href="/penjualan/tiket" className="text-xs font-medium text-brand-700 hover:underline">
             Semua tiket →
           </Link>
           {migrationReady && (
             <button
               type="button"
-              onClick={() => setFormOpen((v) => !v)}
+              onClick={() => {
+                setFormOpen((v) => {
+                  if (!v) setCardOpen(true);
+                  return !v;
+                });
+              }}
               className="rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800"
             >
               {formOpen ? "Tutup form" : "+ Buka tiket"}
             </button>
           )}
-        </div>
-      </div>
-
+        </>
+      }
+      open={cardOpen}
+      onOpenChange={setCardOpen}
+      className="scroll-mt-24"
+      bodyClassName="flex flex-col gap-3"
+    >
       {!migrationReady && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           Jalankan migrasi <code>111_sop_pengiriman_aset_dan_after_sales.sql</code> di Supabase untuk mengaktifkan Tiket After Sales.
@@ -375,7 +381,7 @@ export default function AfterSalesPanel({
           ))}
         </div>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { deletePendingDriveUpload } from "@/lib/drive-client";
 import { formatDate } from "@/lib/format";
@@ -146,20 +147,21 @@ export default function LeadDocumentsPanel({
   }
 
   return (
-    <section id="dokumen-pipeline" className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-semibold text-slate-900">Dokumen Pipeline</h2>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-              {summary.totalFiles} file/link
-            </span>
-          </div>
-          <p className="mt-0.5 text-xs text-slate-600">
-            Semua dokumen bersifat <strong>opsional</strong> (tidak menghalangi pindah tahap) dan bisa diunggah kapan saja meski menyusul.
-          </p>
-        </div>
-        {summary.totalFiles > 0 && (
+    <CollapsibleCard
+      id="dokumen-pipeline"
+      title="Dokumen Pipeline"
+      subtitle={
+        <>
+          Semua dokumen bersifat <strong>opsional</strong> (tidak menghalangi pindah tahap) dan bisa diunggah kapan saja meski menyusul.
+        </>
+      }
+      badge={
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+          {summary.totalFiles} file/link
+        </span>
+      }
+      actions={
+        summary.totalFiles > 0 ? (
           <Link
             href={`/penjualan/${leadId}/lampiran`}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-brand-600 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-800 hover:bg-brand-100"
@@ -167,9 +169,10 @@ export default function LeadDocumentsPanel({
             <span aria-hidden>📁</span>
             <span>Buka Galeri ({summary.totalFiles})</span>
           </Link>
-        )}
-      </div>
-
+        ) : undefined
+      }
+      bodyClassName="flex flex-col gap-3"
+    >
       {/* Indikator kelengkapan dokumen sampai tahap saat ini */}
       <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -376,6 +379,6 @@ export default function LeadDocumentsPanel({
           Mode baca saja. Dokumen penjualan dapat ditambahkan oleh Order Owner, tim BDS/CMO, Finance, TechOps, Corporate Affairs, Admin, atau CEO.
         </p>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }

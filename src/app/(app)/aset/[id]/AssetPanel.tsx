@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
@@ -188,8 +189,7 @@ export function AssetPanel({
   if (blocks.length === 0 && row.length === 0) return null;
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
-      <h2 className="font-semibold text-slate-900">Ubah status aset</h2>
+    <CollapsibleCard title="Ubah status aset" tone="brand-outline" bodyClassName="flex flex-col gap-3">
       <label className={labelClass}>
         <span>
           Catatan <span className={hintClass}>(wajib untuk lapor rusak/hilang, usul hapus, tolak, dan kembali terdaftar)</span>
@@ -199,7 +199,7 @@ export function AssetPanel({
       {blocks}
       {row.length > 0 && <div className="flex flex-wrap gap-2">{row}</div>}
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-    </section>
+    </CollapsibleCard>
   );
 }
 
@@ -463,13 +463,11 @@ export function AssetComponentSwapSection({
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-semibold text-slate-900">🔧 Riwayat Tukar Komponen &amp; Nomor Seri</h2>
-          <p className="text-xs text-slate-500">Catat pergantian inverter, modem, sensor, baterai, atau suku cadang lain beserta SN lama &amp; baru.</p>
-        </div>
-        {manage && migrationReady && (
+    <CollapsibleCard
+      title="🔧 Riwayat Tukar Komponen & Nomor Seri"
+      subtitle="Catat pergantian inverter, modem, sensor, baterai, atau suku cadang lain beserta SN lama & baru."
+      actions={
+        manage && migrationReady ? (
           <button
             type="button"
             onClick={() => setFormOpen((v) => !v)}
@@ -477,8 +475,10 @@ export function AssetComponentSwapSection({
           >
             {formOpen ? "Tutup form" : "+ Catat tukar komponen"}
           </button>
-        )}
-      </div>
+        ) : undefined
+      }
+      bodyClassName="flex flex-col gap-3"
+    >
 
       {!migrationReady && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -636,6 +636,6 @@ export function AssetComponentSwapSection({
           </table>
         </div>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }

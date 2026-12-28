@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setDailyEmail } from "@/app/(app)/email-actions";
+import CollapsibleCard from "@/components/CollapsibleCard";
 
 // Sakelar "Email ringkasan pagi" (Langkah 5). Email hanya dikirim bila ada pekerjaan/acara dan
 // perangkat Anda belum mengaktifkan notifikasi (jadi tidak dobel).
@@ -24,9 +25,9 @@ export default function DailyEmailToggle({ initial, email }: { initial: boolean;
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="font-semibold text-slate-900">Email ringkasan pagi</h2>
+    <CollapsibleCard
+      title="Email ringkasan pagi"
+      actions={
         <button
           type="button"
           role="switch"
@@ -40,7 +41,9 @@ export default function DailyEmailToggle({ initial, email }: { initial: boolean;
             className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? "translate-x-5" : ""}`}
           />
         </button>
-      </div>
+      }
+      bodyClassName="flex flex-col gap-3"
+    >
       <p className="text-sm text-slate-600">
         Setiap hari kerja pukul 07.00 WIB, satu email ke <b className="break-all">{email}</b> berisi pekerjaan yang bertenggat
         sampai 3 hari ke depan dan acara hari ini. Tidak dikirim bila tidak ada isinya, atau bila Anda sudah mengaktifkan
@@ -50,6 +53,6 @@ export default function DailyEmailToggle({ initial, email }: { initial: boolean;
         {on ? "Aktif" : "Dimatikan"}
       </p>
       {error && <p className="text-xs text-red-700">{error}</p>}
-    </section>
+    </CollapsibleCard>
   );
 }

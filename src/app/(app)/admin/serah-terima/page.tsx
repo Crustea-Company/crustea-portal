@@ -7,6 +7,7 @@ import { formatDate } from "@/lib/format";
 import { loadHandover } from "@/lib/handover-data";
 import { HANDOVER_HINT, HANDOVER_LABEL, HANDOVER_PARTS } from "@/lib/handover";
 import HandoverForm from "./HandoverForm";
+import CollapsibleCard from "@/components/CollapsibleCard";
 
 export const metadata: Metadata = { title: "Serah terima - Crustea Portal" };
 
@@ -78,12 +79,13 @@ export default async function HandoverPage({ searchParams }: { searchParams: Sea
         <>
           <div className="flex flex-col gap-3">
             {HANDOVER_PARTS.filter((p) => counts[p] > 0).map((p) => (
-              <section key={p} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <h2 className="font-semibold text-slate-900">
-                  {HANDOVER_LABEL[p]} <span className="font-normal text-slate-500">({counts[p]})</span>
-                </h2>
-                {HANDOVER_HINT[p] && <p className="text-xs text-slate-500">{HANDOVER_HINT[p]}</p>}
-                <ul className="mt-2 flex flex-col gap-1 text-sm">
+              <CollapsibleCard
+                key={p}
+                title={HANDOVER_LABEL[p]}
+                badge={<span className="text-xs font-normal text-slate-500">({counts[p]})</span>}
+                subtitle={HANDOVER_HINT[p] || undefined}
+              >
+                <ul className="mt-1 flex flex-col gap-1 text-sm">
                   {data[p].slice(0, SHOW).map((i) => (
                     <li key={i.id}>
                       <Link href={i.href} className="text-brand-700 hover:underline">
@@ -93,7 +95,7 @@ export default async function HandoverPage({ searchParams }: { searchParams: Sea
                   ))}
                 </ul>
                 {counts[p] > SHOW && <p className="mt-1 text-xs text-slate-500">dan {counts[p] - SHOW} lainnya</p>}
-              </section>
+              </CollapsibleCard>
             ))}
           </div>
           <HandoverForm fromId={emp.id} fromName={emp.full_name} people={people} counts={counts} />

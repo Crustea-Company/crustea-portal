@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Employee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import CopyButton from "@/components/reminder/CopyButton";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { loadFlash, resolveScope, type FlashScope, type FlashScopeRequest } from "@/lib/reminder-brief-data";
 import { getCachedDueTasks, getCachedOpenRequests, homeDueTaskBound } from "@/lib/home-queries";
 import {
@@ -110,12 +111,11 @@ export default async function ReminderBrief({
   const empty = groups.length === 0;
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">Reminder</h2>
-          <p className="text-[13px] text-slate-500 md:text-xs">{formatDayLong(today)} · tenggat sampai 3 hari lagi</p>
-        </div>
+    <CollapsibleCard
+      title="Reminder"
+      titleClassName="text-lg font-bold text-slate-900"
+      subtitle={`${formatDayLong(today)} · tenggat sampai 3 hari lagi`}
+      actions={
         <div className="flex items-center gap-3">
           <Link href="/kalender" className="text-[13px] font-medium text-brand-700 hover:underline md:text-xs">
             Lihat kalender
@@ -126,7 +126,9 @@ export default async function ReminderBrief({
             </Link>
           )}
         </div>
-      </div>
+      }
+      bodyClassName="flex flex-col gap-3"
+    >
 
       {tabs.length > 1 && (
         <nav className="flex gap-1 rounded-lg bg-slate-100 p-1 text-[15px] md:text-sm" aria-label="Cakupan Reminder">
@@ -189,7 +191,7 @@ export default async function ReminderBrief({
           </div>
         </details>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }
 

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { formatDateTime } from "@/lib/format";
 import { WA_MODULE_LABEL, type WaChannelRow } from "@/lib/wa-digest";
 import type { WahaGroup, WahaSessionStatus } from "@/lib/waha";
@@ -173,29 +174,14 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
   return (
     <div className="flex flex-col gap-5">
       {/* 1. Status Koneksi WAHA */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-semibold text-slate-900">Koneksi Bot WhatsApp (WAHA)</h3>
-              <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusInfo.cls}`}>
-                {statusInfo.label}
-              </span>
-            </div>
-            {status.ok ? (
-              <p className="mt-1 text-xs text-slate-600">
-                Sesi <span className="font-medium text-slate-800">{status.session}</span>
-                {status.phone ? ` · Nomor +${status.phone}` : ""}
-                {status.pushName ? ` (${status.pushName})` : ""}
-              </p>
-            ) : (
-              <p className="mt-1 text-xs text-slate-600">
-                {status.error ??
-                  "Belum terhubung ke server WAHA. Setelah Vio memasang container WAHA dan mengisi WAHA_URL di server, klik tombol di kanan untuk memuat daftar grup."}
-              </p>
-            )}
-          </div>
-
+      <CollapsibleCard
+        title="Koneksi Bot WhatsApp (WAHA)"
+        badge={
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusInfo.cls}`}>
+            {statusInfo.label}
+          </span>
+        }
+        actions={
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
@@ -214,7 +200,20 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
               {busyKey === "flush" ? "Mengirim…" : `Kirim antrean sekarang${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
             </button>
           </div>
-        </div>
+        }
+      >
+        {status.ok ? (
+          <p className="text-xs text-slate-600">
+            Sesi <span className="font-medium text-slate-800">{status.session}</span>
+            {status.phone ? ` · Nomor +${status.phone}` : ""}
+            {status.pushName ? ` (${status.pushName})` : ""}
+          </p>
+        ) : (
+          <p className="text-xs text-slate-600">
+            {status.error ??
+              "Belum terhubung ke server WAHA. Setelah Vio memasang container WAHA dan mengisi WAHA_URL di server, klik tombol di kanan untuk memuat daftar grup."}
+          </p>
+        )}
 
         {banner && (
           <p
@@ -232,7 +231,7 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
           di hari kerja (Senin–Jumat, lewati libur) jika divisi punya tanggungan/antrean. Log ATS harian, gaji,
           rekening, serta isi &amp; pengirim masukan anonim tidak pernah dikirim.
         </p>
-      </div>
+      </CollapsibleCard>
 
       {/* 2. Pengaturan 7 Grup Divisi */}
       <div className="flex flex-col gap-3">
@@ -257,19 +256,18 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
             const canTest = status.ok && Boolean(saved?.group_id?.trim());
 
             return (
-              <div key={dept.code} className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-slate-900">
-                      {dept.name}{" "}
-                      <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">
-                        {dept.code}
-                      </span>
-                    </p>
-                    {saved?.group_name && (
-                      <p className="text-xs text-slate-500">Grup tersimpan: {saved.group_name}</p>
-                    )}
-                  </div>
+              <CollapsibleCard
+                key={dept.code}
+                title={
+                  <>
+                    {dept.name}{" "}
+                    <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-slate-600">
+                      {dept.code}
+                    </span>
+                  </>
+                }
+                subtitle={saved?.group_name ? `Grup tersimpan: ${saved.group_name}` : undefined}
+                badge={
                   <span
                     className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
                       saved?.enabled ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-600"
@@ -277,9 +275,9 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
                   >
                     {saved?.enabled ? "Aktif" : "Nonaktif"}
                   </span>
-                </div>
-
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                }
+              >
+                <div className="mt-1 grid gap-2 sm:grid-cols-2">
                   {groups.length > 0 && (
                     <div className="flex flex-col gap-1 text-xs text-slate-700 sm:col-span-2">
                       <span className="font-medium">Pilih dari daftar grup WA bot</span>
@@ -409,17 +407,17 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
                     {msg.text}
                   </p>
                 )}
-              </div>
+              </CollapsibleCard>
             );
           })}
         </div>
       </div>
 
       {/* 3. Riwayat Pengiriman Terbaru */}
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold text-slate-900">Riwayat Pengiriman Terbaru (30 terakhir)</h3>
-          {failedCount > 0 && (
+      <CollapsibleCard
+        title="Riwayat Pengiriman Terbaru (30 terakhir)"
+        actions={
+          failedCount > 0 ? (
             <button
               type="button"
               onClick={handleRetryAll}
@@ -428,9 +426,10 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
             >
               {busyKey === "retry-all" ? "Memproses…" : `Coba ulang semua gagal (${failedCount})`}
             </button>
-          )}
-        </div>
-
+          ) : undefined
+        }
+        bodyClassName="flex flex-col gap-2"
+      >
         {outbox.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
             Belum ada log aktivitas yang masuk antrean WhatsApp. Antrean mulai terisi setelah minimal 1 divisi
@@ -476,7 +475,7 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
             })}
           </ul>
         )}
-      </div>
+      </CollapsibleCard>
     </div>
   );
 }

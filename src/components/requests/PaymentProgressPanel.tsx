@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { saveRequestPaymentProgress } from "@/app/(app)/pengajuan/actions";
 import { formatDate, formatNumber } from "@/lib/format";
 import {
@@ -152,16 +153,14 @@ export default function PaymentProgressPanel({
   if (!editable) {
     if (savedItems.length === 0) return null;
     return (
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-semibold text-slate-900">Progres transfer per poin</h2>
-            <p className="text-xs text-slate-600">
-              {progress.state === "paid"
-                ? `Lunas seluruhnya (${rp(amount)})`
-                : `Sudah ditransfer ${rp(progress.paidAmount)} dari ${rp(amount)} · Sisa ${rp(progress.remainingAmount)}`}
-            </p>
-          </div>
+      <CollapsibleCard
+        title="Progres transfer per poin"
+        subtitle={
+          progress.state === "paid"
+            ? `Lunas seluruhnya (${rp(amount)})`
+            : `Sudah ditransfer ${rp(progress.paidAmount)} dari ${rp(amount)} · Sisa ${rp(progress.remainingAmount)}`
+        }
+        badge={
           <span
             className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
               progress.state === "paid"
@@ -173,8 +172,9 @@ export default function PaymentProgressPanel({
           >
             {progress.paidItems}/{progress.totalItems} poin · {progress.pct}%
           </span>
-        </div>
-
+        }
+        bodyClassName="flex flex-col gap-3"
+      >
         <div className="h-2 overflow-hidden rounded-full bg-slate-100">
           <div
             className={`anim-bar-grow h-full rounded-full transition-[width,background-color] duration-300 ease-out ${
@@ -205,7 +205,7 @@ export default function PaymentProgressPanel({
             </li>
           ))}
         </ul>
-      </section>
+      </CollapsibleCard>
     );
   }
 
@@ -214,22 +214,22 @@ export default function PaymentProgressPanel({
   const allChecked = items.length > 0 && items.every((it) => it.paid);
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-amber-300/80 bg-amber-50/40 p-3 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="font-bold text-slate-900">Progres Transfer per Poin &amp; Catatan Finance</h3>
-          <p className="text-slate-600">
-            Centang poin yang sudah ditransfer jika pembayaran dilakukan bertahap/sebagian.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+    <CollapsibleCard
+      title="Progres Transfer per Poin & Catatan Finance"
+      subtitle="Centang poin yang sudah ditransfer jika pembayaran dilakukan bertahap/sebagian."
+      tone="amber"
+      size="sm"
+      titleClassName="text-xs font-bold text-slate-900"
+      bodyClassName="flex flex-col gap-3 text-xs"
+      actions={
+        <>
           {items.length === 0 && (
             <>
               <button
                 type="button"
                 disabled={!migration092Ready || pending}
                 onClick={fillFromDetails}
-                className="rounded-lg bg-brand-700 px-2.5 py-1.5 font-semibold text-white hover:bg-brand-800 disabled:opacity-50"
+                className="rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-50"
               >
                 Isi poin otomatis dari rincian
               </button>
@@ -237,7 +237,7 @@ export default function PaymentProgressPanel({
                 type="button"
                 disabled={!migration092Ready || pending}
                 onClick={splitTwoTerms}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 Bagi 2 termin (DP + Lunas)
               </button>
@@ -247,12 +247,13 @@ export default function PaymentProgressPanel({
             type="button"
             disabled={!migration092Ready || pending}
             onClick={addItem}
-            className="rounded-lg border border-brand-600 bg-white px-2.5 py-1.5 font-semibold text-brand-800 hover:bg-brand-50 disabled:opacity-50"
+            className="rounded-lg border border-brand-600 bg-white px-2.5 py-1.5 text-xs font-semibold text-brand-800 hover:bg-brand-50 disabled:opacity-50"
           >
             + Tambah poin
           </button>
-        </div>
-      </div>
+        </>
+      }
+    >
 
       {/* Ringkasan bar progres */}
       <div className="rounded-lg border border-slate-200 bg-white p-2.5">
@@ -422,6 +423,6 @@ export default function PaymentProgressPanel({
           </div>
         )}
       </div>
-    </section>
+    </CollapsibleCard>
   );
 }

@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { formatNumber } from "@/lib/format";
 import { TRAVEL_PARAM_KEYS, type TravelParams, type TravelRate } from "@/lib/travel";
 import { saveTravelRates } from "./actions";
+import CollapsibleCard from "@/components/CollapsibleCard";
 
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-right text-sm tabular-nums outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -58,8 +59,7 @@ export default function TravelRatesEditor({ rates: initialRates, params: initial
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         {rates.map((r) => (
-          <div key={r.grade} className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-            <p className="mb-2 font-semibold text-slate-900">{r.label}</p>
+          <CollapsibleCard key={r.grade} title={r.label} size="sm">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {RATE_FIELDS.map((f) => (
                 <label key={f.key} className="flex flex-col gap-1 text-xs text-slate-600">
@@ -68,12 +68,11 @@ export default function TravelRatesEditor({ rates: initialRates, params: initial
                 </label>
               ))}
             </div>
-          </div>
+          </CollapsibleCard>
         ))}
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-        <p className="mb-2 font-semibold text-slate-900">Parameter</p>
+      <CollapsibleCard title="Parameter" size="sm">
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {TRAVEL_PARAM_KEYS.map((k) => (
             <label key={k} className="flex items-center justify-between gap-3 text-sm text-slate-700">
@@ -84,7 +83,7 @@ export default function TravelRatesEditor({ rates: initialRates, params: initial
             </label>
           ))}
         </div>
-      </div>
+      </CollapsibleCard>
 
       {message && (
         <p className={`rounded-lg px-3 py-2 text-sm ${message.ok ? "bg-brand-50 text-brand-800" : "bg-red-50 text-red-700"}`}>

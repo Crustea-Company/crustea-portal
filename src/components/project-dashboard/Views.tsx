@@ -1,4 +1,5 @@
 // Bagian dashboard realisasi proyek yang hanya menampilkan (dipakai halaman karyawan dan halaman investor).
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { formatNumber } from "@/lib/format";
 import {
   BUDGET_KIND_LABEL,
@@ -13,8 +14,6 @@ export const pct = (n: number | null) => (n === null || !Number.isFinite(n) ? "-
 export const qty = (n: number) => formatNumber(Math.round(n * 1000) / 1000);
 const monthLabel = (ym: string) =>
   new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${ym}-01T00:00:00Z`));
-
-const card = "rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm";
 
 function Bar({ value, max, thin = false }: { value: number; max: number; thin?: boolean }) {
   const ratio = max > 0 ? value / max : value > 0 ? 2 : 0;
@@ -107,22 +106,21 @@ export function SummaryCards({ budget, profit }: { budget: BudgetReport; profit:
 export function BudgetSection({ report }: { report: BudgetReport }) {
   if (report.groups.length === 0 && report.outside.length === 0) {
     return (
-      <section className={card}>
-        <h2 className="text-sm font-semibold text-slate-900">Anggaran vs realisasi</h2>
-        <p className="mt-1.5 text-xs text-slate-500">Anggaran belum diisi.</p>
-      </section>
+      <CollapsibleCard size="sm" title="Anggaran vs realisasi" titleClassName="text-sm font-semibold text-slate-900">
+        <p className="mt-1 text-xs text-slate-500">Anggaran belum diisi.</p>
+      </CollapsibleCard>
     );
   }
   const totalRatio = report.costBudget > 0 ? report.costActual / report.costBudget : null;
   const totalRem = report.costBudget - report.costActual;
   return (
-    <section className={`${card} flex flex-col gap-2.5`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <h2 className="text-sm font-semibold text-slate-900">Anggaran vs realisasi</h2>
-          <span className="text-xs text-slate-500">Klik kelompok untuk rincian pos</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-slate-600">
+    <CollapsibleCard
+      size="sm"
+      title="Anggaran vs realisasi"
+      titleClassName="text-sm font-semibold text-slate-900"
+      subtitle="Klik kelompok untuk rincian pos"
+      badge={
+        <span className="inline-flex flex-wrap items-center gap-1.5 text-xs font-normal tabular-nums text-slate-600">
           <span>
             Serapan <strong className={totalRem < 0 ? "text-red-700" : "text-slate-900"}>{pct(totalRatio)}</strong>
           </span>
@@ -130,8 +128,10 @@ export function BudgetSection({ report }: { report: BudgetReport }) {
           <span>
             Sisa <strong className={totalRem < 0 ? "text-red-700" : "text-brand-800"}>{rp(totalRem)}</strong>
           </span>
-        </div>
-      </div>
+        </span>
+      }
+      bodyClassName="flex flex-col gap-2.5"
+    >
 
       <ul className="flex flex-col gap-1.5">
         {report.groups.map((g) => {
@@ -324,7 +324,7 @@ export function BudgetSection({ report }: { report: BudgetReport }) {
           </li>
         )}
       </ul>
-    </section>
+    </CollapsibleCard>
   );
 }
 
@@ -337,8 +337,12 @@ export function ProfitSection({ report, showShares }: { report: ProfitReport; sh
     </div>
   );
   return (
-    <section className={`${card} flex flex-col gap-3`}>
-      <h2 className="text-sm font-semibold text-slate-900">Laba rugi & arus kas</h2>
+    <CollapsibleCard
+      size="sm"
+      title="Laba rugi & arus kas"
+      titleClassName="text-sm font-semibold text-slate-900"
+      bodyClassName="flex flex-col gap-3"
+    >
       <div className="grid gap-4 md:grid-cols-2">
         <div className="text-xs sm:text-[13px]">
           {row("Pemasukan", report.income, { bold: false })}
@@ -458,7 +462,7 @@ export function ProfitSection({ report, showShares }: { report: ProfitReport; sh
           </div>
         </div>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }
 
@@ -470,8 +474,12 @@ export function StockSection({ balances }: { balances: StockBalance[] }) {
   const th = "px-3 py-2 text-right font-medium";
   const td = "px-3 py-2 text-right tabular-nums";
   return (
-    <section className={`${card} flex flex-col gap-4`}>
-      <h2 className="font-semibold text-slate-900">Stok</h2>
+    <CollapsibleCard
+      size="sm"
+      title="Stok"
+      titleClassName="text-sm font-semibold text-slate-900"
+      bodyClassName="flex flex-col gap-4"
+    >
       {materials.length > 0 && (
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold text-slate-800">Bahan baku (belum dipacking)</h3>
@@ -555,6 +563,6 @@ export function StockSection({ balances }: { balances: StockBalance[] }) {
           </div>
         </div>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }

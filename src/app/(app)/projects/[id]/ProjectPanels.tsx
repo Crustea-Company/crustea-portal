@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import MentionTextarea from "@/components/MentionTextarea";
 import SearchableSelect from "@/components/SearchableSelect";
 import type { MentionPerson } from "@/lib/mentions";
@@ -289,8 +290,7 @@ export function StagePanel({
   if (blocks.length === 0 && !canCancel) return null;
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
-      <h2 className="font-semibold text-slate-900">Ubah tahap</h2>
+    <CollapsibleCard title="Ubah tahap" tone="brand-outline" bodyClassName="flex flex-col gap-3">
       <label className={labelClass}>
         <span>
           Catatan <span className="font-normal text-slate-500">(wajib untuk batal, mundur tahap, buka lagi, dan selesai)</span>
@@ -304,7 +304,7 @@ export function StagePanel({
           Tandai batal (tulis alasan)
         </button>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }
 
@@ -347,8 +347,7 @@ export function GrantStagePanel({
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
-      <h2 className="font-semibold text-slate-900">Update status</h2>
+    <CollapsibleCard title="Update status" tone="brand-outline" bodyClassName="flex flex-col gap-3">
       <label className={labelClass}>
         <span>
           Catatan <span className="font-normal text-slate-500">(wajib; mis. hasil, keputusan, link dokumen)</span>
@@ -397,7 +396,7 @@ export function GrantStagePanel({
           Tandai batal
         </button>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }
 

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import DraftBanner from "@/components/DraftBanner";
 import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -471,20 +472,26 @@ export function JournalEditor({
       {form && !editId && renderTxForm(false)}
       {!form && <ErrorText text={error} />}
 
-      <div className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900">
+      <CollapsibleCard
+        size="sm"
+        title={
+          <>
             Jurnal transaksi <span className="font-normal text-slate-400">({formatNumber(transactions.length)})</span>
-          </h2>
-          {canEdit && (!form || Boolean(editId)) && (
-            <div className="flex flex-wrap items-center gap-1.5">
+          </>
+        }
+        titleClassName="text-sm font-semibold text-slate-900"
+        actions={
+          canEdit && (!form || Boolean(editId)) ? (
+            <>
               {aquaculture && <ImportJournal projectId={projectId} budget={budget} />}
               <button type="button" onClick={() => open(null)} className={PRIMARY}>
                 + Tambah transaksi
               </button>
-            </div>
-          )}
-        </div>
+            </>
+          ) : undefined
+        }
+        bodyClassName="flex flex-col gap-2.5"
+      >
         <JournalTable
           transactions={transactions}
           lineNames={lineNames}
@@ -503,7 +510,7 @@ export function JournalEditor({
               : undefined
           }
         />
-      </div>
+      </CollapsibleCard>
     </section>
   );
 }
@@ -803,10 +810,9 @@ export function InteractiveBudgetSection({
 
   if (report.groups.length === 0 && report.outside.length === 0) {
     return (
-      <section className={card}>
-        <h2 className="text-sm font-semibold text-slate-900">Anggaran vs realisasi</h2>
-        <p className="mt-1.5 text-xs text-slate-500">Anggaran belum diisi.</p>
-      </section>
+      <CollapsibleCard size="sm" title="Anggaran vs realisasi" titleClassName="text-sm font-semibold text-slate-900">
+        <p className="mt-1 text-xs text-slate-500">Anggaran belum diisi.</p>
+      </CollapsibleCard>
     );
   }
 
@@ -819,13 +825,13 @@ export function InteractiveBudgetSection({
   };
 
   return (
-    <section className={card}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <h2 className="text-sm font-semibold text-slate-900">Anggaran vs realisasi</h2>
-          <span className="text-xs text-slate-500">Klik kelompok untuk rincian & catat realisasi</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-slate-600">
+    <CollapsibleCard
+      size="sm"
+      title="Anggaran vs realisasi"
+      titleClassName="text-sm font-semibold text-slate-900"
+      subtitle="Klik kelompok untuk rincian & catat realisasi"
+      badge={
+        <span className="inline-flex flex-wrap items-center gap-1.5 text-xs font-normal tabular-nums text-slate-600">
           <span>
             Serapan <strong className={totalRem < 0 ? "text-red-700" : "text-slate-900"}>{pct(totalRatio)}</strong>
           </span>
@@ -833,8 +839,10 @@ export function InteractiveBudgetSection({
           <span>
             Sisa <strong className={totalRem < 0 ? "text-red-700" : "text-brand-800"}>{rp(totalRem)}</strong>
           </span>
-        </div>
-      </div>
+        </span>
+      }
+      bodyClassName="flex flex-col gap-2.5"
+    >
 
       {msg && (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs text-brand-900">
@@ -1129,7 +1137,7 @@ export function InteractiveBudgetSection({
           </li>
         )}
       </ul>
-    </section>
+    </CollapsibleCard>
   );
 }
 
@@ -1653,25 +1661,29 @@ export function BudgetEditor({
         <RabDiffPanel diff={rabDiff} canEdit={canEdit} pending={pending} onUpdate={() => run(() => updateBudgetFromRab(projectId, rabDiff.key))} />
       )}
 
-      <div className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Pos anggaran <span className="font-normal text-slate-400">({formatNumber(budget.length)})</span>
-            </h2>
-            <p className="text-xs tabular-nums text-slate-500">
-              Biaya <strong className="text-slate-800">{rp(report.costBudget)}</strong> · Terserap{" "}
-              <strong className={totalCostRem < 0 ? "text-red-700" : "text-slate-800"}>{pct(totalCostRatio)}</strong>
-              {report.incomeBudget > 0 && (
-                <>
-                  {" "}
-                  · Target <strong className="text-brand-800">{rp(report.incomeBudget)}</strong>
-                </>
-              )}
-            </p>
-          </div>
-          {canEdit && (
-            <div className="flex flex-wrap items-center gap-1.5">
+      <CollapsibleCard
+        size="sm"
+        title={
+          <>
+            Pos anggaran <span className="font-normal text-slate-400">({formatNumber(budget.length)})</span>
+          </>
+        }
+        titleClassName="text-sm font-semibold text-slate-900"
+        badge={
+          <span className="text-xs font-normal tabular-nums text-slate-500">
+            Biaya <strong className="text-slate-800">{rp(report.costBudget)}</strong> · Terserap{" "}
+            <strong className={totalCostRem < 0 ? "text-red-700" : "text-slate-800"}>{pct(totalCostRatio)}</strong>
+            {report.incomeBudget > 0 && (
+              <>
+                {" "}
+                · Target <strong className="text-brand-800">{rp(report.incomeBudget)}</strong>
+              </>
+            )}
+          </span>
+        }
+        actions={
+          canEdit && ((hasPlan && budget.length === 0) || !addForm) ? (
+            <>
               {hasPlan && budget.length === 0 && (
                 <button type="button" disabled={pending} onClick={() => run(() => copyBudgetFromRab(projectId))} className={NEUTRAL}>
                   Ambil dari RAB proyek
@@ -1690,9 +1702,11 @@ export function BudgetEditor({
                   + Tambah pos
                 </button>
               )}
-            </div>
-          )}
-        </div>
+            </>
+          ) : undefined
+        }
+        bodyClassName="flex flex-col gap-2.5"
+      >
 
         {budget.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-xs text-slate-500">
@@ -1871,7 +1885,7 @@ export function BudgetEditor({
             )}
           </>
         )}
-      </div>
+      </CollapsibleCard>
     </section>
   );
 }
@@ -2024,8 +2038,7 @@ export function StockEditor({
   return (
     <section className="flex flex-col gap-3">
       {canEdit && items.length > 0 && !move && (
-        <div className={card}>
-          <h2 className="font-semibold text-slate-900">Catat transaksi stok</h2>
+        <CollapsibleCard size="sm" title="Catat transaksi stok" bodyClassName="flex flex-col gap-2.5">
           <div className="flex flex-wrap gap-2">
             {(Object.keys(STOCK_MOVE_LABEL) as StockMoveKind[])
               .filter((k) => (k === "in" ? materials.length > 0 : k === "adjust" ? true : products.length > 0) && (k !== "pack" || materials.length > 0))
@@ -2035,7 +2048,7 @@ export function StockEditor({
                 </button>
               ))}
           </div>
-        </div>
+        </CollapsibleCard>
       )}
       {move && (
         <form
@@ -2159,10 +2172,11 @@ export function StockEditor({
       )}
       {!move && !itemForm && <ErrorText text={error} />}
 
-      <div className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold text-slate-900">Daftar barang stok</h2>
-          {canEdit && !itemForm && (
+      <CollapsibleCard
+        size="sm"
+        title="Daftar barang stok"
+        actions={
+          canEdit && !itemForm ? (
             <button
               type="button"
               onClick={() => setItemForm({ id: null, kind: "product", name: "", size: "", unit: "toples", plan_qty: 0, planText: "", sale_price: 0, sort: (items.length + 1) * 10, product_code: "" })}
@@ -2170,8 +2184,10 @@ export function StockEditor({
             >
               + Tambah barang
             </button>
-          )}
-        </div>
+          ) : undefined
+        }
+        bodyClassName="flex flex-col gap-2.5"
+      >
         {itemForm && (
           <form
             className="flex flex-col gap-3 rounded-xl border border-brand-200 bg-brand-50/50 p-3"
@@ -2293,10 +2309,9 @@ export function StockEditor({
             ))}
           </ul>
         )}
-      </div>
+      </CollapsibleCard>
 
-      <div className={card}>
-        <h2 className="font-semibold text-slate-900">Log transaksi stok</h2>
+      <CollapsibleCard size="sm" title="Log transaksi stok" bodyClassName="flex flex-col gap-2.5">
         {moves.length === 0 ? (
           <p className="text-sm text-slate-500">Belum ada transaksi stok.</p>
         ) : (
@@ -2347,7 +2362,7 @@ export function StockEditor({
             })}
           </ul>
         )}
-      </div>
+      </CollapsibleCard>
     </section>
   );
 }
@@ -2375,44 +2390,45 @@ export function AccessPanel({ projectId, codes, today }: { projectId: string; co
 
   return (
     <section className="flex flex-col gap-3">
-      <form
-        className={card}
-        onSubmit={(e) => {
-          e.preventDefault();
-          run(
-            async () => {
-              const res = await createAccessCode(projectId, label, expires);
-              if (res.ok) setCreated({ code: res.code, label });
-              return res;
-            },
-            () => {
-              setLabel("");
-              setExpires("");
-              setCopied(false);
-            },
-          );
-        }}
-      >
-        <h2 className="font-semibold text-slate-900">Buat kode akses investor</h2>
-        <p className="text-sm text-slate-600">
-          Investor membuka <span className="font-mono">{link}</span>, memasukkan kode, lalu melihat dashboard proyek ini saja (hanya-baca, tanpa catatan internal dan
-          link bukti). Satu kode per investor supaya bisa dicabut sendiri-sendiri.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
-          <label className={labelClass}>
-            Nama investor / keterangan
-            <input required value={label} onChange={(e) => setLabel(e.target.value)} placeholder="mis. Bapak Budi (investor Tuban)" className={inputClass} />
-          </label>
-          <label className={labelClass}>
-            Berlaku sampai <span className="text-xs font-normal text-slate-500">(opsional)</span>
-            <input type="date" min={today} value={expires} onChange={(e) => setExpires(e.target.value)} className={inputClass} />
-          </label>
-        </div>
-        <ErrorText text={error} />
-        <button type="submit" disabled={pending} className={`${PRIMARY} self-start`}>
-          {pending ? "Membuat…" : "Buat kode"}
-        </button>
-      </form>
+      <CollapsibleCard size="sm" title="Buat kode akses investor">
+        <form
+          className="flex flex-col gap-2.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(
+              async () => {
+                const res = await createAccessCode(projectId, label, expires);
+                if (res.ok) setCreated({ code: res.code, label });
+                return res;
+              },
+              () => {
+                setLabel("");
+                setExpires("");
+                setCopied(false);
+              },
+            );
+          }}
+        >
+          <p className="text-sm text-slate-600">
+            Investor membuka <span className="font-mono">{link}</span>, memasukkan kode, lalu melihat dashboard proyek ini saja (hanya-baca, tanpa catatan internal dan
+            link bukti). Satu kode per investor supaya bisa dicabut sendiri-sendiri.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
+            <label className={labelClass}>
+              Nama investor / keterangan
+              <input required value={label} onChange={(e) => setLabel(e.target.value)} placeholder="mis. Bapak Budi (investor Tuban)" className={inputClass} />
+            </label>
+            <label className={labelClass}>
+              Berlaku sampai <span className="text-xs font-normal text-slate-500">(opsional)</span>
+              <input type="date" min={today} value={expires} onChange={(e) => setExpires(e.target.value)} className={inputClass} />
+            </label>
+          </div>
+          <ErrorText text={error} />
+          <button type="submit" disabled={pending} className={`${PRIMARY} self-start`}>
+            {pending ? "Membuat…" : "Buat kode"}
+          </button>
+        </form>
+      </CollapsibleCard>
 
       {created && (
         <div className="flex flex-col gap-2 rounded-2xl border-2 border-brand-600 bg-brand-50 p-4">
@@ -2440,8 +2456,7 @@ export function AccessPanel({ projectId, codes, today }: { projectId: string; co
         </div>
       )}
 
-      <div className={card}>
-        <h2 className="font-semibold text-slate-900">Kode yang sudah dibuat</h2>
+      <CollapsibleCard size="sm" title="Kode yang sudah dibuat" bodyClassName="flex flex-col gap-2.5">
         {codes.length === 0 ? (
           <p className="text-sm text-slate-500">Belum ada kode investor untuk proyek ini.</p>
         ) : (
@@ -2485,7 +2500,7 @@ export function AccessPanel({ projectId, codes, today }: { projectId: string; co
             })}
           </ul>
         )}
-      </div>
+      </CollapsibleCard>
     </section>
   );
 }

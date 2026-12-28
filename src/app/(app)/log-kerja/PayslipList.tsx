@@ -1,5 +1,6 @@
 "use client";
 
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { formatNumber } from "@/lib/format";
 import { periodLabel } from "@/lib/ats";
 import type { SlipData } from "@/lib/payroll";
@@ -15,11 +16,10 @@ export default function PayslipList({
   slips: { data: SlipData; publishedAt: string; verifyCode: string | null }[];
 }) {
   return (
-    <section>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-semibold text-slate-900">Slip gaji</h2>
-        <p className="text-xs text-slate-400">Hanya terlihat oleh Anda</p>
-      </div>
+    <CollapsibleCard
+      title="Slip gaji"
+      badge={<span className="text-xs font-normal text-slate-400">Hanya terlihat oleh Anda</span>}
+    >
       <ul className="flex flex-col gap-2">
         {slips.map(({ data, publishedAt, verifyCode }) => (
           <li
@@ -44,6 +44,6 @@ export default function PayslipList({
           </li>
         ))}
       </ul>
-    </section>
+    </CollapsibleCard>
   );
 }

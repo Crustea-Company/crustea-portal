@@ -1,4 +1,5 @@
 import Link from "next/link";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { formatNumber } from "@/lib/format";
 import { computeRab, type RabData } from "@/lib/aquaculture";
 
@@ -29,12 +30,14 @@ export default function AquaPlanDetails({ data, editable }: { data: RabData; edi
     ["Potensi laba bersih / siklus", `${rp(r.scenarios[2].net)} s.d. ${rp(r.scenarios[0].net)}`],
   );
 
+  const subtitle = [data.general.project_name, data.general.location, data.general.period].filter(Boolean).join(" · ");
+
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 className="font-semibold text-slate-900">Ringkasan kelayakan finansial & RAB</h2>
-      <p className="text-sm text-slate-600">
-        {[data.general.project_name, data.general.location, data.general.period].filter(Boolean).join(" · ")}
-      </p>
+    <CollapsibleCard
+      title="Ringkasan kelayakan finansial & RAB"
+      subtitle={subtitle || undefined}
+      bodyClassName="flex flex-col gap-3"
+    >
       <table className="w-full text-sm">
         <tbody>
           {rows.map(([k, v]) => (
@@ -62,6 +65,6 @@ export default function AquaPlanDetails({ data, editable }: { data: RabData; edi
           Halaman proyek
         </Link>
       </div>
-    </section>
+    </CollapsibleCard>
   );
 }

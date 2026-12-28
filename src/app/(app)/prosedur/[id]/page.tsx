@@ -19,6 +19,7 @@ import DeleteProcedureButton from "./DeleteProcedureButton";
 import ProcedureToc from "./ProcedureToc";
 import ProcedureToolbar from "./ProcedureToolbar";
 import ReadAckCard from "./ReadAckCard";
+import CollapsibleCard from "@/components/CollapsibleCard";
 
 export const metadata: Metadata = { title: "Prosedur - Crustea Portal" };
 
@@ -232,18 +233,16 @@ export default async function ProsedurDetail({ params }: { params: Promise<{ id:
 
       {/* Kotak Ringkasan 30 Detik (TL;DR) */}
       {summaryLines.length > 0 && (
-        <section
-          aria-label="Ringkasan singkat"
-          className="rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-50/90 to-white p-4 shadow-2xs sm:p-5"
+        <CollapsibleCard
+          ariaLabel="Ringkasan singkat"
+          tone="brand"
+          title="⚡ Ringkasan 30 Detik (Inti Prosedur)"
+          titleClassName="text-xs font-bold uppercase tracking-wider text-brand-800"
         >
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-brand-800">
-            <span aria-hidden>⚡</span>
-            <span>Ringkasan 30 Detik (Inti Prosedur)</span>
-          </div>
           {summaryLines.length === 1 ? (
-            <p className="mt-2 text-sm leading-relaxed text-slate-800">{summaryLines[0]}</p>
+            <p className="text-sm leading-relaxed text-slate-800">{summaryLines[0]}</p>
           ) : (
-            <ul className="mt-2.5 space-y-1.5 text-sm leading-relaxed text-slate-800">
+            <ul className="space-y-1.5 text-sm leading-relaxed text-slate-800">
               {summaryLines.map((line, idx) => (
                 <li key={idx} className="flex items-start gap-2">
                   <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-600" aria-hidden />
@@ -252,7 +251,7 @@ export default async function ProsedurDetail({ params }: { params: Promise<{ id:
               ))}
             </ul>
           )}
-        </section>
+        </CollapsibleCard>
       )}
 
       {/* Daftar isi versi HP */}
@@ -280,14 +279,13 @@ export default async function ProsedurDetail({ params }: { params: Promise<{ id:
           )}
 
           {sopCode && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs sm:p-5 print:hidden">
-              <h2 className="text-base font-bold text-slate-900">Tugas yang memakai SOP ini</h2>
+            <CollapsibleCard title="Tugas yang memakai SOP ini" className="print:hidden">
               {taskRes?.error ? (
-                <p className="mt-2 text-sm text-red-700">Daftar tugas gagal dimuat. Muat ulang halaman.</p>
+                <p className="text-sm text-red-700">Daftar tugas gagal dimuat. Muat ulang halaman.</p>
               ) : sopTasks.length === 0 ? (
-                <p className="mt-2 text-sm text-slate-500">Belum ada tugas yang menautkan kode {sopCode}.</p>
+                <p className="text-sm text-slate-500">Belum ada tugas yang menautkan kode {sopCode}.</p>
               ) : (
-                <ul className="mt-2 flex flex-col divide-y divide-slate-100">
+                <ul className="flex flex-col divide-y divide-slate-100">
                   {sopTasks.map((t) => (
                     <li key={t.id}>
                       <Link
@@ -305,7 +303,7 @@ export default async function ProsedurDetail({ params }: { params: Promise<{ id:
                   ))}
                 </ul>
               )}
-            </section>
+            </CollapsibleCard>
           )}
         </div>
 

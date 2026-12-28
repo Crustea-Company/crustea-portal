@@ -4,6 +4,7 @@
 // Warna: pemasukan = brand-600, biaya = indigo-500 (pasangan lolos uji buta warna), rugi = red-600.
 // Setiap grafik punya legenda (>= 2 seri), tooltip saat disentuh/diarahkan, dan tabel angka di bagian Laba rugi.
 import { useEffect, useRef, useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { ProfitReport } from "@/lib/project-ledger";
 
@@ -287,8 +288,14 @@ export default function ProfitCharts({ report }: { report: ProfitReport }) {
   const INCOME = { fill: "fill-brand-600", swatch: "bg-brand-600" };
   const COST = { fill: "fill-indigo-500", swatch: "bg-indigo-500" };
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 className="font-semibold text-slate-900">Grafik</h2>
+    <CollapsibleCard
+      title="Grafik"
+      defaultOpen={true}
+      onOpenChange={(open) => {
+        if (open) requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+      }}
+      bodyClassName="flex flex-col gap-3"
+    >
       <div className="grid gap-3 lg:grid-cols-2">
         {report.cycles.length > 0 && (
           <div className={`${box} lg:col-span-2`}>
@@ -349,6 +356,6 @@ export default function ProfitCharts({ report }: { report: ProfitReport }) {
           </div>
         )}
       </div>
-    </section>
+    </CollapsibleCard>
   );
 }

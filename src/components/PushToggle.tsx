@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { currentSubscription, pushSupported, subscribeThisDevice } from "@/lib/push-client";
 import { isMyPushDevice, removePushSubscription, savePushSubscription, sendTestPush } from "@/app/(app)/push-actions";
+import CollapsibleCard from "@/components/CollapsibleCard";
 
 // Tombol "Aktifkan notifikasi di perangkat ini" (migrasi 043). Izin browser hanya diminta saat tombol diklik.
 // compact = baris kecil di bawah panel lonceng; tanpa compact = kartu lengkap di Profil (dengan tombol uji).
@@ -118,8 +119,7 @@ export default function PushToggle({ publicKey, compact = false }: { publicKey: 
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 className="font-semibold text-slate-900">Notifikasi di HP / komputer</h2>
+    <CollapsibleCard title="Notifikasi di HP / komputer" bodyClassName="flex flex-col gap-3">
       <p className="text-sm text-slate-600">
         Pemberitahuan (pengingat, deadline, pengajuan, acara, dll.) muncul di layar HP atau komputer walau aplikasi sedang
         tidak dibuka. Aktifkan di setiap perangkat yang Anda pakai. Tidak perlu install aplikasi. Pukul 21.00–06.00 WIB
@@ -159,6 +159,6 @@ export default function PushToggle({ publicKey, compact = false }: { publicKey: 
         </div>
       )}
       {note}
-    </section>
+    </CollapsibleCard>
   );
 }

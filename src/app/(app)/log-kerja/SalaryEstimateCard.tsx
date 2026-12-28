@@ -1,3 +1,4 @@
+import CollapsibleCard from "@/components/CollapsibleCard";
 import type { Employee } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
 import { formatHours, formatPercent, monthlyExpectedHours, periodLabelWithRange, salaryEstimate } from "@/lib/ats";
@@ -21,12 +22,11 @@ export default function SalaryEstimateCard({
   const minutesLeft = monthlyExpectedHours(empStatus) * 60 - periodMinutes;
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-sm font-medium text-slate-500">Estimasi gaji periode ini</p>
-        <p className="text-xs text-slate-400">Hanya terlihat oleh Anda</p>
-      </div>
-      <p className={`mt-1 text-3xl font-bold ${r.full ? "text-brand-700" : "text-slate-900"}`}>{rupiah(r.estimate)}</p>
+    <CollapsibleCard
+      title="Estimasi gaji periode ini"
+      badge={<span className="text-xs font-normal text-slate-400">Hanya terlihat oleh Anda</span>}
+    >
+      <p className={`text-3xl font-bold ${r.full ? "text-brand-700" : "text-slate-900"}`}>{rupiah(r.estimate)}</p>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
         <div
           className="anim-bar-grow h-full rounded-full bg-brand-600 transition-[width] duration-300 ease-out"
@@ -49,6 +49,6 @@ export default function SalaryEstimateCard({
       <p className="mt-1.5 text-xs text-slate-500">
         {periodLabelWithRange(currentPeriod)}. Perkiraan dari log yang sudah dicatat, bukan slip gaji resmi.
       </p>
-    </section>
+    </CollapsibleCard>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import DraftBanner from "@/components/DraftBanner";
 import PicGroupCard from "@/components/PicGroupCard";
 import SearchableSelect from "@/components/SearchableSelect";
@@ -169,17 +170,16 @@ export default function LeaveWorkspace({
       )}
 
       {/* Ringkasan Kuota Cuti Tahunan Saya */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">
-              Jatah Cuti Tahunan {currentYear}
-            </p>
-            <p className="mt-0.5 text-sm text-slate-600">
-              Status kerja: <strong className="text-slate-900">{me.emp_status}</strong>
-              {quotaMap.get(me.id)?.note ? ` · ${quotaMap.get(me.id)?.note}` : ""}
-            </p>
-          </div>
+      <CollapsibleCard
+        title={`Jatah Cuti Tahunan ${currentYear}`}
+        titleClassName="text-xs font-semibold uppercase tracking-wider text-brand-700"
+        subtitle={
+          <>
+            Status kerja: <strong className="text-slate-900">{me.emp_status}</strong>
+            {quotaMap.get(me.id)?.note ? ` · ${quotaMap.get(me.id)?.note}` : ""}
+          </>
+        }
+        actions={
           <button
             type="button"
             onClick={openNewForm}
@@ -188,9 +188,9 @@ export default function LeaveWorkspace({
           >
             + Ajukan Cuti / Izin
           </button>
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        }
+      >
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           <StatBox label="Jatah tahun ini" value={`${myQuota.quota} hari`} />
           <StatBox label="Sudah dipakai" value={`${myQuota.used} hari`} />
           <StatBox label="Sedang menunggu" value={`${myQuota.pending} hari`} muted={myQuota.pending === 0} />
@@ -202,7 +202,7 @@ export default function LeaveWorkspace({
             Status <strong>{me.emp_status}</strong> memiliki jatah bawaan 0 hari untuk Cuti Tahunan (kecuali diatur khusus oleh Corporate Affairs). Pengajuan <strong>Sakit</strong>, <strong>Izin Khusus</strong>, dan <strong>Izin Pribadi</strong> tetap dapat diajukan kapan saja.
           </p>
         )}
-      </section>
+      </CollapsibleCard>
 
       {flash && (
         <div
@@ -440,19 +440,20 @@ export default function LeaveWorkspace({
       )}
 
       {/* Bagian Klaim Lembur (tetap ditandai segera hadir sesuai kesepakatan Tahap 2) */}
-      <section className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="font-semibold text-slate-800">Klaim Lembur</p>
-            <p className="mt-0.5 text-xs text-slate-600">
-              Akan dibuka setelah skema perhitungan lembur di Peraturan Perusahaan &amp; slip gaji ditetapkan.
-            </p>
-          </div>
+      <CollapsibleCard
+        tone="dashed"
+        title="Klaim Lembur"
+        titleClassName="font-semibold text-slate-800"
+        badge={
           <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
             Segera hadir
           </span>
-        </div>
-      </section>
+        }
+      >
+        <p className="text-xs text-slate-600">
+          Akan dibuka setelah skema perhitungan lembur di Peraturan Perusahaan &amp; slip gaji ditetapkan.
+        </p>
+      </CollapsibleCard>
     </div>
   );
 }

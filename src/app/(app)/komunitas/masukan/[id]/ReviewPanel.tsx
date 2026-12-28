@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { STATUS_LABEL, needsNote, nextStatuses, type FeedbackStatus } from "@/lib/feedback";
 import { addFeedbackNote, changeFeedbackStatus, updateCommunityPost } from "../../actions";
 
@@ -41,8 +42,7 @@ export function ReviewPanel({ id, status, subject }: { id: string; status: Feedb
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 className="font-semibold text-slate-900">Tindak lanjut (Corporate Affairs)</h2>
+    <CollapsibleCard title="Tindak lanjut (Corporate Affairs)" bodyClassName="flex flex-col gap-3">
       <div className={labelClass}>
         <span>Ubah status menjadi</span>
         <SearchableSelect
@@ -88,7 +88,7 @@ export function ReviewPanel({ id, status, subject }: { id: string; status: Feedb
       <button type="button" disabled={pending} onClick={save} className={`self-start rounded-lg px-4 py-2.5 text-sm font-semibold disabled:opacity-60 ${PRIMARY}`}>
         {pending ? "Menyimpan..." : "Simpan status"}
       </button>
-    </section>
+    </CollapsibleCard>
   );
 }
 

@@ -9,6 +9,7 @@ import CalendarFeed from "@/components/calendar/CalendarFeed";
 import { feedView, loadFeedStatus } from "@/lib/calendar-data";
 import PushToggle from "@/components/PushToggle";
 import DailyEmailToggle from "@/components/DailyEmailToggle";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { pushPublicKey } from "@/lib/push";
 import type { BankAccountLite } from "@/lib/bank-account";
 
@@ -63,8 +64,7 @@ export default async function ProfilPage() {
         </dl>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
-        <h2 className="font-semibold text-slate-900">Kode referral saya</h2>
+      <CollapsibleCard title="Kode referral saya" tone="brand-outline" bodyClassName="flex flex-col gap-3">
         {code ? (
           <div className="flex flex-wrap items-center gap-3">
             <span className="rounded-xl bg-brand-50 px-4 py-2 font-mono text-2xl font-bold tracking-wide text-brand-900">{code}</span>
@@ -80,7 +80,7 @@ export default async function ProfilPage() {
         <Link href="/pengajuan/komisi/baru" className="text-sm font-medium text-brand-700 hover:underline">
           Ajukan klaim komisi →
         </Link>
-      </section>
+      </CollapsibleCard>
 
       <BankAccountForm initial={bankAccount} defaultHolder={me.full_name} ready={bankReady} />
 

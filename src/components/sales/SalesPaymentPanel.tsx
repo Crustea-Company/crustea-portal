@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { saveLeadPayments, type LeadPaymentDraft } from "@/app/(app)/penjualan/actions";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { LeadStage } from "@/lib/sales";
@@ -65,6 +66,7 @@ export default function SalesPaymentPanel({
 }) {
   const router = useRouter();
   const lockedRows = useMemo(() => payments.filter((p) => p.shared || p.fromJournal), [payments]);
+  const [cardOpen, setCardOpen] = useState(true);
   const [rows, setRows] = useState<EditableRow[]>(() => toEditableRows(payments, customer, leadNumber));
   const [markPaidDate, setMarkPaidDate] = useState(today);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -95,6 +97,7 @@ export default function SalesPaymentPanel({
   const canSettleStage = canMarkPaid && canSettleLead({ stage, paid_on: paidOn });
 
   const addRow = (preset?: Partial<EditableRow>) => {
+    setCardOpen(true);
     setRows((prev) => [
       ...prev,
       {
@@ -109,6 +112,7 @@ export default function SalesPaymentPanel({
   };
 
   const splitTerms = (dpPct: number) => {
+    setCardOpen(true);
     const base = Math.max(0, Math.round(totalValue || 0));
     const dp = Math.round((base * dpPct) / 100);
     const rest = Math.max(0, base - dp);
@@ -202,18 +206,16 @@ export default function SalesPaymentPanel({
   if (!canRecord) {
     if (payments.length === 0 && stage !== "won" && !alreadyStagePaid) return null;
     return (
-      <section className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 text-xs shadow-sm md:text-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 md:text-base">Progres pembayaran (DP &amp; pelunasan)</h3>
-            <p className="text-slate-600">
-              {savedProg.state === "paid"
-                ? `Lunas seluruhnya (${rp(savedProg.paidAmount)} tercatat di KPI).`
-                : savedProg.paidAmount > 0
-                  ? `Sudah masuk ${rp(savedProg.paidAmount)} (tercatat di KPI) · Sisa ${rp(savedProg.remainingAmount)}.`
-                  : "Belum ada pembayaran DP/pelunasan yang dicatat Finance."}
-            </p>
-          </div>
+      <CollapsibleCard
+        title="Progres pembayaran (DP & pelunasan)"
+        subtitle={
+          savedProg.state === "paid"
+            ? `Lunas seluruhnya (${rp(savedProg.paidAmount)} tercatat di KPI).`
+            : savedProg.paidAmount > 0
+              ? `Sudah masuk ${rp(savedProg.paidAmount)} (tercatat di KPI) · Sisa ${rp(savedProg.remainingAmount)}.`
+              : "Belum ada pembayaran DP/pelunasan yang dicatat Finance."
+        }
+        badge={
           <span
             className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
               savedProg.state === "paid"
@@ -225,8 +227,11 @@ export default function SalesPaymentPanel({
           >
             {savedProg.pct}% masuk
           </span>
-        </div>
-
+        }
+        size="sm"
+        titleClassName="text-sm font-bold text-slate-900 md:text-base"
+        bodyClassName="flex flex-col gap-2.5 text-xs md:text-sm"
+      >
         <div className="h-2 overflow-hidden rounded-full bg-slate-100">
           <div
             className={`anim-bar-grow h-full rounded-full transition-[width,background-color] duration-300 ease-out ${
@@ -257,7 +262,7 @@ export default function SalesPaymentPanel({
             ))}
           </ul>
         )}
-      </section>
+      </CollapsibleCard>
     );
   }
 
@@ -266,29 +271,28 @@ export default function SalesPaymentPanel({
   const allRowsPaid = rows.length > 0 && rows.every((r) => r.status === "paid");
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-amber-300/80 bg-amber-50/40 p-3.5 text-xs md:text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <h3 className="text-sm font-bold text-slate-900 md:text-base">Progres Pembayaran (DP &amp; Pelunasan)</h3>
-            <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
-              Otomatis masuk KPI
-            </span>
-          </div>
-          <p className="mt-0.5 text-slate-600">
-            Centang <strong>Sudah masuk</strong> saat DP/termin diterima di rekening agar langsung tercatat di realisasi Target Kuartal &amp; KPI pada bulan uang masuk.
-          </p>
-        </div>
-
-        {stage !== "lost" && (
-          <div className="flex flex-wrap items-center gap-1.5">
+    <CollapsibleCard
+      title="Progres Pembayaran (DP & Pelunasan)"
+      subtitle={
+        <>
+          Centang <strong>Sudah masuk</strong> saat DP/termin diterima di rekening agar langsung tercatat di realisasi Target Kuartal &amp; KPI pada bulan uang masuk.
+        </>
+      }
+      badge={
+        <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-900">
+          Otomatis masuk KPI
+        </span>
+      }
+      actions={
+        stage !== "lost" ? (
+          <>
             {rows.length === 0 && lockedRows.length === 0 && totalValue > 0 && (
               <>
                 <button
                   type="button"
                   disabled={pending}
                   onClick={() => splitTerms(30)}
-                  className="rounded-lg bg-brand-700 px-2.5 py-1.5 font-semibold text-white hover:bg-brand-800 disabled:opacity-50"
+                  className="rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-50"
                 >
                   DP 30% + Pelunasan
                 </button>
@@ -296,7 +300,7 @@ export default function SalesPaymentPanel({
                   type="button"
                   disabled={pending}
                   onClick={() => splitTerms(50)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 >
                   DP 50% + Pelunasan
                 </button>
@@ -306,14 +310,20 @@ export default function SalesPaymentPanel({
               type="button"
               disabled={pending}
               onClick={() => addRow()}
-              className="rounded-lg border border-brand-600 bg-white px-2.5 py-1.5 font-semibold text-brand-800 hover:bg-brand-50 disabled:opacity-50"
+              className="rounded-lg border border-brand-600 bg-white px-2.5 py-1.5 text-xs font-semibold text-brand-800 hover:bg-brand-50 disabled:opacity-50"
             >
               + Tambah DP / termin
             </button>
-          </div>
-        )}
-      </div>
-
+          </>
+        ) : undefined
+      }
+      tone="amber"
+      size="sm"
+      open={cardOpen}
+      onOpenChange={setCardOpen}
+      titleClassName="text-sm font-bold text-slate-900 md:text-base"
+      bodyClassName="flex flex-col gap-3 text-xs md:text-sm"
+    >
       {/* Ringkasan bar progres */}
       <div className="rounded-lg border border-slate-200 bg-white p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -509,6 +519,6 @@ export default function SalesPaymentPanel({
           )}
         </div>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }

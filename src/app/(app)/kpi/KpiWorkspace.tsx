@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import PicGroupCard from "@/components/PicGroupCard";
 import SearchableSelect from "@/components/SearchableSelect";
 import { formatNumber } from "@/lib/format";
@@ -323,15 +324,22 @@ export default function KpiWorkspace({
 
       {/* 2. Peta cepat progres per departemen (Scorecard) */}
       {deptCards.length > 0 && (
-        <section aria-label="Progres per departemen" className="flex flex-col gap-2.5">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-900">Progres per departemen</h2>
-            {dept && (
-              <button type="button" onClick={() => setDept("")} className="text-xs font-medium text-brand-700 hover:underline">
+        <CollapsibleCard
+          title="Progres per departemen"
+          ariaLabel="Progres per departemen"
+          titleClassName="text-sm font-semibold text-slate-900"
+          actions={
+            dept ? (
+              <button
+                type="button"
+                onClick={() => setDept("")}
+                className="text-xs font-medium text-brand-700 hover:underline"
+              >
                 Tampilkan semua departemen
               </button>
-            )}
-          </div>
+            ) : undefined
+          }
+        >
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-flow-col lg:auto-cols-fr">
             {deptCards.map((d, i) => {
               const active = dept === d.code;
@@ -375,7 +383,7 @@ export default function KpiWorkspace({
               );
             })}
           </div>
-        </section>
+        </CollapsibleCard>
       )}
 
       {/* 3. Bilah kontrol filter, pencarian, tambah KPI, & Excel */}
@@ -649,48 +657,47 @@ export default function KpiWorkspace({
           {grouped.map((d) => {
             const pctDone = pct(d.done, d.items.length);
             return (
-              <section key={d.code} className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white">
-                {/* Header Departemen */}
-                <div className="flex flex-col gap-2 border-b border-slate-200/80 bg-slate-50/70 px-4 py-3.5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className="text-base font-bold text-slate-900">
-                      {d.code} · {d.name}
-                    </h2>
-                    <p className="text-xs tabular-nums text-slate-600 sm:text-sm">
-                      <strong className="text-slate-900">
-                        {formatNumber(d.done)}/{formatNumber(d.items.length)}
-                      </strong>{" "}
-                      selesai (<strong className="text-brand-800">{pctDone}%</strong>)
-                      {d.avg && (
-                        <>
-                          {" "}
-                          · capaian angka <strong className="text-slate-900">{d.avg.pct}%</strong>
-                        </>
-                      )}
-                    </p>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
-                    <div
-                      className={`anim-bar-grow h-full rounded-full transition-[width,background-color] duration-300 ease-out ${pctDone >= 100 ? "bg-logo-leaf" : "bg-brand-600"}`}
-                      style={{ width: `${pctDone}%` }}
-                    />
-                  </div>
+              <CollapsibleCard
+                key={d.code}
+                title={`${d.code} · ${d.name}`}
+                titleClassName="text-base font-bold text-slate-900"
+                className="overflow-hidden"
+                badge={
+                  <span className="text-xs font-normal tabular-nums text-slate-600 sm:text-sm">
+                    <strong className="text-slate-900">
+                      {formatNumber(d.done)}/{formatNumber(d.items.length)}
+                    </strong>{" "}
+                    selesai (<strong className="text-brand-800">{pctDone}%</strong>)
+                    {d.avg && (
+                      <>
+                        {" "}
+                        · capaian angka <strong className="text-slate-900">{d.avg.pct}%</strong>
+                      </>
+                    )}
+                  </span>
+                }
+              >
+                <div className="mb-3 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
+                  <div
+                    className={`anim-bar-grow h-full rounded-full transition-[width,background-color] duration-300 ease-out ${pctDone >= 100 ? "bg-logo-leaf" : "bg-brand-600"}`}
+                    style={{ width: `${pctDone}%` }}
+                  />
                 </div>
 
                 {/* Daftar Objective di dalam departemen */}
-                <div className="divide-y divide-slate-200/80">
+                <div className="-mx-4 -mb-4 divide-y divide-slate-200/80 border-t border-slate-200/80">
                   {d.objectives.map(([pillarTitle, items]) => {
                     const od = items.filter((k) => k.is_done).length;
                     const objPct = pct(od, items.length);
                     const objAvg = calcAvgAchievement(items, realNowById);
                     const defaultOpen = expandMode === "all" ? true : expandMode === "none" ? false : od < items.length;
                     return (
-                      <details key={`${d.code}-${pillarTitle}-${expandEpoch}`} open={defaultOpen} className="group">
+                      <details key={`${d.code}-${pillarTitle}-${expandEpoch}`} open={defaultOpen} className="group/obj">
                         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 [&::-webkit-details-marker]:hidden">
                           <div className="flex min-w-0 flex-1 items-start gap-2.5">
                             <svg
                               viewBox="0 0 16 16"
-                              className="mt-1 h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-90"
+                              className="mt-1 h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 group-open/obj:rotate-90"
                               fill="currentColor"
                               aria-hidden
                             >
@@ -737,7 +744,7 @@ export default function KpiWorkspace({
                     );
                   })}
                 </div>
-              </section>
+              </CollapsibleCard>
             );
           })}
         </div>

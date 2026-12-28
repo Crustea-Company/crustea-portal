@@ -26,6 +26,7 @@ import {
   type RequestRow,
 } from "@/lib/requests";
 import RequestStatusBadge, { SlaLabel } from "@/components/requests/RequestStatusBadge";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import RequestTimeline, { type RequestEvent } from "@/components/requests/RequestTimeline";
 import RequestFileList, { type ViewFile } from "@/components/requests/RequestFileList";
 import PaymentProgressPanel from "@/components/requests/PaymentProgressPanel";
@@ -152,11 +153,11 @@ function TravelCalcDetails({ data }: { data: TravelData }) {
     ["Representasi", c.representation],
   ];
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
-      <h2 className="mb-1 font-semibold text-slate-900">Perhitungan estimasi</h2>
-      <p className="mb-3 text-slate-600">
-        Jarak {formatNumber(data.distance_km)} km · zona {ZONE_LABEL[c.zone]} · faktor uang harian {pct}
-      </p>
+    <CollapsibleCard
+      title="Perhitungan estimasi"
+      subtitle={`Jarak ${formatNumber(data.distance_km)} km · zona ${ZONE_LABEL[c.zone]} · faktor uang harian ${pct}`}
+      bodyClassName="text-sm"
+    >
       <dl className="flex flex-col gap-1.5">
         {rows.map(([label, value]) => (
           <div key={label} className="flex justify-between gap-3">
@@ -170,7 +171,7 @@ function TravelCalcDetails({ data }: { data: TravelData }) {
         </div>
       </dl>
       {c.zone === "local" && <p className="mt-2 text-slate-600">{LOCAL_ZONE_NOTE}</p>}
-    </section>
+    </CollapsibleCard>
   );
 }
 
@@ -197,46 +198,42 @@ function ProcurementDetails({ data }: { data: ProcurementData }) {
 function VendorTable({ data }: { data: ProcurementData }) {
   if (!data.vendors?.length) return null;
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 className="mb-3 font-semibold text-slate-900">Perbandingan vendor (TechOps)</h2>
-      <div className="flex flex-col gap-3">
-        {data.vendors.map((v, i) => (
-          <div
-            key={i}
-            className={`rounded-xl border p-3 text-sm ${i === data.selected ? "border-brand-600 bg-brand-50" : "border-slate-200"}`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-semibold text-slate-900">
-                {v.name}
-                {v.avl && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">AVL</span>}
-                {i === data.recommended && (
-                  <span className="ml-2 rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-800">Rekomendasi</span>
-                )}
-                {i === data.selected && (
-                  <span className="ml-2 rounded-full bg-brand-700 px-2 py-0.5 text-xs font-semibold text-white">Dipilih</span>
-                )}
-              </p>
-              <p className="font-bold tabular-nums text-slate-900">{rp(v.price)}</p>
-            </div>
-            <dl className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {v.spec && <Field label="Spesifikasi">{v.spec}</Field>}
-              {v.lead_time && <Field label="Lead time">{v.lead_time}</Field>}
-              {v.warranty && <Field label="Garansi">{v.warranty}</Field>}
-              {v.pros && <Field label="Kelebihan">{v.pros}</Field>}
-              {v.cons && <Field label="Kekurangan">{v.cons}</Field>}
-            </dl>
+    <CollapsibleCard title="Perbandingan vendor (TechOps)" bodyClassName="flex flex-col gap-3">
+      {data.vendors.map((v, i) => (
+        <div
+          key={i}
+          className={`rounded-xl border p-3 text-sm ${i === data.selected ? "border-brand-600 bg-brand-50" : "border-slate-200"}`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-slate-900">
+              {v.name}
+              {v.avl && <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">AVL</span>}
+              {i === data.recommended && (
+                <span className="ml-2 rounded-full bg-brand-100 px-2 py-0.5 text-xs font-semibold text-brand-800">Rekomendasi</span>
+              )}
+              {i === data.selected && (
+                <span className="ml-2 rounded-full bg-brand-700 px-2 py-0.5 text-xs font-semibold text-white">Dipilih</span>
+              )}
+            </p>
+            <p className="font-bold tabular-nums text-slate-900">{rp(v.price)}</p>
           </div>
-        ))}
-      </div>
-    </section>
+          <dl className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {v.spec && <Field label="Spesifikasi">{v.spec}</Field>}
+            {v.lead_time && <Field label="Lead time">{v.lead_time}</Field>}
+            {v.warranty && <Field label="Garansi">{v.warranty}</Field>}
+            {v.pros && <Field label="Kelebihan">{v.pros}</Field>}
+            {v.cons && <Field label="Kekurangan">{v.cons}</Field>}
+          </dl>
+        </div>
+      ))}
+    </CollapsibleCard>
   );
 }
 
 function CommissionLines({ data, leadPaid }: { data: CommissionData; leadPaid: Map<string, string | null> }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 className="mb-1 font-semibold text-slate-900">Rincian penjualan</h2>
-      <p className="mb-3 text-sm text-slate-600">
+    <CollapsibleCard title="Rincian penjualan" bodyClassName="flex flex-col gap-3">
+      <p className="text-sm text-slate-600">
         Penjualan lunas:{" "}
         {data.sales_paid ? (
           <span className="font-semibold text-brand-800">
@@ -315,14 +312,13 @@ function CommissionLines({ data, leadPaid }: { data: CommissionData; leadPaid: M
           </div>
         ))}
       </div>
-    </section>
+    </CollapsibleCard>
   );
 }
 
 function MissionDetails({ data }: { data: ReimburseData }) {
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 className="mb-3 font-semibold text-slate-900">Mission report</h2>
+    <CollapsibleCard title="Mission report">
       {data.mission ? (
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Kegiatan">{data.mission.activity}</Field>
@@ -333,7 +329,7 @@ function MissionDetails({ data }: { data: ReimburseData }) {
       ) : (
         <Field label="Tidak ada mission report. Alasan:">{data.no_mission_reason}</Field>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }
 
@@ -561,7 +557,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
         );
       })()}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <CollapsibleCard title="Detail & lampiran pengajuan">
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Pemohon">
             {req.requester?.full_name ?? "-"}
@@ -634,7 +630,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
             <RequestFileList files={transferFiles} folderHref={`/pengajuan/${req.id}/lampiran?bagian=transfer`} />
           </div>
         )}
-      </section>
+      </CollapsibleCard>
 
       {req.kind !== "commission" && req.kind !== "aqua_plan" && req.status !== "draft" && (
         <PaymentProgressPanel
@@ -691,8 +687,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
       )}
 
       {travel && ["approved", "paid", "completed"].includes(req.status) && (
-        <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="font-semibold text-slate-900">FPTD & laporan misi</h2>
+        <CollapsibleCard title="FPTD & laporan misi" bodyClassName="flex flex-col gap-2">
           <p className="text-sm text-slate-600">
             Batas: <span className="font-semibold">{formatDate(travel.calc.report_due)}</span>
             {reportFiles.length === 0 && travel.calc.report_due < todayJakarta() && (
@@ -721,7 +716,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
           ) : (
             <RequestFileList files={reportFiles} folderHref={`/pengajuan/${req.id}/lampiran?bagian=report`} />
           )}
-        </section>
+        </CollapsibleCard>
       )}
 
       {mode && req.status !== "draft" && (
@@ -745,8 +740,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
         />
       )}
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold text-slate-900">Riwayat</h2>
+      <CollapsibleCard title="Riwayat" bodyClassName="flex flex-col gap-3">
         <RequestTimeline
           events={(eventRes.data ?? []) as unknown as RequestEvent[]}
           kind={req.kind}
@@ -755,7 +749,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
         {(isOwner || (aquaNoter && !mode)) && req.status !== "draft" && (
           <NoteForm id={req.id} employeeId={me.id} mentionPeople={mentionPeople} />
         )}
-      </section>
+      </CollapsibleCard>
 
       <Link
         href={isOwner ? "/pengajuan" : "/pengajuan/review"}

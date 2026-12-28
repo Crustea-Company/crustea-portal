@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/NavLinks";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import {
   clearUnpinnedVisits,
   formatVisitTime,
@@ -96,18 +97,25 @@ export default function RecentVisitsStrip({ employeeId }: { employeeId: string }
   };
 
   return (
-    <section aria-label="Terakhir dibuka" className="flex min-w-0 flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
+    <CollapsibleCard
+      ariaLabel="Terakhir dibuka"
+      size="sm"
+      title={
+        <span className="inline-flex items-center gap-1.5">
           <Icon name="clock" className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Terakhir dibuka</h2>
-          {pinLimitNotice && (
-            <span className="truncate text-xs font-medium text-brand-700" role="status">
-              · Maks. {MAX_PINNED_VISITS} sematan
-            </span>
-          )}
-        </div>
-        {hasUnpinned && (
+          <span>Terakhir dibuka</span>
+        </span>
+      }
+      titleClassName="text-xs font-semibold uppercase tracking-wide text-slate-500"
+      badge={
+        pinLimitNotice ? (
+          <span className="truncate text-xs font-medium text-brand-700" role="status">
+            · Maks. {MAX_PINNED_VISITS} sematan
+          </span>
+        ) : undefined
+      }
+      actions={
+        hasUnpinned ? (
           <button
             type="button"
             onClick={handleClearUnpinned}
@@ -115,10 +123,11 @@ export default function RecentVisitsStrip({ employeeId }: { employeeId: string }
           >
             Bersihkan
           </button>
-        )}
-      </div>
-
-      <div className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
+        ) : undefined
+      }
+      className="min-w-0"
+    >
+      <div className="-mx-3.5 flex snap-x gap-2 overflow-x-auto px-3.5 pb-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
         {visible.map((item) => {
           const timeText = formatVisitTime(item.visitedAt);
           const subtitle = item.moduleLabel ? `${item.moduleLabel} · ${timeText}` : timeText;
@@ -180,6 +189,6 @@ export default function RecentVisitsStrip({ employeeId }: { employeeId: string }
           );
         })}
       </div>
-    </section>
+    </CollapsibleCard>
   );
 }

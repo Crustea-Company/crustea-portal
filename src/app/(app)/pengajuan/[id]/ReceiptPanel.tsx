@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -119,15 +120,14 @@ export function ReceiptForm({
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
-      <div>
-        <h2 className="font-semibold text-slate-900">Catat barang ke Stok / Aset / Stok proyek</h2>
-        <p className="text-sm text-slate-600">
-          {title} · {formatNumber(quantity)} {unit} diterima
-          {unitPrice !== null && ` · harga satuan Rp${formatNumber(unitPrice)} (vendor terpilih)`}. Jumlah boleh dibagi, mis.
-          sebagian masuk stok dan sebagian jadi aset. Tahap Selesai baru bisa dipilih setelah ini.
-        </p>
-      </div>
+    <CollapsibleCard
+      title="Catat barang ke Stok / Aset / Stok proyek"
+      subtitle={`${title} · ${formatNumber(quantity)} ${unit} diterima${
+        unitPrice !== null ? ` · harga satuan Rp${formatNumber(unitPrice)} (vendor terpilih)` : ""
+      }. Jumlah boleh dibagi, mis. sebagian masuk stok dan sebagian jadi aset. Tahap Selesai baru bisa dipilih setelah ini.`}
+      tone="brand-outline"
+      bodyClassName="flex flex-col gap-3"
+    >
 
       {lines.map((l, i) => (
         <fieldset
@@ -313,7 +313,7 @@ export function ReceiptForm({
       >
         {pending ? "Menyimpan..." : "Simpan ke Stok / Aset"}
       </button>
-    </section>
+    </CollapsibleCard>
   );
 }
 
@@ -327,9 +327,11 @@ export function ReceiptSummary({
 }) {
   const label = { stock: "Masuk stok", project_stock: "Stok proyek", asset: "Aset baru", none: "Jasa / habis pakai" } as const;
   return (
-    <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 className="font-semibold text-slate-900">Barang sudah dicatat</h2>
-      <p className="text-xs text-slate-500">Diterima {formatDate(received.received_on)}</p>
+    <CollapsibleCard
+      title="Barang sudah dicatat"
+      subtitle={`Diterima ${formatDate(received.received_on)}`}
+      bodyClassName="flex flex-col gap-2"
+    >
       <ul className="flex flex-col gap-1 text-sm">
         {received.lines.map((l, i) => (
           <li key={i} className="flex justify-between gap-3">
@@ -360,6 +362,6 @@ export function ReceiptSummary({
           Lihat di halaman Stok
         </Link>
       )}
-    </section>
+    </CollapsibleCard>
   );
 }

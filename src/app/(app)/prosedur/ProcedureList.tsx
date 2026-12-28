@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import Highlight from "@/components/Highlight";
 import SearchableSelect from "@/components/SearchableSelect";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { formatDate } from "@/lib/format";
 import { exportProceduresHtml } from "@/lib/procedure-html";
 import { exportProceduresPdf, type ProcedurePdfDoc } from "@/lib/procedure-pdf";
+import { stripVisualSyntaxForText } from "@/lib/procedure-visuals";
 import { showToast } from "@/lib/toast";
 import { findRanges, normalizeText, searchTerms } from "@/lib/search";
 import {
@@ -88,7 +90,8 @@ function ProcedureCard({
 }) {
   const kind = procedureKindOf(row.sop_code);
   const status: ReadStatus = readStatusOf(row.revision, row.my_read);
-  const snippet = terms.length > 0 ? searchSnippet(`${row.summary} ${row.body}`, terms) : null;
+  const snippet =
+    terms.length > 0 ? searchSnippet(`${row.summary} ${stripVisualSyntaxForText(row.body, false)}`, terms) : null;
   const previewText = snippet ?? (row.excerpt || "Belum ada ringkasan isi.");
 
   return (
@@ -250,7 +253,10 @@ export default function ProcedureList({
   const haystacks = useMemo(
     () =>
       new Map(
-        rows.map((r) => [r.id, normalizeText(`${r.title} ${r.sop_code ?? ""} ${r.summary} ${r.body}`)]),
+        rows.map((r) => [
+          r.id,
+          normalizeText(`${r.title} ${r.sop_code ?? ""} ${r.summary} ${stripVisualSyntaxForText(r.body, false)}`),
+        ]),
       ),
     [rows],
   );
@@ -457,29 +463,23 @@ export default function ProcedureList({
     <div className="flex flex-col gap-5">
       {/* Progres baca SOP wajib pribadi */}
       {mandatoryStats.total > 0 && (
-        <section className="rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50 via-white to-white p-4 shadow-2xs">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-bold text-slate-900">
-                  {mandatoryStats.unread === 0
-                    ? "Keren! Semua SOP wajib sudah Anda baca"
-                    : `Progres SOP Wajib: ${mandatoryStats.read} dari ${mandatoryStats.total} sudah dibaca`}
-                </p>
-                {mandatoryStats.unread > 0 && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
-                    {mandatoryStats.unread} belum dibaca
-                  </span>
-                )}
-              </div>
-              <div className="mt-2 h-2 w-full max-w-md overflow-hidden rounded-full bg-slate-200/80">
-                <div
-                  className="h-full rounded-full bg-brand-600 transition-all duration-300"
-                  style={{ width: `${Math.round((mandatoryStats.read / mandatoryStats.total) * 100)}%` }}
-                />
-              </div>
-            </div>
-            {mandatoryStats.unread > 0 && (
+        <CollapsibleCard
+          tone="brand"
+          title={
+            mandatoryStats.unread === 0
+              ? "Keren! Semua SOP wajib sudah Anda baca"
+              : `Progres SOP Wajib: ${mandatoryStats.read} dari ${mandatoryStats.total} sudah dibaca`
+          }
+          titleClassName="text-sm font-bold text-slate-900"
+          badge={
+            mandatoryStats.unread > 0 ? (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                {mandatoryStats.unread} belum dibaca
+              </span>
+            ) : undefined
+          }
+          actions={
+            mandatoryStats.unread > 0 ? (
               <button
                 type="button"
                 onClick={() => setUnreadOnly((v) => !v)}
@@ -491,9 +491,16 @@ export default function ProcedureList({
               >
                 {unreadOnly ? "Tampilkan semua prosedur" : `Lihat ${mandatoryStats.unread} SOP belum dibaca`}
               </button>
-            )}
+            ) : undefined
+          }
+        >
+          <div className="h-2 w-full max-w-md overflow-hidden rounded-full bg-slate-200/80">
+            <div
+              className="h-full rounded-full bg-brand-600 transition-all duration-300"
+              style={{ width: `${Math.round((mandatoryStats.read / mandatoryStats.total) * 100)}%` }}
+            />
           </div>
-        </section>
+        </CollapsibleCard>
       )}
 
       {/* Tab kategori besar + Pencarian + Chip departemen */}

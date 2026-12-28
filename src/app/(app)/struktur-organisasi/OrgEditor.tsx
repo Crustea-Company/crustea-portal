@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import { BRAND_HEX } from "@/lib/brand";
 import { ACCENT_RE, CARD_COLOR_FIELDS, cardColors, structureKey, type CardColorKey, type OrgEmployee, type OrgPerson, type OrgPillar, type OrgUnit } from "@/lib/org";
 import { saveOrgStructure } from "./actions";
@@ -162,11 +163,11 @@ export default function OrgEditor(props: Props) {
       </div>
 
       {/* Pilar */}
-      <section className="rounded-xl border border-slate-200 bg-white p-3">
-        <h3 className="mb-1 font-semibold text-slate-900">1. Kolom di bawah CEO</h3>
-        <p className="mb-2 text-xs text-slate-500">
-          Judul kolom boleh dikosongkan: kolom tampil tanpa judul (untuk struktur tanpa pilar).
-        </p>
+      <CollapsibleCard
+        title="1. Kolom di bawah CEO"
+        subtitle="Judul kolom boleh dikosongkan: kolom tampil tanpa judul (untuk struktur tanpa pilar)."
+        size="sm"
+      >
         <ul className="flex flex-col gap-2">
           {pillars.map((p, i) => (
             <li key={p.id} className="flex items-center gap-2">
@@ -190,12 +191,14 @@ export default function OrgEditor(props: Props) {
         >
           + Tambah kolom
         </button>
-      </section>
+      </CollapsibleCard>
 
       {/* Kartu departemen */}
-      <section className="rounded-xl border border-slate-200 bg-white p-3">
-        <h3 className="mb-1 font-semibold text-slate-900">2. Kartu departemen</h3>
-        <p className="mb-2 text-xs text-slate-500">Pilih kolom tiap departemen. Anggota kartu otomatis = karyawan aktif departemen itu.</p>
+      <CollapsibleCard
+        title="2. Kartu departemen"
+        subtitle="Pilih kolom tiap departemen. Anggota kartu otomatis = karyawan aktif departemen itu."
+        size="sm"
+      >
         <div className="flex flex-col gap-3">
           {groups.map((g) => {
             const list = units.filter((u) => u.pillar_id === g.id);
@@ -279,15 +282,14 @@ export default function OrgEditor(props: Props) {
             );
           })}
         </div>
-      </section>
+      </CollapsibleCard>
 
       {/* Orang khusus */}
-      <section className="rounded-xl border border-slate-200 bg-white p-3">
-        <h3 className="mb-1 font-semibold text-slate-900">3. Pemimpin kartu & jabatan tampilan</h3>
-        <p className="mb-2 text-xs text-slate-500">
-          &quot;Memimpin kartu&quot; = tampil paling atas di kartu itu walau departemen aslinya lain (mis. anggota Board).
-          &quot;Jabatan tampilan&quot; menggantikan jabatan asli hanya di halaman ini (kosong = jabatan asli).
-        </p>
+      <CollapsibleCard
+        title="3. Pemimpin kartu & jabatan tampilan"
+        subtitle='"Memimpin kartu" = tampil paling atas di kartu itu walau departemen aslinya lain (mis. anggota Board). "Jabatan tampilan" menggantikan jabatan asli hanya di halaman ini (kosong = jabatan asli).'
+        size="sm"
+      >
         <ul className="flex flex-col gap-2">
           {people.map((p) => {
             const emp = empById.get(p.employee_id);
@@ -348,7 +350,7 @@ export default function OrgEditor(props: Props) {
         >
           + Tambah orang
         </button>
-      </section>
+      </CollapsibleCard>
 
       {message && !message.ok && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{message.text}</p>}
       <div className="flex flex-wrap gap-2">

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import DraftBanner from "@/components/DraftBanner";
 import { useFormDraft } from "@/lib/use-form-draft";
 import ProjectChargeInput from "@/components/requests/ProjectChargeInput";
@@ -476,13 +477,11 @@ export default function ReimburseForm({
         />
       </div>
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 p-4">
-        <div>
-          <h2 className="font-semibold text-slate-900">Mission report</h2>
-          <p className="text-sm text-slate-600">
-            Jika tidak ada, berikan alasannya, misal, one-time purchase seperti pembelian meterai.
-          </p>
-        </div>
+      <CollapsibleCard
+        title="Mission report"
+        subtitle="Jika tidak ada, berikan alasannya, misal, one-time purchase seperti pembelian meterai."
+        bodyClassName="flex flex-col gap-3"
+      >
         <label className="flex items-center gap-2 text-sm text-slate-700">
           <input
             type="checkbox"
@@ -518,7 +517,7 @@ export default function ReimburseForm({
             </label>
           ))
         )}
-      </section>
+      </CollapsibleCard>
 
       {shipment ? (
         <p className="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-600">

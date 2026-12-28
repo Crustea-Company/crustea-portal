@@ -1,6 +1,7 @@
 // Kinerja investasi: ROI (proyeksi vs realisasi) serta SR dan FCR (janji RAB vs realisasi per siklus).
 // Grafik SVG tanpa pustaka; dipakai halaman karyawan dan halaman investor.
 // Warna: sesuai janji = brand-600, belum sesuai = amber-500 (selalu ada teks pendamping, tidak hanya warna).
+import CollapsibleCard from "@/components/CollapsibleCard";
 import type { InvestorPerformance, RatioSeries } from "@/lib/investor-performance";
 import { pct, rp } from "./Views";
 
@@ -206,18 +207,18 @@ export default function PerformanceSection({ perf }: { perf: InvestorPerformance
   const hasAnything = perf.roiProjectedYear !== null || perf.roiRealized !== null || perf.sr.target !== null || perf.fcr.target !== null || perf.sr.points.length > 0;
   if (!hasAnything) return null;
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div>
-        <h2 className="font-semibold text-slate-900">Kinerja investasi</h2>
-        <p className="text-xs text-slate-500">ROI, survival rate (SR), dan FCR: yang dijanjikan di RAB dibanding yang terealisasi.</p>
-      </div>
+    <CollapsibleCard
+      title="Kinerja investasi"
+      subtitle="ROI, survival rate (SR), dan FCR: yang dijanjikan di RAB dibanding yang terealisasi."
+      bodyClassName="flex flex-col gap-3"
+    >
       <div className="grid gap-3 lg:grid-cols-2">
         <RoiRing perf={perf} />
         <RoiProjection perf={perf} />
         <TargetBars title="Survival rate (SR)" unit="%" s={scale100(perf.sr)} higherIsBetter fmt={(n) => String(Math.round(n * 10) / 10).replace(".", ",")} />
         <TargetBars title="Feed conversion ratio (FCR)" unit="" s={perf.fcr} higherIsBetter={false} fmt={(n) => dec(n, 2)} />
       </div>
-    </section>
+    </CollapsibleCard>
   );
 }
 

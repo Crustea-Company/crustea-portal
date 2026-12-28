@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import SearchableSelect from "@/components/SearchableSelect";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -114,6 +115,7 @@ export default function TicketDetailClient({
     moduleAttachmentsToFormItems(internalAttachments, me.id),
   );
   const [attOpen, setAttOpen] = useState(false);
+  const [attCardOpen, setAttCardOpen] = useState(true);
   const [uploading, setUploading] = useState(false);
 
   // Link form publik Vendor HSP
@@ -386,12 +388,12 @@ export default function TicketDetailClient({
       )}
 
       {/* Panel Compact: Cetak PDF Otomatis (B&W Kop Resmi) & Koordinasi Vendor / Pelanggan */}
-      <section className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900">📄 Dokumen PDF &amp; Koordinasi Vendor / Pelanggan</h2>
-          <span className="text-[11px] text-slate-500">PDF hitam-putih Kop Surat resmi · Klausul Non-PKP</span>
-        </div>
-
+      <CollapsibleCard
+        title="📄 Dokumen PDF & Koordinasi Vendor / Pelanggan"
+        subtitle="PDF hitam-putih Kop Surat resmi · Klausul Non-PKP"
+        size="sm"
+        bodyClassName="flex flex-col gap-2.5"
+      >
         {/* Baris 1: 3 tombol PDF + Baris 2: WA & Ajukan Pembayaran HSP */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -520,28 +522,32 @@ export default function TicketDetailClient({
             </div>
           </div>
         )}
-      </section>
+      </CollapsibleCard>
 
       {/* Lampiran Tiket: Dipisah antara Lampiran Internal (keluhan awal / WO / penawaran / BA) & Kiriman Vendor HSP */}
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-semibold text-slate-900">📎 Lampiran Tiket (Foto Keluhan, WO, Penawaran, BA)</h2>
-            <p className="text-xs text-slate-500">
-              File disimpan aman di Google Drive perusahaan (privat). Lampiran di bagian ini juga tampil sebagai foto keluhan awal di link form vendor.
-            </p>
-          </div>
-          {canManage && migration124Ready && (
+      <CollapsibleCard
+        title="📎 Lampiran Tiket (Foto Keluhan, WO, Penawaran, BA)"
+        subtitle="File disimpan aman di Google Drive perusahaan (privat). Lampiran di bagian ini juga tampil sebagai foto keluhan awal di link form vendor."
+        open={attCardOpen}
+        onOpenChange={setAttCardOpen}
+        actions={
+          canManage && migration124Ready ? (
             <button
               type="button"
-              onClick={() => setAttOpen((v) => !v)}
+              onClick={() => {
+                setAttOpen((v) => {
+                  if (!v) setAttCardOpen(true);
+                  return !v;
+                });
+              }}
               className="rounded-lg border border-brand-300 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-900 hover:bg-brand-100"
             >
               {attOpen ? "Tutup kelola lampiran" : "+ Unggah / kelola file"}
             </button>
-          )}
-        </div>
-
+          ) : undefined
+        }
+        bodyClassName="flex flex-col gap-3"
+      >
         <ModuleAttachmentList
           attachments={internalAttachments}
           emptyText="Belum ada foto keluhan, dokumen WO, penawaran, atau Berita Acara yang diunggah tim internal."
@@ -591,13 +597,12 @@ export default function TicketDetailClient({
             <ModuleAttachmentList attachments={vendorAttachments} compact />
           </div>
         )}
-      </section>
+      </CollapsibleCard>
 
       {/* Form Update Tiket Lengkap (Status, SLA, Garansi, WO, Penawaran Servis, Klaim Pabrikan, Diagnosa & Solusi) */}
       {canManage && (
-        <form onSubmit={handleSaveUpdate} className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="font-semibold text-slate-900">🛠️ Tindak Lanjut, Garansi, WO &amp; SLA</h2>
-
+        <CollapsibleCard title="🛠️ Tindak Lanjut, Garansi, WO & SLA">
+          <form onSubmit={handleSaveUpdate} className="flex flex-col gap-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
               <span>Status tiket</span>
@@ -893,13 +898,16 @@ export default function TicketDetailClient({
               {pending ? "Menyimpan..." : "Simpan perubahan tiket"}
             </button>
           </div>
-        </form>
+          </form>
+        </CollapsibleCard>
       )}
 
       {/* Checklist 4 Cek Awal L1 */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-semibold text-slate-900">Checklist 4 Cek Awal L1 ({countPrecheckDone(ticket.precheck)}/4)</h2>
-        <ul className="mt-2 grid grid-cols-1 gap-1.5 text-xs text-slate-700 sm:grid-cols-2">
+      <CollapsibleCard
+        title={`Checklist 4 Cek Awal L1 (${countPrecheckDone(ticket.precheck)}/4)`}
+        titleClassName="text-sm font-semibold text-slate-900"
+      >
+        <ul className="grid grid-cols-1 gap-1.5 text-xs text-slate-700 sm:grid-cols-2">
           {PRECHECK_ITEMS.map((item) => (
             <li key={item.key} className="flex items-center gap-2">
               <span className={ticket.precheck[item.key] ? "text-brand-700" : "text-slate-400"}>
@@ -909,14 +917,17 @@ export default function TicketDetailClient({
             </li>
           ))}
         </ul>
-      </section>
+      </CollapsibleCard>
 
       {/* Survei Kepuasan (muncul saat Selesai / Ditutup) */}
       {(ticket.status === "resolved" || ticket.status === "closed") && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm text-xs">
-          <h2 className="text-sm font-semibold text-slate-900">Survei Kepuasan Pasca Perbaikan</h2>
+        <CollapsibleCard
+          title="Survei Kepuasan Pasca Perbaikan"
+          titleClassName="text-sm font-semibold text-slate-900"
+          bodyClassName="text-xs"
+        >
           {ticket.survey_score !== null ? (
-            <div className="mt-2">
+            <div>
               <p className="font-bold text-slate-900">
                 Skor {ticket.survey_score} / 5{" "}
                 {ticket.survey_score >= 4 ? (
@@ -929,7 +940,7 @@ export default function TicketDetailClient({
               {ticket.survey_improve && <p className="mt-0.5 text-slate-700">Perlu diperbaiki: {ticket.survey_improve}</p>}
             </div>
           ) : canManage ? (
-            <div className="mt-2">
+            <div>
               <button
                 type="button"
                 onClick={() => setSurveyOpen((v) => !v)}
@@ -977,18 +988,17 @@ export default function TicketDetailClient({
               )}
             </div>
           ) : (
-            <p className="mt-1 text-slate-500">Belum ada survei kepuasan.</p>
+            <p className="text-slate-500">Belum ada survei kepuasan.</p>
           )}
-        </section>
+        </CollapsibleCard>
       )}
 
       {/* Riwayat Tiket */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold text-slate-900">Riwayat Tiket ({events.length})</h2>
+      <CollapsibleCard title={`Riwayat Tiket (${events.length})`}>
         {events.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">Belum ada catatan riwayat.</p>
+          <p className="text-sm text-slate-500">Belum ada catatan riwayat.</p>
         ) : (
-          <ol className="mt-3 flex flex-col">
+          <ol className="flex flex-col pt-1">
             {[...events].reverse().map((ev) => (
               <li key={ev.id} className="relative border-l-2 border-slate-200 pb-4 pl-4 text-xs last:pb-0">
                 <span
@@ -1013,7 +1023,7 @@ export default function TicketDetailClient({
             ))}
           </ol>
         )}
-      </section>
+      </CollapsibleCard>
     </div>
   );
 }

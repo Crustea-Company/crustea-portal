@@ -7,6 +7,7 @@ import AutoUrlInput from "@/components/AutoUrlInput";
 import Highlight from "@/components/Highlight";
 import PicGroupCard from "@/components/PicGroupCard";
 import SearchableSelect from "@/components/SearchableSelect";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { groupItemsByPic } from "@/lib/group-by-pic";
 import { deletePendingDriveUpload } from "@/lib/drive-client";
@@ -1098,9 +1099,10 @@ export default function ContentBoard({
 
       {/* TAMPILAN 3: KALENDER TAYANG BULANAN */}
       {view === "kalender" && (
-        <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-slate-900">{formatMonthTitle(calMonth)}</h2>
+        <CollapsibleCard
+          title={formatMonthTitle(calMonth)}
+          titleClassName="text-base font-bold text-slate-900"
+          actions={
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -1124,8 +1126,9 @@ export default function ContentBoard({
                 Bulan depan →
               </button>
             </div>
-          </div>
-
+          }
+          bodyClassName="flex flex-col gap-3"
+        >
           <div className="overflow-x-auto">
             <div className="grid min-w-[640px] grid-cols-7 gap-1">
               {WEEKDAYS.map((w) => (
@@ -1184,11 +1187,13 @@ export default function ContentBoard({
           </div>
 
           {unscheduledInCal.length > 0 && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <p className="text-xs font-semibold text-slate-700">
-                Belum dijadwalkan tanggal tayangnya ({unscheduledInCal.length} konten)
-              </p>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <CollapsibleCard
+              size="sm"
+              tone="muted"
+              title={`Belum dijadwalkan tanggal tayangnya (${unscheduledInCal.length} konten)`}
+              titleClassName="text-xs font-semibold text-slate-700"
+            >
+              <div className="flex flex-wrap gap-1.5">
                 {unscheduledInCal.slice(0, 12).map((it) => (
                   <button
                     key={it.id}
@@ -1205,9 +1210,9 @@ export default function ContentBoard({
                   </span>
                 )}
               </div>
-            </div>
+            </CollapsibleCard>
           )}
-        </section>
+        </CollapsibleCard>
       )}
 
       {/* MODAL BACA-SAJA (untuk non-DM) */}

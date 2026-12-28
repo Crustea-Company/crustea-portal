@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import MentionText from "@/components/MentionText";
 import SearchableSelect from "@/components/SearchableSelect";
@@ -579,17 +580,19 @@ export default function ProjectTaskModal({
           />
 
           {/* Lampiran Tugas (Multi-file Google Drive & tautan folder/dokumen) */}
-          <section className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-slate-900">Lampiran Tugas</h3>
-                {taskLevelAttachments.length > 0 && (
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
-                    {taskLevelAttachments.length}
-                  </span>
-                )}
-              </div>
-              {editable && !editingTaskAttachments && (
+          <CollapsibleCard
+            size="sm"
+            title="Lampiran Tugas"
+            titleClassName="text-sm font-bold text-slate-900"
+            badge={
+              taskLevelAttachments.length > 0 ? (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">
+                  {taskLevelAttachments.length}
+                </span>
+              ) : undefined
+            }
+            actions={
+              editable && !editingTaskAttachments ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -600,9 +603,10 @@ export default function ProjectTaskModal({
                 >
                   {taskLevelAttachments.length > 0 ? "Ubah Lampiran" : "+ Tambah Lampiran"}
                 </button>
-              )}
-            </div>
-
+              ) : undefined
+            }
+            bodyClassName="flex flex-col gap-2.5"
+          >
             {editingTaskAttachments && editable ? (
               <div className="flex flex-col gap-2.5">
                 <FileOrLinkInput
@@ -655,7 +659,7 @@ export default function ProjectTaskModal({
                 emptyText="Belum ada lampiran file atau link Google Drive."
               />
             )}
-          </section>
+          </CollapsibleCard>
 
           {/* Aksi Hapus (Admin, Head dept, atau Ketua Proyek) */}
           {deletable && (

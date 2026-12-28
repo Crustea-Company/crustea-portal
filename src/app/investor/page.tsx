@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { cookies } from "next/headers";
 import AuthCard from "@/components/AuthCard";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import AutoRefresh from "@/components/project-dashboard/AutoRefresh";
 import ProfitCharts from "@/components/project-dashboard/Charts";
 import PerformanceSection from "@/components/project-dashboard/Performance";
@@ -90,10 +91,9 @@ export default async function InvestorPage() {
         <BudgetSection report={budget} />
         <ProfitSection report={profit} showShares />
         <StockSection balances={balances} />
-        <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="font-semibold text-slate-900">Jurnal transaksi</h2>
+        <CollapsibleCard title="Jurnal transaksi" bodyClassName="flex flex-col gap-3">
           <JournalTable transactions={ledger.transactions} lineNames={lineNames} fileName={`Jurnal-${project.number}.xlsx`} />
-        </section>
+        </CollapsibleCard>
         <p className="pb-6 text-center text-xs text-slate-400">
           Data dicatat langsung oleh tim Crustea. Pertanyaan tentang angka di halaman ini dapat disampaikan ke PIC proyek.
         </p>

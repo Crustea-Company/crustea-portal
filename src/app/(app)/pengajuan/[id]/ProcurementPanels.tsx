@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import CollapsibleCard from "@/components/CollapsibleCard";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
 import { CEO_APPROVAL_MIN, MIN_VENDORS, PROCUREMENT_METHODS, type VendorQuote } from "@/lib/requests";
@@ -58,14 +59,12 @@ export function VendorCompareForm({ id }: { id: string }) {
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
-      <div>
-        <h2 className="font-semibold text-slate-900">Perbandingan vendor (TechOps)</h2>
-        <p className="text-sm text-slate-600">
-          Minimal {MIN_VENDORS} vendor, utamakan yang ada di Approved Vendor List. Harga = harga total untuk seluruh
-          jumlah yang diminta.
-        </p>
-      </div>
+    <CollapsibleCard
+      title="Perbandingan vendor (TechOps)"
+      subtitle={`Minimal ${MIN_VENDORS} vendor, utamakan yang ada di Approved Vendor List. Harga = harga total untuk seluruh jumlah yang diminta.`}
+      tone="brand-outline"
+      bodyClassName="flex flex-col gap-3"
+    >
 
       {vendors.map((v, i) => (
         <fieldset
@@ -172,7 +171,7 @@ export function VendorCompareForm({ id }: { id: string }) {
       >
         {pending ? "Menyimpan..." : "Kirim perbandingan ke Finance"}
       </button>
-    </section>
+    </CollapsibleCard>
   );
 }
 
@@ -213,8 +212,7 @@ export function ChooseVendorForm({
   const price = selected === null ? 0 : (vendors[selected]?.price ?? 0);
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border-2 border-brand-600/40 bg-white p-4">
-      <h2 className="font-semibold text-slate-900">Pilih vendor (Head F&A)</h2>
+    <CollapsibleCard title="Pilih vendor (Head F&A)" tone="brand-outline" bodyClassName="flex flex-col gap-3">
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1 text-sm font-medium text-slate-700">Vendor</legend>
         {vendors.map((v, i) => (
@@ -266,6 +264,6 @@ export function ChooseVendorForm({
       >
         {pending ? "Menyimpan..." : "Setujui vendor & metode"}
       </button>
-    </section>
+    </CollapsibleCard>
   );
 }

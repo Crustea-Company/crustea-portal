@@ -7,6 +7,7 @@ import { todayJakarta } from "@/lib/format";
 import { canManageShipments } from "@/lib/shipments";
 import RateManager, { type RateRow } from "./RateManager";
 import VolumeCalc from "./VolumeCalc";
+import CollapsibleCard from "@/components/CollapsibleCard";
 
 export const metadata: Metadata = { title: "Cek Ongkir - Crustea Portal" };
 
@@ -67,18 +68,15 @@ export default async function CekOngkirPage() {
         </p>
       </div>
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold text-slate-900">Tarif ongkir</h2>
+      <CollapsibleCard title="Tarif ongkir" bodyClassName="flex flex-col gap-3">
         <RateManager rates={rates} canEdit={canManageShipments(me)} today={todayJakarta()} exportedBy={me.full_name} />
-      </section>
+      </CollapsibleCard>
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="font-semibold text-slate-900">Hitung berat volume</h2>
+      <CollapsibleCard title="Hitung berat volume" bodyClassName="flex flex-col gap-3">
         <VolumeCalc />
-      </section>
+      </CollapsibleCard>
 
-      <section className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
-        <h2 className="font-semibold text-slate-900">Prosedur pengiriman</h2>
+      <CollapsibleCard title="Prosedur pengiriman" bodyClassName="flex flex-col gap-2 text-sm">
         <ol className="list-decimal space-y-1 pl-5 text-slate-700">
           {STEPS.map((s) => (
             <li key={s}>{s}</li>
@@ -90,7 +88,7 @@ export default async function CekOngkirPage() {
             <li key={s}>{s}</li>
           ))}
         </ul>
-      </section>
+      </CollapsibleCard>
     </main>
   );
 }
