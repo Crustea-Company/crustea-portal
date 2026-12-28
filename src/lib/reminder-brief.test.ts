@@ -107,7 +107,7 @@ describe("toWhatsApp", () => {
     expect(msg).toContain("_+1 pekerjaan terlambat lebih dari 7 hari_");
     expect(msg).toContain("Lead penjualan: https://internal.crustea.id/penjualan");
     expect(msg).toContain("Project: https://internal.crustea.id/projects");
-    expect(msg).toContain("Semua tugas: https://internal.crustea.id/tugas");
+    expect(msg).toContain("Semua tugas: https://internal.crustea.id/projects?proyek=semua&tab=tasks");
   });
 
   it("menulis pengajuan dengan nomor, tanpa judul bebas dan tanpa rupiah", () => {

@@ -10,6 +10,7 @@ import { adminDeleteWorkLog, deleteWorkLog } from "./actions";
 import { EditLogForm } from "./LogForm";
 import { minutesByLink } from "@/lib/work-log-form";
 import type { LogChoices } from "@/lib/work-log-choices";
+import { taskPath } from "@/lib/tasks";
 
 export type WorkLog = {
   id: string;
@@ -178,7 +179,7 @@ export default function LogList({
                   {log.task && (
                     log.task_id ? (
                       <Link
-                        href={`/tugas?sprint=semua#task-${log.task_id}`}
+                        href={taskPath(log.task_id, log.project_id)}
                         className="rounded bg-brand-50 px-1.5 py-0.5 text-brand-800 hover:bg-brand-100 hover:underline"
                       >
                         Tugas: {log.task.code ? `${log.task.code} ` : ""}{log.task.title}

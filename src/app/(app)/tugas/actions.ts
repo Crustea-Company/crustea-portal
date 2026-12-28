@@ -477,18 +477,19 @@ export async function addNote(taskId: string, body: string): Promise<{ ok: true;
   if (body.includes("@")) {
     const [{ loadActiveMentionPeople, dispatchCommentMentions }, taskRes] = await Promise.all([
       import("@/lib/mentions-server"),
-      supabase.from("tasks").select("code, title, dept_code").eq("id", taskId).maybeSingle(),
+      supabase.from("tasks").select("code, title, dept_code, project_id").eq("id", taskId).maybeSingle(),
     ]);
     const people = await loadActiveMentionPeople(supabase);
-    const t = taskRes.data as { code: string | null; title: string; dept_code: string } | null;
-    const qs = t?.dept_code ? `?dept=${encodeURIComponent(t.dept_code)}&sprint=semua` : "?sprint=semua";
+    const t = taskRes.data as { code: string | null; title: string; dept_code: string; project_id: string | null } | null;
     await dispatchCommentMentions(supabase, {
       text: body.trim(),
       allowedPeople: people,
       actorId: me.id,
       module: "tugas",
       recordTitle: t ? `${t.code ? `${t.code} ` : ""}${t.title}` : "Tugas",
-      link: `/tugas${qs}#task-${taskId}`,
+      link: t?.project_id
+        ? `/projects?proyek=${t.project_id}&tab=list&tugas=${taskId}#task-${taskId}`
+        : `/projects?proyek=semua&tab=tasks&tugas=${taskId}#task-${taskId}`,
       isPrivate: false,
       taskId,
     });

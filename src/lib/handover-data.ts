@@ -6,6 +6,7 @@ import {
   OPEN_TRAVEL_STATUSES,
   type HandoverData,
 } from "@/lib/handover";
+import { taskPath } from "@/lib/tasks";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 const notIn = (xs: readonly string[]) => `(${xs.join(",")})`;
@@ -17,7 +18,7 @@ export async function loadHandover(supabase: Supabase, empId: string): Promise<{
   const [tasks, leads, projects, kpi, milestones, programs, events, travel] = await Promise.all([
     supabase
       .from("task_people")
-      .select("role, task:tasks!inner(id, code, title, dept_code, status)")
+      .select("role, task:tasks!inner(id, code, title, dept_code, project_id, status)")
       .eq("employee_id", empId)
       .neq("task.status", "done"),
     supabase
@@ -65,14 +66,14 @@ export async function loadHandover(supabase: Supabase, empId: string): Promise<{
   ]);
   const error = [tasks, leads, projects, kpi, milestones, programs, events, travel].find((r) => r.error)?.error;
 
-  type TaskRow = { role: string; task: One<{ id: string; code: string | null; title: string; dept_code: string }> };
+  type TaskRow = { role: string; task: One<{ id: string; code: string | null; title: string; dept_code: string; project_id?: string | null }> };
   const taskMap = new Map<string, { label: string; href: string; roles: string[] }>();
   for (const r of (tasks.data ?? []) as TaskRow[]) {
     const t = one(r.task);
     if (!t) continue;
     const cur = taskMap.get(t.id) ?? {
       label: `${t.code ? `${t.code} · ` : ""}${t.title}`,
-      href: `/tugas?dept=${t.dept_code}&sprint=semua#task-${t.id}`,
+      href: taskPath(t.id, t.project_id),
       roles: [],
     };
     cur.roles.push(r.role === "pic" ? "PIC" : "support");

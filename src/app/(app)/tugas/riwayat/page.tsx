@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { STATUS_LABEL, type TaskStatus } from "@/lib/tasks";
+import { STATUS_LABEL, taskPath, type TaskStatus } from "@/lib/tasks";
 import DeptFilter from "./DeptFilter";
 
 export const metadata: Metadata = { title: "Riwayat Tugas - Crustea Portal" };
@@ -128,7 +128,7 @@ export default async function RiwayatTugasPage({ searchParams }: { searchParams:
                 <p className="text-slate-700">
                   {canLink ? (
                     <Link
-                      href={`/tugas?${new URLSearchParams({ dept: h.dept_code ?? "", sprint: "semua" })}#task-${h.task_id}`}
+                      href={taskPath(h.task_id!)}
                       className="font-medium text-brand-700 underline underline-offset-2 hover:text-brand-900"
                     >
                       {taskLabel}

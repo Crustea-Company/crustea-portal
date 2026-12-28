@@ -193,7 +193,7 @@ function footerBlock(baseUrl: string): string {
     "*Jangan lupa cek juga*",
     `Lead penjualan: ${base}/penjualan`,
     `Project: ${base}/projects`,
-    `Semua tugas: ${base}/tugas`,
+    `Semua tugas: ${base}/projects?proyek=semua&tab=tasks`,
   ].join("\n");
 }
 

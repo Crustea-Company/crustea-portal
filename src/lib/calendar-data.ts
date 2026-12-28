@@ -13,6 +13,7 @@ import {
 } from "@/lib/reminder-brief-data";
 import { eventItem, isOverdue, jakartaParts, periodEndsBetween, type CalEvent, type CalItem, type CalKind, type EventVisibility } from "@/lib/calendar";
 import { formatPublicLeaveLabel, type ApprovedLeavePublic } from "@/lib/leave";
+import { taskPath } from "@/lib/tasks";
 
 type Empty = { data: [] };
 const none: Empty = { data: [] };
@@ -243,7 +244,7 @@ export async function loadCalendar(
       date: t.deadline,
       allDay: true,
       title: t.title,
-      href: `/tugas?${new URLSearchParams({ dept: t.dept_code, sprint: "semua" })}#task-${t.id}`,
+      href: taskPath(t.id),
       overdue: isOverdue(t.deadline, today, done),
       done,
       dept: t.dept_code,
@@ -380,7 +381,7 @@ export async function loadCalendar(
       allDay: false,
       time,
       title: `Pengingat: ${r.tasks?.title ?? "tugas"}`,
-      href: r.tasks ? `/tugas?${new URLSearchParams({ dept: r.tasks.dept_code, sprint: "semua" })}#task-${r.task_id}` : "/tugas",
+      href: r.tasks ? taskPath(r.task_id) : "/projects?proyek=semua&tab=tasks",
       overdue: false,
       dept: r.tasks?.dept_code ?? null,
     });

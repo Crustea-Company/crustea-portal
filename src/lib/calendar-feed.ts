@@ -2,6 +2,7 @@
 // Murni: data -> daftar IcsEvent. Hanya kolom yang dikirim fungsi itu (tanpa rupiah/catatan).
 import { jakartaParts } from "@/lib/calendar";
 import type { IcsEvent } from "@/lib/ics";
+import { taskPath } from "@/lib/tasks";
 
 export type FeedData = {
   owner: string;
@@ -27,7 +28,7 @@ export function feedEvents(d: FeedData, base: string): IcsEvent[] {
 
   for (const t of d.tasks ?? []) {
     const done = t.status === "done";
-    const url = `${base}/tugas?${new URLSearchParams({ dept: t.dept_code, sprint: "semua" })}#task-${t.id}`;
+    const url = `${base}${taskPath(t.id)}`;
     out.push({
       uid: `task-${t.id}@${UID_DOMAIN}`,
       title: done ? `✓ ${t.title}` : `Tenggat: ${t.title}`,
@@ -39,7 +40,7 @@ export function feedEvents(d: FeedData, base: string): IcsEvent[] {
   }
 
   for (const m of d.milestones ?? []) {
-    const url = `${base}/program/${m.program_id}`;
+    const url = `${base}/projects?proyek=${m.program_id}`;
     out.push({
       uid: `ms-${m.id}@${UID_DOMAIN}`,
       title: `${m.done ? "✓ " : ""}Milestone: ${m.title} (${m.program})`,

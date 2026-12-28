@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { PER_MODULE, orIlike, type SearchGroup, type SearchHit } from "@/lib/global-search";
+import { taskPath } from "@/lib/tasks";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 type Row = Record<string, string | null>;
@@ -23,9 +24,9 @@ const MODULES: ModuleDef[] = [
     hit: (r) => ({ key: r.id!, title: `${r.number ?? ""} ${r.title ?? ""}`.trim(), sub: "Pengajuan", href: `/pengajuan/${r.id}` }),
   },
   {
-    id: "tugas", label: "Tugas", table: "tasks", select: "id, code, title, dept_code",
+    id: "tugas", label: "Tugas", table: "tasks", select: "id, code, title, dept_code, project_id",
     columns: ["code", "title"], order: "created_at",
-    hit: (r) => ({ key: r.id!, title: `${r.code ?? ""} ${r.title ?? ""}`.trim(), sub: sub("Tugas", r.dept_code), href: `/tugas?cari=${encodeURIComponent(r.code ?? r.title ?? "")}` }),
+    hit: (r) => ({ key: r.id!, title: `${r.code ?? ""} ${r.title ?? ""}`.trim(), sub: sub("Tugas", r.dept_code), href: taskPath(r.id!, r.project_id) }),
   },
   {
     id: "penjualan", label: "Lead penjualan", table: "sales_leads", select: "id, number, customer",

@@ -12,6 +12,7 @@ import {
 } from "@/lib/requests";
 import { addDays, SOON_WINDOW_DAYS, type FlashItem } from "@/lib/reminder-brief";
 import { SHIPMENT_STAGE_LABEL, type ShipmentStage } from "@/lib/shipments";
+import { taskPath } from "@/lib/tasks";
 
 export type FlashScope = { mine: string } | { dept: string } | "all";
 export type FlashScopeRequest = "saya" | "dept" | "semua";
@@ -59,6 +60,7 @@ type EmpLite = { id: string; full_name: string; dept_code: string | null };
 type TaskRow = {
   id: string;
   dept_code: string;
+  project_id?: string | null;
   title: string;
   deadline: string | null;
   task_people: { employee_id: string; role: "pic" | "support" }[];
@@ -110,7 +112,7 @@ export async function fetchFlashRows(
     prefetched?.tasks ??
       supabase
         .from("tasks")
-        .select("id, dept_code, title, deadline, task_people(employee_id, role)")
+        .select("id, dept_code, project_id, title, deadline, task_people(employee_id, role)")
         .neq("status", "done")
         .not("deadline", "is", null)
         .lte("deadline", end),
@@ -253,7 +255,7 @@ export function buildFlash(
       dept_code: t.dept_code,
       people: names(pics),
       due: t.deadline as string,
-      href: `/tugas?${new URLSearchParams({ dept: t.dept_code, sprint: "semua" })}#task-${t.id}`,
+      href: taskPath(t.id, t.project_id),
     });
   }
 

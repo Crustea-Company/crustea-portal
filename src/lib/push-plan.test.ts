@@ -128,10 +128,13 @@ describe("notificationPath", () => {
     expect(notificationPath({ link: "https://evil.example", request_id: "r", task_id: null, task: null })).toBe("/pengajuan/r");
   });
 
-  it("tugas -> halaman Tugas departemennya, digulir ke tugas", () => {
+  it("tugas -> langsung ke /projects dengan parameter tugas", () => {
     expect(
       notificationPath({ link: null, request_id: null, task_id: "t1", task: { code: "CA-1", dept_code: "CA", deadline: null } }),
-    ).toBe("/tugas?dept=CA&sprint=semua#task-t1");
+    ).toBe("/projects?proyek=semua&tab=tasks&tugas=t1");
+    expect(
+      notificationPath({ link: "/tugas?dept=TO&sprint=semua#task-t1", request_id: null, task_id: "t1", task: null }),
+    ).toBe("/projects?proyek=semua&tab=tasks&tugas=t1");
   });
 });
 

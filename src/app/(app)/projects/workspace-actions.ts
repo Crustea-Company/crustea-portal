@@ -547,8 +547,11 @@ export async function addProjectTaskComment(
       actorId: me.id,
       module: "tugas",
       recordTitle: t?.title ?? "Tugas",
-      link: t?.project_id ? `/projects?proyek=${t.project_id}&tugas=${taskId}` : `/tugas?dept=${t?.dept_code ?? ""}&sprint=semua#task-${taskId}`,
+      link: t?.project_id
+        ? `/projects?proyek=${t.project_id}&tab=list&tugas=${taskId}#task-${taskId}`
+        : `/projects?proyek=semua&tab=tasks&tugas=${taskId}#task-${taskId}`,
       isPrivate: false,
+      taskId,
     });
   }
 

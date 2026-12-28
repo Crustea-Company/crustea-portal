@@ -161,3 +161,11 @@ export function defaultSprint(sprints: Sprint[], today: string): Sprint | null {
     null
   );
 }
+
+// Alamat halaman /projects yang langsung membuka pop-up detail tugas (tanpa lewat redirect /tugas).
+export function taskPath(taskId: string, projectId?: string | null): string {
+  if (projectId) {
+    return `/projects?proyek=${encodeURIComponent(projectId)}&tab=list&tugas=${encodeURIComponent(taskId)}`;
+  }
+  return `/projects?proyek=semua&tab=tasks&tugas=${encodeURIComponent(taskId)}`;
+}

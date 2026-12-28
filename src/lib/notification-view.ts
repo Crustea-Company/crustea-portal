@@ -1,6 +1,7 @@
 // Tampilan notifikasi yang dipakai bersama lonceng (NotificationBell) dan notifikasi perangkat (web push):
 // label, kalimat, dan halaman tujuan. Murni (tanpa akses database), dites di notification-view.test.ts.
 import { formatDate } from "@/lib/format";
+import { taskPath } from "@/lib/tasks";
 
 export type NotificationKind =
   | "reminder"
@@ -76,13 +77,19 @@ export function describeNotification(n: NotificationItem): { label: string; text
   return { label: "Pengingat", text: `${code}${n.title}` };
 }
 
+const LEGACY_TASK_HASH_RE = /#task-([0-9a-f-]{36}|[^&#\s]+)/i;
+
 // Halaman yang dibuka saat notifikasi diklik (alamat di dalam aplikasi, selalu diawali "/").
 export function notificationPath(n: Pick<NotificationItem, "link" | "request_id" | "task_id" | "task">): string {
-  if (n.link?.startsWith("/") && !n.link.startsWith("//")) return n.link;
-  if (n.request_id) return `/pengajuan/${n.request_id}`;
-  if (n.task_id && n.task) {
-    const qs = new URLSearchParams({ dept: n.task.dept_code, sprint: "semua" });
-    return `/tugas?${qs}#task-${n.task_id}`;
+  if (n.link?.startsWith("/") && !n.link.startsWith("//")) {
+    // Tautan lama `/tugas?...#task-<id>` tidak membawa hash saat redirect; arahkan langsung ke /projects.
+    if (n.link.startsWith("/tugas")) {
+      const m = n.link.match(LEGACY_TASK_HASH_RE);
+      if (m?.[1]) return taskPath(m[1]);
+    }
+    return n.link;
   }
+  if (n.request_id) return `/pengajuan/${n.request_id}`;
+  if (n.task_id) return taskPath(n.task_id);
   return "/";
 }
