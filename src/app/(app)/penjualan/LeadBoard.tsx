@@ -38,7 +38,7 @@ import {
   type LeadPayment,
   type SalesWorkbenchTab,
 } from "@/lib/sales-payments";
-import { ORDER_CHANNELS } from "@/lib/sales-order";
+import { ORDER_CHANNELS, isOrderChannel, type OrderChannel } from "@/lib/sales-order";
 import BulkLeadSheet from "./BulkLeadSheet";
 import LeadForm, { leadToFormInitial, type LeadFormOptions } from "./LeadForm";
 import { markLeadPaidWithSync } from "./actions";
@@ -66,6 +66,9 @@ type Sort = keyof typeof SORTS;
 
 const ALL_STAGES: LeadStage[] = [...LEAD_STAGES, "lost"];
 const STAGE_ORDER = (s: LeadStage) => (s === "lost" ? 99 : stageRank(s));
+const ORDER_CHANNEL_OPTIONS = (Object.keys(ORDER_CHANNELS) as OrderChannel[])
+  .map((c) => ({ value: c, label: ORDER_CHANNELS[c].label }))
+  .sort((a, b) => a.label.localeCompare(b.label, "id"));
 
 const selectClass =
   "w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -76,6 +79,7 @@ export type BoardInitial = {
   q: string;
   stage: string;
   tech: string;
+  channel: string;
   pic: string;
   sort: string;
 };
@@ -426,6 +430,9 @@ export default function LeadBoard({
   const [techs, setTechs] = useState<TechFamily[]>(() =>
     initial.tech ? (initial.tech.split(",").filter((t) => t in TECH_FAMILIES) as TechFamily[]) : [],
   );
+  const [channels, setChannels] = useState<OrderChannel[]>(() =>
+    initial.channel ? (initial.channel.split(",").filter(isOrderChannel) as OrderChannel[]) : [],
+  );
   const [pics, setPics] = useState<string[]>(() => (initial.pic ? initial.pic.split(",").filter(Boolean) : []));
   const [payFilter, setPayFilter] = useState<"" | "belum" | "dp" | "lunas">("");
   const [sort, setSort] = useState<Sort>(initial.sort in SORTS ? (initial.sort as Sort) : "kerja");
@@ -460,6 +467,7 @@ export default function LeadBoard({
         mine: boolean;
         stages: LeadStage[];
         techs: TechFamily[];
+        channels?: OrderChannel[];
         pics: string[];
         payFilter: "" | "belum" | "dp" | "lunas";
         sort: Sort;
@@ -469,6 +477,7 @@ export default function LeadBoard({
         if (typeof savedFilters.mine === "boolean") setMine(savedFilters.mine);
         if (Array.isArray(savedFilters.stages)) setStages(savedFilters.stages.filter((s) => ALL_STAGES.includes(s)));
         if (Array.isArray(savedFilters.techs)) setTechs(savedFilters.techs.filter((t) => t in TECH_FAMILIES));
+        if (Array.isArray(savedFilters.channels)) setChannels(savedFilters.channels.filter(isOrderChannel));
         if (Array.isArray(savedFilters.pics)) setPics(savedFilters.pics);
         if (savedFilters.payFilter && ["belum", "dp", "lunas"].includes(savedFilters.payFilter)) setPayFilter(savedFilters.payFilter);
         if (savedFilters.sort && savedFilters.sort in SORTS) setSort(savedFilters.sort);
@@ -480,7 +489,7 @@ export default function LeadBoard({
   // Simpan pilihan di alamat halaman & localStorage supaya tetap sama saat kembali.
   useEffect(() => {
     if (!filterHydrated) return;
-    savePageFilters("penjualan", { tab, mine, stages, techs, pics, payFilter, sort });
+    savePageFilters("penjualan", { tab, mine, stages, techs, channels, pics, payFilter, sort });
     const p = new URLSearchParams(window.location.search);
     const set = (k: string, v: string | null) => (v ? p.set(k, v) : p.delete(k));
     set("tab", tab === "prospek" ? null : tab);
@@ -488,11 +497,12 @@ export default function LeadBoard({
     set("q", q.trim() || null);
     set("tahap", stages.length > 0 ? stages.join(",") : null);
     set("tek", techs.length > 0 ? techs.join(",") : null);
+    set("jalur", channels.length > 0 ? channels.join(",") : null);
     set("pic", pics.length > 0 ? pics.join(",") : null);
     set("urut", sort === "kerja" ? null : sort);
     const qs = p.toString();
     window.history.replaceState(window.history.state, "", qs ? `?${qs}` : window.location.pathname);
-  }, [filterHydrated, tab, mine, q, stages, techs, pics, payFilter, sort]);
+  }, [filterHydrated, tab, mine, q, stages, techs, channels, pics, payFilter, sort]);
 
   const chooseView = (next: ViewMode) => {
     setView(next);
@@ -557,6 +567,7 @@ export default function LeadBoard({
     return leads.filter((l) => {
       if (mine && l.sales_id !== meId && l.referral_id !== meId) return false;
       if (techs.length > 0 && !techs.some((t) => techFamilies(l).includes(t))) return false;
+      if (channels.length > 0 && !channels.includes(l.order_channel)) return false;
       if (pics.length > 0 && !pics.includes(l.sales_id)) return false;
       if (terms.length) {
         const payText = (paymentsByLead[l.id] ?? []).map((p) => p.description).join(" ");
@@ -567,7 +578,7 @@ export default function LeadBoard({
       }
       return true;
     });
-  }, [leads, paymentsByLead, mine, meId, techs, pics, q, names]);
+  }, [leads, paymentsByLead, mine, meId, techs, channels, pics, q, names]);
 
   const tabStats = useMemo(() => {
     const out = {} as Record<SalesWorkbenchTab, { count: number; total: number }>;
@@ -651,7 +662,9 @@ export default function LeadBoard({
   const stageChoices = ALL_STAGES.filter((s) =>
     base.some((l) => l.stage === s && matchesSalesTab(l, paymentsByLead[l.id] ?? [], tab)),
   );
-  const filtered = Boolean(q.trim() || stages.length > 0 || techs.length > 0 || pics.length > 0 || mine || payFilter);
+  const filtered = Boolean(
+    q.trim() || stages.length > 0 || techs.length > 0 || channels.length > 0 || pics.length > 0 || mine || payFilter,
+  );
   const currentTabMeta = SALES_WORKBENCH_TABS.find((t) => t.key === tab)!;
 
   const groupedByPic = useMemo(() => {
@@ -797,14 +810,14 @@ export default function LeadBoard({
 
       {/* Bilah Filter Ringkas */}
       <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6">
           <input
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Cari customer, no. lead, SO, lokasi, produk..."
             aria-label="Cari penjualan"
-            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 lg:col-span-2"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 sm:col-span-2"
           />
 
           <SearchableMultiSelect
@@ -830,6 +843,17 @@ export default function LeadBoard({
               value: t,
               label: TECH_FAMILIES[t],
             }))}
+          />
+
+          <SearchableMultiSelect
+            values={channels}
+            onChange={(vals) => setChannels(vals as OrderChannel[])}
+            placeholder="Semua jalur"
+            selectedLabel={(n) => `${n} jalur`}
+            ariaLabel="Filter jalur order"
+            searchable={false}
+            className={selectClass}
+            options={ORDER_CHANNEL_OPTIONS}
           />
 
           <SearchableMultiSelect
@@ -892,6 +916,7 @@ export default function LeadBoard({
                   setQ("");
                   setStages([]);
                   setTechs([]);
+                  setChannels([]);
                   setPics([]);
                   setMine(false);
                   setPayFilter("");

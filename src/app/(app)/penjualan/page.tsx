@@ -107,7 +107,7 @@ export default async function PenjualanPage({ searchParams }: { searchParams: Se
   // Ganti bulan laporan; pilihan daftar (tab, filter, urutan) ikut dibawa.
   const href = (bulan: string | null) => {
     const p = new URLSearchParams();
-    for (const k of ["tab", "saya", "q", "tahap", "tek", "pic", "urut"]) if (str(k)) p.set(k, str(k));
+    for (const k of ["tab", "saya", "q", "tahap", "tek", "jalur", "pic", "urut"]) if (str(k)) p.set(k, str(k));
     if (bulan) p.set("bulan", bulan);
     p.set("laporan", "1");
     return `/penjualan?${p}`;
@@ -214,6 +214,7 @@ export default async function PenjualanPage({ searchParams }: { searchParams: Se
           q: str("q"),
           stage: str("tahap"),
           tech: str("tek"),
+          channel: str("jalur"),
           pic: str("pic"),
           sort: str("urut"),
         }}

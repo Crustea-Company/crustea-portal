@@ -43,6 +43,7 @@ yarn-error.log*
 next-env.d.ts
 scripts/sekali-jalan/2026-11-28-impor-pengiriman.sql
 scripts/sekali-jalan/2026-12-22-backdate-pengadaan-stok-aset.sql
+scripts/sekali-jalan/2026-12-28-impor-sewa-banjarnegara.sql
 
 # File gaji untuk impor (rahasia, jangan ke GitHub)
 /impor-gaji/
