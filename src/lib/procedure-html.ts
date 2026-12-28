@@ -5,6 +5,7 @@
 import { BRAND_HEX } from "@/lib/brand";
 import { formatDate } from "@/lib/format";
 import type { ProcedurePdfDoc } from "@/lib/procedure-pdf";
+import { parseProcedureVisuals } from "@/lib/procedure-visuals";
 
 const VISUAL_FENCE_LANGS = new Set([
   "alur",
@@ -75,8 +76,78 @@ function splitTableCells(line: string): string[] {
     .map((c) => renderInlineMarkdownHtml(c.trim()));
 }
 
-/** Ubah isi Markdown prosedur menjadi HTML semantik yang rapi & mudah dicopy. */
+/** Ubah isi Markdown prosedur (termasuk blok visual crustea-*) menjadi HTML semantik yang rapi & mudah dicopy. */
 export function renderMarkdownToHtml(markdown: string): string {
+  const segments = parseProcedureVisuals(markdown);
+  const out: string[] = [];
+
+  for (const seg of segments) {
+    if (seg.type === "markdown") {
+      const rendered = renderPlainMarkdownToHtml(seg.content);
+      if (rendered) out.push(rendered);
+      continue;
+    }
+    if (seg.type === "internal") {
+      // Catatan internal khusus pengelola tidak ikut diekspor ke file HTML offline.
+      continue;
+    }
+    if (seg.type === "flow") {
+      const head = seg.title ? `<h3>${renderInlineMarkdownHtml(seg.title)}</h3>` : "";
+      const rule = seg.rule ? `<blockquote>${renderInlineMarkdownHtml(seg.rule)}</blockquote>` : "";
+      const steps = seg.steps
+        .map((s, idx) => {
+          const meta = [
+            s.pics.length > 0 ? `<strong>PIC:</strong> ${escapeHtml(s.pics.join(", "))}` : "",
+            s.sla ? `<strong>SLA:</strong> ${renderInlineMarkdownHtml(s.sla)}` : "",
+            s.output ? `<strong>Output:</strong> ${renderInlineMarkdownHtml(s.output)}` : "",
+            s.status ? `<strong>Status:</strong> ${s.status === "berlaku" ? "Berlaku" : "Usulan"}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          const label = /^\d+\./.test(s.title) ? s.title : `${idx + 1}. ${s.title}`;
+          return `<div class="visual-card"><h4>${renderInlineMarkdownHtml(label)}</h4>${meta ? `<p class="meta-muted">${meta}</p>` : ""}${s.body ? renderPlainMarkdownToHtml(s.body) : ""}</div>`;
+        })
+        .join("\n");
+      out.push(`${head}${rule}${steps}`);
+      continue;
+    }
+    if (seg.type === "cards") {
+      const head = seg.title ? `<h3>${renderInlineMarkdownHtml(seg.title)}</h3>` : "";
+      const cards = seg.items
+        .map((c) => {
+          const badge = c.badge ? `<span class="badge">${escapeHtml(c.badge)}</span> ` : "";
+          const meta = [
+            c.pics.length > 0 ? `<strong>PIC:</strong> ${escapeHtml(c.pics.join(", "))}` : "",
+            c.sla ? `<strong>SLA:</strong> ${renderInlineMarkdownHtml(c.sla)}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          return `<div class="visual-card"><h4>${badge}${renderInlineMarkdownHtml(c.title)}</h4>${meta ? `<p class="meta-muted">${meta}</p>` : ""}${c.body ? renderPlainMarkdownToHtml(c.body) : ""}</div>`;
+        })
+        .join("\n");
+      out.push(`${head}${cards}`);
+      continue;
+    }
+    if (seg.type === "tabs") {
+      const head = seg.title ? `<h3>${renderInlineMarkdownHtml(seg.title)}</h3>` : "";
+      const tabs = seg.items
+        .map((t) => `<div class="visual-card"><h4>${renderInlineMarkdownHtml(t.label)}</h4>${renderPlainMarkdownToHtml(t.body)}</div>`)
+        .join("\n");
+      out.push(`${head}${tabs}`);
+      continue;
+    }
+    if (seg.type === "checklist") {
+      const head = seg.title ? `<h3>${renderInlineMarkdownHtml(seg.title)}</h3>` : "";
+      const note = seg.note ? `<p class="meta-muted"><em>${renderInlineMarkdownHtml(seg.note)}</em></p>` : "";
+      const list = `<ul>${seg.items.map((item) => `<li>☐ ${renderInlineMarkdownHtml(item)}</li>`).join("")}</ul>`;
+      out.push(`<div class="visual-card">${head}${note}${list}</div>`);
+    }
+  }
+
+  return out.join("\n");
+}
+
+function renderPlainMarkdownToHtml(markdown: string): string {
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
   const parts: string[] = [];
   let inCodeFence = false;
@@ -647,6 +718,16 @@ export function buildProcedureOfflineHtml(docs: ProcedurePdfDoc[], todayYmd?: st
   .sop-body pre code { background: transparent; padding: 0; }
   .sop-body a { color: var(--brand); text-decoration: underline; }
   .sop-body hr { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+  .visual-card {
+    margin: 10px 0;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--brand);
+    border-radius: 10px;
+    background: #fcfdfd;
+  }
+  .visual-card h4 { margin: 0 0 6px; font-size: 14.5px; color: var(--ink); }
+  .visual-card p:last-child, .visual-card ul:last-child, .visual-card ol:last-child { margin-bottom: 0; }
   .img-note {
     display: inline-block;
     font-size: 12px;

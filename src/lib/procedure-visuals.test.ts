@@ -3,6 +3,7 @@ import {
   extractProcedureRoles,
   hasProcedureVisuals,
   parseProcedureVisuals,
+  stripInternalBlocks,
   stripVisualSyntaxForText,
 } from "./procedure-visuals";
 
@@ -120,5 +121,11 @@ describe("parseProcedureVisuals", () => {
 
     const managerText = stripVisualSyntaxForText(SAMPLE_MD, true);
     expect(managerText).toContain("Belum final untuk staf umum");
+
+    const publicMd = stripInternalBlocks(SAMPLE_MD);
+    expect(publicMd).toContain("```crustea-flow");
+    expect(publicMd).toContain("```crustea-cards");
+    expect(publicMd).not.toContain("crustea-internal");
+    expect(publicMd).not.toContain("Belum final untuk staf umum");
   });
 });

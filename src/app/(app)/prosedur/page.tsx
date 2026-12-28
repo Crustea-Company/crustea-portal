@@ -4,7 +4,7 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { guideImageNames, stripGuideImages } from "@/lib/procedure-images";
 import { availableGuideImages } from "@/lib/procedure-images-server";
-import { hasProcedureVisuals, stripVisualSyntaxForText } from "@/lib/procedure-visuals";
+import { hasProcedureVisuals, stripInternalBlocks } from "@/lib/procedure-visuals";
 import {
   DEFAULT_HOME_BANNER,
   buildProcedureExcerpt,
@@ -116,7 +116,8 @@ export default async function ProsedurPage({ searchParams }: { searchParams: Sea
   );
 
   const rows: ProcedureRow[] = rawRows.map((r) => {
-    const cleanBody = stripGuideImages(r.body);
+    const cleanBody = stripGuideImages(r.body, images);
+    const safeBody = canManage ? cleanBody : stripInternalBlocks(cleanBody);
     const summary = (r.summary ?? "").trim();
     return {
       id: r.id,
@@ -125,7 +126,7 @@ export default async function ProsedurPage({ searchParams }: { searchParams: Sea
       dept_code: r.dept_code,
       sort_order: r.sort_order,
       updated_at: r.updated_at,
-      body: stripVisualSyntaxForText(cleanBody, canManage),
+      body: safeBody,
       summary,
       is_pinned: Boolean(r.is_pinned),
       is_mandatory: Boolean(r.is_mandatory),

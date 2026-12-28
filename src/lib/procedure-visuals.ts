@@ -363,6 +363,33 @@ export function extractProcedureRoles(segments: ProcedureSegment[]): string[] {
   return [...seen.values()];
 }
 
+// Hapus blok catatan internal pengelola (crustea-internal) dari Markdown mentah tanpa merusak blok visual lain.
+export function stripInternalBlocks(markdown: string): string {
+  const lines = markdown.split(/\r?\n/);
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (/^```crustea-internal\s*$/i.test(lines[i].trim())) {
+      let j = i + 1;
+      let closed = false;
+      while (j < lines.length) {
+        if (lines[j].trim() === "```") {
+          closed = true;
+          break;
+        }
+        j += 1;
+      }
+      if (closed) {
+        i = j + 1;
+        continue;
+      }
+    }
+    out.push(lines[i]);
+    i += 1;
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 // Bersihkan sintaks blok visual agar cuplikan kartu & estimasi menit baca tetap rapi tanpa kata kunci teknis.
 export function stripVisualSyntaxForText(markdown: string, includeInternal = false): string {
   const segments = parseProcedureVisuals(markdown);
