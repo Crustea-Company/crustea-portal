@@ -19,6 +19,36 @@ export type Adjustment = {
   request_id?: string; // baris komisi otomatis dari klaim komisi (audit I-12), bukan dari payroll_adjustments
 };
 
+export type PayrollHistoryItem = {
+  periodMonth: string;
+  net: number;
+  paid: number | null;
+  salary: number | null;
+  achievement: number | null;
+  source: "slip" | "import";
+};
+
+export type PayrollPeriodReview = {
+  hrSummary: string | null;
+  hrUpdatedAt: string | null;
+  ceoSummary: string | null;
+  ceoUpdatedAt: string | null;
+  ceoApprovedAt: string | null;
+  ceoApprovedLabel: string | null;
+  lastAdjustedAt: string | null;
+};
+
+export type PayrollAccessCodeInfo = {
+  id: string;
+  label: string;
+  codeHint: string;
+  expiresOn: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
+  useCount: number;
+};
+
 // Jenis baris rekap: dari snapshot / tidak wajib ATS (gaji penuh) / wajib ATS tanpa snapshot (belum dihitung).
 export type PayrollKind = "ats" | "noats" | "nosnap";
 
@@ -43,6 +73,13 @@ export type PayrollRow = {
   deductions: number;
   net: number | null; // gaji bersih = paid + additions - deductions
   bankAccount?: { bank_name: string; account_number: string; account_holder: string } | null; // rekening bank (migrasi 092; tidak masuk slip PDF)
+  hrNote?: string | null;
+  hrNoteAt?: string | null;
+  ceoNote?: string | null;
+  ceoNoteAt?: string | null;
+  prevNet?: number | null; // gaji bersih 1 periode sebelumnya (dari slip/impor terakhir sebelum periode ini)
+  prevPeriod?: string | null;
+  history?: PayrollHistoryItem[]; // riwayat hingga 12 bulan terakhir sebelum periode ini
 };
 
 // Apakah karyawan tanpa snapshot tetap masuk rekap gaji periode ini?
@@ -73,6 +110,39 @@ export function netPay(paid: number | null, list: Adjustment[]): number | null {
   if (paid === null) return null;
   const { additions, deductions } = sumAdjustments(list);
   return paid + additions - deductions;
+}
+
+export const ATS_ADJUSTMENT_LABEL = "Adjustment ATS";
+
+// Nominal tambahan untuk membulatkan gaji ATS (<100%) ke gaji pokok penuh.
+// Mengurangi tambahan berlabel "Adjustment ATS" yang sudah ada agar tidak dobel.
+export function atsTopUpAmount(
+  row: Pick<PayrollRow, "kind" | "salary" | "paid" | "adjustments">,
+): number {
+  if (row.kind !== "ats" || row.salary === null || row.paid === null) return 0;
+  if (row.paid >= row.salary) return 0;
+  const existing = row.adjustments
+    .filter(
+      (a) =>
+        a.kind === "addition" &&
+        a.label.trim().toLowerCase() === ATS_ADJUSTMENT_LABEL.toLowerCase(),
+    )
+    .reduce((sum, a) => sum + a.amount, 0);
+  const diff = Math.round(row.salary - row.paid - existing);
+  return diff > 0 ? diff : 0;
+}
+
+// Geser periode YYYY-MM-01 mundur N bulan.
+export function shiftPeriodMonth(periodMonth: string, deltaMonths: number): string {
+  const [y, m] = periodMonth.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + deltaMonths, 1));
+  return d.toISOString().slice(0, 10);
+}
+
+// True bila ada perubahan potongan/tambahan setelah CEO menyetujui rekap periode ini.
+export function hasChangesAfterApproval(review: PayrollPeriodReview | null): boolean {
+  if (!review?.ceoApprovedAt || !review.lastAdjustedAt) return false;
+  return review.lastAdjustedAt > review.ceoApprovedAt;
 }
 
 // ---------- Komisi lewat slip gaji (audit I-12, migrasi 083) ----------

@@ -222,12 +222,14 @@ export function Icon({ name, className = "h-5 w-5" }: { name: IconName; classNam
 
 export default function NavLinks({
   isAdmin,
+  isCeo = false,
   canSeeReview,
   canReviewFeedback,
   searchQuery = "",
   onNavigate,
 }: {
   isAdmin: boolean;
+  isCeo?: boolean;
   canSeeReview: boolean;
   canReviewFeedback: boolean;
   searchQuery?: string;
@@ -237,8 +239,8 @@ export default function NavLinks({
   const searchParams = useSearchParams();
 
   const flags = useMemo(
-    () => ({ isAdmin, canSeeReview, canReviewFeedback }),
-    [isAdmin, canSeeReview, canReviewFeedback],
+    () => ({ isAdmin, isCeo, canSeeReview, canReviewFeedback }),
+    [isAdmin, isCeo, canSeeReview, canReviewFeedback],
   );
   const sections = useMemo(() => buildNavSections(flags), [flags]);
   const shortcuts = useMemo(() => buildQuickShortcuts(flags), [flags]);

@@ -60,6 +60,7 @@ export type QuickShortcut = {
 
 export type NavFlags = {
   isAdmin: boolean;
+  isCeo?: boolean;
   canSeeReview: boolean;
   canReviewFeedback: boolean;
 };
@@ -318,6 +319,15 @@ export function buildNavSections(flags: NavFlags): NavSectionConfig[] {
               label: "KPI & Target",
               keywords: ["monitoring kpi", "target kuartal", "okr", "pencapaian", "departemen"],
             },
+            ...(flags.isCeo || flags.isAdmin
+              ? [
+                  {
+                    href: "/review-gaji",
+                    label: "Review Gaji CEO",
+                    keywords: ["rekap gaji", "remunerasi", "payroll", "gaji", "catatan hr", "review gaji"],
+                  },
+                ]
+              : []),
           ],
         },
         {
@@ -509,6 +519,15 @@ export function buildQuickShortcuts(flags: NavFlags): QuickShortcut[] {
     });
   }
 
+  if (flags.isCeo || flags.isAdmin) {
+    list.push({
+      href: "/review-gaji",
+      label: "Review Gaji CEO",
+      hint: "Kinerja & Tim",
+      keywords: ["review gaji", "rekap gaji", "remunerasi", "payroll", "catatan hr", "catatan ceo"],
+    });
+  }
+
   if (flags.isAdmin) {
     list.push(
       {
@@ -667,6 +686,7 @@ const PAGE_TITLES: [string, string][] = [
   ["/tugas", "Tugas"],
   ["/tanggung-jawab", "Tanggung Jawab"],
   ["/dashboard", "Dashboard Tim"],
+  ["/review-gaji", "Review Gaji CEO"],
   ["/kalender", "Kalender"],
   ["/reminder", "Pengingat"],
   ["/log-kerja", "Log Kerja"],
@@ -731,6 +751,7 @@ const PAGE_ICONS: [string, IconName][] = [
   ["/digital-marketing", "megaphone"],
   ["/template", "megaphone"],
   ["/dashboard", "target"],
+  ["/review-gaji", "receipt"],
   ["/kpi", "target"],
   ["/legal", "folder"],
   ["/prosedur", "book"],

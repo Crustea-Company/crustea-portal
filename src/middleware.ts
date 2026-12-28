@@ -22,6 +22,7 @@ const PUBLIC_PATHS = [
   "/login",
   "/auth",
   "/investor",
+  "/review-gaji",
   "/verifikasi-slip",
   "/kalender/feed",
   "/api/cron",

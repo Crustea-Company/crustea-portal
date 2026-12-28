@@ -42,6 +42,7 @@ describe("middleware matcher (audit P-18)", () => {
       "/tugas",
       "/prosedur/gambar/app-01",
       "/investor",
+      "/review-gaji",
       "/vendor-tiket/abc123",
       "/api/vendor-tiket/abc123",
       "/api/vendor-tiket/abc123/file/00000000-0000-0000-0000-000000000001",

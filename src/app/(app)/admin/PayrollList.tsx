@@ -6,18 +6,34 @@ import { useState, useTransition } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
 import CollapsibleCard from "@/components/CollapsibleCard";
 import { formatDateTime, formatNumber } from "@/lib/format";
-import { formatHours, formatPercent } from "@/lib/ats";
+import { formatHours, formatPercent, periodLabel as formatPeriodLabel } from "@/lib/ats";
 import {
   ADJUSTMENT_LABEL,
+  ATS_ADJUSTMENT_LABEL,
   PAYROLL_SORTS,
+  atsTopUpAmount,
+  hasChangesAfterApproval,
   slipOf,
   sortPayroll,
   type AdjustmentKind,
+  type PayrollAccessCodeInfo,
+  type PayrollPeriodReview,
   type PayrollRow,
   type PayrollSort,
 } from "@/lib/payroll";
 import type { PublishedSlip } from "@/lib/payroll-data";
 import { downloadSlips, type SlipItem } from "@/lib/payslip-pdf";
+import PayrollHistorySection, { PayrollDeltaBadge } from "@/components/payroll/PayrollHistorySection";
+import {
+  addPayrollAdjustment,
+  deletePayrollAdjustment,
+  publishPayslips,
+  saveHrPayrollNote,
+  saveHrPeriodSummary,
+  unpublishPayslips,
+} from "./actions";
+import PayrollAccessCodeCard from "./PayrollAccessCodeCard";
+import PayrollExportButton from "./PayrollExportButton";
 
 // Slip resmi (dengan kode verifikasi) hanya bila sudah terbit dan angkanya belum berubah; selain itu DRAF.
 function slipItem(data: NonNullable<ReturnType<typeof slipOf>>, slip: PublishedSlip | undefined): SlipItem {
@@ -25,8 +41,6 @@ function slipItem(data: NonNullable<ReturnType<typeof slipOf>>, slip: PublishedS
     ? { data, verifyCode: slip.verifyCode, publishedAt: slip.publishedAt }
     : { data };
 }
-import { addPayrollAdjustment, deletePayrollAdjustment, publishPayslips, unpublishPayslips } from "./actions";
-import PayrollExportButton from "./PayrollExportButton";
 
 const rupiah = (n: number) => `${n < 0 ? "-" : ""}Rp${formatNumber(Math.abs(Math.round(n)))}`;
 const inputClass =
@@ -68,9 +82,37 @@ function AdjustmentEditor({ row, period }: { row: PayrollRow; period: string }) 
       if (res.ok) router.refresh();
     });
 
+  const topUp = atsTopUpAmount(row);
+  const topUpToFull = () =>
+    start(async () => {
+      if (topUp <= 0) return;
+      const res = await addPayrollAdjustment({
+        employeeId: row.employeeId,
+        periodMonth: period,
+        kind: "addition",
+        label: ATS_ADJUSTMENT_LABEL,
+        amount: topUp,
+        note: "Pembulatan ke gaji pokok penuh",
+      });
+      setMsg({ ok: res.ok, text: res.message });
+      if (res.ok) router.refresh();
+    });
+
   return (
     <div className="mt-2 flex flex-col gap-2 border-t border-slate-100 pt-2">
-      <p className="text-xs font-semibold text-slate-700">Potongan & tambahan periode ini</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-slate-700">Potongan & tambahan periode ini</p>
+        {topUp > 0 && (
+          <button
+            type="button"
+            onClick={topUpToFull}
+            disabled={pending}
+            className="rounded-lg border border-brand-600 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-800 hover:bg-brand-100 disabled:opacity-40"
+          >
+            {pending ? "..." : `Bulatkan ke gaji penuh (+${rupiah(topUp)})`}
+          </button>
+        )}
+      </div>
       {row.adjustments.length === 0 ? (
         <p className="text-xs text-slate-500">Belum ada.</p>
       ) : (
@@ -163,18 +205,151 @@ function AdjustmentEditor({ row, period }: { row: PayrollRow; period: string }) 
   );
 }
 
+function HrNoteEditor({ row, period }: { row: PayrollRow; period: string }) {
+  const router = useRouter();
+  const [note, setNote] = useState(row.hrNote ?? "");
+  const [msg, setMsg] = useState<Msg>(null);
+  const [pending, start] = useTransition();
+
+  const dirty = note.trim() !== (row.hrNote ?? "").trim();
+
+  const save = () =>
+    start(async () => {
+      const res = await saveHrPayrollNote({ employeeId: row.employeeId, periodMonth: period, note });
+      setMsg({ ok: res.ok, text: res.message });
+      if (res.ok) router.refresh();
+    });
+
+  return (
+    <div className="mt-2 flex flex-col gap-2 border-t border-slate-100 pt-2">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={`hr-note-${row.employeeId}`} className="text-xs font-semibold text-slate-700">
+          Catatan HR (internal HR &amp; CEO, tidak muncul di slip)
+        </label>
+        {row.hrNoteAt && (
+          <span className="text-[11px] text-slate-400">Diperbarui {formatDateTime(row.hrNoteAt)}</span>
+        )}
+      </div>
+      <textarea
+        id={`hr-note-${row.employeeId}`}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        rows={2}
+        maxLength={2000}
+        placeholder="Tulis review kinerja, konteks penyesuaian, atau catatan untuk CEO..."
+        className={`${inputClass} w-full resize-y`}
+      />
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={save}
+          disabled={pending || !dirty}
+          className="rounded-lg bg-brand-700 px-3 py-1 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-40"
+        >
+          {pending ? "Menyimpan..." : "Simpan catatan HR"}
+        </button>
+        <MsgLine msg={msg} />
+      </div>
+      {row.ceoNote && (
+        <div className="rounded-lg border border-brand-200 bg-brand-50/70 px-3 py-2 text-xs text-slate-800">
+          <p className="font-semibold text-brand-900">
+            Catatan CEO
+            {row.ceoNoteAt && (
+              <span className="ml-1.5 font-normal text-slate-500">· {formatDateTime(row.ceoNoteAt)}</span>
+            )}
+          </p>
+          <p className="mt-0.5 whitespace-pre-wrap">{row.ceoNote}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PeriodSummaryCard({
+  period,
+  periodLabel,
+  review,
+}: {
+  period: string;
+  periodLabel: string;
+  review: PayrollPeriodReview | null;
+}) {
+  const router = useRouter();
+  const [summary, setSummary] = useState(review?.hrSummary ?? "");
+  const [msg, setMsg] = useState<Msg>(null);
+  const [pending, start] = useTransition();
+
+  const dirty = summary.trim() !== (review?.hrSummary ?? "").trim();
+
+  const save = () =>
+    start(async () => {
+      const res = await saveHrPeriodSummary({ periodMonth: period, summary });
+      setMsg({ ok: res.ok, text: res.message });
+      if (res.ok) router.refresh();
+    });
+
+  return (
+    <CollapsibleCard title={`Catatan umum periode ${periodLabel} (HR & CEO)`} size="sm" bodyClassName="flex flex-col gap-2.5 text-sm">
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="hr-period-summary" className="text-xs font-semibold text-slate-700">
+            Catatan umum HR
+          </label>
+          {review?.hrUpdatedAt && (
+            <span className="text-[11px] text-slate-400">Diperbarui {formatDateTime(review.hrUpdatedAt)}</span>
+          )}
+        </div>
+        <textarea
+          id="hr-period-summary"
+          value={summary}
+          onChange={(e) => setSummary(e.target.value)}
+          rows={2}
+          maxLength={3000}
+          placeholder="Ringkasan umum periode ini untuk CEO (mis. penambahan personel, perubahan struktur gaji, dsb.)..."
+          className={`${inputClass} w-full resize-y`}
+        />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={save}
+            disabled={pending || !dirty}
+            className="rounded-lg bg-brand-700 px-3 py-1 text-xs font-medium text-white hover:bg-brand-800 disabled:opacity-40"
+          >
+            {pending ? "Menyimpan..." : "Simpan catatan umum"}
+          </button>
+          <MsgLine msg={msg} />
+        </div>
+      </div>
+
+      {review?.ceoSummary && (
+        <div className="rounded-lg border border-brand-200 bg-brand-50/70 px-3 py-2 text-xs text-slate-800">
+          <p className="font-semibold text-brand-900">
+            Catatan umum CEO
+            {review.ceoUpdatedAt && (
+              <span className="ml-1.5 font-normal text-slate-500">· {formatDateTime(review.ceoUpdatedAt)}</span>
+            )}
+          </p>
+          <p className="mt-0.5 whitespace-pre-wrap">{review.ceoSummary}</p>
+        </div>
+      )}
+    </CollapsibleCard>
+  );
+}
+
 function PayrollCard({
   row,
   period,
   slip,
   adjustmentsReady,
   importedPeriod,
+  reviewReady,
 }: {
   row: PayrollRow;
   period: string;
   slip: PublishedSlip | undefined;
   adjustmentsReady: boolean;
   importedPeriod: boolean;
+  reviewReady: boolean;
 }) {
   const data = slipOf(row, period);
   const [copiedAcc, setCopiedAcc] = useState(false);
@@ -233,6 +408,27 @@ function PayrollCard({
               </span>
             )}
           </p>
+          {(row.prevNet !== null && row.prevNet !== undefined) || row.hrNote || row.ceoNote ? (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+              {row.prevNet !== null && row.prevNet !== undefined && (
+                <span className="text-slate-500">
+                  Bln lalu ({row.prevPeriod ? formatPeriodLabel(row.prevPeriod) : "-"}):{" "}
+                  <span className="font-medium tabular-nums text-slate-700">{rupiah(row.prevNet)}</span>{" "}
+                  <PayrollDeltaBadge current={row.net} previous={row.prevNet} />
+                </span>
+              )}
+              {row.hrNote && (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                  Ada catatan HR
+                </span>
+              )}
+              {row.ceoNote && (
+                <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-medium text-brand-800">
+                  Ada catatan CEO
+                </span>
+              )}
+            </div>
+          ) : null}
           {row.correctionHours > 0 && (
             <p className="text-xs text-amber-800">
               Ada {formatHours(row.correctionHours * 60)} jam log susulan setelah periode dikunci (tidak mengubah gaji).
@@ -274,6 +470,8 @@ function PayrollCard({
             <p className="mt-1 text-xs text-red-700">Potongan lebih besar dari gaji; gaji bersih minus.</p>
           )}
           {adjustmentsReady && !importedPeriod && <AdjustmentEditor row={row} period={period} />}
+          {reviewReady && <HrNoteEditor row={row} period={period} />}
+          <PayrollHistorySection history={row.history} />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -304,6 +502,12 @@ export default function PayrollList({
   sort,
   adjustmentsReady,
   importedPeriod,
+  isDraftPeriod,
+  reviewReady,
+  periodReview,
+  prevTotalNet,
+  prevTotalPeriod,
+  accessCodes,
 }: {
   rows: PayrollRow[];
   published: PublishedSlip[];
@@ -312,6 +516,12 @@ export default function PayrollList({
   sort: PayrollSort;
   adjustmentsReady: boolean;
   importedPeriod: boolean;
+  isDraftPeriod: boolean;
+  reviewReady: boolean;
+  periodReview: PayrollPeriodReview | null;
+  prevTotalNet: number | null;
+  prevTotalPeriod: string | null;
+  accessCodes: PayrollAccessCodeInfo[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -364,10 +574,32 @@ export default function PayrollList({
 
   return (
     <div className="flex flex-col gap-3">
+      {isDraftPeriod && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-950">
+          <p className="font-semibold">
+            Periode ATS belum ditutup,{" "}
+            <Link href="/admin?bagian=periode" className="text-amber-900 underline underline-offset-2 hover:text-brand-800">
+              klik di sini untuk menutup periode ATS
+            </Link>
+            .
+          </p>
+          <p className="mt-0.5 text-xs text-amber-900/90">
+            Angka ketercapaian ATS dan estimasi gaji di bawah masih sementara dari log kerja berjalan. Catatan HR/CEO dan
+            tambahan/potongan sudah bisa diisi sekarang dan otomatis terbawa saat periode ditutup.
+          </p>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <div className="col-span-2 rounded-xl border border-slate-200 bg-white p-3 sm:col-span-1">
           <p className="text-xs text-slate-500">Total gaji bersih</p>
           <p className="text-lg font-bold text-brand-700">{rupiah(totals.net)}</p>
+          {prevTotalNet !== null && (
+            <p className="mt-0.5 text-xs text-slate-500">
+              {prevTotalPeriod ? formatPeriodLabel(prevTotalPeriod) : "Bln lalu"}: {rupiah(prevTotalNet)}{" "}
+              <PayrollDeltaBadge current={totals.net} previous={prevTotalNet} />
+            </p>
+          )}
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-3">
           <p className="text-xs text-slate-500">Dibayar sesuai ATS</p>
@@ -382,6 +614,23 @@ export default function PayrollList({
           <p className="text-sm font-semibold text-red-700">-{rupiah(totals.deductions)}</p>
         </div>
       </div>
+
+      {reviewReady && periodReview?.ceoApprovedAt && (
+        <div className="rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-sm text-brand-900">
+          <p className="font-semibold">
+            Sudah disetujui CEO ({periodReview.ceoApprovedLabel || "CEO"}) pada{" "}
+            {formatDateTime(periodReview.ceoApprovedAt)}
+          </p>
+          {hasChangesAfterApproval(periodReview) && (
+            <p className="mt-0.5 text-xs text-amber-800">
+              Ada perubahan tambahan/potongan setelah disetujui CEO ({formatDateTime(periodReview.lastAdjustedAt!)}).
+            </p>
+          )}
+        </div>
+      )}
+
+      {reviewReady && <PeriodSummaryCard period={period} periodLabel={periodLabel} review={periodReview} />}
+      {reviewReady && <PayrollAccessCodeCard codes={accessCodes} period={period} />}
 
       {noSalary > 0 && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -422,7 +671,7 @@ export default function PayrollList({
               <button
                 type="button"
                 onClick={publish}
-                disabled={pending || slips.length === 0}
+                disabled={pending || slips.length === 0 || isDraftPeriod}
                 className="rounded-lg bg-brand-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-800 disabled:opacity-40"
               >
                 {pending ? "..." : published.length ? "Terbitkan ulang" : "Terbitkan slip"}
@@ -437,9 +686,11 @@ export default function PayrollList({
           bodyClassName="flex flex-col gap-2 text-sm"
         >
           <p className="text-xs text-slate-600">
-            {published.length === 0
-              ? "Belum diterbitkan. Karyawan belum bisa melihat slipnya."
-              : `${published.length} slip terbit, terakhir ${formatDateTime(lastPublished)}. Karyawan bisa melihatnya di Log Kerja.`}
+            {isDraftPeriod
+              ? "Tutup periode ATS dulu di tab Periode ATS sebelum menerbitkan slip gaji resmi."
+              : published.length === 0
+                ? "Belum diterbitkan. Karyawan belum bisa melihat slipnya."
+                : `${published.length} slip terbit, terakhir ${formatDateTime(lastPublished)}. Karyawan bisa melihatnya di Log Kerja.`}
             {published.length > 0 && changedCount > 0 && (
               <span className="text-amber-700">
                 {" "}
@@ -492,16 +743,30 @@ export default function PayrollList({
           >
             Semua slip (PDF)
           </button>
-          <PayrollExportButton rows={sorted} periodLabel={periodLabel} periodMonth={period} />
+          <PayrollExportButton
+            rows={sorted}
+            periodLabel={periodLabel}
+            periodMonth={period}
+            periodReview={periodReview}
+          />
         </div>
       </div>
 
       <datalist id="payroll-adjustment-labels">
-        {[...new Set([...labels, "BPJS Kesehatan", "BPJS Ketenagakerjaan", "PPh 21", "Kasbon", "Tunjangan", "Bonus"])].map(
-          (l) => (
-            <option key={l} value={l} />
-          ),
-        )}
+        {[
+          ...new Set([
+            ...labels,
+            ATS_ADJUSTMENT_LABEL,
+            "BPJS Kesehatan",
+            "BPJS Ketenagakerjaan",
+            "PPh 21",
+            "Kasbon",
+            "Tunjangan",
+            "Bonus",
+          ]),
+        ].map((l) => (
+          <option key={l} value={l} />
+        ))}
       </datalist>
 
       {sorted.length === 0 ? (
@@ -510,7 +775,9 @@ export default function PayrollList({
         </p>
       ) : (
         <>
-          <p className="text-xs text-slate-500">Klik nama untuk melihat rincian, menambah potongan/tambahan, atau mengunduh slip.</p>
+          <p className="text-xs text-slate-500">
+            Klik nama untuk melihat rincian, menambah potongan/tambahan, mengisi catatan HR, atau melihat riwayat gaji.
+          </p>
           <ul className="flex flex-col gap-2">
             {sorted.map((r) => (
               <PayrollCard
@@ -520,6 +787,7 @@ export default function PayrollList({
                 slip={slipOfEmp.get(r.employeeId)}
                 adjustmentsReady={adjustmentsReady}
                 importedPeriod={importedPeriod}
+                reviewReady={reviewReady}
               />
             ))}
           </ul>

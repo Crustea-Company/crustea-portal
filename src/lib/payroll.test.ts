@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  ATS_ADJUSTMENT_LABEL,
+  atsTopUpAmount,
   commissionIdsOf,
   commissionsFor,
+  hasChangesAfterApproval,
   netPay,
   onPayroll,
   rowFromSlip,
+  shiftPeriodMonth,
   slipFingerprint,
   slipOf,
   sortPayroll,
@@ -213,5 +217,54 @@ describe("onPayroll + tanggal masuk (audit P-1)", () => {
   });
   it("tanggal masuk kosong = karyawan lama, tetap masuk", () => {
     expect(onPayroll({ is_active: true, left_at: null, joined_at: null }, "2026-07-01")).toBe(true);
+  });
+});
+
+describe("review remunerasi HR & CEO (migrasi 126)", () => {
+  it("atsTopUpAmount menghitung selisih gaji penuh dan menghindari dobel Adjustment ATS", () => {
+    expect(atsTopUpAmount(row({ salary: 4_000_000, paid: 2_500_000, adjustments: [] }))).toBe(1_500_000);
+    expect(
+      atsTopUpAmount(
+        row({
+          salary: 4_000_000,
+          paid: 2_500_000,
+          adjustments: [{ kind: "addition", label: ATS_ADJUSTMENT_LABEL, amount: 1_500_000 }],
+        }),
+      ),
+    ).toBe(0);
+    expect(atsTopUpAmount(row({ kind: "noats", salary: 4_000_000, paid: 4_000_000 }))).toBe(0);
+    expect(atsTopUpAmount(row({ salary: 4_000_000, paid: 4_000_000 }))).toBe(0);
+  });
+
+  it("shiftPeriodMonth menggeser bulan dengan benar lintas tahun", () => {
+    expect(shiftPeriodMonth("2026-12-01", -1)).toBe("2026-11-01");
+    expect(shiftPeriodMonth("2026-01-01", -1)).toBe("2025-12-01");
+    expect(shiftPeriodMonth("2026-12-01", -12)).toBe("2025-12-01");
+  });
+
+  it("hasChangesAfterApproval mendeteksi penyesuaian setelah persetujuan CEO", () => {
+    expect(hasChangesAfterApproval(null)).toBe(false);
+    expect(
+      hasChangesAfterApproval({
+        hrSummary: null,
+        hrUpdatedAt: null,
+        ceoSummary: null,
+        ceoUpdatedAt: null,
+        ceoApprovedAt: "2026-12-28T10:00:00Z",
+        ceoApprovedLabel: "CEO",
+        lastAdjustedAt: "2026-12-28T09:00:00Z",
+      }),
+    ).toBe(false);
+    expect(
+      hasChangesAfterApproval({
+        hrSummary: null,
+        hrUpdatedAt: null,
+        ceoSummary: null,
+        ceoUpdatedAt: null,
+        ceoApprovedAt: "2026-12-28T10:00:00Z",
+        ceoApprovedLabel: "CEO",
+        lastAdjustedAt: "2026-12-28T10:05:00Z",
+      }),
+    ).toBe(true);
   });
 });

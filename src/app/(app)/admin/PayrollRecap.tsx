@@ -3,7 +3,7 @@ import SearchableSelect from "@/components/SearchableSelect";
 import type { createClient } from "@/lib/supabase/server";
 import { periodLabel, periodLabelWithRange } from "@/lib/ats";
 import { loadPayroll } from "@/lib/payroll-data";
-import { PAYROLL_SORTS, type PayrollSort } from "@/lib/payroll";
+import { PAYROLL_SORTS, type PayrollAccessCodeInfo, type PayrollSort } from "@/lib/payroll";
 import PayrollList from "./PayrollList";
 
 // Rekap gaji satu periode ATS yang sudah dikunci (khusus admin).
@@ -13,11 +13,13 @@ import PayrollList from "./PayrollList";
 export default async function PayrollRecap({
   supabase,
   periods,
+  draftPeriods = [],
   selected,
   sort,
 }: {
   supabase: Awaited<ReturnType<typeof createClient>>;
-  periods: string[]; // periode yang punya snapshot, terbaru dulu
+  periods: string[]; // periode yang punya snapshot + periode berjalan, terbaru dulu
+  draftPeriods?: string[]; // periode yang belum punya snapshot (belum ditutup)
   selected: string | null;
   sort: string;
 }) {
@@ -33,7 +35,25 @@ export default async function PayrollRecap({
     );
   }
 
-  const { rows, published, adjustmentsReady, importedPeriod, error } = await loadPayroll(supabase, selected);
+  const [payroll, codesRes] = await Promise.all([
+    loadPayroll(supabase, selected),
+    supabase
+      .from("payroll_access_codes")
+      .select("id, label, code_hint, expires_on, revoked_at, created_at, last_used_at, use_count")
+      .order("created_at", { ascending: false }),
+  ]);
+  const {
+    rows,
+    published,
+    adjustmentsReady,
+    importedPeriod,
+    isDraftPeriod,
+    reviewReady,
+    periodReview,
+    prevTotalNet,
+    prevTotalPeriod,
+    error,
+  } = payroll;
   if (error) {
     return (
       <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
@@ -41,6 +61,18 @@ export default async function PayrollRecap({
       </p>
     );
   }
+  const accessCodes: PayrollAccessCodeInfo[] = !codesRes.error
+    ? (codesRes.data ?? []).map((c) => ({
+        id: c.id as string,
+        label: c.label as string,
+        codeHint: c.code_hint as string,
+        expiresOn: (c.expires_on as string | null) ?? null,
+        revokedAt: (c.revoked_at as string | null) ?? null,
+        createdAt: c.created_at as string,
+        lastUsedAt: (c.last_used_at as string | null) ?? null,
+        useCount: Number(c.use_count ?? 0),
+      }))
+    : [];
 
   const sortKey: PayrollSort = PAYROLL_SORTS.find((s) => s.key === sort)?.key ?? "dept";
 
@@ -59,7 +91,10 @@ export default async function PayrollRecap({
           defaultValue={selected}
           searchPlaceholder="Cari periode…"
           className="rounded-lg border border-slate-300 bg-white px-2 py-1.5"
-          options={periods.map((p) => ({ value: p, label: periodLabel(p) }))}
+          options={periods.map((p) => ({
+            value: p,
+            label: draftPeriods.includes(p) ? `${periodLabel(p)} (belum ditutup)` : periodLabel(p),
+          }))}
         />
         <button
           type="submit"
@@ -81,6 +116,13 @@ export default async function PayrollRecap({
         </p>
       )}
 
+      {!reviewReady && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Catatan HR/CEO dan kode akses review CEO belum aktif. Jalankan dulu migrasi{" "}
+          <span className="font-mono">126_review_gaji_ceo.sql</span> di Supabase.
+        </p>
+      )}
+
       <PayrollList
         rows={rows}
         published={published}
@@ -89,6 +131,12 @@ export default async function PayrollRecap({
         sort={sortKey}
         adjustmentsReady={adjustmentsReady}
         importedPeriod={importedPeriod}
+        isDraftPeriod={isDraftPeriod}
+        reviewReady={reviewReady}
+        periodReview={periodReview}
+        prevTotalNet={prevTotalNet}
+        prevTotalPeriod={prevTotalPeriod}
+        accessCodes={accessCodes}
       />
 
       <p className="text-xs text-slate-500">

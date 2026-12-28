@@ -207,8 +207,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
 
   const audit = (auditRes.data ?? []) as AuditRow[];
 
-  // Rekap gaji: periode yang punya snapshot (terbaru dulu); bawaan = periode terbaru yang dikunci.
-  const recapPeriods = [...snapshotCount.keys()].sort().reverse();
+  // Rekap gaji: periode yang punya snapshot + periode berjalan (agar bisa direview sebelum ditutup).
+  const recapPeriods = [...new Set([currentPeriod, ...snapshotCount.keys()])].sort().reverse();
+  const draftPeriods = recapPeriods.filter((p) => !snapshotCount.has(p));
   const askedPeriod = typeof params.periode === "string" ? params.periode : "";
   const recapPeriod = recapPeriods.includes(askedPeriod) ? askedPeriod : (recapPeriods[0] ?? null);
 
@@ -312,6 +313,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
           <PayrollRecap
             supabase={supabase}
             periods={recapPeriods}
+            draftPeriods={draftPeriods}
             selected={recapPeriod}
             sort={typeof params.urut === "string" ? params.urut : "dept"}
           />

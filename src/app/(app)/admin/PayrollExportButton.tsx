@@ -2,17 +2,20 @@
 
 import { useState } from "react";
 import { download, newWorkbook, styleHeader } from "@/lib/xlsx-core";
-import { ADJUSTMENT_LABEL, type PayrollRow } from "@/lib/payroll";
+import { formatDateTime } from "@/lib/format";
+import { ADJUSTMENT_LABEL, type PayrollPeriodReview, type PayrollRow } from "@/lib/payroll";
 
 // File dibuat di browser dan langsung diunduh; tidak disimpan di server.
 export default function PayrollExportButton({
   rows,
   periodLabel,
   periodMonth,
+  periodReview,
 }: {
   rows: PayrollRow[];
   periodLabel: string;
   periodMonth: string;
+  periodReview?: PayrollPeriodReview | null;
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -33,6 +36,10 @@ export default function PayrollExportButton({
         { header: "Tambahan (Rp)", key: "additions", width: 15 },
         { header: "Potongan (Rp)", key: "deductions", width: 15 },
         { header: "Gaji bersih (Rp)", key: "net", width: 17 },
+        { header: "Gaji bln sebelumnya (Rp)", key: "prevNet", width: 22 },
+        { header: "Selisih bln lalu (Rp)", key: "prevDiff", width: 20 },
+        { header: "Catatan HR", key: "hrNote", width: 38 },
+        { header: "Catatan CEO", key: "ceoNote", width: 38 },
         { header: "Bank", key: "bankName", width: 16 },
         { header: "No. Rekening", key: "accountNumber", width: 22 },
         { header: "Atas Nama", key: "accountHolder", width: 26 },
@@ -40,6 +47,8 @@ export default function PayrollExportButton({
         { header: "Keterangan", key: "note", width: 34 },
       ];
       for (const r of rows) {
+        const prevNet = r.prevNet ?? null;
+        const prevDiff = r.net !== null && prevNet !== null ? r.net - prevNet : null;
         ws.addRow({
           name: r.name,
           dept: r.dept,
@@ -52,6 +61,10 @@ export default function PayrollExportButton({
           additions: r.additions || null,
           deductions: r.deductions || null,
           net: r.net,
+          prevNet,
+          prevDiff,
+          hrNote: r.hrNote ?? "",
+          ceoNote: r.ceoNote ?? "",
           bankName: r.bankAccount?.bank_name ?? "",
           accountNumber: r.bankAccount?.account_number ?? "",
           accountHolder: r.bankAccount?.account_holder ?? "",
@@ -69,13 +82,15 @@ export default function PayrollExportButton({
       }
       const last = rows.length + 1;
       const total = ws.addRow({ name: "TOTAL" });
-      for (const col of ["G", "H", "I", "J", "K"]) {
+      for (const col of ["G", "H", "I", "J", "K", "L", "M"]) {
         total.getCell(col).value = { formula: `SUM(${col}2:${col}${last})` };
       }
       total.font = { bold: true };
       ws.getColumn("achievement").numFmt = "0.0%";
       ws.getColumn("accountNumber").numFmt = "@";
-      for (const k of ["salary", "paid", "additions", "deductions", "net"]) ws.getColumn(k).numFmt = "#,##0";
+      for (const k of ["salary", "paid", "additions", "deductions", "net", "prevNet", "prevDiff"]) {
+        ws.getColumn(k).numFmt = "#,##0";
+      }
       styleHeader(ws);
 
       const detail = wb.addWorksheet("Potongan & tambahan");
@@ -105,6 +120,14 @@ export default function PayrollExportButton({
       const info = wb.addWorksheet("Keterangan");
       info.addRows([
         ["Periode", periodLabel],
+        [
+          "Status persetujuan CEO",
+          periodReview?.ceoApprovedAt
+            ? `Sudah disetujui (${periodReview.ceoApprovedLabel || "CEO"}) pada ${formatDateTime(periodReview.ceoApprovedAt)}`
+            : "Belum disetujui CEO",
+        ],
+        ...(periodReview?.hrSummary ? [["Catatan umum HR", periodReview.hrSummary]] : []),
+        ...(periodReview?.ceoSummary ? [["Catatan umum CEO", periodReview.ceoSummary]] : []),
         ["Dibayar sesuai ATS", "Gaji bulanan x ketercapaian, maksimal gaji penuh (tanpa lembur). Tidak wajib ATS = penuh."],
         ["Gaji bersih", "Dibayar sesuai ATS + tambahan - potongan."],
         ["Ketercapaian", "Dari snapshot saat periode dikunci; tidak dihitung ulang."],

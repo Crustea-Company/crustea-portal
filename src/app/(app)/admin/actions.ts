@@ -230,6 +230,18 @@ async function importedPeriodBlock(
   return (data ?? []).length > 0 ? IMPORTED_PERIOD_MSG : null;
 }
 
+// Pastikan baris periods(period_month) sudah ada (dengan locked_at = null) sebelum menulis catatan/penyesuaian
+// pada periode berjalan yang belum ditutup agar foreign key tidak ditolak.
+async function ensurePeriodRow(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  periodMonth: string,
+): Promise<string | null> {
+  const { error } = await supabase
+    .from("periods")
+    .upsert({ period_month: periodMonth }, { onConflict: "period_month", ignoreDuplicates: true });
+  return error ? `Gagal menyiapkan periode: ${error.message}` : null;
+}
+
 export type AdjustmentInput = {
   employeeId: string;
   periodMonth: string;
@@ -252,6 +264,8 @@ export async function addPayrollAdjustment(input: AdjustmentInput): Promise<Resu
   const supabase = await createClient();
   const blocked = await importedPeriodBlock(supabase, input.periodMonth);
   if (blocked) return { ok: false, message: blocked };
+  const periodErr = await ensurePeriodRow(supabase, input.periodMonth);
+  if (periodErr) return { ok: false, message: periodErr };
   const { error } = await supabase.from("payroll_adjustments").insert({
     employee_id: input.employeeId,
     period_month: input.periodMonth,
@@ -264,6 +278,7 @@ export async function addPayrollAdjustment(input: AdjustmentInput): Promise<Resu
   if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
 
   revalidatePath("/admin");
+  revalidatePath("/review-gaji");
   return { ok: true, message: `${ADJUSTMENT_LABEL[input.kind]} disimpan.` };
 }
 
@@ -276,6 +291,7 @@ export async function deletePayrollAdjustment(id: number): Promise<Result> {
   if (error) return { ok: false, message: `Gagal menghapus: ${error.message}` };
 
   revalidatePath("/admin");
+  revalidatePath("/review-gaji");
   return { ok: true, message: "Dihapus." };
 }
 
@@ -289,9 +305,12 @@ export async function publishPayslips(periodMonth: string): Promise<Result> {
   const supabase = await createClient();
   const blocked = await importedPeriodBlock(supabase, periodMonth);
   if (blocked) return { ok: false, message: blocked };
-  const { rows, error: loadError, adjustmentsReady } = await loadPayroll(supabase, periodMonth);
+  const { rows, error: loadError, adjustmentsReady, isDraftPeriod } = await loadPayroll(supabase, periodMonth);
   if (loadError) return { ok: false, message: loadError };
   if (!adjustmentsReady) return { ok: false, message: "Jalankan dulu migrasi 039_potongan_dan_slip_gaji.sql di Supabase." };
+  if (isDraftPeriod) {
+    return { ok: false, message: "Periode ATS belum ditutup. Tutup periode dulu di tab Periode ATS sebelum menerbitkan slip." };
+  }
 
   const now = new Date().toISOString();
   const slips = rows.flatMap((r) => {
@@ -365,5 +384,100 @@ export async function unpublishPayslips(periodMonth: string): Promise<Result> {
 
   revalidatePath("/admin");
   revalidatePath("/log-kerja");
+  revalidatePath("/review-gaji");
   return { ok: true, message: "Slip ditarik. Karyawan tidak lagi bisa melihatnya." + relNote };
+}
+
+// ---------- Review gaji HR & kode akses CEO (migrasi 126) ----------
+
+export async function saveHrPayrollNote(input: {
+  employeeId: string;
+  periodMonth: string;
+  note: string;
+}): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (me?.app_role !== "admin") return { ok: false, message: "Hanya admin yang boleh melakukan ini." };
+  if (!PERIOD_RE.test(input.periodMonth)) return { ok: false, message: "Periode tidak valid." };
+  const hrNote = input.note.trim().slice(0, 2000) || null;
+
+  const supabase = await createClient();
+  const periodErr = await ensurePeriodRow(supabase, input.periodMonth);
+  if (periodErr) return { ok: false, message: periodErr };
+  const { error } = await supabase.from("payroll_review_notes").upsert(
+    {
+      period_month: input.periodMonth,
+      employee_id: input.employeeId,
+      hr_note: hrNote,
+      hr_updated_by: me.id,
+      hr_updated_at: new Date().toISOString(),
+    },
+    { onConflict: "period_month,employee_id" },
+  );
+  if (error) return { ok: false, message: `Gagal menyimpan catatan HR: ${error.message}` };
+
+  revalidatePath("/admin");
+  revalidatePath("/review-gaji");
+  return { ok: true, message: hrNote ? "Catatan HR disimpan." : "Catatan HR dikosongkan." };
+}
+
+export async function saveHrPeriodSummary(input: {
+  periodMonth: string;
+  summary: string;
+}): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (me?.app_role !== "admin") return { ok: false, message: "Hanya admin yang boleh melakukan ini." };
+  if (!PERIOD_RE.test(input.periodMonth)) return { ok: false, message: "Periode tidak valid." };
+  const hrSummary = input.summary.trim().slice(0, 3000) || null;
+
+  const supabase = await createClient();
+  const periodErr = await ensurePeriodRow(supabase, input.periodMonth);
+  if (periodErr) return { ok: false, message: periodErr };
+  const { error } = await supabase.from("payroll_period_reviews").upsert(
+    {
+      period_month: input.periodMonth,
+      hr_summary: hrSummary,
+      hr_updated_by: me.id,
+      hr_updated_at: new Date().toISOString(),
+    },
+    { onConflict: "period_month" },
+  );
+  if (error) return { ok: false, message: `Gagal menyimpan catatan umum HR: ${error.message}` };
+
+  revalidatePath("/admin");
+  revalidatePath("/review-gaji");
+  return { ok: true, message: hrSummary ? "Catatan umum HR disimpan." : "Catatan umum HR dikosongkan." };
+}
+
+export async function createPayrollAccessCode(input: {
+  label: string;
+  expiresOn: string | null;
+}): Promise<Result & { code?: string }> {
+  const me = await getCurrentEmployee();
+  if (me?.app_role !== "admin") return { ok: false, message: "Hanya admin yang boleh melakukan ini." };
+  const label = input.label.trim();
+  if (!label || label.length > 80) return { ok: false, message: "Isi label kode akses (maks. 80 huruf)." };
+  const expiresOn = input.expiresOn?.trim() || null;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_payroll_access_code", {
+    p_label: label,
+    p_expires: expiresOn,
+  });
+  if (error) return { ok: false, message: `Gagal membuat kode akses: ${error.message}` };
+
+  revalidatePath("/admin");
+  return { ok: true, message: "Kode akses berhasil dibuat. Salin sekarang karena tidak tampil lagi.", code: String(data) };
+}
+
+export async function revokePayrollAccessCode(id: string): Promise<Result> {
+  const me = await getCurrentEmployee();
+  if (me?.app_role !== "admin") return { ok: false, message: "Hanya admin yang boleh melakukan ini." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("revoke_payroll_access_code", { p_id: id });
+  if (error) return { ok: false, message: `Gagal mencabut kode akses: ${error.message}` };
+
+  revalidatePath("/admin");
+  revalidatePath("/review-gaji");
+  return { ok: true, message: "Kode akses dicabut." };
 }

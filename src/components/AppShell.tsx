@@ -160,6 +160,7 @@ export default function AppShell({
         <Suspense>
           <NavLinks
             isAdmin={isAdmin}
+            isCeo={role === "ceo"}
             canSeeReview={canSeeReview}
             canReviewFeedback={canReviewFeedback}
             searchQuery={menuQuery}
