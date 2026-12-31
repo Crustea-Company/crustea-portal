@@ -24,8 +24,10 @@ import {
 import { investorPerformance, type PlanCommodity } from "@/lib/investor-performance";
 import AutoRefresh from "@/components/project-dashboard/AutoRefresh";
 import ProfitCharts from "@/components/project-dashboard/Charts";
+import DashboardExportButton from "@/components/project-dashboard/DashboardExportButton";
 import PerformanceSection from "@/components/project-dashboard/Performance";
 import { BudgetSection, ProfitSection, StockSection, SummaryCards } from "@/components/project-dashboard/Views";
+import { getDashboardExportPayload } from "./actions";
 import DashboardProjectList, { type DashboardListProject } from "./DashboardProjectList";
 import { AccessPanel, BudgetEditor, InteractiveBudgetSection, JournalEditor, ProjectPicker, StockEditor, type AccessCode } from "./Editors";
 import type { ModuleAttachmentRow } from "@/lib/module-attachments";
@@ -211,6 +213,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
             <h1 className="mt-0.5 truncate text-xl font-bold text-slate-900 sm:text-2xl">{project.name}</h1>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <DashboardExportButton allowInternal loadPayload={getDashboardExportPayload.bind(null, project.id)} />
             <Link href={`/projects/${project.id}`} className="text-xs font-semibold text-brand-700 hover:underline">
               Buka proyek ↗
             </Link>

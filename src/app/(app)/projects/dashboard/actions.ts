@@ -3,14 +3,37 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { BUDGET_COLUMNS, budgetFromRab, normalizeLedger, rabBudgetDiff, unitPriceOf, type BudgetKind, type StockMoveKind, type TxKind } from "@/lib/project-ledger";
-import type { RabData } from "@/lib/aquaculture";
-import type { ModuleAttachmentInput } from "@/lib/module-attachments";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import {
+  BUDGET_COLUMNS,
+  STOCK_ITEM_COLUMNS,
+  STOCK_MOVE_COLUMNS,
+  TX_COLUMNS,
+  budgetFromRab,
+  normalizeLedger,
+  paramsFromPlan,
+  rabBudgetDiff,
+  unitPriceOf,
+  type BudgetKind,
+  type StockMoveKind,
+  type TxKind,
+} from "@/lib/project-ledger";
+import type { AquaStage, ProjectType, RabData } from "@/lib/aquaculture";
+import type { PlanCommodity } from "@/lib/investor-performance";
+import {
+  moduleAttachmentHref,
+  type ModuleAttachmentInput,
+  type ModuleAttachmentRow,
+} from "@/lib/module-attachments";
+import {
+  MODULE_ATTACHMENT_COLUMNS,
+  groupAttachmentsByRecord,
   precheckModuleAttachments,
   syncModuleAttachments,
   trashModuleAttachmentsForRecord,
 } from "@/lib/module-attachments-server";
+import type { DashboardExportMode } from "@/lib/project-dashboard-excel";
+import type { DashboardExportPayload } from "@/components/project-dashboard/DashboardExportButton";
 
 type Result = { ok: true } | { ok: false; message: string };
 
@@ -399,4 +422,133 @@ export async function revokeAccessCode(id: string): Promise<Result> {
   const { error } = await sb.rpc("revoke_project_access_code", { p_id: id });
   if (error) return fail(error.message);
   return done();
+}
+
+// ---------- Ekspor Excel Dashboard Realisasi ----------
+// Memuat seluruh data proyek (anggaran, transaksi, stok, mutasi stok, dan bukti jurnal bila mode internal)
+// secara paralel saat tombol Ekspor Excel diklik, sehingga tidak membebani waktu muat halaman utama.
+export async function getDashboardExportPayload(
+  projectId: string,
+  mode: DashboardExportMode,
+): Promise<{ ok: true; data: DashboardExportPayload } | { ok: false; message: string }> {
+  const sb = await session();
+  if (!sb) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
+
+  const [projectRes, budgetRes, txRes, itemsRes, movesRes, attRes] = await Promise.all([
+    sb
+      .from("aqua_projects")
+      .select(
+        "id, number, name, type, category, stage, location, contract_signed_on, investors, plan:requests!aqua_projects_plan_id_fkey(params:data->params, commodity:data->commodity)",
+      )
+      .eq("id", projectId)
+      .maybeSingle(),
+    sb.from("project_budget_lines").select(BUDGET_COLUMNS).eq("project_id", projectId).order("sort").order("created_at"),
+    fetchAll(() => sb.from("project_transactions").select(TX_COLUMNS).eq("project_id", projectId).order("tx_date").order("created_at")),
+    sb.from("project_stock_items").select(STOCK_ITEM_COLUMNS).eq("project_id", projectId).order("sort").order("name"),
+    fetchAll(() => sb.from("project_stock_moves").select(STOCK_MOVE_COLUMNS).eq("project_id", projectId).order("move_date").order("id")),
+    mode === "internal"
+      ? sb
+          .from("module_attachments")
+          .select(MODULE_ATTACHMENT_COLUMNS)
+          .eq("module", "project_journal")
+          .eq("purpose", "proof")
+          .order("created_at")
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  if (projectRes.error || !projectRes.data) {
+    return { ok: false, message: projectRes.error?.message || "Proyek tidak ditemukan." };
+  }
+  const err = budgetRes.error ?? txRes.error ?? itemsRes.error ?? movesRes.error;
+  if (err) return { ok: false, message: err.message };
+
+  const rawProject = projectRes.data as unknown as {
+    id: string;
+    number: string;
+    name: string;
+    type: ProjectType;
+    category: string | null;
+    stage: AquaStage;
+    location: string | null;
+    contract_signed_on: string | null;
+    investors: { capital: number }[] | null;
+    plan: { params: Record<string, number> | null; commodity: PlanCommodity } | null;
+  };
+
+  const ledger = normalizeLedger({
+    budget: budgetRes.data,
+    transactions: txRes.data,
+    stockItems: itemsRes.data,
+    stockMoves: movesRes.data,
+  });
+
+  // Bila mode investor, bersihkan field internal agar tidak pernah keluar dari server.
+  const sanitizedLedger =
+    mode === "investor"
+      ? {
+          ...ledger,
+          transactions: ledger.transactions.map((t) => ({
+            id: t.id,
+            tx_date: t.tx_date,
+            kind: t.kind,
+            category: t.category,
+            budget_line_id: t.budget_line_id,
+            description: t.description,
+            qty: t.qty,
+            uom: t.uom,
+            unit_price: t.unit_price,
+            amount: t.amount,
+            cycle: t.cycle,
+            pond: t.pond,
+            kg_per_sack: t.kg_per_sack,
+            fish_per_kg: t.fish_per_kg,
+            status: t.status,
+          })),
+          stockMoves: ledger.stockMoves.map((m) => ({
+            id: m.id,
+            item_id: m.item_id,
+            move_date: m.move_date,
+            kind: m.kind,
+            qty: m.qty,
+            material_item_id: m.material_item_id,
+            material_qty: m.material_qty,
+          })),
+        }
+      : ledger;
+
+  let attachmentsByTx: Record<string, string[]> | undefined;
+  if (mode === "internal" && !attRes.error && ledger.transactions.length > 0) {
+    const txIdSet = new Set(ledger.transactions.map((t) => t.id));
+    const grouped = groupAttachmentsByRecord(
+      ((attRes.data ?? []) as unknown as ModuleAttachmentRow[]).filter((a) => txIdSet.has(a.record_id)),
+    );
+    attachmentsByTx = Object.fromEntries(
+      Object.entries(grouped).map(([txId, rows]) => [
+        txId,
+        rows.map((a) => moduleAttachmentHref(a)).filter((u): u is string => Boolean(u)),
+      ]),
+    );
+  }
+
+  const investors = rawProject.investors ?? [];
+  return {
+    ok: true,
+    data: {
+      project: {
+        number: rawProject.number,
+        name: rawProject.name,
+        type: rawProject.type,
+        category: rawProject.category,
+        stage: rawProject.stage,
+        location: rawProject.location,
+        contractSignedOn: rawProject.contract_signed_on,
+        investorCapital: investors.reduce((s, i) => s + (Number(i.capital) || 0), 0),
+        investorCount: investors.length,
+      },
+      ledger: sanitizedLedger,
+      params: paramsFromPlan(rawProject.plan?.params),
+      commodity: rawProject.plan?.commodity,
+      attachmentsByTx,
+    },
+  };
 }

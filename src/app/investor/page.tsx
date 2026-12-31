@@ -5,6 +5,7 @@ import AuthCard from "@/components/AuthCard";
 import CollapsibleCard from "@/components/CollapsibleCard";
 import AutoRefresh from "@/components/project-dashboard/AutoRefresh";
 import ProfitCharts from "@/components/project-dashboard/Charts";
+import DashboardExportButton from "@/components/project-dashboard/DashboardExportButton";
 import PerformanceSection from "@/components/project-dashboard/Performance";
 import { investorPerformance } from "@/lib/investor-performance";
 import JournalTable from "@/components/project-dashboard/JournalTable";
@@ -82,7 +83,29 @@ export default async function InvestorPage() {
             )}
             {project.contract_signed_on && <> · Kontrak {formatDate(project.contract_signed_on)}</>}
           </p>
-          <AutoRefresh seconds={60} loadedAt={res.data.updatedAt} />
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+            <AutoRefresh seconds={60} loadedAt={res.data.updatedAt} />
+            <DashboardExportButton
+              allowInternal={false}
+              staticPayload={{
+                project: {
+                  number: project.number,
+                  name: project.name,
+                  type: project.type,
+                  category: project.category,
+                  stage: project.stage,
+                  location: project.location,
+                  contractSignedOn: project.contract_signed_on,
+                  investorCapital: project.investor_capital,
+                  investorCount: project.investor_count,
+                },
+                ledger,
+                params,
+                commodity: project.commodity,
+                recipientLabel: label,
+              }}
+            />
+          </div>
         </div>
 
         <SummaryCards budget={budget} profit={profit} />
