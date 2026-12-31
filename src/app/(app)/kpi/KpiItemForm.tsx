@@ -44,7 +44,7 @@ export default function KpiItemForm({
     pic_id: item?.pic_id ?? "",
     target_value: item?.target_value ?? null,
     target_unit: item?.target_unit ?? "",
-    target_period: item?.target_period === "quarter" ? "quarter" : "",
+    target_period: item?.target_period === "quarter" || item?.target_period === "year" ? item.target_period : "",
     target_weeks: item?.target_weeks ?? "",
     program_id: item?.project_id ?? item?.program_id ?? "",
     alloc_label: item?.alloc_label ?? "",
@@ -201,6 +201,7 @@ export default function KpiItemForm({
               options={[
                 { value: "", label: "Tidak ditentukan" },
                 { value: "quarter", label: "Per kuartal" },
+                { value: "year", label: "Per tahun" },
               ]}
             />
           </div>

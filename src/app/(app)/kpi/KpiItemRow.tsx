@@ -108,7 +108,7 @@ export default function KpiItemRow({
 
   const targetParts = [
     item.target_value != null ? `${formatNumber(item.target_value)}${unit}` : null,
-    item.target_period === "quarter" ? "per kuartal" : null,
+    item.target_period === "quarter" ? "per kuartal" : item.target_period === "year" ? "per tahun" : null,
     formatWeeks(item.target_weeks) || null,
   ].filter(Boolean);
 

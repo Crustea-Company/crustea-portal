@@ -176,4 +176,72 @@ describe("autoSalesUnitRealization (unit otomatis dari Pipeline Penjualan)", () 
       note: "Belum ada penjualan lunas/DP di kuartal ini",
     });
   });
+
+  it("otomatis mengenali varian produk baru & sewa lanjutan Komdigi serta mendukung scope tahunan", () => {
+    const kpiEbii = { id: 20, dept_code: "BDS", item: "Penjualan EBII System", target_unit: "unit" };
+    const kpiBrush = { id: 21, dept_code: "BDS", item: "Penjualan Brush Aerator", target_unit: "unit" };
+    const kpiMini = { id: 22, dept_code: "BDS", item: "Penjualan Mini Aerator", target_unit: "unit" };
+    const kpiSolar = { id: 23, dept_code: "BDS", item: "Penjualan Panel Surya (PLTS)", target_unit: "unit" };
+
+    const leadEbiiHighEnd = {
+      id: "l-ebii",
+      customer: "Arief (PT. Nusa Vannamei Shrimp)",
+      value: 32200000,
+      units: 1,
+      product_code: "ebii-system-high-end-permanen-mw24f30v",
+      items: [{ product_code: "ebii-system-high-end-permanen-mw24f30v", units: 1, value: 32200000 }],
+      notes: null,
+      stage: "won",
+      paid_on: null,
+    };
+    const leadSewaBrush = {
+      id: "l-sewa-b",
+      customer: "Wahyuni",
+      value: 1800000,
+      units: 1,
+      product_code: "sewa-lanjutan-brush-aerator-komdigi-my7bqw4u",
+      items: [{ product_code: "sewa-lanjutan-brush-aerator-komdigi-my7bqw4u", units: 1, value: 1800000 }],
+      notes: null,
+      stage: "installed",
+      paid_on: "2026-12-20",
+    };
+    const leadSewaMini = {
+      id: "l-sewa-m",
+      customer: "Pak Parman",
+      value: 800000,
+      units: 2,
+      product_code: "sewa-lanjutan-mini-aerator-komdigi-my7brui1",
+      items: [{ product_code: "sewa-lanjutan-mini-aerator-komdigi-my7brui1", units: 2, value: 800000 }],
+      notes: null,
+      stage: "installed",
+      paid_on: "2026-12-22",
+    };
+
+    const revenues = [{ status: "paid" as const, lead_links: [{ lead: leadEbiiHighEnd }] }];
+
+    expect(autoSalesUnitRealization(kpiEbii, q, revenues, [], "year")).toMatchObject({
+      value: 1,
+      auto: true,
+      auto_source: "sales",
+      note: "Akumulasi 2026 · 1 unit (DP) · Arief (PT. Nusa Vannamei Shrimp)",
+    });
+    expect(autoSalesUnitRealization(kpiBrush, q, [], [leadSewaBrush], "year")).toMatchObject({
+      value: 1,
+      auto: true,
+      auto_source: "sales",
+      note: "Akumulasi 2026 · 1 unit lunas · Wahyuni",
+    });
+    expect(autoSalesUnitRealization(kpiMini, q, [], [leadSewaMini], "year")).toMatchObject({
+      value: 2,
+      auto: true,
+      auto_source: "sales",
+      note: "Akumulasi 2026 · 2 unit lunas · Pak Parman",
+    });
+    expect(autoSalesUnitRealization(kpiSolar, q, [], [], "year")).toMatchObject({
+      value: 0,
+      auto: true,
+      auto_source: "sales",
+      note: "Belum ada penjualan lunas/DP di tahun 2026",
+    });
+  });
 });

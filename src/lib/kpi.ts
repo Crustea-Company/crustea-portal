@@ -322,6 +322,7 @@ export function autoSalesUnitRealization(
   q: Quarter,
   revenues: SalesUnitRevenueRow[],
   leads: SalesUnitLeadLite[],
+  scope: "quarter" | "year" = "quarter",
 ): KpiRealization | null {
   const family = inferSalesUnitFamily(k);
   if (!family) return null;
@@ -331,7 +332,7 @@ export function autoSalesUnitRealization(
   let paidUnits = 0;
   let dpUnits = 0;
 
-  // 1. Lead yang punya catatan pendapatan berstatus Lunas di kuartal ini (DP, termin, atau pelunasan).
+  // 1. Lead yang punya catatan pendapatan berstatus Lunas pada periode berjalan (DP, termin, atau pelunasan).
   for (const r of revenues) {
     if (r.status !== "paid") continue;
     for (const link of r.lead_links ?? []) {
@@ -346,7 +347,7 @@ export function autoSalesUnitRealization(
     }
   }
 
-  // 2. Lead yang lunas (paid_on) di kuartal ini dan belum terhitung dari pendapatan tertaut.
+  // 2. Lead yang lunas (paid_on) pada periode berjalan dan belum terhitung dari pendapatan tertaut.
   for (const lead of leads) {
     if (!lead.paid_on || lead.stage === "lost" || countedLeadIds.has(lead.id)) continue;
     const units = matchedLeadUnitsForFamily(lead, family);
@@ -358,19 +359,21 @@ export function autoSalesUnitRealization(
 
   const value = paidUnits + dpUnits;
   const parts: string[] = [];
+  if (scope === "year" && value > 0) parts.push(`Akumulasi ${q.year}`);
   if (paidUnits > 0) parts.push(`${paidUnits} unit lunas`);
   if (dpUnits > 0) parts.push(`${dpUnits} unit (DP)`);
   const custList = [...customers];
   if (custList.length > 0) {
     parts.push(custList.length <= 2 ? custList.join(", ") : `${custList.slice(0, 2).join(", ")} +${custList.length - 2}`);
   }
+  const emptyNote = scope === "year" ? `Belum ada penjualan lunas/DP di tahun ${q.year}` : "Belum ada penjualan lunas/DP di kuartal ini";
 
   return {
     kpi_id: k.id,
     year: q.year,
     quarter: q.quarter,
     value,
-    note: parts.length > 0 ? parts.join(" · ") : "Belum ada penjualan lunas/DP di kuartal ini",
+    note: parts.length > 0 ? parts.join(" · ") : emptyNote,
     auto: true,
     auto_source: "sales",
   };

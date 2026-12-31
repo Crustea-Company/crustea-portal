@@ -89,7 +89,7 @@ export type KpiInput = {
   pic_id: string;
   target_value: number | null;
   target_unit: string;
-  target_period: "" | "quarter";
+  target_period: "" | "quarter" | "year";
   target_weeks: string;
   program_id: string; // "" = tanpa program
   alloc_label: string; // "" = realisasi diketik manual

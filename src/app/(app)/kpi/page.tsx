@@ -21,7 +21,7 @@ import {
   type QuarterTarget,
 } from "@/lib/kpi";
 import { buildKpiActivity, type KpiLinkedLog, type KpiLinkedTask } from "@/lib/kpi-activity";
-import { loadQuarterRows } from "@/lib/kpi-data";
+import { loadQuarterRows, loadYearSalesRows } from "@/lib/kpi-data";
 import { type KpiFormOptions } from "./KpiItemForm";
 import KpiTabs from "./KpiTabs";
 import KpiWorkspace from "./KpiWorkspace";
@@ -62,6 +62,7 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
     { data: linkedLogs },
     { data: kpiAttRows },
     qRows,
+    ySales,
   ] = await Promise.all([
     getCurrentEmployee(),
     fetchAll(() => supabase.from("kpi_items").select(KPI_COLUMNS).order("objective_code").order("id")),
@@ -84,6 +85,7 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
       .eq("purpose", "proof")
       .order("created_at"),
     loadQuarterRows(supabase, quarter).catch(() => null),
+    loadYearSalesRows(supabase, quarter.year).catch(() => null),
   ]);
   const me = meRes!;
   const manageDepts = DEPT_ORDER.filter((d) => canManageKpi(me, d));
@@ -120,7 +122,14 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
     const manual = listR.find(isQ) ?? null;
     manualNowById[k.id] = manual;
     const autoTarget = qRows && targetReal ? autoRealization(k, quarter, qRows.sources, targetReal) : null;
-    const autoSales = qRows ? autoSalesUnitRealization(k, quarter, qRows.revenues, qRows.leads) : null;
+    const autoSales =
+      k.target_period === "year"
+        ? ySales
+          ? autoSalesUnitRealization(k, quarter, ySales.revenues, ySales.leads, "year")
+          : null
+        : qRows
+          ? autoSalesUnitRealization(k, quarter, qRows.revenues, qRows.leads, "quarter")
+          : null;
     realNowById[k.id] = manual ?? autoTarget ?? autoSales;
     historyById[k.id] = listR.filter((r) => !isQ(r));
   }

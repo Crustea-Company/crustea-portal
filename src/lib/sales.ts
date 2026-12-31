@@ -276,16 +276,27 @@ export function sheetProduct(notes: string | null): string | null {
   return notes?.match(/Produk di sheet: ([^.]+)/)?.[1]?.trim() ?? null;
 }
 
-function familyOf(code: string | null, notes: string | null): TechFamily {
-  if (code) return FAMILY_BY_CODE[code] ?? "other";
-  const s = (sheetProduct(notes) ?? "").toLowerCase();
-  if (s.includes("brush")) return "brush";
+function matchFamilyText(raw: string): TechFamily {
+  const s = raw.toLowerCase();
+  if (s.includes("brush") || s.includes("paddle")) return "brush";
   if (s.includes("mini")) return "mini";
   if (s.includes("ebii")) return "ebii";
-  if (s.includes("smart energy")) return "smart_energy";
-  if (s.includes("plts") || s.includes("surya")) return "solar";
-  if (s.includes("full set")) return "bundle";
+  if (s.includes("smart-energy") || s.includes("smart_energy") || s.includes("smart energy")) return "smart_energy";
+  if (s.includes("panel-surya") || s.includes("panel_surya") || s.includes("plts") || s.includes("surya") || s.includes("solar")) return "solar";
+  if (s.includes("ecoaerator") || s.includes("full-set") || s.includes("full set") || s.includes("paket-budidaya") || s.includes("complete-package")) {
+    return "bundle";
+  }
   return "other";
+}
+
+function familyOf(code: string | null, notes: string | null): TechFamily {
+  if (code) {
+    const exact = FAMILY_BY_CODE[code];
+    if (exact) return exact;
+    const inferred = matchFamilyText(code);
+    if (inferred !== "other") return inferred;
+  }
+  return matchFamilyText(sheetProduct(notes) ?? "");
 }
 
 // Semua jenis teknologi dalam lead (satu per baris produk).

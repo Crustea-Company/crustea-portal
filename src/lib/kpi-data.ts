@@ -78,3 +78,40 @@ export function quarterResult(t: QuarterTarget, rows: QuarterRows) {
 export async function loadQuarter(supabase: Supabase, t: QuarterTarget) {
   return quarterResult(t, await loadQuarterRows(supabase, t));
 }
+
+// Pendapatan lunas dan lead lunas satu tahun penuh (Jan–Des) untuk KPI penjualan teknologi berperiode tahunan.
+export async function loadYearSalesRows(supabase: Supabase, year: number) {
+  const from = `${year}-01-01`;
+  const end = `${year + 1}-01-01`;
+
+  const [revRes, leadRes] = await Promise.all([
+    fetchAll(() =>
+      supabase
+        .from("revenues")
+        .select(REVENUE_COLUMNS)
+        .eq("status", "paid")
+        .gte("revenue_date", from)
+        .lt("revenue_date", end)
+        .order("revenue_date"),
+    ),
+    fetchAll(() =>
+      supabase
+        .from("sales_leads")
+        .select("id, number, customer, value, units, product_code, items, notes, stage, closed_on, paid_on, revenue_links:revenue_leads(revenue:revenues(status))")
+        .gte("paid_on", from)
+        .lt("paid_on", end)
+        .order("paid_on"),
+    ),
+  ]);
+  const failed = revRes.error ?? leadRes.error;
+  if (failed) throw new Error(`Gagal memuat data penjualan tahunan: ${failed.message}`);
+  const revenues = revRes.data as unknown as Revenue[];
+  const leads: PaidLead[] = (
+    leadRes.data as unknown as (Omit<PaidLead, "linked" | "linkedUnpaid"> & { revenue_links: { revenue: { status: string } | null }[] })[]
+  ).map(({ revenue_links, ...l }) => {
+    const links = revenue_links.map((x) => ({ status: x.revenue?.status ?? null }));
+    const linked = countedFromRevenue(links);
+    return { ...l, linked, linkedUnpaid: !linked && links.length > 0 };
+  });
+  return { year, revenues, leads };
+}
