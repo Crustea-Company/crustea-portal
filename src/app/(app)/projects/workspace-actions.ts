@@ -6,10 +6,12 @@ import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
 import { isIsoDate } from "@/lib/travel";
 import {
+  DEPT_DEFAULT_COLOR,
   PROJECT_COLORS,
   PROJECT_COLUMNS,
   PROJECT_HEALTH_LABEL,
   PROJECT_TYPES,
+  isAquaEditor,
   projectMembersPayload,
   sortProjectsByPriority,
   type AquaProject,
@@ -59,9 +61,94 @@ const friendlyErr = (msg: string) => {
 function revalidateWorkspace(projectId?: string) {
   revalidatePath("/projects");
   revalidatePath("/tugas");
+  revalidatePath("/log-kerja");
   revalidatePath("/kalender");
   revalidatePath("/tanggung-jawab");
+  revalidatePath("/");
   if (projectId) revalidatePath(`/projects/${projectId}`, "layout");
+}
+
+export type QuickProjectCreated = {
+  id: string;
+  number: string | null;
+  name: string;
+  dept_code: string | null;
+  color: ProjectColor | null;
+  sort_order: number | null;
+  stage: string | null;
+};
+
+// Buat proyek / ruang kerja cepat langsung dari dropdown Tugas atau Log Kerja.
+export async function quickCreateProjectWorkspace(input: {
+  name: string;
+  dept_code?: string | null;
+}): Promise<{ ok: true; project: QuickProjectCreated } | Fail> {
+  const me = await getCurrentEmployee();
+  if (!me) return { ok: false, message: SESSION_ENDED };
+
+  const name = input.name.trim();
+  if (!name) return { ok: false, message: "Nama proyek baru wajib diisi." };
+  if (name.length > 150) return { ok: false, message: "Nama proyek maksimal 150 karakter." };
+
+  // Sesuai RLS migrasi 119: admin/CEO/AQ editor bebas pilih dept atau Lintas Divisi;
+  // head boleh dept sendiri atau Lintas Divisi; staff wajib dept sendiri.
+  const canCrossDept = me.app_role === "admin" || me.app_role === "ceo" || isAquaEditor(me);
+  const canNullDept = canCrossDept || me.app_role === "head";
+  let deptCode: string | null = input.dept_code === undefined ? (me.dept_code ?? null) : (input.dept_code?.trim() || null);
+  if (!canCrossDept) {
+    if (deptCode && deptCode !== me.dept_code) deptCode = me.dept_code ?? null;
+    if (!deptCode && !canNullDept) deptCode = me.dept_code ?? null;
+  }
+
+  const color: ProjectColor = (deptCode && DEPT_DEFAULT_COLOR[deptCode]) || "brand";
+
+  const supabase = await createClient();
+  const { data: savedId, error } = await supabase.rpc("save_project_workspace", {
+    p_id: null,
+    p_row: {
+      type: "workspace",
+      name,
+      dept_code: deptCode ?? "",
+      description: "",
+      category: "",
+      location: "",
+      partner: "",
+      estimated_value: 0,
+      start_date: "",
+      end_date: "",
+      pic_id: me.id,
+      priority: 2,
+      color,
+    },
+    p_members: [{ employee_id: me.id, role: null, is_lead: true }],
+  });
+
+  if (error) return { ok: false, message: friendlyErr(error.message) };
+  const projectId = savedId as string;
+
+  const { data: row, error: loadErr } = await supabase
+    .from("aqua_projects")
+    .select("id, number, name, dept_code, color, sort_order, stage")
+    .eq("id", projectId)
+    .single();
+
+  revalidateWorkspace(projectId);
+  if (loadErr || !row) {
+    return {
+      ok: true,
+      project: {
+        id: projectId,
+        number: null,
+        name,
+        dept_code: deptCode,
+        color,
+        sort_order: 0,
+        stage: "planned",
+      },
+    };
+  }
+
+  return { ok: true, project: row as unknown as QuickProjectCreated };
 }
 
 // ---------- 1. Simpan Proyek / Ruang Kerja + Anggota (satu transaksi RPC save_project_workspace) ----------

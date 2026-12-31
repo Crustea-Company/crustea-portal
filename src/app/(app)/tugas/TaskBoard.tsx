@@ -48,6 +48,7 @@ import {
 } from "@/lib/task-logs";
 import type { ModuleAttachmentRow } from "@/lib/module-attachments";
 import { deleteTask, updateTaskProject, updateTaskStatus } from "./actions";
+import type { QuickProjectCreated } from "@/app/(app)/projects/workspace-actions";
 import BulkBar from "./BulkBar";
 import BulkTaskSheet from "./BulkTaskSheet";
 import PeriodManagerModal from "./PeriodManagerModal";
@@ -204,10 +205,24 @@ function initials(full: string): string {
 }
 
 export default function TaskBoard(props: Props) {
-  const { departments, programs, kpis = [], me, today, employees } = props;
-  const memberProjectSet = useMemo(() => new Set(props.memberProjectIds ?? []), [props.memberProjectIds]);
-  const leadProjectSet = useMemo(() => new Set(props.leadProjectIds ?? []), [props.leadProjectIds]);
+  const { departments, kpis = [], me, today, employees } = props;
+  const [programs, setPrograms] = useState<ProjectOption[]>(props.programs);
+  const [memberProjectIds, setMemberProjectIds] = useState<string[]>(() => props.memberProjectIds ?? []);
+  const [leadProjectIds, setLeadProjectIds] = useState<string[]>(() => props.leadProjectIds ?? []);
+  useEffect(() => setPrograms(props.programs), [props.programs]);
+  useEffect(() => setMemberProjectIds(props.memberProjectIds ?? []), [props.memberProjectIds]);
+  useEffect(() => setLeadProjectIds(props.leadProjectIds ?? []), [props.leadProjectIds]);
+
+  const memberProjectSet = useMemo(() => new Set(memberProjectIds), [memberProjectIds]);
+  const leadProjectSet = useMemo(() => new Set(leadProjectIds), [leadProjectIds]);
   const router = useRouter();
+
+  const handleProjectCreated = (proj: QuickProjectCreated) => {
+    setPrograms((cur) => (cur.some((p) => p.id === proj.id) ? cur : [...cur, proj]));
+    setMemberProjectIds((cur) => (cur.includes(proj.id) ? cur : [...cur, proj.id]));
+    setLeadProjectIds((cur) => (cur.includes(proj.id) ? cur : [...cur, proj.id]));
+    setMessage({ ok: true, text: `Proyek baru "${proj.name}" berhasil dibuat.` });
+  };
 
   const [tasks, setTasks] = useState<Task[]>(props.tasks);
   const [sprints, setSprints] = useState<Sprint[]>(props.sprints);
@@ -1837,6 +1852,7 @@ export default function TaskBoard(props: Props) {
           employees={employees}
           departments={departments}
           programs={programs}
+          onProjectCreated={handleProjectCreated}
           nameOf={nameOf}
           sprintName={sprintName}
           programName={programName}
@@ -1895,6 +1911,7 @@ export default function TaskBoard(props: Props) {
           employees={employees}
           departments={departments}
           programs={programs}
+          onProjectCreated={handleProjectCreated}
           kpis={kpis}
           holidays={props.holidays ?? []}
           defaultDept={filters.dept || me.dept_code || ""}
@@ -1957,6 +1974,7 @@ export default function TaskBoard(props: Props) {
           departments={departments}
           sprints={sprints}
           programs={programs}
+          onProjectCreated={handleProjectCreated}
           kpis={kpis}
           holidays={props.holidays ?? []}
           today={today}

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { MAX_DAY_MINUTES, minutesByLink, parseLogForm } from "@/lib/work-log-form";
+import {
+  LOG_TASK_MODE_NEW_PROJECT_TASK,
+  LOG_TASK_MODE_NEW_TASK,
+  MAX_DAY_MINUTES,
+  minutesByLink,
+  parseLogForm,
+  parseLogTaskCreate,
+} from "@/lib/work-log-form";
 
 // Aturan: tanggal tidak boleh di masa depan; satu catatan dan total per tanggal maks. 24 jam (audit S-3).
 const TODAY = "2026-12-04";
@@ -70,6 +77,59 @@ describe("tautan tugas/proyek (audit I-4)", () => {
       ["Tugas: T-1 Susun laporan", 90],
       ["Proyek: AQ-1 Kolam A", 60],
     ]);
+  });
+});
+
+describe("parseLogTaskCreate (jadikan log sebagai tugas / proyek baru)", () => {
+  it("mode kosong mengembalikan none", () => {
+    expect(parseLogTaskCreate(form({}), "Rapat tim")).toEqual({ action: { mode: "none" } });
+  });
+
+  it("mode Tambahkan sebagai tugas memakai teks Aktivitas bila judul kosong, default status done", () => {
+    expect(
+      parseLogTaskCreate(form({ task_mode: LOG_TASK_MODE_NEW_TASK }), "Review PKS Koperasi"),
+    ).toEqual({
+      action: { mode: "new_task", title: "Review PKS Koperasi", status: "done" },
+    });
+
+    expect(
+      parseLogTaskCreate(
+        form({ task_mode: LOG_TASK_MODE_NEW_TASK, new_task_title: "Draft PKS Final", new_task_status: "on_going" }),
+        "Review PKS Koperasi",
+      ),
+    ).toEqual({
+      action: { mode: "new_task", title: "Draft PKS Final", status: "on_going" },
+    });
+  });
+
+  it("mode Tambahkan ke dalam proyek baru wajib mengisi nama proyek", () => {
+    expect(
+      parseLogTaskCreate(form({ task_mode: LOG_TASK_MODE_NEW_PROJECT_TASK, new_project_name: "   " }), "Kickoff"),
+    ).toEqual({ error: "Nama proyek baru wajib diisi." });
+
+    expect(
+      parseLogTaskCreate(
+        form({
+          task_mode: LOG_TASK_MODE_NEW_PROJECT_TASK,
+          new_project_name: "Koperasi Sumbawa",
+          new_task_status: "on_going",
+        }),
+        "Rapat awal pengadaan aerator",
+      ),
+    ).toEqual({
+      action: {
+        mode: "new_project_task",
+        projectName: "Koperasi Sumbawa",
+        title: "Rapat awal pengadaan aerator",
+        status: "on_going",
+      },
+    });
+  });
+
+  it("mode tidak dikenali ditolak", () => {
+    expect(parseLogTaskCreate(form({ task_mode: "aneh" }), "Tes")).toEqual({
+      error: "Pilihan mode tugas tidak dikenali.",
+    });
   });
 });
 

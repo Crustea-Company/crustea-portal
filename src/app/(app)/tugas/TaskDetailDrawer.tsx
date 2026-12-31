@@ -5,7 +5,9 @@ import { useEffect, useState, useTransition } from "react";
 import DraftBanner from "@/components/DraftBanner";
 import MentionText from "@/components/MentionText";
 import MentionTextarea from "@/components/MentionTextarea";
+import QuickNewProjectBox from "@/components/QuickNewProjectBox";
 import SearchableSelect from "@/components/SearchableSelect";
+import type { QuickProjectCreated } from "@/app/(app)/projects/workspace-actions";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import { useWorkTimer } from "@/components/WorkTimerProvider";
 import type { Employee } from "@/lib/auth";
@@ -61,6 +63,7 @@ export default function TaskDetailDrawer({
   sprintName,
   programName,
   programs = [],
+  onProjectCreated,
   kpiInfo,
   kpis = [],
   workstreams = [],
@@ -93,6 +96,7 @@ export default function TaskDetailDrawer({
   sprintName: (id: number | null) => string | null;
   programName: (id: string | null | undefined) => string | null;
   programs?: { id: string; name: string; dept_code?: string | null; color?: string | null; sort_order?: number | null }[];
+  onProjectCreated?: (project: QuickProjectCreated) => void;
   kpiInfo?: (id: number | null | undefined) => KpiChoice | null;
   kpis?: KpiChoice[];
   workstreams?: TaskWorkstream[];
@@ -119,6 +123,8 @@ export default function TaskDetailDrawer({
   const [pickedKpiId, setPickedKpiId] = useState<string>(task.kpi_item_id != null ? String(task.kpi_item_id) : "");
   const [remValue, setRemValue] = useState(reminder ? toWibInput(reminder) : tomorrowAt9(today));
   const [flashNoteId, setFlashNoteId] = useState<string | null>(null);
+  const [newProjectSeed, setNewProjectSeed] = useState<string | null>(null);
+  const [extraPrograms, setExtraPrograms] = useState<QuickProjectCreated[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const { timer, start: startTimer, openFinish } = useWorkTimer();
@@ -188,12 +194,16 @@ export default function TaskDetailDrawer({
   const supports = task.task_people.filter((p) => p.role === "support");
   const sprint = sprintName(task.sprint_id);
   void workstreams;
+  const allProjects = [
+    ...programs,
+    ...extraPrograms.filter((ep) => !programs.some((p) => p.id === ep.id)),
+  ];
   const linkedProjectId = task.project_id ?? task.program_id ?? null;
-  const linkedProject = linkedProjectId ? programs.find((p) => p.id === linkedProjectId) ?? null : null;
+  const linkedProject = linkedProjectId ? allProjects.find((p) => p.id === linkedProjectId) ?? null : null;
   const program = linkedProject?.name ?? programName(linkedProjectId);
   const projectColorKey = linkedProject?.color === "brand" ? "green" : (linkedProject?.color ?? "slate");
   const projectStyle = workstreamColorStyle(projectColorKey);
-  const sortedProjects = [...programs].sort((a, b) => {
+  const sortedProjects = [...allProjects].sort((a, b) => {
     const aMatch = a.dept_code === task.dept_code ? 0 : 1;
     const bMatch = b.dept_code === task.dept_code ? 0 : 1;
     if (aMatch !== bMatch) return aMatch - bMatch;
@@ -555,39 +565,61 @@ export default function TaskDetailDrawer({
                 <dd className="mt-0.5 text-slate-800">{supports.map((p) => nameOf(p.employee_id)).join(", ")}</dd>
               </div>
             )}
-            {(program || (editable && sortedProjects.length > 0)) && (
+            {(program || editable) && (
               <div className="col-span-2">
                 <dt className="text-slate-500">Proyek / Ruang Kerja</dt>
-                <dd className="mt-1 flex flex-wrap items-center gap-2">
-                  {editable && sortedProjects.length > 0 ? (
-                    <SearchableSelect
-                      ariaLabel="Ubah proyek / ruang kerja tugas"
-                      disabled={pending}
-                      value={linkedProjectId ?? ""}
-                      onChange={(v) => changeProjectQuick(v)}
-                      searchPlaceholder="Cari proyek/ruang kerja…"
-                      options={[
-                        { value: "", label: "— Tanpa proyek / ruang kerja —" },
-                        ...(linkedProjectId && !sortedProjects.some((p) => p.id === linkedProjectId)
-                          ? [{ value: linkedProjectId, label: program ?? "(proyek saat ini)" }]
-                          : []),
-                        ...sortedProjects.map((p) => ({
-                          value: p.id,
-                          label: p.dept_code && p.dept_code !== task.dept_code ? `${p.dept_code} · ${p.name}` : p.name,
-                        })),
-                      ]}
-                      className="max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900"
+                <dd className="mt-1 flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {editable ? (
+                      <SearchableSelect
+                        ariaLabel="Ubah proyek / ruang kerja tugas"
+                        disabled={pending}
+                        value={linkedProjectId ?? ""}
+                        onChange={(v) => changeProjectQuick(v)}
+                        searchPlaceholder="Cari proyek/ruang kerja…"
+                        options={[
+                          { value: "", label: "— Tanpa proyek / ruang kerja —" },
+                          ...(linkedProjectId && !sortedProjects.some((p) => p.id === linkedProjectId)
+                            ? [{ value: linkedProjectId, label: program ?? "(proyek saat ini)" }]
+                            : []),
+                          ...sortedProjects.map((p) => ({
+                            value: p.id,
+                            label: p.dept_code && p.dept_code !== task.dept_code ? `${p.dept_code} · ${p.name}` : p.name,
+                          })),
+                        ]}
+                        footerAction={{
+                          label: (q) => (q ? `+ Tambah proyek "${q}"` : "+ Tambah proyek baru"),
+                          onClick: (q) => setNewProjectSeed(q),
+                        }}
+                        className="max-w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900"
+                      />
+                    ) : (
+                      <span className="font-medium text-slate-800">{program ?? "–"}</span>
+                    )}
+                    {linkedProjectId && (
+                      <Link
+                        href={`/projects?proyek=${linkedProjectId}`}
+                        className="text-xs font-semibold text-brand-700 hover:underline"
+                      >
+                        Buka proyek ↗
+                      </Link>
+                    )}
+                  </div>
+                  {editable && newProjectSeed !== null && (
+                    <QuickNewProjectBox
+                      initialName={newProjectSeed}
+                      defaultDeptCode={task.dept_code || me.dept_code}
+                      departments={departments}
+                      canChooseDept={me.app_role === "admin" || me.app_role === "ceo"}
+                      canCrossDept={me.app_role === "admin" || me.app_role === "ceo" || me.app_role === "head"}
+                      onCreated={(proj) => {
+                        setExtraPrograms((cur) => (cur.some((x) => x.id === proj.id) ? cur : [...cur, proj]));
+                        onProjectCreated?.(proj);
+                        setNewProjectSeed(null);
+                        changeProjectQuick(proj.id);
+                      }}
+                      onCancel={() => setNewProjectSeed(null)}
                     />
-                  ) : (
-                    <span className="font-medium text-slate-800">{program ?? "–"}</span>
-                  )}
-                  {linkedProjectId && (
-                    <Link
-                      href={`/projects?proyek=${linkedProjectId}`}
-                      className="text-xs font-semibold text-brand-700 hover:underline"
-                    >
-                      Buka proyek ↗
-                    </Link>
                   )}
                 </dd>
               </div>

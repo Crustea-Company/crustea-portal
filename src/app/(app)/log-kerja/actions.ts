@@ -1,10 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getCurrentEmployee } from "@/lib/auth";
+import { getCurrentEmployee, type Employee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { todayJakarta } from "@/lib/format";
-import { parseLogForm } from "@/lib/work-log-form";
+import { DEPT_DEFAULT_COLOR, type ProjectColor } from "@/lib/aquaculture";
+import { defaultSprint, type Sprint } from "@/lib/tasks";
+import { matchSprintForDate } from "@/lib/task-recurrence";
+import { parseLogForm, parseLogTaskCreate, type LogValues } from "@/lib/work-log-form";
 import type { TaskWorkLog } from "@/lib/task-logs";
 import type { ModuleAttachmentInput, ModuleAttachmentRow } from "@/lib/module-attachments";
 import {
@@ -132,6 +135,109 @@ export async function quickAddTaskWorkLog(input: {
   };
 }
 
+// Membuat tugas baru (dan opsional proyek baru) bila karyawan memilih "Tambahkan sebagai tugas"
+// atau "Tambahkan ke dalam proyek baru" di dropdown Tugas pada form Log Kerja.
+async function resolveTaskAndProjectForLog(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  me: Pick<Employee, "id" | "dept_code" | "app_role">,
+  values: LogValues,
+  formData: FormData,
+): Promise<
+  | {
+      ok: true;
+      taskId: string | null;
+      projectId: string | null;
+      createdTaskTitle?: string;
+      createdProjectName?: string;
+    }
+  | { ok: false; message: string }
+> {
+  const createParsed = parseLogTaskCreate(formData, values.activity);
+  if ("error" in createParsed) return { ok: false, message: createParsed.error };
+
+  const action = createParsed.action;
+  if (action.mode === "none") {
+    return { ok: true, taskId: values.task_id, projectId: values.project_id };
+  }
+
+  let resolvedProjectId: string | null = values.project_id;
+  let createdProjectName: string | undefined;
+  const deptCode = me.dept_code ?? "MGT";
+
+  if (action.mode === "new_project_task") {
+    const color: ProjectColor = DEPT_DEFAULT_COLOR[deptCode] ?? "brand";
+    const { data: newProjId, error: projErr } = await supabase.rpc("save_project_workspace", {
+      p_id: null,
+      p_row: {
+        type: "workspace",
+        name: action.projectName,
+        dept_code: deptCode,
+        description: "",
+        category: "",
+        location: "",
+        partner: "",
+        estimated_value: 0,
+        start_date: values.log_date,
+        end_date: "",
+        pic_id: me.id,
+        priority: 2,
+        color,
+      },
+      p_members: [{ employee_id: me.id, role: null, is_lead: true }],
+    });
+    if (projErr) {
+      return { ok: false, message: `Gagal membuat proyek baru: ${projErr.message}` };
+    }
+    resolvedProjectId = newProjId as string;
+    createdProjectName = action.projectName;
+  }
+
+  const sprintsRes = await supabase
+    .from("sprints")
+    .select("id, name, start_date, end_date")
+    .order("id");
+  const sprints = (sprintsRes.data ?? []) as Sprint[];
+  const sprintId =
+    matchSprintForDate(sprints, values.log_date) ?? defaultSprint(sprints, values.log_date)?.id ?? null;
+
+  const { data: newTaskId, error: taskErr } = await supabase.rpc("save_task", {
+    p_task: null,
+    p_row: {
+      dept_code: deptCode,
+      title: action.title,
+      workstream: "",
+      output: "",
+      status: action.status,
+      start_date: values.log_date,
+      deadline: action.status === "done" ? values.log_date : "",
+      is_priority: false,
+      sprint_id: sprintId,
+      program_id: resolvedProjectId,
+      project_id: resolvedProjectId,
+      kpi_item_id: values.kpi_item_id,
+      notes: "",
+    },
+    p_pics: [me.id],
+    p_supports: [],
+  });
+  if (taskErr) {
+    return {
+      ok: false,
+      message: createdProjectName
+        ? `Proyek "${createdProjectName}" sudah dibuat, tetapi tugas gagal dibuat: ${taskErr.message}`
+        : `Gagal membuat tugas baru: ${taskErr.message}`,
+    };
+  }
+
+  return {
+    ok: true,
+    taskId: newTaskId as string,
+    projectId: resolvedProjectId,
+    createdTaskTitle: action.title,
+    createdProjectName,
+  };
+}
+
 export async function addWorkLog(_prev: FormState, formData: FormData): Promise<FormState> {
   const me = await getCurrentEmployee();
   if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
@@ -146,10 +252,19 @@ export async function addWorkLog(_prev: FormState, formData: FormData): Promise<
   }
 
   const supabase = await createClient();
+  const resolved = await resolveTaskAndProjectForLog(supabase, me, parsed.values, formData);
+  if (!resolved.ok) return { ok: false, message: resolved.message };
+
+  const insertValues: LogValues = {
+    ...parsed.values,
+    task_id: resolved.taskId,
+    project_id: resolved.projectId,
+  };
+
   // period_month dan is_correction diisi otomatis oleh trigger di database.
   const { data, error } = await supabase
     .from("work_logs")
-    .insert({ employee_id: me.id, ...parsed.values })
+    .insert({ employee_id: me.id, ...insertValues })
     .select("id, is_correction")
     .single();
 
@@ -174,14 +289,31 @@ export async function addWorkLog(_prev: FormState, formData: FormData): Promise<
   revalidatePath("/log-kerja");
   revalidatePath("/dashboard");
   revalidatePath("/tugas");
+  revalidatePath("/projects");
   revalidatePath("/kpi");
+  revalidatePath("/kalender");
   revalidatePath("/");
-  return {
-    ok: true,
-    message: data.is_correction
-      ? "Tersimpan sebagai koreksi, karena ketercapaian periode ini sudah dikunci. Nilai yang sudah dikunci tidak berubah."
-      : "Log kerja tersimpan.",
-  };
+
+  if (data.is_correction) {
+    return {
+      ok: true,
+      message:
+        "Tersimpan sebagai koreksi, karena ketercapaian periode ini sudah dikunci. Nilai yang sudah dikunci tidak berubah.",
+    };
+  }
+  if (resolved.createdProjectName && resolved.createdTaskTitle) {
+    return {
+      ok: true,
+      message: `Log kerja tersimpan, proyek baru "${resolved.createdProjectName}" dan tugas "${resolved.createdTaskTitle}" berhasil ditambahkan.`,
+    };
+  }
+  if (resolved.createdTaskTitle) {
+    return {
+      ok: true,
+      message: `Log kerja tersimpan dan ditambahkan sebagai tugas "${resolved.createdTaskTitle}".`,
+    };
+  }
+  return { ok: true, message: "Log kerja tersimpan." };
 }
 
 export async function updateWorkLog(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -199,11 +331,20 @@ export async function updateWorkLog(_prev: FormState, formData: FormData): Promi
   }
 
   const supabase = await createClient();
+  const resolved = await resolveTaskAndProjectForLog(supabase, me, parsed.values, formData);
+  if (!resolved.ok) return { ok: false, message: resolved.message };
+
+  const updateValues: LogValues = {
+    ...parsed.values,
+    task_id: resolved.taskId,
+    project_id: resolved.projectId,
+  };
+
   // Database hanya mengizinkan mengubah log milik sendiri di periode yang belum ditutup,
   // dan menolak kalau tanggal baru dipindah ke periode yang sudah ditutup.
   const { data, error } = await supabase
     .from("work_logs")
-    .update(parsed.values)
+    .update(updateValues)
     .eq("id", id)
     .eq("employee_id", me.id)
     .select("id");
@@ -242,7 +383,9 @@ export async function updateWorkLog(_prev: FormState, formData: FormData): Promi
   revalidatePath(`/log-kerja/${id}/lampiran`);
   revalidatePath("/dashboard");
   revalidatePath("/tugas");
+  revalidatePath("/projects");
   revalidatePath("/kpi");
+  revalidatePath("/kalender");
   return { ok: true, message: "Perubahan tersimpan." };
 }
 

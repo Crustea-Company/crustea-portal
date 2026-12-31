@@ -28,6 +28,11 @@ type Props = {
   ariaLabel?: string;
   emptyText?: string;
   prefix?: string;
+  /** Aksi khusus yang selalu tampil di bagian bawah menu dropdown (mis. "+ Tambah proyek baru"). */
+  footerAction?: {
+    label: string | ((search: string) => string);
+    onClick: (search: string) => void;
+  };
 };
 
 type MenuPos = {
@@ -63,6 +68,7 @@ export default function SearchableSelect({
   ariaLabel,
   emptyText = "Tidak ada pilihan yang cocok.",
   prefix,
+  footerAction,
 }: Props) {
   const autoId = useId();
   const isControlled = value !== undefined;
@@ -271,7 +277,7 @@ export default function SearchableSelect({
             )}
 
             <div
-              style={{ maxHeight: menuPos.maxHeight - (showSearch ? 46 : 12) }}
+              style={{ maxHeight: menuPos.maxHeight - (showSearch ? 46 : 12) - (footerAction ? 42 : 0) }}
               className="overflow-y-auto overscroll-contain"
             >
               {filteredOptions.length === 0 ? (
@@ -327,6 +333,22 @@ export default function SearchableSelect({
                 ))
               )}
             </div>
+
+            {footerAction && (
+              <div className="mt-1 border-t border-slate-100 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const q = search.trim();
+                    closeMenu();
+                    footerAction.onClick(q);
+                  }}
+                  className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-brand-700 transition hover:bg-brand-50 hover:text-brand-900"
+                >
+                  {typeof footerAction.label === "function" ? footerAction.label(search.trim()) : footerAction.label}
+                </button>
+              </div>
+            )}
           </div>,
           menuPos.portalTarget,
         )

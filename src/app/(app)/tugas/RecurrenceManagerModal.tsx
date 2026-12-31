@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
+import QuickNewProjectBox from "@/components/QuickNewProjectBox";
 import SearchableSelect, { type SelectOption } from "@/components/SearchableSelect";
+import type { QuickProjectCreated } from "@/app/(app)/projects/workspace-actions";
 import type { Employee } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { groupKpiChoices, kpiChoiceLabel, type KpiChoice } from "@/lib/kpi-choices";
@@ -55,6 +57,7 @@ export default function RecurrenceManagerModal({
   employees,
   departments,
   programs = [],
+  onProjectCreated,
   kpis = [],
   workstreams = [],
   holidays = [],
@@ -71,6 +74,7 @@ export default function RecurrenceManagerModal({
   employees: EmployeeLite[];
   departments: { code: string; name: string }[];
   programs?: { id: string; name: string }[];
+  onProjectCreated?: (project: QuickProjectCreated) => void;
   kpis?: KpiChoice[];
   workstreams?: TaskWorkstream[];
   holidays?: string[];
@@ -90,6 +94,8 @@ export default function RecurrenceManagerModal({
   const [checklistText, setChecklistText] = useState("");
   const [spawnNow, setSpawnNow] = useState(true);
   const [pickerFor, setPickerFor] = useState<"pic" | "support" | null>(null);
+  const [newProjectSeed, setNewProjectSeed] = useState<string | null>(null);
+  const [extraPrograms, setExtraPrograms] = useState<QuickProjectCreated[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -700,25 +706,46 @@ export default function RecurrenceManagerModal({
               </div>
 
               {/* Proyek / Ruang Kerja */}
-              {programs.length > 0 && (
-                <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
-                  <span>Proyek / Ruang Kerja</span>
-                  <SearchableSelect
-                    ariaLabel="Proyek / Ruang Kerja"
-                    value={form.program_id ?? ""}
-                    onChange={(v) => setField("program_id", v || null)}
-                    searchPlaceholder="Cari proyek/ruang kerja…"
-                    className={inputClass}
-                    options={[
-                      { value: "", label: "— Tanpa proyek / ruang kerja —" },
-                      ...programs.map((p) => ({
-                        value: p.id,
-                        label: p.name,
-                      })),
-                    ]}
+              <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
+                <span>Proyek / Ruang Kerja</span>
+                <SearchableSelect
+                  ariaLabel="Proyek / Ruang Kerja"
+                  value={form.program_id ?? ""}
+                  onChange={(v) => setField("program_id", v || null)}
+                  searchPlaceholder="Cari proyek/ruang kerja…"
+                  className={inputClass}
+                  options={[
+                    { value: "", label: "— Tanpa proyek / ruang kerja —" },
+                    ...[
+                      ...programs,
+                      ...extraPrograms.filter((ep) => !programs.some((p) => p.id === ep.id)),
+                    ].map((p) => ({
+                      value: p.id,
+                      label: p.name,
+                    })),
+                  ]}
+                  footerAction={{
+                    label: (q) => (q ? `+ Tambah proyek "${q}"` : "+ Tambah proyek baru"),
+                    onClick: (q) => setNewProjectSeed(q),
+                  }}
+                />
+                {newProjectSeed !== null && (
+                  <QuickNewProjectBox
+                    initialName={newProjectSeed}
+                    defaultDeptCode={form.dept_code || me.dept_code}
+                    departments={departments}
+                    canChooseDept={me.app_role === "admin" || me.app_role === "ceo"}
+                    canCrossDept={me.app_role === "admin" || me.app_role === "ceo" || me.app_role === "head"}
+                    onCreated={(proj) => {
+                      setExtraPrograms((cur) => (cur.some((x) => x.id === proj.id) ? cur : [...cur, proj]));
+                      onProjectCreated?.(proj);
+                      setField("program_id", proj.id);
+                      setNewProjectSeed(null);
+                    }}
+                    onCancel={() => setNewProjectSeed(null)}
                   />
-                </div>
-              )}
+                )}
+              </div>
 
               {kpis.length > 0 && (
                 <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">

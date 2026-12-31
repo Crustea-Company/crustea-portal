@@ -2,7 +2,9 @@
 
 import { useMemo, useState, useTransition } from "react";
 import DraftBanner from "@/components/DraftBanner";
+import QuickNewProjectBox from "@/components/QuickNewProjectBox";
 import SearchableSelect, { type SelectOption } from "@/components/SearchableSelect";
+import type { QuickProjectCreated } from "@/app/(app)/projects/workspace-actions";
 import { useFormDraft } from "@/lib/use-form-draft";
 import type { Employee } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
@@ -56,6 +58,7 @@ export default function TaskForm({
   onClose,
   onSaved,
   onRecurrenceSaved,
+  onProjectCreated,
 }: {
   task: Task | null; // null = tugas baru
   me: Pick<Employee, "id" | "app_role" | "dept_code">;
@@ -76,6 +79,7 @@ export default function TaskForm({
   onClose: () => void;
   onSaved: (task: Task, isNew: boolean) => void;
   onRecurrenceSaved?: (recurrence: TaskRecurrence, spawnedTask?: Task) => void;
+  onProjectCreated?: (project: QuickProjectCreated) => void;
 }) {
   void workstreams;
   const people = (role: "pic" | "support") =>
@@ -105,6 +109,8 @@ export default function TaskForm({
     supports: people("support"),
   }));
   const [pickerFor, setPickerFor] = useState<"pic" | "support" | null>(null);
+  const [newProjectSeed, setNewProjectSeed] = useState<string | null>(null);
+  const [extraPrograms, setExtraPrograms] = useState<QuickProjectCreated[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -189,7 +195,11 @@ export default function TaskForm({
   const nameOf = (id: string) => employees.find((e) => e.id === id)?.full_name ?? "?";
   const canMoveDept = me.app_role === "admin" || me.app_role === "ceo";
   const deptOptions = departments.filter((d) => (task ? canMoveDept || d.code === task.dept_code : canCreateInDept(d.code, me)));
-  const sortedPrograms = [...programs].sort((a, b) => {
+  const allPrograms = useMemo(() => {
+    const seen = new Set(programs.map((p) => p.id));
+    return [...programs, ...extraPrograms.filter((p) => !seen.has(p.id))];
+  }, [programs, extraPrograms]);
+  const sortedPrograms = [...allPrograms].sort((a, b) => {
     const aMatch = a.dept_code === input.dept_code ? 0 : 1;
     const bMatch = b.dept_code === input.dept_code ? 0 : 1;
     if (aMatch !== bMatch) return aMatch - bMatch;
@@ -444,28 +454,46 @@ export default function TaskForm({
                 />
               </div>
             )}
-            {(sortedPrograms.length > 0 || input.program_id) && (
-              <div className="flex flex-col gap-1 font-medium text-slate-700">
-                <span>Proyek / Ruang Kerja</span>
-                <SearchableSelect
-                  ariaLabel="Proyek / Ruang Kerja"
-                  value={input.program_id ?? ""}
-                  onChange={(v) => set("program_id", v || null)}
-                  searchPlaceholder="Cari proyek/ruang kerja…"
-                  className={inputClass}
-                  options={[
-                    { value: "", label: "Tanpa proyek / ruang kerja" },
-                    ...(input.program_id && !sortedPrograms.some((p) => p.id === input.program_id)
-                      ? [{ value: input.program_id, label: "(proyek saat ini)" }]
-                      : []),
-                    ...sortedPrograms.map((p) => ({
-                      value: p.id,
-                      label: p.dept_code && p.dept_code !== input.dept_code ? `${p.dept_code} · ${p.name}` : p.name,
-                    })),
-                  ]}
+            <div className="flex flex-col gap-1 font-medium text-slate-700">
+              <span>Proyek / Ruang Kerja</span>
+              <SearchableSelect
+                ariaLabel="Proyek / Ruang Kerja"
+                value={input.program_id ?? ""}
+                onChange={(v) => set("program_id", v || null)}
+                searchPlaceholder="Cari proyek/ruang kerja…"
+                className={inputClass}
+                options={[
+                  { value: "", label: "Tanpa proyek / ruang kerja" },
+                  ...(input.program_id && !sortedPrograms.some((p) => p.id === input.program_id)
+                    ? [{ value: input.program_id, label: "(proyek saat ini)" }]
+                    : []),
+                  ...sortedPrograms.map((p) => ({
+                    value: p.id,
+                    label: p.dept_code && p.dept_code !== input.dept_code ? `${p.dept_code} · ${p.name}` : p.name,
+                  })),
+                ]}
+                footerAction={{
+                  label: (q) => (q ? `+ Tambah proyek "${q}"` : "+ Tambah proyek baru"),
+                  onClick: (q) => setNewProjectSeed(q),
+                }}
+              />
+              {newProjectSeed !== null && (
+                <QuickNewProjectBox
+                  initialName={newProjectSeed}
+                  defaultDeptCode={input.dept_code || me.dept_code}
+                  departments={departments}
+                  canChooseDept={me.app_role === "admin" || me.app_role === "ceo"}
+                  canCrossDept={me.app_role === "admin" || me.app_role === "ceo" || me.app_role === "head"}
+                  onCreated={(proj) => {
+                    setExtraPrograms((cur) => (cur.some((x) => x.id === proj.id) ? cur : [...cur, proj]));
+                    onProjectCreated?.(proj);
+                    set("program_id", proj.id);
+                    setNewProjectSeed(null);
+                  }}
+                  onCancel={() => setNewProjectSeed(null)}
                 />
-              </div>
-            )}
+              )}
+            </div>
             <label className="flex items-center gap-2 self-end rounded-lg border border-slate-300 px-3 py-2 font-medium text-slate-700">
               <input
                 type="checkbox"

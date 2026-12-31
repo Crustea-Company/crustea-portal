@@ -2,14 +2,21 @@
 
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import DraftBanner from "@/components/DraftBanner";
+import QuickNewProjectBox from "@/components/QuickNewProjectBox";
 import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { useWorkTimer } from "@/components/WorkTimerProvider";
 import { togglePinActivityShortcut } from "@/app/(app)/timer-actions";
+import type { QuickProjectCreated } from "@/app/(app)/projects/workspace-actions";
 import { addWorkLog, adminUpdateWorkLog, updateWorkLog, type FormState } from "./actions";
 import { formatDuration } from "@/lib/ats";
 import { useFormDraft } from "@/lib/use-form-draft";
 import type { LogChoices, LogTaskChoice } from "@/lib/work-log-choices";
+import {
+  LOG_TASK_MODE_NEW_PROJECT_TASK,
+  LOG_TASK_MODE_NEW_TASK,
+  type LogTaskMode,
+} from "@/lib/work-log-form";
 import { groupKpiChoices, kpiChoiceLabel } from "@/lib/kpi-choices";
 import {
   formItemsToModuleAttachments,
@@ -37,12 +44,22 @@ type Defaults = {
 
 type Choice = { id: string; label: string; status?: string };
 
-// Pemilih tugas dengan pencarian cepat (tugas Berjalan di urutan teratas).
+// Pemilih tugas dengan pencarian cepat (tugas Berjalan di urutan teratas)
+// + aksi "Tambahkan sebagai tugas" dan "Tambahkan ke dalam proyek baru".
 function SearchableTaskSelect({
   options,
   current,
   controlledValue,
   onChangeValue,
+  controlledMode,
+  onChangeMode,
+  activityText = "",
+  newTaskTitle,
+  onChangeNewTaskTitle,
+  newTaskStatus,
+  onChangeNewTaskStatus,
+  newProjectName,
+  onChangeNewProjectName,
   resetSignal,
   onSelect,
 }: {
@@ -50,6 +67,15 @@ function SearchableTaskSelect({
   current: Choice | null;
   controlledValue?: string;
   onChangeValue?: (id: string) => void;
+  controlledMode?: LogTaskMode;
+  onChangeMode?: (mode: LogTaskMode) => void;
+  activityText?: string;
+  newTaskTitle?: string;
+  onChangeNewTaskTitle?: (v: string) => void;
+  newTaskStatus?: "done" | "on_going";
+  onChangeNewTaskStatus?: (s: "done" | "on_going") => void;
+  newProjectName?: string;
+  onChangeNewProjectName?: (v: string) => void;
   resetSignal?: number;
   onSelect?: (task: LogTaskChoice | null) => void;
 }) {
@@ -65,32 +91,80 @@ function SearchableTaskSelect({
     onChangeValue?.(id);
   };
 
+  const [innerMode, setInnerMode] = useState<LogTaskMode>("");
+  const isModeControlled = controlledMode !== undefined;
+  const taskMode = isModeControlled ? controlledMode : innerMode;
+  const setTaskMode = (m: LogTaskMode) => {
+    if (!isModeControlled) setInnerMode(m);
+    onChangeMode?.(m);
+  };
+
+  const [innerTitle, setInnerTitle] = useState("");
+  const titleVal = newTaskTitle !== undefined ? newTaskTitle : innerTitle;
+  const setTitleVal = (v: string) => {
+    if (newTaskTitle === undefined) setInnerTitle(v);
+    onChangeNewTaskTitle?.(v);
+  };
+
+  const [innerStatus, setInnerStatus] = useState<"done" | "on_going">("done");
+  const statusVal = newTaskStatus !== undefined ? newTaskStatus : innerStatus;
+  const setStatusVal = (s: "done" | "on_going") => {
+    if (newTaskStatus === undefined) setInnerStatus(s);
+    onChangeNewTaskStatus?.(s);
+  };
+
+  const [innerProjectName, setInnerProjectName] = useState("");
+  const projectNameVal = newProjectName !== undefined ? newProjectName : innerProjectName;
+  const setProjectNameVal = (v: string) => {
+    if (newProjectName === undefined) setInnerProjectName(v);
+    onChangeNewProjectName?.(v);
+  };
+
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     if (resetSignal) {
       if (!isControlled) setInnerId("");
+      if (!isModeControlled) setInnerMode("");
+      if (newTaskTitle === undefined) setInnerTitle("");
+      if (newTaskStatus === undefined) setInnerStatus("done");
+      if (newProjectName === undefined) setInnerProjectName("");
       setQuery("");
       setOpen(false);
     }
-  }, [resetSignal, isControlled]);
+  }, [resetSignal, isControlled, isModeControlled, newTaskTitle, newTaskStatus, newProjectName]);
 
-  const selected = list.find((o) => o.id === selectedId) ?? null;
+  const selected = !taskMode ? (list.find((o) => o.id === selectedId) ?? null) : null;
   const filtered = useMemo(() => {
     const q = normalizeText(query);
     if (!q) return list.slice(0, 30);
     return list.filter((o) => normalizeText(o.label).includes(q)).slice(0, 30);
   }, [list, query]);
 
-  if (list.length === 0) return null;
+  const isCreating = taskMode === LOG_TASK_MODE_NEW_TASK || taskMode === LOG_TASK_MODE_NEW_PROJECT_TASK;
+
+  const chooseMode = (nextMode: LogTaskMode) => {
+    setSelectedId("");
+    setTaskMode(nextMode);
+    if (nextMode === LOG_TASK_MODE_NEW_PROJECT_TASK && query.trim() && !projectNameVal.trim()) {
+      setProjectNameVal(query.trim());
+    } else if (nextMode === LOG_TASK_MODE_NEW_TASK && query.trim() && !titleVal.trim()) {
+      setTitleVal(query.trim());
+    }
+    setQuery("");
+    setOpen(false);
+    onSelect?.(null);
+  };
 
   return (
     <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
       <span>
-        Tugas <span className="font-normal text-slate-500">(boleh kosong · ketik untuk mencari)</span>
+        Tugas <span className="font-normal text-slate-500">(boleh kosong · pilih tugas atau jadikan tugas baru)</span>
       </span>
-      <input type="hidden" name="task_id" value={selectedId} />
+      <input type="hidden" name="task_id" value={isCreating ? "" : selectedId} />
+      <input type="hidden" name="task_mode" value={taskMode} />
+
       {selected ? (
         <div className="anim-fade-in flex items-center justify-between gap-2 rounded-lg border border-brand-300 bg-brand-50 px-3 py-2 text-sm text-brand-900">
           <span className="min-w-0 truncate font-medium">{selected.label}</span>
@@ -98,6 +172,7 @@ function SearchableTaskSelect({
             type="button"
             onClick={() => {
               setSelectedId("");
+              setTaskMode("");
               setQuery("");
               setOpen(true);
               onSelect?.(null);
@@ -107,28 +182,117 @@ function SearchableTaskSelect({
             Ganti
           </button>
         </div>
+      ) : isCreating ? (
+        <div className="anim-pop-in flex flex-col gap-2.5 rounded-xl border border-brand-300 bg-brand-50/70 p-3 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold text-brand-900">
+              {taskMode === LOG_TASK_MODE_NEW_PROJECT_TASK
+                ? "+ Tambahkan ke dalam proyek baru"
+                : "+ Tambahkan sebagai tugas"}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setTaskMode("");
+                setOpen(true);
+              }}
+              className="shrink-0 font-semibold text-brand-700 hover:underline"
+            >
+              Ganti
+            </button>
+          </div>
+
+          {taskMode === LOG_TASK_MODE_NEW_PROJECT_TASK && (
+            <label className="flex flex-col gap-1 font-semibold text-slate-700">
+              <span>
+                Nama proyek baru <span className="text-red-600">*</span>
+              </span>
+              <input
+                type="text"
+                name="new_project_name"
+                required
+                value={projectNameVal}
+                onChange={(e) => setProjectNameVal(e.target.value)}
+                placeholder="Contoh: Koordinasi Koperasi Sumbawa"
+                autoFocus
+                className="w-full rounded-lg border border-brand-300 bg-white px-2.5 py-2 text-sm font-normal text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
+              />
+            </label>
+          )}
+
+          <label className="flex flex-col gap-1 font-semibold text-slate-700">
+            <span>
+              Judul tugas <span className="font-normal text-slate-500">(kosongkan untuk pakai isi Aktivitas)</span>
+            </span>
+            <input
+              type="text"
+              name="new_task_title"
+              value={titleVal}
+              onChange={(e) => setTitleVal(e.target.value)}
+              placeholder={activityText.trim() || "Sama dengan isi Aktivitas di atas"}
+              className="w-full rounded-lg border border-brand-200 bg-white px-2.5 py-2 text-sm font-normal text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-slate-700">Status tugas baru</span>
+            <input type="hidden" name="new_task_status" value={statusVal} />
+            <div className="inline-flex rounded-lg border border-brand-200 bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => setStatusVal("done")}
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  statusVal === "done" ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                Selesai
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusVal("on_going")}
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  statusVal === "on_going" ? "bg-brand-700 text-white" : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                Berjalan
+              </button>
+            </div>
+          </div>
+
+          <p className="text-[11px] font-normal text-brand-900/80">
+            {taskMode === LOG_TASK_MODE_NEW_PROJECT_TASK
+              ? "Saat klik Simpan log, proyek baru dan tugas di dalamnya akan dibuat sekaligus dengan Anda sebagai PIC."
+              : "Saat klik Simpan log, tugas baru akan dibuat otomatis di halaman Tugas (periode berjalan) dengan Anda sebagai PIC."}
+          </p>
+        </div>
       ) : (
         <div className="relative">
           <input
             type="text"
             value={query}
             onFocus={() => setOpen(true)}
-            onBlur={() => setTimeout(() => setOpen(false), 150)}
+            onBlur={() => setTimeout(() => setOpen(false), 160)}
             onChange={(e) => {
               setQuery(e.target.value);
               setOpen(true);
             }}
-            placeholder="Cari kode atau judul tugas saya..."
+            placeholder={
+              list.length > 0
+                ? "Cari tugas saya, atau tambah sebagai tugas baru..."
+                : "Klik untuk jadikan tugas baru atau proyek baru..."
+            }
             aria-label="Cari dan pilih tugas"
             className={inputClass}
           />
           {open && (
-            <ul className="anim-pop-in absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
+            <ul className="anim-pop-in absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-lg">
               <li>
                 <button
                   type="button"
-                  onMouseDown={() => {
+                  onMouseDown={(e) => {
+                    e.preventDefault();
                     setSelectedId("");
+                    setTaskMode("");
                     setOpen(false);
                     onSelect?.(null);
                   }}
@@ -137,14 +301,48 @@ function SearchableTaskSelect({
                   Tidak tertaut ke tugas
                 </button>
               </li>
+
+              <li className="my-1 border-y border-slate-100 bg-brand-50/40 py-0.5">
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    chooseMode(LOG_TASK_MODE_NEW_TASK);
+                  }}
+                  className="flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-brand-50"
+                >
+                  <span className="text-xs font-semibold text-brand-800">+ Tambahkan sebagai tugas</span>
+                  <span className="text-[11px] font-normal text-slate-500">
+                    Jadikan log kerja ini sebagai tugas tersendiri di halaman Tugas
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    chooseMode(LOG_TASK_MODE_NEW_PROJECT_TASK);
+                  }}
+                  className="flex w-full flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-brand-50"
+                >
+                  <span className="text-xs font-semibold text-brand-800">+ Tambahkan ke dalam proyek baru</span>
+                  <span className="text-[11px] font-normal text-slate-500">
+                    Buat proyek baru &amp; masukkan log ini sebagai tugas di dalamnya
+                  </span>
+                </button>
+              </li>
+
               {filtered.length === 0 ? (
-                <li className="px-3 py-2 text-xs text-slate-400">Tidak ada tugas yang cocok.</li>
+                <li className="px-3 py-2 text-xs text-slate-400">
+                  {list.length === 0 ? "Belum ada tugas aktif milik Anda." : "Tidak ada tugas yang cocok."}
+                </li>
               ) : (
                 filtered.map((o) => (
                   <li key={o.id}>
                     <button
                       type="button"
-                      onMouseDown={() => {
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setTaskMode("");
                         setSelectedId(o.id);
                         setQuery("");
                         setOpen(false);
@@ -170,7 +368,7 @@ function SearchableTaskSelect({
   );
 }
 
-// Pilihan opsional proyek. Tautan lama tetap ditawarkan supaya mengubah log tidak diam-diam melepasnya.
+// Pilihan opsional proyek + tombol "+ Tambah proyek baru" langsung dari dropdown.
 function LinkSelect({
   name,
   label,
@@ -178,6 +376,10 @@ function LinkSelect({
   current,
   value,
   onChange,
+  defaultDeptCode,
+  disabledByNewProject = false,
+  newProjectPreviewName = "",
+  onProjectCreated,
 }: {
   name: string;
   label: string;
@@ -185,27 +387,83 @@ function LinkSelect({
   current: Choice | null;
   value?: string;
   onChange?: (v: string) => void;
+  defaultDeptCode?: string | null;
+  disabledByNewProject?: boolean;
+  newProjectPreviewName?: string;
+  onProjectCreated?: (proj: QuickProjectCreated) => void;
 }) {
-  const list = current && !options.some((o) => o.id === current.id) ? [current, ...options] : options;
-  if (list.length === 0) return null;
+  const [innerVal, setInnerVal] = useState(current?.id ?? "");
+  const [newProjectSeed, setNewProjectSeed] = useState<string | null>(null);
+  const [extraProjects, setExtraProjects] = useState<Choice[]>([]);
   const isControlled = value !== undefined;
+  const currentVal = isControlled ? value : innerVal;
+
+  const setVal = (v: string) => {
+    if (!isControlled) setInnerVal(v);
+    onChange?.(v);
+  };
+
+  const merged = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Choice[] = [];
+    for (const item of [...(current ? [current] : []), ...extraProjects, ...options]) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      out.push(item);
+    }
+    return out;
+  }, [current, extraProjects, options]);
+
+  if (disabledByNewProject) {
+    return (
+      <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+        <span>{label}</span>
+        <input type="hidden" name={name} value="" />
+        <div className="rounded-lg border border-dashed border-brand-300 bg-brand-50/50 px-3 py-2 text-xs text-brand-900">
+          Otomatis ditautkan ke proyek baru{newProjectPreviewName.trim() ? `: "${newProjectPreviewName.trim()}"` : " yang diisi di atas"}.
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-      {label} <span className="font-normal text-slate-500">(boleh kosong)</span>
+    <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+      <span>
+        {label} <span className="font-normal text-slate-500">(boleh kosong)</span>
+      </span>
       <SearchableSelect
         name={name}
         ariaLabel={label}
         searchPlaceholder={`Cari ${label.toLowerCase()}…`}
-        value={isControlled ? value : undefined}
-        defaultValue={isControlled ? undefined : (current?.id ?? "")}
-        onChange={onChange}
+        value={currentVal}
+        onChange={setVal}
         options={[
           { value: "", label: "Tidak ada" },
-          ...list.map((o) => ({ value: o.id, label: o.label })),
+          ...merged.map((o) => ({ value: o.id, label: o.label })),
         ]}
+        footerAction={{
+          label: (q) => (q ? `+ Tambah proyek "${q}"` : "+ Tambah proyek baru"),
+          onClick: (q) => setNewProjectSeed(q),
+        }}
         className={inputClass}
       />
-    </label>
+      {newProjectSeed !== null && (
+        <QuickNewProjectBox
+          initialName={newProjectSeed}
+          defaultDeptCode={defaultDeptCode}
+          onCreated={(proj) => {
+            const labelText = `${proj.number ? `${proj.number} · ` : ""}${proj.name}`;
+            setExtraProjects((cur) =>
+              cur.some((x) => x.id === proj.id) ? cur : [{ id: proj.id, label: labelText }, ...cur],
+            );
+            onProjectCreated?.(proj);
+            setVal(proj.id);
+            setNewProjectSeed(null);
+          }}
+          onCancel={() => setNewProjectSeed(null)}
+        />
+      )}
+    </div>
   );
 }
 
@@ -231,6 +489,8 @@ function EditLogFields({
 }) {
   const [kpiId, setKpiId] = useState<string>(defaults.kpi_item_id != null ? String(defaults.kpi_item_id) : "");
   const [kpiFromTask, setKpiFromTask] = useState(false);
+  const [editTaskMode, setEditTaskMode] = useState<LogTaskMode>("");
+  const [editNewProjectName, setEditNewProjectName] = useState("");
   const [attachments, setAttachments] = useState<AttachmentItem[]>(() =>
     initialAttachments ? moduleAttachmentsToFormItems(initialAttachments, employeeId) : [],
   );
@@ -308,7 +568,16 @@ function EditLogFields({
 
       {choices && (
         <>
-          <SearchableTaskSelect options={choices.tasks} current={currentTask ?? null} onSelect={handleTaskSelect} />
+          <SearchableTaskSelect
+            options={choices.tasks}
+            current={currentTask ?? null}
+            controlledMode={editTaskMode}
+            onChangeMode={setEditTaskMode}
+            newProjectName={editNewProjectName}
+            onChangeNewProjectName={setEditNewProjectName}
+            activityText={defaults.activity}
+            onSelect={handleTaskSelect}
+          />
           {(choices.kpis.length > 0 || kpiId) && (
             <div className="rounded-xl border border-brand-300 bg-brand-50/70 p-3">
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -343,7 +612,15 @@ function EditLogFields({
               />
             </div>
           )}
-          <LinkSelect name="project_id" label="Proyek" options={choices.projects} current={currentProject ?? null} />
+          <LinkSelect
+            name="project_id"
+            label="Proyek"
+            options={choices.projects}
+            current={currentProject ?? null}
+            defaultDeptCode={choices.myDept}
+            disabledByNewProject={editTaskMode === LOG_TASK_MODE_NEW_PROJECT_TASK}
+            newProjectPreviewName={editNewProjectName}
+          />
         </>
       )}
 
@@ -386,6 +663,10 @@ type LogDraftData = {
   activity: string;
   proof: string;
   taskId: string;
+  taskMode?: LogTaskMode;
+  newTaskTitle?: string;
+  newTaskStatus?: "done" | "on_going";
+  newProjectName?: string;
   kpiId: string;
   projectId: string;
 };
@@ -413,6 +694,10 @@ export default function LogForm({
   const [activity, setActivity] = useState("");
   const [proof, setProof] = useState("");
   const [taskId, setTaskId] = useState("");
+  const [taskMode, setTaskMode] = useState<LogTaskMode>("");
+  const [newTaskTitle, setNewTaskTitle] = useState("");
+  const [newTaskStatus, setNewTaskStatus] = useState<"done" | "on_going">("done");
+  const [newProjectName, setNewProjectName] = useState("");
   const [kpiId, setKpiId] = useState("");
   const [kpiFromTask, setKpiFromTask] = useState(false);
   const [projectId, setProjectId] = useState("");
@@ -436,8 +721,21 @@ export default function LogForm({
   }, [pinMsg]);
 
   const draftValue = useMemo<LogDraftData>(
-    () => ({ logDate, hours, minutes, activity, proof, taskId, kpiId, projectId }),
-    [logDate, hours, minutes, activity, proof, taskId, kpiId, projectId],
+    () => ({
+      logDate,
+      hours,
+      minutes,
+      activity,
+      proof,
+      taskId,
+      taskMode,
+      newTaskTitle,
+      newTaskStatus,
+      newProjectName,
+      kpiId,
+      projectId,
+    }),
+    [logDate, hours, minutes, activity, proof, taskId, taskMode, newTaskTitle, newTaskStatus, newProjectName, kpiId, projectId],
   );
   const draft = useFormDraft<LogDraftData>({
     employeeId,
@@ -450,6 +748,9 @@ export default function LogForm({
           d.minutes.trim() ||
           d.proof.trim() ||
           d.taskId ||
+          d.taskMode ||
+          d.newTaskTitle?.trim() ||
+          d.newProjectName?.trim() ||
           d.kpiId ||
           d.projectId,
       ),
@@ -460,6 +761,10 @@ export default function LogForm({
       setActivity(d.activity ?? "");
       setProof(d.proof ?? "");
       setTaskId(d.taskId ?? "");
+      setTaskMode(d.taskMode ?? "");
+      setNewTaskTitle(d.newTaskTitle ?? "");
+      setNewTaskStatus(d.newTaskStatus === "on_going" ? "on_going" : "done");
+      setNewProjectName(d.newProjectName ?? "");
       setKpiId(d.kpiId ?? "");
       setProjectId(d.projectId ?? "");
     },
@@ -474,6 +779,10 @@ export default function LogForm({
       setActivity("");
       setProof("");
       setTaskId("");
+      setTaskMode("");
+      setNewTaskTitle("");
+      setNewTaskStatus("done");
+      setNewProjectName("");
       setKpiId("");
       setKpiFromTask(false);
       setProjectId("");
@@ -499,6 +808,9 @@ export default function LogForm({
       setHours(String(Math.floor(item.minutes / 60)));
       setMinutes(String(item.minutes % 60));
     }
+    setTaskMode("");
+    setNewTaskTitle("");
+    setNewProjectName("");
     setTaskId(item.task_id ?? "");
     setProjectId(item.project_id ?? "");
     setKpiId(item.kpi_item_id != null ? String(item.kpi_item_id) : "");
@@ -696,6 +1008,10 @@ export default function LogForm({
             setActivity("");
             setProof("");
             setTaskId("");
+            setTaskMode("");
+            setNewTaskTitle("");
+            setNewTaskStatus("done");
+            setNewProjectName("");
             setKpiId("");
             setKpiFromTask(false);
             setProjectId("");
@@ -800,6 +1116,15 @@ export default function LogForm({
             current={null}
             controlledValue={taskId}
             onChangeValue={setTaskId}
+            controlledMode={taskMode}
+            onChangeMode={setTaskMode}
+            activityText={activity}
+            newTaskTitle={newTaskTitle}
+            onChangeNewTaskTitle={setNewTaskTitle}
+            newTaskStatus={newTaskStatus}
+            onChangeNewTaskStatus={setNewTaskStatus}
+            newProjectName={newProjectName}
+            onChangeNewProjectName={setNewProjectName}
             resetSignal={resetSignal}
             onSelect={handleTaskSelect}
           />
@@ -847,6 +1172,9 @@ export default function LogForm({
             current={null}
             value={projectId}
             onChange={setProjectId}
+            defaultDeptCode={choices.myDept}
+            disabledByNewProject={taskMode === LOG_TASK_MODE_NEW_PROJECT_TASK}
+            newProjectPreviewName={newProjectName}
           />
         </>
       )}

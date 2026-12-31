@@ -4,6 +4,43 @@
 /** Total semua log satu karyawan di satu tanggal paling banyak 24 jam (keputusan Athar 4 Des 2026, audit S-3). */
 export const MAX_DAY_MINUTES = 24 * 60;
 
+export const LOG_TASK_MODE_NEW_TASK = "__new_task__";
+export const LOG_TASK_MODE_NEW_PROJECT_TASK = "__new_project_task__";
+export type LogTaskMode = "" | typeof LOG_TASK_MODE_NEW_TASK | typeof LOG_TASK_MODE_NEW_PROJECT_TASK;
+
+export type LogTaskCreateAction =
+  | { mode: "none" }
+  | { mode: "new_task"; title: string; status: "done" | "on_going" }
+  | { mode: "new_project_task"; projectName: string; title: string; status: "done" | "on_going" };
+
+export function parseLogTaskCreate(
+  formData: FormData,
+  activity: string,
+): { error: string } | { action: LogTaskCreateAction } {
+  const rawMode = String(formData.get("task_mode") ?? "").trim();
+  if (!rawMode) return { action: { mode: "none" } };
+
+  if (rawMode !== LOG_TASK_MODE_NEW_TASK && rawMode !== LOG_TASK_MODE_NEW_PROJECT_TASK) {
+    return { error: "Pilihan mode tugas tidak dikenali." };
+  }
+
+  const rawTitle = String(formData.get("new_task_title") ?? "").trim();
+  const title = (rawTitle || activity.trim()).slice(0, 200);
+  if (!title) return { error: "Judul tugas baru belum diisi." };
+
+  const rawStatus = String(formData.get("new_task_status") ?? "done").trim();
+  const status: "done" | "on_going" = rawStatus === "on_going" ? "on_going" : "done";
+
+  if (rawMode === LOG_TASK_MODE_NEW_PROJECT_TASK) {
+    const projectName = String(formData.get("new_project_name") ?? "").trim();
+    if (!projectName) return { error: "Nama proyek baru wajib diisi." };
+    if (projectName.length > 150) return { error: "Nama proyek baru maksimal 150 karakter." };
+    return { action: { mode: "new_project_task", projectName, title, status } };
+  }
+
+  return { action: { mode: "new_task", title, status } };
+}
+
 export type LogValues = {
   log_date: string;
   activity: string;
