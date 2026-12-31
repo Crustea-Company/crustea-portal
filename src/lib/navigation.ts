@@ -390,28 +390,18 @@ export function buildNavSections(flags: NavFlags): NavSectionConfig[] {
           href: "/admin",
           label: "Admin",
           icon: "shield",
-          keywords: ["pengaturan", "kelola", "konfigurasi"],
-          children: [
-            {
-              href: "/admin?bagian=karyawan",
-              label: "Karyawan",
-              keywords: ["pegawai", "staf", "akun", "tambah karyawan", "serah terima"],
-            },
-            {
-              href: "/admin?bagian=periode",
-              label: "Periode ATS",
-              keywords: ["tutup buku", "kunci periode", "remunerasi"],
-            },
-            {
-              href: "/admin?bagian=dinas",
-              label: "Tarif dinas",
-              keywords: ["uang harian", "perjalanan dinas", "golongan"],
-            },
-            {
-              href: "/admin?bagian=riwayat",
-              label: "Riwayat perubahan",
-              keywords: ["audit", "log perubahan"],
-            },
+          keywords: [
+            "pengaturan",
+            "kelola",
+            "konfigurasi",
+            "karyawan",
+            "periode ats",
+            "tarif dinas",
+            "gaji",
+            "rekap gaji",
+            "bot wa",
+            "google drive",
+            "riwayat perubahan",
           ],
         },
       ],
@@ -531,6 +521,24 @@ export function buildQuickShortcuts(flags: NavFlags): QuickShortcut[] {
   if (flags.isAdmin) {
     list.push(
       {
+        href: "/admin?bagian=karyawan",
+        label: "Karyawan",
+        hint: "Admin",
+        keywords: ["pegawai", "staf", "akun", "tambah karyawan", "serah terima"],
+      },
+      {
+        href: "/admin?bagian=periode",
+        label: "Periode ATS",
+        hint: "Admin",
+        keywords: ["tutup buku", "kunci periode", "remunerasi"],
+      },
+      {
+        href: "/admin?bagian=dinas",
+        label: "Tarif dinas",
+        hint: "Admin",
+        keywords: ["uang harian", "perjalanan dinas", "golongan"],
+      },
+      {
         href: "/admin?bagian=gaji",
         label: "Pengaturan gaji",
         hint: "Admin",
@@ -553,6 +561,12 @@ export function buildQuickShortcuts(flags: NavFlags): QuickShortcut[] {
         label: "Google Drive",
         hint: "Admin",
         keywords: ["drive", "gdrive", "lampiran", "storage"],
+      },
+      {
+        href: "/admin?bagian=riwayat",
+        label: "Riwayat perubahan",
+        hint: "Admin",
+        keywords: ["audit", "log perubahan"],
       },
     );
   }

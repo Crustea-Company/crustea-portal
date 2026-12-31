@@ -26,9 +26,16 @@ describe("buildNavSections", () => {
     expect(pengajuanGroup.items.map((i) => i.label)).toEqual(["Pengajuan", "Cuti & Lembur"]);
   });
 
-  it("menampilkan Review F&A dan kategori Sistem untuk admin", () => {
+  it("menampilkan Review F&A dan kategori Sistem (tombol langsung Admin tanpa submenu) untuk admin", () => {
     const sections = buildNavSections(ADMIN_FLAGS);
     expect(sections.map((s) => s.title)).toContain("Sistem");
+    const sistemGroup = sections.find((s) => s.id === "sistem")!;
+    const adminItem = sistemGroup.items.find((i) => i.id === "admin")!;
+    expect(adminItem.href).toBe("/admin");
+    expect(adminItem.children).toBeUndefined();
+    expect(isItemActive(adminItem, "/admin")).toBe(true);
+    expect(isItemActive(adminItem, "/admin/serah-terima")).toBe(true);
+    expect(findActiveExpandableId(sections, "/admin")).toBeNull();
     const pengajuanGroup = sections.find((s) => s.id === "pengajuan-izin")!;
     expect(pengajuanGroup.items.map((i) => i.label)).toEqual(["Pengajuan", "Review F&A", "Cuti & Lembur"]);
   });
@@ -153,6 +160,9 @@ describe("searchNavigation", () => {
     const adminShortcuts = buildQuickShortcuts(ADMIN_FLAGS);
     expect(searchNavigation(adminSections, adminShortcuts, "whatsapp").shortcuts.map((s) => s.href)).toContain(
       "/admin?bagian=whatsapp",
+    );
+    expect(searchNavigation(adminSections, adminShortcuts, "tarif dinas").shortcuts.map((s) => s.href)).toContain(
+      "/admin?bagian=dinas",
     );
     expect(searchNavigation(adminSections, adminShortcuts, "tinjauan ca").shortcuts.map((s) => s.href)).toContain(
       "/komunitas/tinjau",
