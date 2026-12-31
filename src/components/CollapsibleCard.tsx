@@ -96,14 +96,14 @@ export default function CollapsibleCard({
   }, [actions, isControlled]);
 
   const pad = PAD_CLASS[size];
-  const shell = `rounded-2xl ${TONE_CLASS[tone]} ${className}`.trim();
+  const shell = `min-w-0 rounded-2xl ${TONE_CLASS[tone]} ${className}`.trim();
 
   // Mode dengan tombol/link aksi di header: tombol toggle & area aksi dibuat sejajar
   // (bukan bersarang) supaya aksesibel dan klik aksi tidak memicu collapse.
   if (actions) {
     return (
       <section id={id} aria-label={ariaLabel} className={shell}>
-        <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 ${pad.header}`}>
+        <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-2 ${pad.header}`}>
           <button
             type="button"
             aria-expanded={isOpen}
@@ -116,10 +116,10 @@ export default function CollapsibleCard({
                 <span className={titleClassName}>{title}</span>
                 {badge}
               </span>
-              {subtitle && <span className="mt-0.5 block text-xs font-normal text-slate-500">{subtitle}</span>}
+              {subtitle && <span className="mt-0.5 block break-words text-xs font-normal text-slate-500">{subtitle}</span>}
             </span>
           </button>
-          <div className="ml-auto flex shrink-0 flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 sm:ml-auto">
             {actions}
             <button
               type="button"

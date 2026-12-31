@@ -94,6 +94,92 @@ body {
   color: var(--foreground);
 }
 
+/* Modal <dialog> bawaan browser: cegah scroll halaman di belakang saat modal terbuka. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(15 23 42 / 0.45);
+}
+
+/* Tabel responsif berbasis container query: di layar sempit (< 600px) berubah menjadi
+   baris bertumpuk rapi tanpa terpotong ke kanan; di layar lebar tetap tabel 4 kolom. */
+.survey-table-wrap {
+  container-type: inline-size;
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+@container (width < 600px) {
+  .survey-table-wrap table,
+  .survey-table-wrap tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .survey-table-wrap thead {
+    display: none;
+  }
+
+  .survey-table-wrap tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem 0.75rem;
+    padding: 0.875rem 1rem;
+  }
+
+  .survey-table-wrap tbody th {
+    display: block;
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    padding: 0;
+    font-weight: inherit;
+    text-align: left;
+  }
+
+  .survey-table-wrap tbody td:nth-child(4) {
+    display: block;
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    padding: 0;
+  }
+
+  .survey-table-wrap tbody td:nth-child(2) {
+    display: block;
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    border-top: 1px solid rgb(241 245 249);
+    padding: 0.5rem 0 0;
+  }
+
+  .survey-table-wrap tbody td:nth-child(3) {
+    display: block;
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    border-top: 1px solid rgb(241 245 249);
+    padding: 0.5rem 0 0;
+    text-align: right;
+  }
+
+  .survey-table-wrap tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: rgb(100 116 139);
+  }
+}
+
 /* =====================================================================
    ANIMASI RINGAN PORTAL (100% CSS bawaan browser, tanpa pustaka berat).
    Dipakai bersama di Tahap 1 (global) sampai Tahap 4 (semua modul).

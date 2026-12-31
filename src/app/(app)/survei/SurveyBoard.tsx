@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import AutoUrlInput from "@/components/AutoUrlInput";
 import CollapsibleCard from "@/components/CollapsibleCard";
@@ -85,8 +85,47 @@ type Props = {
 };
 
 const inputCls =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
+  "w-full min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
 const labelCls = "block text-xs font-medium text-slate-700 mb-1";
+
+function SurveyDialog({
+  open,
+  onClose,
+  labelledBy,
+  maxWidthClass = "sm:max-w-xl",
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  labelledBy: string;
+  maxWidthClass?: string;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (open) {
+      if (!el.open) el.showModal();
+    } else if (el.open) {
+      el.close();
+    }
+  }, [open]);
+
+  if (!open) return null;
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={labelledBy}
+      onClose={onClose}
+      className={`anim-modal fixed inset-x-0 bottom-0 top-auto m-0 mt-auto max-h-[92dvh] w-full max-w-full flex-col overflow-hidden rounded-t-2xl border-0 bg-white p-0 text-slate-900 shadow-2xl open:flex sm:inset-0 sm:m-auto sm:max-h-[90dvh] sm:w-[calc(100%-2rem)] ${maxWidthClass} sm:rounded-2xl`}
+    >
+      {children}
+    </dialog>
+  );
+}
 
 function emptyLocationInput(): SurveyLocationInput {
   return {
@@ -438,10 +477,10 @@ export default function SurveyBoard({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">
             Aquaculture &amp; Tech/Ops
           </p>
@@ -477,11 +516,11 @@ export default function SurveyBoard({
       </div>
 
       {/* Tab utama: Riwayat Lokasi vs Kalkulator Budidaya & PLTS */}
-      <div className="flex gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 w-fit">
+      <div className="grid w-full grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1 sm:inline-flex sm:w-fit">
         <button
           type="button"
           onClick={() => setMainTab("survei")}
-          className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
+          className={`rounded-lg px-2.5 py-2 text-center text-xs font-semibold transition-colors sm:px-3.5 sm:text-sm ${
             mainTab === "survei" ? "bg-white text-brand-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
           }`}
         >
@@ -490,7 +529,7 @@ export default function SurveyBoard({
         <button
           type="button"
           onClick={() => setMainTab("kalkulator")}
-          className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
+          className={`rounded-lg px-2.5 py-2 text-center text-xs font-semibold transition-colors sm:px-3.5 sm:text-sm ${
             mainTab === "kalkulator" ? "bg-white text-brand-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
           }`}
         >
@@ -639,14 +678,19 @@ export default function SurveyBoard({
               : "Tidak ada lokasi yang cocok dengan filter pencarian."}
           </div>
         ) : (
-          <div className="-mx-4 overflow-x-auto border-t border-slate-100">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Riwayat Lokasi Survei"
+            className="survey-table-wrap -mx-4 border-t border-slate-100"
+          >
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+              <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
-                  <th className="px-4 py-2.5 font-semibold">Lokasi &amp; Wilayah</th>
-                  <th className="px-4 py-2.5 font-semibold">Komoditas &amp; Skala</th>
-                  <th className="px-4 py-2.5 font-semibold">Kunjungan</th>
-                  <th className="px-4 py-2.5 font-semibold">Status</th>
+                  <th scope="col" className="px-4 py-2.5 font-semibold">Lokasi &amp; Wilayah</th>
+                  <th scope="col" className="px-4 py-2.5 font-semibold">Komoditas &amp; Skala</th>
+                  <th scope="col" className="px-4 py-2.5 font-semibold">Kunjungan</th>
+                  <th scope="col" className="px-4 py-2.5 font-semibold">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -671,18 +715,18 @@ export default function SurveyBoard({
                         isSelected ? "bg-brand-50/70" : "hover:bg-slate-50"
                       }`}
                     >
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-900">{loc.name}</p>
-                        <p className="text-xs text-slate-500">
+                      <th scope="row" className="px-4 py-3 text-left font-normal">
+                        <p className="font-semibold leading-snug text-slate-900">{loc.name}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">
                           {[loc.regency, loc.province].filter(Boolean).join(", ")}
                           {loc.owner_name ? ` · ${loc.owner_name}` : ""}
                         </p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="text-slate-800">{loc.primary_commodity || latest?.aqua_baseline.commodity || "—"}</p>
+                      </th>
+                      <td data-label="Komoditas & Skala" className="px-4 py-3">
+                        <p className="font-medium text-slate-800">{loc.primary_commodity || latest?.aqua_baseline.commodity || "—"}</p>
                         {pondSummary && <p className="text-xs text-slate-500">{pondSummary}</p>}
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Kunjungan" className="px-4 py-3">
                         <p className="font-medium text-slate-800">{visits.length} kali</p>
                         <p className="text-xs text-slate-500">
                           {latest ? `Terakhir ${formatDate(latest.survey_date)}` : "Belum ada catatan"}
@@ -690,7 +734,7 @@ export default function SurveyBoard({
                       </td>
                       <td className="px-4 py-3">
                         <span
-                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${SURVEY_LOCATION_STATUS_COLORS[loc.status]}`}
+                          className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${SURVEY_LOCATION_STATUS_COLORS[loc.status]}`}
                         >
                           {SURVEY_LOCATION_STATUSES[loc.status]}
                         </span>
@@ -708,12 +752,13 @@ export default function SurveyBoard({
       {selectedLocation && (
         <CollapsibleCard
           key={selectedLocation.id}
+          className="scroll-mt-20"
           title={selectedLocation.name}
           titleClassName="text-base font-bold text-slate-900 sm:text-lg"
           tone="brand"
           badge={
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${SURVEY_LOCATION_STATUS_COLORS[selectedLocation.status]}`}
+              className={`whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${SURVEY_LOCATION_STATUS_COLORS[selectedLocation.status]}`}
             >
               {SURVEY_LOCATION_STATUSES[selectedLocation.status]}
             </span>
@@ -730,7 +775,7 @@ export default function SurveyBoard({
                   href={buildGoogleMapsLink(selectedLocation)!}
                   target="_blank"
                   rel="noreferrer"
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Buka Google Maps
                 </a>
@@ -738,14 +783,14 @@ export default function SurveyBoard({
               <button
                 type="button"
                 onClick={() => openEditLocation(selectedLocation)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 Ubah lokasi
               </button>
               <button
                 type="button"
                 onClick={() => openNewSurvey(selectedLocation.id)}
-                className="rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800"
+                className="whitespace-nowrap rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800"
               >
                 + Catat kunjungan di sini
               </button>
@@ -754,7 +799,7 @@ export default function SurveyBoard({
                   type="button"
                   disabled={isPending}
                   onClick={() => handleDeleteLocation(selectedLocation)}
-                  className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                  className="whitespace-nowrap rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
                 >
                   Hapus
                 </button>
@@ -820,14 +865,14 @@ export default function SurveyBoard({
                         <button
                           type="button"
                           onClick={() => openSurveyInCalculator(s, selectedLocation)}
-                          className="rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800 hover:bg-brand-100"
+                          className="whitespace-nowrap rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800 hover:bg-brand-100"
                         >
                           Hitung di Kalkulator
                         </button>
                         {atts.length > 0 && (
                           <Link
                             href={`/survei/${s.id}/lampiran`}
-                            className="rounded-lg border border-brand-200 bg-white px-2.5 py-1 text-xs font-medium text-brand-800 hover:bg-brand-50"
+                            className="whitespace-nowrap rounded-lg border border-brand-200 bg-white px-2.5 py-1 text-xs font-medium text-brand-800 hover:bg-brand-50"
                           >
                             Lihat foto/file ({atts.length})
                           </Link>
@@ -835,7 +880,7 @@ export default function SurveyBoard({
                         <button
                           type="button"
                           onClick={() => openEditSurvey(s)}
-                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
                           Ubah
                         </button>
@@ -844,7 +889,7 @@ export default function SurveyBoard({
                             type="button"
                             disabled={isPending}
                             onClick={() => handleDeleteSurvey(s)}
-                            className="rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                            className="whitespace-nowrap rounded-lg border border-rose-200 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
                           >
                             Hapus
                           </button>
@@ -852,17 +897,17 @@ export default function SurveyBoard({
                       </>
                     }
                   >
-                    {s.summary && <p className="text-sm text-slate-800">{s.summary}</p>}
+                    {s.summary && <p className="break-words text-sm text-slate-800">{s.summary}</p>}
 
                     <div className="mt-2.5 grid gap-3 md:grid-cols-2">
                       {/* Ringkasan Baseline Budidaya */}
-                      <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-xs">
+                      <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-xs">
                         <p className="font-semibold text-slate-900">Baseline Budidaya (Aqua)</p>
-                        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-slate-700">
+                        <dl className="mt-2 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1.5 text-slate-700">
                           <dt className="text-slate-500">Komoditas</dt>
-                          <dd className="font-medium">{s.aqua_baseline.commodity || "—"}</dd>
+                          <dd className="min-w-0 break-words font-medium">{s.aqua_baseline.commodity || "—"}</dd>
                           <dt className="text-slate-500">Jenis / Sistem</dt>
-                          <dd>
+                          <dd className="min-w-0 break-words">
                             {[
                               s.aqua_baseline.cultivation_type ? CULTIVATION_TYPES[s.aqua_baseline.cultivation_type] : null,
                               s.aqua_baseline.cultivation_system ? CULTIVATION_SYSTEMS[s.aqua_baseline.cultivation_system] : null,
@@ -871,13 +916,13 @@ export default function SurveyBoard({
                               .join(" · ") || "—"}
                           </dd>
                           <dt className="text-slate-500">Kolam &amp; Luas</dt>
-                          <dd>
+                          <dd className="min-w-0 break-words">
                             {s.aqua_baseline.pond_count ? `${s.aqua_baseline.pond_count} kolam` : "—"}
                             {s.aqua_baseline.pond_area_m2 ? ` × ${formatNumber(s.aqua_baseline.pond_area_m2)} m²` : ""}
                             {s.aqua_baseline.pond_depth_m ? ` (dalam ${s.aqua_baseline.pond_depth_m} m)` : ""}
                           </dd>
                           <dt className="text-slate-500">Padat Tebar / SR / FCR</dt>
-                          <dd>
+                          <dd className="min-w-0 break-words">
                             {[
                               s.aqua_baseline.stocking_density != null ? `${s.aqua_baseline.stocking_density}/m²` : null,
                               s.aqua_baseline.survival_rate_pct != null ? `SR ${s.aqua_baseline.survival_rate_pct}%` : null,
@@ -887,7 +932,7 @@ export default function SurveyBoard({
                               .join(" · ") || "—"}
                           </dd>
                           <dt className="text-slate-500">Kualitas Air</dt>
-                          <dd>
+                          <dd className="min-w-0 break-words">
                             {[
                               s.aqua_baseline.water_ph != null ? `pH ${s.aqua_baseline.water_ph}` : null,
                               s.aqua_baseline.water_do_mg_l != null ? `DO ${s.aqua_baseline.water_do_mg_l}` : null,
@@ -899,18 +944,18 @@ export default function SurveyBoard({
                           </dd>
                         </dl>
                         {s.aqua_baseline.main_challenges && (
-                          <p className="mt-2 border-t border-slate-100 pt-1.5 text-slate-600">
+                          <p className="mt-2 break-words border-t border-slate-100 pt-1.5 text-slate-600">
                             <span className="font-medium text-slate-800">Kendala:</span> {s.aqua_baseline.main_challenges}
                           </p>
                         )}
                       </div>
 
                       {/* Ringkasan Baseline Listrik & Teknis */}
-                      <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-xs">
+                      <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-xs">
                         <p className="font-semibold text-slate-900">Baseline Listrik &amp; Teknis (Tech)</p>
-                        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-slate-700">
+                        <dl className="mt-2 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1.5 text-slate-700">
                           <dt className="text-slate-500">Sumber &amp; Daya</dt>
-                          <dd className="font-medium">
+                          <dd className="min-w-0 break-words font-medium">
                             {[
                               s.tech_baseline.power_source ? POWER_SOURCES[s.tech_baseline.power_source] : null,
                               s.tech_baseline.pln_va,
@@ -920,13 +965,13 @@ export default function SurveyBoard({
                               .join(" · ") || "—"}
                           </dd>
                           <dt className="text-slate-500">Tagihan / Bulan</dt>
-                          <dd>
+                          <dd className="min-w-0 break-words">
                             {s.tech_baseline.monthly_bill_rp
                               ? `Rp ${formatNumber(Math.round(s.tech_baseline.monthly_bill_rp))}`
                               : "—"}
                           </dd>
                           <dt className="text-slate-500">Aerator Eksisting</dt>
-                          <dd>
+                          <dd className="min-w-0 break-words">
                             {s.tech_baseline.existing_aerator_count
                               ? `${s.tech_baseline.existing_aerator_count} unit${
                                   s.tech_baseline.existing_aerator_watt ? ` × ${s.tech_baseline.existing_aerator_watt} W` : ""
@@ -934,7 +979,7 @@ export default function SurveyBoard({
                               : s.tech_baseline.existing_aerator_type || "—"}
                           </dd>
                           <dt className="text-slate-500">Atap / Lahan PLTS</dt>
-                          <dd>
+                          <dd className="min-w-0 break-words">
                             {[
                               s.tech_baseline.roof_or_land_type ? ROOF_OR_LAND_TYPES[s.tech_baseline.roof_or_land_type] : null,
                               s.tech_baseline.available_area_m2 ? `${formatNumber(s.tech_baseline.available_area_m2)} m²` : null,
@@ -943,12 +988,12 @@ export default function SurveyBoard({
                               .join(" · ") || "—"}
                           </dd>
                           <dt className="text-slate-500">Sinyal Internet</dt>
-                          <dd>
+                          <dd className="min-w-0 break-words">
                             {s.tech_baseline.internet_signal ? INTERNET_SIGNALS[s.tech_baseline.internet_signal] : "—"}
                           </dd>
                         </dl>
                         {s.tech_baseline.tech_notes && (
-                          <p className="mt-2 border-t border-slate-100 pt-1.5 text-slate-600">
+                          <p className="mt-2 break-words border-t border-slate-100 pt-1.5 text-slate-600">
                             <span className="font-medium text-slate-800">Catatan teknis:</span> {s.tech_baseline.tech_notes}
                           </p>
                         )}
@@ -985,260 +1030,274 @@ export default function SurveyBoard({
       )}
 
       {/* Modal Tambah / Ubah Lokasi */}
-      {locModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-base font-bold text-slate-900">
-                {editingLocId ? "Ubah Profil Lokasi" : "Tambah Lokasi Survei Baru"}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setLocModalOpen(false)}
-                className="text-sm font-medium text-slate-500 hover:text-slate-800"
-              >
-                Tutup
-              </button>
+      <SurveyDialog
+        open={locModalOpen}
+        onClose={() => setLocModalOpen(false)}
+        labelledBy="loc-dialog-title"
+        maxWidthClass="sm:max-w-xl"
+      >
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-5">
+          <h1 id="loc-dialog-title" className="min-w-0 text-base font-bold text-slate-900">
+            {editingLocId ? "Ubah Profil Lokasi" : "Tambah Lokasi Survei Baru"}
+          </h1>
+          <button
+            type="button"
+            onClick={() => setLocModalOpen(false)}
+            className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          >
+            Tutup
+          </button>
+        </div>
+
+        <form onSubmit={submitLocation} className="flex min-h-0 flex-auto flex-col">
+          <div className="flex min-h-0 flex-auto flex-col gap-3 overflow-y-auto px-4 py-4 sm:px-5">
+            {locError && (
+              <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{locError}</p>
+            )}
+
+            <div>
+              <label className={labelCls}>Nama Tambak / Kelompok / Lokasi *</label>
+              <input
+                required
+                value={locForm.name}
+                onChange={(e) => setLocForm({ ...locForm, name: e.target.value })}
+                placeholder="Mis. Tambak Udang Pak Hendra — Sayung"
+                className={inputCls}
+              />
             </div>
 
-            <form onSubmit={submitLocation} className="mt-4 flex flex-col gap-3">
-              {locError && (
-                <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{locError}</p>
-              )}
-
-              <div>
-                <label className={labelCls}>Nama Tambak / Kelompok / Lokasi *</label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label className={labelCls}>Nama Petambak / PIC</label>
                 <input
+                  value={locForm.owner_name}
+                  onChange={(e) => setLocForm({ ...locForm, owner_name: e.target.value })}
+                  placeholder="Mis. Pak Hendra"
+                  className={inputCls}
+                />
+              </div>
+              <div className="min-w-0">
+                <label className={labelCls}>No. HP / WhatsApp</label>
+                <input
+                  value={locForm.owner_phone}
+                  onChange={(e) => setLocForm({ ...locForm, owner_phone: e.target.value })}
+                  placeholder="08..."
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label className={labelCls}>Provinsi *</label>
+                <SearchableSelect
                   required
-                  value={locForm.name}
-                  onChange={(e) => setLocForm({ ...locForm, name: e.target.value })}
-                  placeholder="Mis. Tambak Udang Pak Hendra — Sayung"
+                  value={locForm.province}
+                  onChange={(v) => setLocForm({ ...locForm, province: v })}
+                  options={INDONESIA_PROVINCES.map((p) => ({ value: p, label: p }))}
+                  searchPlaceholder="Cari provinsi…"
                   className={inputCls}
                 />
               </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className={labelCls}>Nama Petambak / PIC</label>
-                  <input
-                    value={locForm.owner_name}
-                    onChange={(e) => setLocForm({ ...locForm, owner_name: e.target.value })}
-                    placeholder="Mis. Pak Hendra"
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>No. HP / WhatsApp</label>
-                  <input
-                    value={locForm.owner_phone}
-                    onChange={(e) => setLocForm({ ...locForm, owner_phone: e.target.value })}
-                    placeholder="08..."
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className={labelCls}>Provinsi *</label>
-                  <SearchableSelect
-                    required
-                    value={locForm.province}
-                    onChange={(v) => setLocForm({ ...locForm, province: v })}
-                    options={INDONESIA_PROVINCES.map((p) => ({ value: p, label: p }))}
-                    searchPlaceholder="Cari provinsi…"
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Kabupaten / Kota</label>
-                  <input
-                    value={locForm.regency}
-                    onChange={(e) => setLocForm({ ...locForm, regency: e.target.value })}
-                    placeholder="Mis. Kab. Demak"
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className={labelCls}>Kecamatan / Desa</label>
-                  <input
-                    value={locForm.district_village}
-                    onChange={(e) => setLocForm({ ...locForm, district_village: e.target.value })}
-                    placeholder="Mis. Kec. Sayung, Desa Bedono"
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Komoditas Utama</label>
-                  <SearchableSelect
-                    value={locForm.primary_commodity}
-                    onChange={(v) => setLocForm({ ...locForm, primary_commodity: v })}
-                    options={[
-                      { value: "", label: "— Pilih komoditas —" },
-                      ...SURVEY_COMMODITIES.map((c) => ({ value: c, label: c })),
-                    ]}
-                    searchPlaceholder="Cari komoditas…"
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className={labelCls}>Link Google Maps (Share Location dari HP)</label>
-                <AutoUrlInput
-                  ariaLabel="Link Google Maps"
-                  value={locForm.maps_url}
-                  onChange={(v) => handleMapsUrlChange(v, "modal")}
-                  placeholder="https://maps.google.com/..."
-                  className={inputCls}
-                />
-                <p className="mt-1 text-[11px] text-slate-500">
-                  Jika link mengandung koordinat, kolom Lintang &amp; Bujur di bawah akan terisi otomatis.
-                </p>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <div>
-                  <label className={labelCls}>Lintang (opsional)</label>
-                  <input
-                    value={locForm.latitude}
-                    onChange={(e) => setLocForm({ ...locForm, latitude: e.target.value })}
-                    placeholder="-6.9821"
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Bujur (opsional)</label>
-                  <input
-                    value={locForm.longitude}
-                    onChange={(e) => setLocForm({ ...locForm, longitude: e.target.value })}
-                    placeholder="110.4091"
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Status Lokasi</label>
-                  <SearchableSelect
-                    value={locForm.status}
-                    onChange={(v) => setLocForm({ ...locForm, status: v as SurveyLocationStatus })}
-                    options={Object.entries(SURVEY_LOCATION_STATUSES).map(([k, lbl]) => ({ value: k, label: lbl }))}
-                    searchable={false}
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className={labelCls}>Tautkan ke Pelanggan (opsional)</label>
-                  <SearchableSelect
-                    value={locForm.customer_id ?? ""}
-                    onChange={(v) => setLocForm({ ...locForm, customer_id: v })}
-                    options={[
-                      { value: "", label: "— Belum ditautkan —" },
-                      ...customers.map((c) => ({ value: c.id, label: c.name })),
-                    ]}
-                    searchPlaceholder="Cari pelanggan…"
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className={labelCls}>Tautkan ke Proyek (opsional)</label>
-                  <SearchableSelect
-                    value={locForm.project_id ?? ""}
-                    onChange={(v) => setLocForm({ ...locForm, project_id: v })}
-                    options={[
-                      { value: "", label: "— Belum ditautkan —" },
-                      ...projects.map((p) => ({ value: p.id, label: `${p.number ? `${p.number} — ` : ""}${p.name}` })),
-                    ]}
-                    searchPlaceholder="Cari proyek…"
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className={labelCls}>Catatan Umum Lokasi</label>
-                <textarea
-                  rows={2}
-                  value={locForm.notes}
-                  onChange={(e) => setLocForm({ ...locForm, notes: e.target.value })}
-                  placeholder="Akses jalan, catatan pemilik, atau konteks kerja sama..."
+              <div className="min-w-0">
+                <label className={labelCls}>Kabupaten / Kota</label>
+                <input
+                  value={locForm.regency}
+                  onChange={(e) => setLocForm({ ...locForm, regency: e.target.value })}
+                  placeholder="Mis. Kab. Demak"
                   className={inputCls}
                 />
               </div>
+            </div>
 
-              <div className="mt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setLocModalOpen(false)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
-                >
-                  {isPending ? "Menyimpan..." : "Simpan lokasi"}
-                </button>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label className={labelCls}>Kecamatan / Desa</label>
+                <input
+                  value={locForm.district_village}
+                  onChange={(e) => setLocForm({ ...locForm, district_village: e.target.value })}
+                  placeholder="Mis. Kec. Sayung, Desa Bedono"
+                  className={inputCls}
+                />
               </div>
-            </form>
+              <div className="min-w-0">
+                <label className={labelCls}>Komoditas Utama</label>
+                <SearchableSelect
+                  value={locForm.primary_commodity}
+                  onChange={(v) => setLocForm({ ...locForm, primary_commodity: v })}
+                  options={[
+                    { value: "", label: "— Pilih komoditas —" },
+                    ...SURVEY_COMMODITIES.map((c) => ({ value: c, label: c })),
+                  ]}
+                  searchPlaceholder="Cari komoditas…"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className={labelCls}>Link Google Maps (Share Location dari HP)</label>
+              <AutoUrlInput
+                ariaLabel="Link Google Maps"
+                value={locForm.maps_url}
+                onChange={(v) => handleMapsUrlChange(v, "modal")}
+                placeholder="https://maps.google.com/..."
+                className={inputCls}
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Jika link mengandung koordinat, kolom Lintang &amp; Bujur di bawah akan terisi otomatis.
+              </p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="min-w-0">
+                <label className={labelCls}>Lintang (opsional)</label>
+                <input
+                  value={locForm.latitude}
+                  onChange={(e) => setLocForm({ ...locForm, latitude: e.target.value })}
+                  placeholder="-6.9821"
+                  className={inputCls}
+                />
+              </div>
+              <div className="min-w-0">
+                <label className={labelCls}>Bujur (opsional)</label>
+                <input
+                  value={locForm.longitude}
+                  onChange={(e) => setLocForm({ ...locForm, longitude: e.target.value })}
+                  placeholder="110.4091"
+                  className={inputCls}
+                />
+              </div>
+              <div className="min-w-0">
+                <label className={labelCls}>Status Lokasi</label>
+                <SearchableSelect
+                  value={locForm.status}
+                  onChange={(v) => setLocForm({ ...locForm, status: v as SurveyLocationStatus })}
+                  options={Object.entries(SURVEY_LOCATION_STATUSES).map(([k, lbl]) => ({ value: k, label: lbl }))}
+                  searchable={false}
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="min-w-0">
+                <label className={labelCls}>Tautkan ke Pelanggan (opsional)</label>
+                <SearchableSelect
+                  value={locForm.customer_id ?? ""}
+                  onChange={(v) => setLocForm({ ...locForm, customer_id: v })}
+                  options={[
+                    { value: "", label: "— Belum ditautkan —" },
+                    ...customers.map((c) => ({ value: c.id, label: c.name })),
+                  ]}
+                  searchPlaceholder="Cari pelanggan…"
+                  className={inputCls}
+                />
+              </div>
+              <div className="min-w-0">
+                <label className={labelCls}>Tautkan ke Proyek (opsional)</label>
+                <SearchableSelect
+                  value={locForm.project_id ?? ""}
+                  onChange={(v) => setLocForm({ ...locForm, project_id: v })}
+                  options={[
+                    { value: "", label: "— Belum ditautkan —" },
+                    ...projects.map((p) => ({ value: p.id, label: `${p.number ? `${p.number} — ` : ""}${p.name}` })),
+                  ]}
+                  searchPlaceholder="Cari proyek…"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className={labelCls}>Catatan Umum Lokasi</label>
+              <textarea
+                rows={2}
+                value={locForm.notes}
+                onChange={(e) => setLocForm({ ...locForm, notes: e.target.value })}
+                placeholder="Akses jalan, catatan pemilik, atau konteks kerja sama..."
+                className={inputCls}
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 bg-slate-50/90 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-5 sm:pb-3">
+            <button
+              type="button"
+              onClick={() => setLocModalOpen(false)}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isPending}
+              className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
+            >
+              {isPending ? "Menyimpan..." : "Simpan lokasi"}
+            </button>
+          </div>
+        </form>
+      </SurveyDialog>
 
       {/* Modal Form Survei Terpandu (3 Tab: Umum & Foto, Baseline Budidaya, Baseline Listrik & Teknis) */}
-      {surveyModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 sm:p-4">
-          <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  {editingSurveyId ? "Ubah Catatan Survei" : "Catat Survei Lapangan"}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Isi data yang sempat diperoleh di lapangan; kolom lain bisa dilengkapi menyusul.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSurveyModalOpen(false)}
-                className="text-sm font-medium text-slate-500 hover:text-slate-800"
-              >
-                Tutup
-              </button>
-            </div>
+      <SurveyDialog
+        open={surveyModalOpen}
+        onClose={() => setSurveyModalOpen(false)}
+        labelledBy="survey-dialog-title"
+        maxWidthClass="sm:max-w-2xl"
+      >
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-5">
+          <div className="min-w-0">
+            <h1 id="survey-dialog-title" className="text-base font-bold text-slate-900">
+              {editingSurveyId ? "Ubah Catatan Survei" : "Catat Survei Lapangan"}
+            </h1>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Isi data yang sempat diperoleh di lapangan; kolom lain bisa dilengkapi menyusul.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSurveyModalOpen(false)}
+            className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          >
+            Tutup
+          </button>
+        </div>
 
-            {/* Tab navigasi form */}
-            <div className="flex border-b border-slate-200 bg-slate-50 px-5 text-xs font-semibold">
-              {(
-                [
-                  ["umum", "1. Lokasi & Kunjungan"],
-                  ["aqua", "2. Baseline Budidaya"],
-                  ["tech", "3. Baseline Listrik & Teknis"],
-                ] as const
-              ).map(([key, lbl]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setSurveyTab(key)}
-                  className={`border-b-2 px-3 py-2.5 transition-colors ${
-                    surveyTab === key
-                      ? "border-brand-700 text-brand-800"
-                      : "border-transparent text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
+        {/* Tab navigasi form */}
+        <div
+          role="tablist"
+          aria-label="Bagian formulir survei"
+          className="grid shrink-0 grid-cols-3 border-b border-slate-200 bg-slate-50 text-xs font-semibold"
+        >
+          {(
+            [
+              ["umum", "1. Lokasi", "1. Lokasi & Kunjungan"],
+              ["aqua", "2. Budidaya", "2. Baseline Budidaya"],
+              ["tech", "3. Listrik", "3. Baseline Listrik & Teknis"],
+            ] as const
+          ).map(([key, shortLbl, fullLbl]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={surveyTab === key}
+              onClick={() => setSurveyTab(key)}
+              className={`border-b-2 px-2 py-2.5 text-center transition-colors sm:px-3 ${
+                surveyTab === key
+                  ? "border-brand-700 bg-white text-brand-800"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <span className="sm:hidden">{shortLbl}</span>
+              <span className="hidden sm:inline">{fullLbl}</span>
+            </button>
+          ))}
+        </div>
 
-            <form onSubmit={submitSurvey} className="flex-1 overflow-y-auto px-5 py-4">
+        <form onSubmit={submitSurvey} className="flex min-h-0 flex-auto flex-col">
+          <div className="min-h-0 flex-auto overflow-y-auto px-4 py-4 sm:px-5">
               {surveyError && (
                 <p className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                   {surveyError}
@@ -1858,48 +1917,48 @@ export default function SurveyBoard({
                 </div>
               )}
 
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                <div className="flex gap-2">
-                  {surveyTab !== "umum" && (
-                    <button
-                      type="button"
-                      onClick={() => setSurveyTab(surveyTab === "tech" ? "aqua" : "umum")}
-                      className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                    >
-                      Sebelumnya
-                    </button>
-                  )}
-                  {surveyTab !== "tech" && (
-                    <button
-                      type="button"
-                      onClick={() => setSurveyTab(surveyTab === "umum" ? "aqua" : "tech")}
-                      className="rounded-lg border border-brand-300 bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-800 hover:bg-brand-100"
-                    >
-                      Lanjut ke {surveyTab === "umum" ? "Baseline Budidaya" : "Baseline Listrik"}
-                    </button>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSurveyModalOpen(false)}
-                    className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isPending}
-                    className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
-                  >
-                    {isPending ? "Menyimpan..." : "Simpan survei"}
-                  </button>
-                </div>
-              </div>
-            </form>
           </div>
-        </div>
-      )}
+
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/90 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-5 sm:pb-3">
+            <div className="flex flex-wrap gap-2">
+              {surveyTab !== "umum" && (
+                <button
+                  type="button"
+                  onClick={() => setSurveyTab(surveyTab === "tech" ? "aqua" : "umum")}
+                  className="whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  ← Sebelumnya
+                </button>
+              )}
+              {surveyTab !== "tech" && (
+                <button
+                  type="button"
+                  onClick={() => setSurveyTab(surveyTab === "umum" ? "aqua" : "tech")}
+                  className="whitespace-nowrap rounded-lg border border-brand-300 bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-800 hover:bg-brand-100"
+                >
+                  {surveyTab === "umum" ? "Lanjut: Budidaya →" : "Lanjut: Listrik →"}
+                </button>
+              )}
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSurveyModalOpen(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isPending}
+                className="whitespace-nowrap rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
+              >
+                {isPending ? "Menyimpan..." : "Simpan survei"}
+              </button>
+            </div>
+          </div>
+        </form>
+      </SurveyDialog>
     </div>
   );
 }

@@ -48,7 +48,7 @@ type Props = {
 };
 
 const inputCls =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
+  "w-full min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
 const labelCls = "block text-xs font-medium text-slate-700 mb-1";
 
 function numVal(v: string, fallback = 0): number {
@@ -753,7 +753,7 @@ export default function FieldCalculator({
 
         {/* Simpan hasil ke kunjungan survei */}
         <div className="mt-4 flex flex-col gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:flex-row sm:items-end">
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <label className={labelCls}>Simpan hasil kalkulasi ini ke riwayat kunjungan survei</label>
             <SearchableSelect
               value={targetSurveyId}

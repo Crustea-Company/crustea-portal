@@ -112,7 +112,7 @@ export default async function SurveiPage({ searchParams }: { searchParams: Searc
   const canDeleteAny = me.app_role === "admin" || me.app_role === "ceo" || me.app_role === "head";
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-6 pb-16">
+    <main className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4 px-4 py-6 pb-16">
       {migrationMissing && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
           <p className="font-semibold">Modul Survei &amp; Lapangan belum aktif di database</p>

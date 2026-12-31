@@ -344,7 +344,7 @@ export default function FileOrLinkInput({
           }}
           aria-invalid={Boolean(linkInlineError)}
           placeholder={uploadContext ? "Atau tempel link (Google Docs, Drive, dll.)" : "Tempel link (Google Drive, dll.)"}
-          className={`${compact ? compactInputClass : inputClass} ${
+          className={`min-w-0 flex-1 ${compact ? compactInputClass : inputClass} ${
             linkInlineError ? "border-red-400 focus:border-red-500 focus:ring-red-500/20" : ""
           }`}
         />
