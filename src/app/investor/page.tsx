@@ -18,7 +18,7 @@ import CodeForm from "./CodeForm";
 import { INVESTOR_COOKIE, loadInvestorDashboard } from "./data";
 
 export const metadata: Metadata = {
-  title: "Dashboard investor - Crustea",
+  title: "Dashboard Investor - Crustea",
   robots: { index: false, follow: false },
 };
 export const dynamic = "force-dynamic";

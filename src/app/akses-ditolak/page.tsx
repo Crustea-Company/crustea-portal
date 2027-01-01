@@ -16,8 +16,9 @@ export default async function AccessDeniedPage() {
     <AuthCard title="Akses ditolak" subtitle="Email ini belum terdaftar sebagai karyawan aktif">
       <div className="flex flex-col gap-5 text-center text-sm text-white/80">
         <p>
-          Anda masuk sebagai <strong className="text-white">{user?.email ?? "-"}</strong>. Crustea Portal hanya bisa
-          dipakai oleh karyawan aktif PT Eco Karya Teknologi. Kalau menurut Anda ini keliru, hubungi Corporate Affairs.
+          Anda masuk sebagai <strong className="break-all text-white">{user?.email ?? "-"}</strong>. Crustea Portal
+          hanya bisa dipakai oleh karyawan aktif PT Eco Karya Teknologi. Kalau menurut Anda ini keliru, hubungi
+          Corporate Affairs.
         </p>
         <form action="/auth/logout" method="post">
           <button

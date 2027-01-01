@@ -93,12 +93,12 @@ export default async function ReviewGajiPage({ searchParams }: { searchParams: S
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <Image src="/brand/crustea-logo.png" alt="Crustea" width={24} height={32} className="h-8 w-auto" />
-            <div>
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Image src="/brand/crustea-logo.png" alt="Crustea" width={24} height={32} className="h-8 w-auto shrink-0" />
+            <div className="min-w-0">
               <p className="text-sm font-bold text-slate-900">Crustea · Review Gaji</p>
-              <p className="text-xs text-slate-500">
+              <p className="truncate text-xs text-slate-500">
                 Masuk sebagai:{" "}
                 <span className="font-medium text-slate-700">
                   {actor.kind === "code" ? `${actor.label} (…${actor.codeHint})` : actor.label}
@@ -114,12 +114,12 @@ export default async function ReviewGajiPage({ searchParams }: { searchParams: S
           {actor.kind === "employee" ? (
             <Link
               href={actor.role === "admin" ? "/admin?bagian=rekap-gaji" : "/"}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               {actor.role === "admin" ? "Kembali ke Rekap Admin" : "Kembali ke Portal"}
             </Link>
           ) : (
-            <form action={leaveReviewPage}>
+            <form action={leaveReviewPage} className="shrink-0">
               <button
                 type="submit"
                 className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"

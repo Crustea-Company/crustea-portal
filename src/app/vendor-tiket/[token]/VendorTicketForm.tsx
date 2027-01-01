@@ -5,7 +5,7 @@ import CollapsibleCard from "@/components/CollapsibleCard";
 import { DRIVE_FILE_ACCEPT } from "@/lib/gdrive-rules";
 
 const inputCls =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 sm:text-sm";
 
 type SwapDraft = {
   component_name: string;
@@ -220,9 +220,12 @@ export default function VendorTicketForm({
                     type="button"
                     onClick={() => removeSwapRow(idx)}
                     aria-label={`Hapus komponen ${idx + 1}`}
-                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 sm:col-span-1"
+                    className="flex min-h-[44px] items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 sm:col-span-1 sm:min-h-0 sm:px-2 sm:py-1"
                   >
-                    ×
+                    <span className="sm:hidden">Hapus komponen</span>
+                    <span className="hidden sm:inline" aria-hidden>
+                      ×
+                    </span>
                   </button>
                 </div>
               ))}

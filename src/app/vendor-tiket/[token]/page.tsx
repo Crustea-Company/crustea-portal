@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AuthCard from "@/components/AuthCard";
 import CollapsibleCard from "@/components/CollapsibleCard";
 import { formatDate } from "@/lib/format";
 import {
@@ -12,7 +13,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import VendorTicketForm from "./VendorTicketForm";
 
 export const metadata: Metadata = {
-  title: "Form Laporan Vendor After Sales - Crustea Indonesia",
+  title: "Formulir Laporan Vendor After Sales - Crustea Indonesia",
   robots: { index: false, follow: false },
 };
 
@@ -22,7 +23,7 @@ export default async function VendorTicketPublicPage({ params }: { params: Promi
   const { token } = await params;
 
   if (!TOKEN_RE.test(token)) {
-    return <InvalidBox message="Tautan form vendor tidak valid." />;
+    return <InvalidBox message="Tautan formulir vendor tidak valid." />;
   }
 
   const svc = createServiceClient();
@@ -44,7 +45,7 @@ export default async function VendorTicketPublicPage({ params }: { params: Promi
 
   const expiresAt = data.vendor_token_expires_at as string | null;
   if (expiresAt && Date.parse(expiresAt) < Date.now()) {
-    return <InvalidBox message="Tautan form vendor sudah kedaluwarsa. Mohon minta tim Crustea menerbitkan link baru." />;
+    return <InvalidBox message="Tautan formulir vendor sudah kedaluwarsa." />;
   }
 
   // Muat lampiran foto/dokumen keluhan awal (purpose = 'ticket') agar teknisi HSP bisa langsung melihat foto dari user.
@@ -83,7 +84,7 @@ export default async function VendorTicketPublicPage({ params }: { params: Promi
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">
           PT Eco Karya Teknologi · Crustea Indonesia
         </p>
-        <h1 className="text-2xl font-bold text-slate-900">Form Laporan Perbaikan Vendor</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Formulir Laporan Perbaikan Vendor</h1>
         <p className="text-xs text-slate-500">
           Tautan khusus untuk mitra teknis / vendor (HSP) melihat keluhan &amp; foto awal, lalu mengirim hasil diagnosa, tindakan perbaikan, dan foto/BA tanpa perlu login portal.
         </p>
@@ -199,12 +200,15 @@ export default async function VendorTicketPublicPage({ params }: { params: Promi
 
 function InvalidBox({ message }: { message: string }) {
   return (
-    <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-4 text-center">
-      <div className="w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Crustea Indonesia</p>
-        <h1 className="mt-2 text-lg font-bold text-slate-900">Tautan Tidak Berlaku</h1>
-        <p className="mt-2 text-sm text-slate-600">{message}</p>
+    <AuthCard title="Tautan Tidak Berlaku" subtitle="Formulir Laporan Vendor After Sales">
+      <div className="flex flex-col gap-4 text-center text-sm text-white/85">
+        <p role="alert" className="rounded-xl border border-red-300/35 bg-red-500/15 px-4 py-3 text-red-100">
+          {message}
+        </p>
+        <p className="text-xs leading-relaxed text-white/70">
+          Mohon hubungi tim Operasional / After Sales Crustea untuk meminta tautan baru.
+        </p>
       </div>
-    </main>
+    </AuthCard>
   );
 }

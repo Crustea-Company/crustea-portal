@@ -1,10 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { Suspense } from "react";
 import { createClient } from "@/lib/supabase/client";
 import AuthCard from "@/components/AuthCard";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function friendlyLoginError(err: { status?: number; message: string }): string {
+  const msg = err.message ?? "";
+  if (err.status === 429 || /rate limit|too many requests|after \d+ seconds?/i.test(msg)) {
+    const seconds = msg.match(/after (\d+) seconds?/i)?.[1];
+    return seconds
+      ? `Tautan untuk email ini baru saja diminta. Tunggu ${seconds} detik lalu coba lagi.`
+      : "Batas pengiriman tautan masuk per jam sudah tercapai. Coba lagi sekitar 1 jam lagi.";
+  }
+  if (/invalid email|unable to validate email/i.test(msg)) {
+    return "Format alamat email belum valid. Periksa kembali penulisan email Anda.";
+  }
+  if (/fetch|network|failed to fetch|load failed/i.test(msg)) {
+    return "Koneksi gagal. Periksa sinyal internet Anda lalu coba lagi.";
+  }
+  if (/signups not allowed|user not found/i.test(msg)) {
+    return "Alamat email ini belum terdaftar untuk masuk ke Portal Crustea. Hubungi Corporate Affairs.";
+  }
+  return "Gagal mengirim tautan masuk. Periksa alamat email Anda atau coba beberapa saat lagi.";
+}
 
 function LoginForm() {
   const searchParams = useSearchParams();
@@ -13,14 +34,24 @@ function LoginForm() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(
     searchParams.get("error") === "link"
-      ? "Link login tidak valid atau sudah kedaluwarsa. Silakan minta link baru."
+      ? "Tautan masuk tidak valid atau sudah kedaluwarsa. Silakan minta tautan baru."
       : searchParams.get("error") === "sesi"
-        ? "Sesi login Anda sudah berakhir (lama tidak dipakai atau sudah 30 hari). Silakan login ulang."
+        ? "Sesi masuk Anda telah berakhir. Silakan minta tautan masuk baru."
         : null,
   );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setError("Masukkan alamat email terlebih dahulu.");
+      return;
+    }
+    if (!EMAIL_RE.test(trimmed)) {
+      setError("Format alamat email belum valid. Periksa kembali penulisan email Anda.");
+      return;
+    }
+
     setSending(true);
     setError(null);
 
@@ -32,32 +63,24 @@ function LoginForm() {
       return;
     }
 
-    let error: { status?: number; message: string } | null = null;
+    let authError: { status?: number; message: string } | null = null;
     try {
       const supabase = createClient();
-      ({ error } = await supabase.auth.signInWithOtp({
-        email: email.trim(),
+      ({ error: authError } = await supabase.auth.signInWithOtp({
+        email: trimmed,
         options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
       }));
-    } catch (e) {
-      error = { message: e instanceof Error ? e.message : "Koneksi gagal. Periksa internet lalu coba lagi." };
+    } catch (err) {
+      authError = { message: err instanceof Error ? err.message : "network error" };
     }
 
     setSending(false);
-    if (error) {
-      // Supabase membatasi pengiriman email: jeda per alamat email (hitungan detik)
-      // dan batas total per jam untuk semua akun (pengirim bawaan Supabase sangat kecil).
-      const seconds = error.message.match(/after (\d+) seconds?/)?.[1];
-      setError(
-        error.status !== 429
-          ? `Gagal mengirim link: ${error.message}`
-          : seconds
-            ? `Link untuk email ini baru saja diminta. Tunggu ${seconds} detik lalu coba lagi.`
-            : "Batas pengiriman email login per jam sudah tercapai (berlaku untuk semua akun). Coba lagi sekitar 1 jam lagi.",
-      );
+    if (authError) {
+      console.error("signInWithOtp:", authError.status, authError.message);
+      setError(friendlyLoginError(authError));
       return;
     }
-    setSentTo(email.trim());
+    setSentTo(trimmed);
   }
 
   if (sentTo) {
@@ -70,8 +93,8 @@ function LoginForm() {
         </div>
         <p className="text-lg font-semibold">Cek email Anda</p>
         <p className="text-sm text-white/80">
-          Link login sudah dikirim ke <strong className="text-white">{sentTo}</strong>. Buka email itu di perangkat yang
-          sama, lalu klik link-nya.
+          Tautan masuk sudah dikirim ke <strong className="break-all text-white">{sentTo}</strong>. Buka email itu di
+          perangkat yang sama, lalu klik tautannya.
         </p>
         <button
           type="button"
@@ -85,7 +108,7 @@ function LoginForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
         <label htmlFor="email" className="text-sm font-semibold text-white">
           Email
@@ -109,22 +132,27 @@ function LoginForm() {
             autoComplete="email"
             inputMode="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (error) setError(null);
+            }}
             placeholder="Masukkan email"
             className="w-full rounded-xl border border-white/20 bg-white/10 py-3.5 pl-12 pr-4 text-base text-white outline-none placeholder:text-white/50 focus:border-logo-lime focus:ring-2 focus:ring-logo-lime/30"
           />
         </div>
-        <p className="text-xs text-white/60">Tanpa kata sandi: kami kirim link masuk ke email Anda.</p>
+        <p className="text-xs text-white/60">Tanpa kata sandi: kami kirim tautan masuk ke email Anda.</p>
       </div>
       {error && (
-        <p className="rounded-lg border border-red-300/40 bg-red-500/15 px-3 py-2 text-sm text-red-100">{error}</p>
+        <p role="alert" className="rounded-lg border border-red-300/40 bg-red-500/15 px-3 py-2 text-sm text-red-100">
+          {error}
+        </p>
       )}
       <button
         type="submit"
         disabled={sending}
         className="flex items-center justify-center gap-2 rounded-xl bg-logo-lime px-4 py-3.5 text-base font-bold tracking-wide text-brand-950 shadow-lg transition hover:brightness-95 disabled:opacity-60"
       >
-        {sending ? "Mengirim..." : "Kirim link masuk"}
+        {sending ? "Mengirim..." : "Kirim tautan masuk"}
         {!sending && (
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
             <path d="M5 12h14M13 6l6 6-6 6" />
