@@ -62,8 +62,9 @@ export default function CalendarFeed({ feed, collapsible = false }: { feed: Feed
   const body = (
     <>
       <p className="text-sm text-slate-600">
-        Jadwal Anda dari aplikasi ikut tampil di Google Calendar (hanya-baca): tenggat tugas Anda (PIC/support), milestone Anda,
-        acara (untuk semua karyawan, departemen Anda, atau yang Anda buat/ikuti), dan hari libur. Tanpa nilai rupiah dan tanpa catatan.
+        Jadwal Anda dari aplikasi ikut tampil di Google Calendar, Apple Calendar, atau Outlook melalui tautan langganan format{" "}
+        <code>.ics</code> (hanya-baca): tenggat tugas Anda (PIC/support), milestone Anda, acara (untuk semua karyawan, departemen
+        Anda, atau yang Anda buat/ikuti), dan hari libur. Tanpa nilai rupiah dan tanpa catatan.
       </p>
 
       {!feed.ready ? (
@@ -142,7 +143,7 @@ export default function CalendarFeed({ feed, collapsible = false }: { feed: Feed
 
   if (!collapsible) {
     return (
-      <CollapsibleCard title="Tampilkan di Google Calendar" defaultOpen={true} bodyClassName="flex flex-col gap-3">
+      <CollapsibleCard title="Langganan kalender (.ics)" defaultOpen={true} bodyClassName="flex flex-col gap-3">
         {body}
       </CollapsibleCard>
     );
@@ -151,7 +152,7 @@ export default function CalendarFeed({ feed, collapsible = false }: { feed: Feed
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className={`${secondary} self-start`}>
-        📅 Tampilkan di Google Calendar
+        📅 Langganan kalender (.ics)
       </button>
     );
   }
@@ -159,7 +160,7 @@ export default function CalendarFeed({ feed, collapsible = false }: { feed: Feed
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="font-semibold text-slate-900">Tampilkan di Google Calendar</h2>
+        <h2 className="font-semibold text-slate-900">Langganan kalender (.ics)</h2>
         <button type="button" onClick={() => setOpen(false)} className="text-sm text-slate-500 hover:text-slate-800" aria-label="Tutup">
           ✕
         </button>

@@ -104,8 +104,8 @@ export default async function ReminderBrief({
   }
   if (wide) tabs.push({ key: "semua", label: "Semua" });
 
-  const scopeLabel = scope === "all" ? "Seluruh departemen" : "dept" in scope ? deptShort(scope.dept) : "";
-  const texts = isMine ? [] : toWhatsApp(groups, today, scopeLabel, siteBaseUrl());
+  const scopeLabel = scope === "all" ? "Seluruh departemen" : "dept" in scope ? deptShort(scope.dept) : "Saya";
+  const texts = toWhatsApp(groups, today, scopeLabel, siteBaseUrl());
 
   const [head, tail] = full ? [groups, []] : splitGroups(groups, MAX_ROWS);
   const empty = groups.length === 0;
@@ -177,9 +177,9 @@ export default async function ReminderBrief({
         <Link href="/tugas" className="font-medium text-brand-700 hover:underline">Semua tugas</Link>
       </p>
 
-      {!isMine && !loadError && <CopyButton texts={texts} />}
+      {!loadError && <CopyButton texts={texts} />}
 
-      {full && !isMine && !loadError && (
+      {full && !loadError && (
         <details open className="rounded-lg border border-slate-200 bg-slate-50 p-3">
           <summary className="cursor-pointer text-sm font-medium text-slate-700">Pratinjau teks WhatsApp</summary>
           <div className="mt-2 flex flex-col gap-3">

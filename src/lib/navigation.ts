@@ -494,7 +494,7 @@ export function buildQuickShortcuts(flags: NavFlags): QuickShortcut[] {
     },
     {
       href: "/profil",
-      label: "Profil & Slip Gaji",
+      label: "Profil & slip gaji",
       hint: "Akun saya",
       keywords: ["profil", "slip gaji", "gaji", "referral", "kode referral", "rekening", "notifikasi"],
     },
@@ -512,7 +512,7 @@ export function buildQuickShortcuts(flags: NavFlags): QuickShortcut[] {
   if (flags.isCeo || flags.isAdmin) {
     list.push({
       href: "/review-gaji",
-      label: "Review Gaji CEO",
+      label: "Review gaji CEO",
       hint: "Kinerja & Tim",
       keywords: ["review gaji", "rekap gaji", "remunerasi", "payroll", "catatan hr", "catatan ceo"],
     });

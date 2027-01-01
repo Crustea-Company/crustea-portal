@@ -60,7 +60,9 @@ export default function EventPanel({
           {event.location && (
             <div className={row}>
               <span className={key}>Tempat</span>
-              <span className="break-words text-slate-900">{event.location}</span>
+              <span className="break-words text-slate-900">
+                {event.location.trim().toUpperCase() === "TBA" ? "Akan diumumkan" : event.location}
+              </span>
             </div>
           )}
           {event.meet_url && (

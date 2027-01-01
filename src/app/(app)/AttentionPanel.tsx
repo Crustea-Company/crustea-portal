@@ -6,7 +6,7 @@ import type { TaskStatus } from "@/lib/tasks";
 import AttentionTabs from "./AttentionTabs";
 import CollapsibleCard from "@/components/CollapsibleCard";
 import CollapsibleSection from "@/components/CollapsibleSection";
-import { KIND_LABEL, isOverdue, requestActionFor, statusLabel, type RequestRow } from "@/lib/requests";
+import { KIND_LABEL, isArchived, isOverdue, requestActionFor, statusLabel, type RequestRow } from "@/lib/requests";
 import { getCachedDueTasks, getCachedOpenRequests, homeDueTaskBound } from "@/lib/home-queries";
 import { LEAVE_TYPE_LABEL, leaveActionFor, type LeaveType } from "@/lib/leave";
 import {
@@ -45,6 +45,15 @@ import {
 
 const LIMIT = 5;
 const WAITING_LIMIT = 8;
+
+// Hindari pengulangan judul bila kategori & deskripsi sama persis (mis. "BPJS Ketenagakerjaan: BPJS Ketenagakerjaan").
+function dedupeRequestTitle(title: string): string {
+  const idx = title.indexOf(":");
+  if (idx === -1) return title;
+  const left = title.slice(0, idx).trim();
+  const right = title.slice(idx + 1).trim();
+  return left && left.toLowerCase() === right.toLowerCase() ? left : title;
+}
 
 type MyTask = { id: string; code: string | null; dept_code: string; title: string; status: TaskStatus; deadline: string };
 
@@ -140,7 +149,7 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
       {
         key: `req-${r.id}`,
         href: `/pengajuan/${r.id}`,
-        title: r.title,
+        title: dedupeRequestTitle(r.title),
         meta: `${r.number} · ${KIND_LABEL[r.kind]}${r.requester ? ` · ${r.requester.full_name}` : ""}`,
         badge: isOverdue(r) ? `${action} · lewat SLA` : action,
         since: r.status_since,
@@ -297,7 +306,7 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
     ]).map((i) => ({ ...i, late: i.late === true })),
   ];
   const mine = requests
-    .filter((r) => r.requester_id === me.id)
+    .filter((r) => r.requester_id === me.id && !isArchived(r))
     .sort((a, b) => Number(b.status === "needs_revision") - Number(a.status === "needs_revision"));
 
   return (
@@ -369,7 +378,7 @@ export default async function AttentionPanel({ me, today }: { me: Employee; toda
                     <Item
                       key={r.id}
                       href={`/pengajuan/${r.id}`}
-                      title={r.title}
+                      title={dedupeRequestTitle(r.title)}
                       meta={`${r.number} · ${KIND_LABEL[r.kind]}`}
                       badge={statusLabel(r.status, r.kind)}
                       alert={r.status === "needs_revision"}

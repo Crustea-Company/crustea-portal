@@ -768,7 +768,7 @@ Kata kunci: excel, ekspor, impor, unggah, unduh, ubah massal, bulk, xlsx, tugas,
 
 1. Pekerjaan dikelompokkan per departemen, lalu per tenggat: **Terlambat** (1-7 hari lewat), **Hari ini**, **Besok**, dan **2-3 hari lagi**.
 2. Yang masuk: **tugas** (belum selesai), **milestone program**, **program** (tenggat = tanggal selesai), **pengajuan** (tenggat = batas SLA), dan **pengiriman** yang sudah punya tanggal kirim tetapi belum berangkat (diingatkan ke peminta).
-3. Ketuk sebuah baris untuk membuka datanya. Beranda menampilkan 8 baris pertama; sisanya ada di **Lihat semua**.
+3. Ketuk sebuah baris untuk membuka datanya. Beranda menampilkan 8 baris pertama; sisanya ada di **Halaman penuh**.
 4. Pekerjaan yang terlambat **lebih dari 7 hari** tidak ditulis satu per satu, hanya jumlahnya (*+4 pekerjaan terlambat lebih dari 7 hari*).
 5. Lead penjualan dan proyek tidak punya tenggat, jadi hanya ada **tautan** di bawahnya sebagai pengingat untuk mengecek.
 

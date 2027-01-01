@@ -12,6 +12,8 @@ import DailyEmailToggle from "@/components/DailyEmailToggle";
 import CollapsibleCard from "@/components/CollapsibleCard";
 import { pushPublicKey } from "@/lib/push";
 import type { BankAccountLite } from "@/lib/bank-account";
+import type { SlipData } from "@/lib/payroll";
+import PayslipList from "@/app/(app)/log-kerja/PayslipList";
 
 export const metadata: Metadata = { title: "Profil Saya - Crustea Portal" };
 
@@ -20,7 +22,7 @@ const ROLE_LABEL: Record<string, string> = { admin: "Admin", ceo: "CEO", head: "
 export default async function ProfilPage() {
   const me = (await getCurrentEmployee())!;
   const supabase = await createClient();
-  const [{ data }, feed, bankRes] = await Promise.all([
+  const [{ data }, feed, bankRes, slipsRes, deptRes] = await Promise.all([
     supabase.from("employees").select("referral_code, daily_email").eq("id", me.id).single(),
     loadFeedStatus(supabase, me.id),
     supabase
@@ -28,10 +30,24 @@ export default async function ProfilPage() {
       .select("bank_name, account_number, account_holder")
       .eq("employee_id", me.id)
       .maybeSingle(),
+    supabase
+      .from("payroll_slips")
+      .select("*")
+      .eq("employee_id", me.id)
+      .order("period_month", { ascending: false }),
+    me.dept_code
+      ? supabase.from("departments").select("name").eq("code", me.dept_code).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
   const code = (data?.referral_code as string | null) ?? null;
   const bankReady = !bankRes.error;
   const bankAccount = (bankReady ? bankRes.data : null) as BankAccountLite | null;
+  const deptName = (deptRes.data?.name as string | null | undefined) ?? me.dept_code ?? "-";
+  const slips = (!slipsRes.error ? (slipsRes.data ?? []) : []).map((s) => ({
+    data: s.data as SlipData,
+    publishedAt: s.published_at as string,
+    verifyCode: (s.verify_code as string | null | undefined) ?? null,
+  }));
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6">
@@ -49,7 +65,7 @@ export default async function ProfilPage() {
           </div>
           <div>
             <dt className="text-xs font-medium text-slate-500">Departemen</dt>
-            <dd className="text-slate-900">{me.dept_code ?? "-"}</dd>
+            <dd className="text-slate-900">{deptName}</dd>
           </div>
           <div>
             <dt className="text-xs font-medium text-slate-500">Jabatan</dt>
@@ -83,6 +99,8 @@ export default async function ProfilPage() {
       </CollapsibleCard>
 
       <BankAccountForm initial={bankAccount} defaultHolder={me.full_name} ready={bankReady} />
+
+      <PayslipList title="Slip gaji saya" slips={slips} />
 
       <GuideBox code="APP-17" section="Mengaktifkan" title="Cara mengaktifkan notifikasi" />
       <PushToggle publicKey={pushPublicKey()} />

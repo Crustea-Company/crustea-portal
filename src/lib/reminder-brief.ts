@@ -1,6 +1,5 @@
 // Inti Reminder (morning brief): fungsi murni tanpa akses database.
 // Pemuat data ada di reminder-brief-data.ts; tampilan di komponen terpisah.
-import { DEPT_ORDER } from "@/lib/kpi";
 
 export type FlashKind = "task" | "milestone" | "program" | "request" | "shipment";
 
@@ -97,10 +96,7 @@ export type DeptGroup = {
   oldCount: number;
 };
 
-function deptRank(code: string): number {
-  const i = DEPT_ORDER.indexOf(code);
-  return i === -1 ? DEPT_ORDER.length : i;
-}
+
 
 export function groupFlash(items: FlashItem[], today: string): DeptGroup[] {
   const map = new Map<string, DeptGroup>();
@@ -128,10 +124,7 @@ export function groupFlash(items: FlashItem[], today: string): DeptGroup[] {
       );
     }
   }
-  groups.sort((a, b) => {
-    const r = deptRank(a.dept) - deptRank(b.dept);
-    return r !== 0 ? r : a.dept.localeCompare(b.dept);
-  });
+  groups.sort((a, b) => a.label.localeCompare(b.label, "id") || a.dept.localeCompare(b.dept));
   return groups;
 }
 
@@ -173,8 +166,8 @@ export function itemLine(item: FlashItem, today: string): string {
   return `• ${prefix}${item.title}${who}${late}`;
 }
 
-function groupBlock(g: DeptGroup, today: string): string {
-  const lines: string[] = [`*${g.label}*`];
+function groupBlock(g: DeptGroup, today: string, omitHeading = false): string {
+  const lines: string[] = omitHeading ? [] : [`*${g.label}*`];
   for (const b of BUCKET_ORDER) {
     const list = g.buckets[b];
     if (!list.length) continue;
@@ -228,9 +221,12 @@ export function toWhatsApp(
   if (scopeLabel) header += `\n_${scopeLabel}_`;
   const footer = footerBlock(baseUrl);
 
-  const blocks = groups
-    .filter((g) => g.oldCount > 0 || BUCKET_ORDER.some((b) => g.buckets[b].length > 0))
-    .flatMap((g) => splitLongBlock(groupBlock(g, today), MAX_MESSAGE_LENGTH - 200));
+  const nonEmpty = groups.filter((g) => g.oldCount > 0 || BUCKET_ORDER.some((b) => g.buckets[b].length > 0));
+  const omitHeading =
+    nonEmpty.length === 1 &&
+    Boolean(scopeLabel) &&
+    (nonEmpty[0].label.toLowerCase() === scopeLabel.toLowerCase() || nonEmpty[0].dept === "SAYA");
+  const blocks = nonEmpty.flatMap((g) => splitLongBlock(groupBlock(g, today, omitHeading), MAX_MESSAGE_LENGTH - 200));
 
   if (blocks.length === 0) {
     return [`${header}\n\nTidak ada tenggat dalam ${SOON_WINDOW_DAYS} hari ke depan.\n\n${footer}`];

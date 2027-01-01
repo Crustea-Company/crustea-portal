@@ -122,6 +122,7 @@ export default function CalendarView({
   const range = useMemo(() => ({ from: weeks[0][0], to: weeks[weeks.length - 1][6] }), [weeks]);
   const byDay = useMemo(() => groupByDay(items, range), [items, range]);
   const [selected, setSelected] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"month" | "list">("month");
 
   // Agenda HP: hanya hari yang ada isinya; bila bulan ini, yang sudah lewat dilipat di bawah.
   const days = [...byDay.keys()].filter((d) => d.startsWith(month)).sort();
@@ -134,20 +135,42 @@ export default function CalendarView({
 
   return (
     <OpenEventContext.Provider value={setOpenId}>
-      <div className="flex justify-end md:-mt-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 md:-mt-2">
+        <div className="hidden gap-1 rounded-lg bg-slate-100 p-1 text-sm md:inline-flex" role="group" aria-label="Mode tampilan kalender">
+          <button
+            type="button"
+            aria-pressed={viewMode === "month"}
+            onClick={() => setViewMode("month")}
+            className={`rounded-md px-3 py-1 font-medium transition-colors ${
+              viewMode === "month" ? "bg-white text-brand-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Bulanan
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === "list"}
+            onClick={() => setViewMode("list")}
+            className={`rounded-md px-3 py-1 font-medium transition-colors ${
+              viewMode === "list" ? "bg-white text-brand-800 shadow-sm" : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Daftar
+          </button>
+        </div>
         <button
           type="button"
           onClick={() => setForm({ event: null, date: selected ?? (today.startsWith(month) ? today : `${month}-01`) })}
-          className="rounded-lg bg-brand-700 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-800 md:text-sm"
+          className="ml-auto rounded-lg bg-brand-700 px-4 py-2 text-[15px] font-semibold text-white hover:bg-brand-800 md:text-sm"
         >
           + Tambah acara
         </button>
       </div>
 
-      {/* HP: daftar agenda per hari */}
-      <div className="flex flex-col gap-4 md:hidden">
+      {/* Tampilan daftar agenda per hari (selalu aktif di HP, atau saat mode Daftar dipilih di Desktop) */}
+      <div className={`flex flex-col gap-4 ${viewMode === "list" ? "" : "md:hidden"}`}>
         {total === 0 && (
-          <p className="rounded-2xl border border-slate-200 bg-white p-4 text-[15px] text-slate-500">
+          <p className="rounded-2xl border border-slate-200 bg-white p-4 text-[15px] text-slate-500 md:text-sm">
             Tidak ada jadwal di bulan ini.
           </p>
         )}
@@ -156,7 +179,7 @@ export default function CalendarView({
         ))}
         {past.length > 0 && (
           <details className="rounded-2xl border border-slate-200 bg-white p-3">
-            <summary className="cursor-pointer text-[15px] font-medium text-brand-700">
+            <summary className="cursor-pointer text-[15px] font-medium text-brand-700 md:text-sm">
               Sudah lewat bulan ini ({past.length} hari)
             </summary>
             <div className="mt-3 flex flex-col gap-4">
@@ -169,7 +192,7 @@ export default function CalendarView({
       </div>
 
       {/* Desktop: grid bulan */}
-      <div className="hidden md:block">
+      <div className={viewMode === "month" ? "hidden md:block" : "hidden"}>
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-semibold text-slate-600">
             {DAY_HEADERS.map((h, i) => (

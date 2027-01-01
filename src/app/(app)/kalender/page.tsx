@@ -124,24 +124,32 @@ export default async function KalenderPage({ searchParams }: { searchParams: Pro
         </nav>
       )}
 
+      {active === "semua" && (
+        <p className="text-xs text-slate-500">
+          Catatan: Pengingat pribadi hanya tampil di cakupan <b>Saya</b>.
+        </p>
+      )}
+
       <nav className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:overflow-visible md:px-0" aria-label="Jenis">
-        {CAL_KINDS.map((k) => {
-          const on = kinds.includes(k);
-          const st = kindStyle(k);
-          return (
-            <Link
-              key={k}
-              href={href({ jenis: toggle(k) })}
-              aria-pressed={on}
-              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] font-medium ${
-                on ? "border-slate-300 bg-white text-slate-800" : "border-slate-200 bg-slate-50 text-slate-400 line-through"
-              }`}
-            >
-              <span className={`h-2 w-2 rounded-full ${on ? st.dot : "bg-slate-300"}`} />
-              {st.label}
-            </Link>
-          );
-        })}
+        {[...CAL_KINDS]
+          .sort((a, b) => kindStyle(a).label.localeCompare(kindStyle(b).label, "id"))
+          .map((k) => {
+            const on = kinds.includes(k);
+            const st = kindStyle(k);
+            return (
+              <Link
+                key={k}
+                href={href({ jenis: toggle(k) })}
+                aria-pressed={on}
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-[13px] font-medium ${
+                  on ? "border-slate-300 bg-white text-slate-800" : "border-slate-200 bg-slate-50 text-slate-400 line-through"
+                }`}
+              >
+                <span className={`h-2 w-2 rounded-full ${on ? st.dot : "bg-slate-300"}`} />
+                {st.label}
+              </Link>
+            );
+          })}
       </nav>
 
       <CalendarView

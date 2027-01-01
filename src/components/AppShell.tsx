@@ -139,7 +139,7 @@ export default function AppShell({
                 setMenuQuery("");
               }
             }}
-            placeholder="Cari menu… (reimburse, cuti)"
+            placeholder="Cari menu… (cuti, gaji)"
             aria-label="Cari menu di sidebar"
             className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-8 text-sm text-slate-800 placeholder:text-slate-400 outline-none focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
           />
@@ -240,22 +240,26 @@ export default function AppShell({
               <Icon name="menu" />
             </button>
             <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-brand-900">{title}</h1>
-            <form action="/cari" className="hidden sm:block">
-              <input
-                type="search"
-                name="q"
-                placeholder="Cari nomor / nama..."
-                aria-label="Cari di semua modul"
-                className="w-44 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 lg:w-60"
-              />
-            </form>
-            <Link
-              href="/cari"
-              aria-label="Cari di semua modul"
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-700 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50 sm:hidden"
-            >
-              <Icon name="search" className="h-5 w-5" />
-            </Link>
+            {!pathMatches(pathname, "/cari") && (
+              <>
+                <form action="/cari" className="hidden sm:block">
+                  <input
+                    type="search"
+                    name="q"
+                    placeholder="Cari nomor / nama..."
+                    aria-label="Cari di semua modul"
+                    className="w-44 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 lg:w-60"
+                  />
+                </form>
+                <Link
+                  href="/cari"
+                  aria-label="Cari di semua modul"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-700 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50 sm:hidden"
+                >
+                  <Icon name="search" className="h-5 w-5" />
+                </Link>
+              </>
+            )}
             <span className="hidden text-sm text-slate-600 md:inline">{fullName}</span>
             <NotificationBell pushKey={pushKey} />
           </div>

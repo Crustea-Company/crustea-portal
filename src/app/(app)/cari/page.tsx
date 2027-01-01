@@ -12,8 +12,9 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export default async function CariPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const raw = typeof sp.q === "string" ? sp.q : "";
+  const expand = typeof sp.semua === "string" ? sp.semua : undefined;
   const q = cleanQuery(raw);
-  const groups = q ? visibleGroups(await globalSearch(await createClient(), q)) : [];
+  const groups = q ? visibleGroups(await globalSearch(await createClient(), q, { expandModule: expand })) : [];
   const total = groups.reduce((t, g) => t + g.hits.length, 0);
 
   return (
@@ -47,7 +48,7 @@ export default async function CariPage({ searchParams }: { searchParams: SearchP
             g.hits.length > 0 ? (
               <span className="text-xs font-normal text-slate-500">
                 ({g.hits.length}
-                {g.hits.length >= 8 ? "+" : ""})
+                {g.hasMore ? "+" : ""})
               </span>
             ) : undefined
           }
@@ -55,16 +56,43 @@ export default async function CariPage({ searchParams }: { searchParams: SearchP
           {g.failed ? (
             <p className="text-sm text-red-700">Gagal memuat hasil bagian ini.</p>
           ) : (
-            <ul className="flex flex-col divide-y divide-slate-100">
-              {g.hits.map((h) => (
-                <li key={h.key}>
-                  <Link href={h.href} className="flex flex-col gap-0.5 py-2 hover:bg-slate-50">
-                    <span className="text-sm text-slate-900">{h.title}</span>
-                    <span className="text-xs text-slate-500">{h.sub}</span>
+            <>
+              <ul className="flex flex-col divide-y divide-slate-100">
+                {g.hits.map((h) => (
+                  <li key={h.key}>
+                    <Link href={h.href} className="flex flex-col gap-0.5 py-2 hover:bg-slate-50">
+                      <span className="text-sm text-slate-900">{h.title}</span>
+                      {h.snippet && (
+                        <span className="line-clamp-1 text-xs italic text-slate-600">
+                          Cocok pada keterangan: {h.snippet}
+                        </span>
+                      )}
+                      <span className="text-xs text-slate-500">{h.sub}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {g.hasMore && expand !== g.id && (
+                <div className="mt-2 border-t border-slate-100 pt-2">
+                  <Link
+                    href={`/cari?q=${encodeURIComponent(raw)}&semua=${encodeURIComponent(g.id)}`}
+                    className="inline-flex items-center text-xs font-medium text-brand-700 hover:underline"
+                  >
+                    Lihat semua hasil {g.label} →
                   </Link>
-                </li>
-              ))}
-            </ul>
+                </div>
+              )}
+              {expand === g.id && (
+                <div className="mt-2 border-t border-slate-100 pt-2">
+                  <Link
+                    href={`/cari?q=${encodeURIComponent(raw)}`}
+                    className="inline-flex items-center text-xs font-medium text-slate-500 hover:underline"
+                  >
+                    ← Ringkas kembali
+                  </Link>
+                </div>
+              )}
+            </>
           )}
         </CollapsibleCard>
       ))}

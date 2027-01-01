@@ -49,7 +49,7 @@ describe("formatDayLong", () => {
 });
 
 describe("groupFlash", () => {
-  it("mengurutkan departemen, kelompok, tenggat, lalu judul", () => {
+  it("mengurutkan departemen A-Z, kelompok, tenggat, lalu judul", () => {
     const groups = groupFlash(
       [
         item({ id: "1", dept_code: "TO", title: "Z" }),
@@ -62,13 +62,13 @@ describe("groupFlash", () => {
       ],
       TODAY,
     );
-    expect(groups.map((g) => g.dept)).toEqual(["MGT", "BDS", "TO", "ZZ"]);
-    const bds = groups[1];
+    expect(groups.map((g) => g.dept)).toEqual(["BDS", "MGT", "TO", "ZZ"]);
+    const bds = groups[0];
     expect(bds.label).toBe("Busdev & Sales");
     expect(bds.buckets.tomorrow.map((i) => i.title)).toEqual(["C"]);
     expect(bds.buckets.soon.map((i) => i.title)).toEqual(["A", "B"]);
     expect(groups[3].label).toBe("ZZ"); // kode tak dikenal
-    expect(groups[0].label).toBe("Management");
+    expect(groups[1].label).toBe("Management");
   });
 
   it("hanya menghitung yang terlambat lebih dari 7 hari", () => {
@@ -160,5 +160,13 @@ describe("toWhatsApp", () => {
   it("departemen tanpa isi dilewati", () => {
     const groups = groupFlash([item({ dept_code: "TO", due: "2026-11-30" })], TODAY);
     expect(groups).toHaveLength(0);
+  });
+
+  it("tidak mengulang judul departemen saat cakupan hanya 1 departemen", () => {
+    const groups = groupFlash([item({ dept_code: "CA", title: "Audit internal", due: TODAY })], TODAY);
+    const [msg] = toWhatsApp(groups, TODAY, "Corporate");
+    expect(msg).toContain("_Corporate_");
+    expect(msg).not.toContain("*Corporate*");
+    expect(msg).toContain("Audit internal");
   });
 });

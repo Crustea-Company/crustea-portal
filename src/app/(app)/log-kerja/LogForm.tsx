@@ -438,7 +438,7 @@ function LinkSelect({
         value={currentVal}
         onChange={setVal}
         options={[
-          { value: "", label: "Tidak ada" },
+          { value: "", label: "— Belum dihubungkan ke proyek —" },
           ...merged.map((o) => ({ value: o.id, label: o.label })),
         ]}
         footerAction={{
