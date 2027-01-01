@@ -2,10 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import DatePreview from "@/components/DatePreview";
 import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import type { ReferralOwner } from "@/lib/commission";
-import { formatNumber } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { LEAD_SOURCES, MAX_LEAD_ITEMS, isLeadLocked, type Lead, type LeadInput, type LeadItem, type LeadSource } from "@/lib/sales";
 import {
   DATA_CONSENT_OPTIONS,
@@ -34,7 +35,12 @@ export type LeadFormOptions = {
 export type LeadFormProps = LeadFormOptions & {
   meId: string;
   today: string;
-  initial?: { id: string; input: LeadInput; locked: boolean }; // locked = sudah closing
+  initial?: {
+    id: string;
+    input: LeadInput;
+    locked: boolean;
+    stageDates?: { closed_on?: string | null; paid_on?: string | null; installed_on?: string | null };
+  }; // locked = sudah closing
   onDone?: (id: string) => void;
   onCancel?: () => void;
   defaultOpenSection?: "pond_specs" | "consent";
@@ -44,6 +50,11 @@ export function leadToFormInitial(lead: Lead): NonNullable<LeadFormProps["initia
   return {
     id: lead.id,
     locked: isLeadLocked(lead),
+    stageDates: {
+      closed_on: lead.closed_on,
+      paid_on: lead.paid_on,
+      installed_on: lead.installed_on,
+    },
     input: {
       lead_date: lead.lead_date,
       source: lead.source,
@@ -103,8 +114,23 @@ export default function LeadForm({
   const code = form.referral_code.trim().toUpperCase();
   const channel: OrderChannel = form.order_channel ?? "direct";
   const channelInfo = ORDER_CHANNELS[channel];
+  const ownerRoleLabel =
+    channelInfo.ownerRole.trim().toLowerCase() === "order owner"
+      ? "Order Owner"
+      : `Order Owner — ${channelInfo.ownerRole}`;
   const specs: PondSpecs = form.pond_specs ?? {};
   const consentStatus: DataConsentStatus = form.data_consent_status ?? "pending";
+  const dateConflicts = [
+    initial?.stageDates?.closed_on && form.lead_date && form.lead_date > initial.stageDates.closed_on
+      ? `closing (${formatDate(initial.stageDates.closed_on)})`
+      : null,
+    initial?.stageDates?.paid_on && form.lead_date && form.lead_date > initial.stageDates.paid_on
+      ? `lunas (${formatDate(initial.stageDates.paid_on)})`
+      : null,
+    initial?.stageDates?.installed_on && form.lead_date && form.lead_date > initial.stageDates.installed_on
+      ? `instalasi/BAST (${formatDate(initial.stageDates.installed_on)})`
+      : null,
+  ].filter(Boolean) as string[];
 
   const set = (patch: Partial<LeadInput>) => setForm((f) => ({ ...f, ...patch }));
   const setSpec = (patch: Partial<PondSpecs>) => setForm((f) => ({ ...f, pond_specs: { ...(f.pond_specs ?? {}), ...patch } }));
@@ -138,7 +164,9 @@ export default function LeadForm({
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className={labelClass}>
-          Tanggal lead masuk
+          <span>
+            Tanggal lead masuk <span className="text-red-600">*</span>
+          </span>
           <input
             type="date"
             required
@@ -147,6 +175,12 @@ export default function LeadForm({
             onChange={(e) => set({ lead_date: e.target.value })}
             className={inputClass}
           />
+          <DatePreview value={form.lead_date} compact />
+          {dateConflicts.length > 0 && (
+            <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-normal text-amber-900">
+              ⚠ Tanggal lead masuk lebih baru daripada tanggal {dateConflicts.join(", ")}. Pastikan urutan tanggal sudah benar.
+            </span>
+          )}
         </label>
         <div className={labelClass}>
           <span>Sumber lead</span>
@@ -236,7 +270,9 @@ export default function LeadForm({
       </label>
 
       <label className={labelClass}>
-        Nama customer
+        <span>
+          Nama customer <span className="text-red-600">*</span>
+        </span>
         <input type="text" required value={form.customer} onChange={(e) => set({ customer: e.target.value })} className={inputClass} />
       </label>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -256,7 +292,7 @@ export default function LeadForm({
 
       <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className="mb-1 text-sm font-medium text-slate-700">
-          Produk yang diminati <span className={hintClass}>(satu baris per produk; nilai = total baris itu, Rp excl. VAT, perkiraan dulu)</span>
+          Produk yang diminati <span className="text-red-600">*</span> <span className={hintClass}>(satu baris per produk; jumlah unit minimal 1; nilai = total baris itu, Rp excl. VAT, perkiraan dulu)</span>
         </legend>
         {form.items.map((it, i) => (
           <div key={i} className="grid min-w-0 grid-cols-[minmax(0,1fr)_5rem] gap-2 rounded-xl border border-slate-200 p-2 sm:grid-cols-[minmax(0,1fr)_5.5rem_11rem_auto]">
@@ -331,8 +367,7 @@ export default function LeadForm({
 
       <div className={labelClass}>
         <span>
-          Order Owner — {channelInfo.ownerRole}{" "}
-          <span className={hintClass}>(satu-satunya pintu kontak ke customer)</span>
+          {ownerRoleLabel} <span className={hintClass}>(satu-satunya pintu kontak ke customer)</span>
         </span>
         <SearchableSelect
           ariaLabel="Order Owner"
@@ -497,6 +532,7 @@ export default function LeadForm({
               onChange={(e) => set({ data_consent_at: e.target.value })}
               className={inputClass}
             />
+            <DatePreview value={form.data_consent_at} compact />
           </label>
           <label className={`${labelClass} sm:col-span-2`}>
             Ruang lingkup izin / catatan

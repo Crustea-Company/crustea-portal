@@ -1046,7 +1046,11 @@ export default function LeadBoard({
             </>
           )}
         </p>
-        <p className="text-slate-500">Klik baris untuk rincian, pembayaran, dan ubah tahap.</p>
+        <p className="text-slate-500">
+          {view === "cards"
+            ? "Klik kartu atau Detail untuk rincian, pembayaran, dan ubah tahap."
+            : "Klik baris untuk rincian, pembayaran, dan ubah tahap."}
+        </p>
       </div>
 
       {/* Konten Utama: Tabel 4 Kolom atau Kartu */}

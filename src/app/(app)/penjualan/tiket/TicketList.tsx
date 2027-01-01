@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import DatePreview from "@/components/DatePreview";
 import Highlight from "@/components/Highlight";
 import SearchableMultiSelect from "@/components/SearchableMultiSelect";
 import SearchableSelect from "@/components/SearchableSelect";
@@ -119,9 +120,11 @@ export default function TicketList({
   const [createOpen, setCreateOpen] = useState(
     initialOpenCreate || Boolean(prefillAssetId || prefillLeadId || prefillCustomerId),
   );
+  const initialLeadId = prefillLeadId || initialAsset?.lead_id || "";
+  const initialLeadCustomerId = leads.find((l) => l.id === initialLeadId)?.customer_id ?? "";
   const [assetId, setAssetId] = useState(prefillAssetId);
-  const [leadId, setLeadId] = useState(prefillLeadId || initialAsset?.lead_id || "");
-  const [customerId, setCustomerId] = useState(prefillCustomerId || initialAsset?.customer_id || "");
+  const [leadId, setLeadId] = useState(initialLeadId);
+  const [customerId, setCustomerId] = useState(initialLeadCustomerId || prefillCustomerId || initialAsset?.customer_id || "");
   const [customerName, setCustomerName] = useState("");
   const [priority, setPriority] = useState<TicketPriority>("p2");
   const [slaCategory, setSlaCategory] = useState<TicketSlaCategory>(initialSlaCat);
@@ -188,8 +191,14 @@ export default function TicketList({
     setAssetId(nextAssetId);
     const found = assets.find((a) => a.id === nextAssetId);
     if (!found) return;
-    if (found.lead_id) setLeadId(found.lead_id);
-    if (found.customer_id) setCustomerId(found.customer_id);
+    if (found.lead_id) {
+      setLeadId(found.lead_id);
+      const leadCust = leads.find((l) => l.id === found.lead_id)?.customer_id;
+      if (leadCust) setCustomerId(leadCust);
+      else if (found.customer_id) setCustomerId(found.customer_id);
+    } else if (found.customer_id) {
+      setCustomerId(found.customer_id);
+    }
     if (found.vendor_name) setVendorName(found.vendor_name);
     const nextCat: TicketSlaCategory =
       found.category === "solar" || found.category === "smart_energy" ? "plts" : "non_plts";
@@ -207,8 +216,17 @@ export default function TicketList({
   function onSelectLead(nextLeadId: string) {
     setLeadId(nextLeadId);
     const found = leads.find((l) => l.id === nextLeadId);
-    if (found?.customer_id) setCustomerId(found.customer_id);
+    if (found?.customer_id) {
+      setCustomerId(found.customer_id);
+      setCustomerName("");
+    }
   }
+
+  const selectedLead = useMemo(() => leads.find((l) => l.id === leadId) ?? null, [leads, leadId]);
+  const leadLinkedAssets = useMemo(
+    () => (leadId ? assets.filter((a) => a.lead_id === leadId) : []),
+    [assets, leadId],
+  );
 
   function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -388,6 +406,21 @@ export default function TicketList({
                   🛡️ Aset ini: {selectedAssetWarranty.label} (s/d {formatDate(selectedAsset?.warranty_expires_on)})
                 </span>
               )}
+              {!assetId && leadLinkedAssets.length > 0 && (
+                <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] font-normal text-amber-900">
+                  <span>Lead ini punya aset terdaftar, pilih cepat:</span>
+                  {leadLinkedAssets.slice(0, 3).map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      onClick={() => onSelectAsset(a.id)}
+                      className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 font-semibold text-brand-800 hover:bg-amber-100"
+                    >
+                      {[a.code, a.name].filter(Boolean).join(" · ")}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
@@ -418,6 +451,11 @@ export default function TicketList({
                   ...customers.map((c) => ({ value: c.id, label: c.name })),
                 ]}
               />
+              {selectedLead?.customer_id && (
+                <span className="text-[11px] font-normal text-brand-800">
+                  ✓ Tersinkron otomatis dengan pelanggan pada lead {selectedLead.number}.
+                </span>
+              )}
             </div>
 
             <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
@@ -501,6 +539,7 @@ export default function TicketList({
                   }}
                   className={inputCls}
                 />
+                <DatePreview value={slaDueOn} compact />
                 {slaCalcMsg && (
                   <p
                     className={`text-[11px] font-normal ${
@@ -565,6 +604,7 @@ export default function TicketList({
                 }}
                 className={inputCls}
               />
+              <DatePreview value={servicePaidAt} compact />
             </label>
 
             {warrantyDecision !== "pending" && (
@@ -747,14 +787,27 @@ export default function TicketList({
       <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative flex-1">
+            <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+              🔍
+            </span>
             <input
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Cari nomor tiket, ID Unit QR (PLTS...), no. WO, vendor, judul, customer, alat, atau PIC…"
               aria-label="Cari tiket after sales"
-              className="w-full rounded-xl border border-slate-300 bg-slate-50/70 px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
+              className="w-full rounded-xl border border-slate-300 bg-slate-50/70 py-2 pl-9 pr-8 text-sm text-slate-900 outline-none focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
             />
+            {q && (
+              <button
+                type="button"
+                onClick={() => setQ("")}
+                aria-label="Bersihkan pencarian tiket"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded px-1 text-xs font-semibold text-slate-400 hover:text-slate-700"
+              >
+                ✕
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

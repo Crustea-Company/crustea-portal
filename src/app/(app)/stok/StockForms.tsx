@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import DatePreview from "@/components/DatePreview";
 import SearchableSelect from "@/components/SearchableSelect";
 import { STOCK_MOVE_LABEL, type StockItem, type StockMoveKind } from "@/lib/sales";
 import { addStockMove, saveStockItem, type StockItemInput } from "./actions";
@@ -201,6 +202,7 @@ export function StockMoveForm({
         <label className={labelClass}>
           Tanggal
           <input type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+          <DatePreview value={date} compact />
         </label>
       </div>
       <label className={labelClass}>

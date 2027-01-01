@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import DatePreview from "@/components/DatePreview";
 import SearchableSelect, { type SelectOption } from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatNumber } from "@/lib/format";
@@ -95,6 +96,15 @@ export default function ShipmentForm({
   const stockBy = useMemo(
     () => new Map(stockItems.map((x) => [x.id, x])),
     [stockItems],
+  );
+  const sortedLeads = useMemo(
+    () =>
+      [...leads].sort(
+        (a, b) =>
+          b.number.localeCompare(a.number, "id", { numeric: true }) ||
+          a.customer.localeCompare(b.customer, "id"),
+      ),
+    [leads],
   );
   const leadBy = useMemo(() => new Map(leads.map((l) => [l.id, l])), [leads]);
   const lead = form.lead_id ? leadBy.get(form.lead_id) : undefined;
@@ -290,7 +300,7 @@ export default function ShipmentForm({
             className={inputClass}
             options={[
               { value: "", label: "Tidak terkait penjualan" },
-              ...leads.map((l) => ({
+              ...sortedLeads.map((l) => ({
                 value: l.id,
                 label: `${l.number} · ${l.customer} · ${l.stageLabel}`,
               })),
@@ -549,6 +559,7 @@ export default function ShipmentForm({
             onChange={(e) => set({ ship_date: e.target.value })}
             className={inputClass}
           />
+          <DatePreview value={form.ship_date} compact />
         </label>
       </div>
 

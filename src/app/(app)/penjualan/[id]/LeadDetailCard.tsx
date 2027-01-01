@@ -114,7 +114,7 @@ export default function LeadDetailCard({
           <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
             <div>
               <h2 className="text-base font-bold text-slate-900">Ubah data lead</h2>
-              <p className="text-xs text-slate-500">Perubahan langsung tersimpan tanpa pindah halaman.</p>
+              <p className="text-xs text-slate-500">Ubah data di sini lalu klik Simpan tanpa pindah halaman.</p>
             </div>
             <button
               type="button"
@@ -152,7 +152,9 @@ export default function LeadDetailCard({
               <Field label="Kode referral (asal lead)">
                 {lead.referral_code ? `${lead.referral_code} · ${lead.referral?.full_name ?? "-"}` : "Tanpa kode referral"}
               </Field>
-              <Field label={`Order Owner (${channelInfo.ownerRole})`}>{lead.sales?.full_name ?? "-"}</Field>
+              <Field label={channelInfo.ownerRole.trim().toLowerCase() === "order owner" ? "Order Owner" : `Order Owner (${channelInfo.ownerRole})`}>
+                {lead.sales?.full_name ?? "-"}
+              </Field>
               <Field label="Kontak">{lead.contact || "-"}</Field>
               <Field label="Lokasi">{lead.location || "-"}</Field>
               <Field label="Total unit">{formatNumber(lead.units)}</Field>

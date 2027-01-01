@@ -624,10 +624,18 @@ export default function AssetList({
                 searchPlaceholder="Cari kategori…"
                 selectedLabel={(n) => `${n} kategori`}
                 className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
-                options={(Object.keys(ASSET_CATEGORIES) as AssetCategory[]).map((c) => ({
-                  value: c,
-                  label: ASSET_CATEGORIES[c],
-                }))}
+                options={(Object.keys(ASSET_CATEGORIES) as AssetCategory[])
+                  .sort((a, b) =>
+                    a === "other"
+                      ? 1
+                      : b === "other"
+                        ? -1
+                        : ASSET_CATEGORIES[a].localeCompare(ASSET_CATEGORIES[b], "id"),
+                  )
+                  .map((c) => ({
+                    value: c,
+                    label: ASSET_CATEGORIES[c],
+                  }))}
               />
             </div>
 
@@ -909,10 +917,18 @@ function InlineAssetEditor({
             onChange={(v) => setCategory(v as AssetCategory)}
             searchPlaceholder="Cari kategori…"
             className={inputCls}
-            options={(Object.keys(ASSET_CATEGORIES) as AssetCategory[]).map((c) => ({
-              value: c,
-              label: ASSET_CATEGORIES[c],
-            }))}
+            options={(Object.keys(ASSET_CATEGORIES) as AssetCategory[])
+              .sort((a, b) =>
+                a === "other"
+                  ? 1
+                  : b === "other"
+                    ? -1
+                    : ASSET_CATEGORIES[a].localeCompare(ASSET_CATEGORIES[b], "id"),
+              )
+              .map((c) => ({
+                value: c,
+                label: ASSET_CATEGORIES[c],
+              }))}
           />
         </div>
         {products.length > 0 && (

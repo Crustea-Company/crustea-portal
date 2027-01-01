@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Cek Ongkir - Crustea Portal" };
 // Prosedur pengiriman (diselaraskan dengan SOP Proses Pengiriman Produk kepada Customer).
 const STEPS = [
   "Pastikan berat/volume alat, alamat penerima, dan alamat titik jemput (gudang Crustea atau workshop vendor). Minta foto packing dari pengirim/vendor.",
-  "Cari ongkir di tabel di bawah, atau lewat rajaongkir.com, cek-ongkir.com, biteship.com, berdu.id (berat > 100 kg: J&T Cargo, JNE Trucking, Indah Cargo, Deliveree).",
+  "Cari ongkir di tabel di atas, atau lewat rajaongkir.com, cek-ongkir.com, biteship.com, berdu.id (berat > 100 kg: J&T Cargo, JNE Trucking, Indah Cargo, Deliveree).",
   "Pilih ekspedisi paling ekonomis dan dekat titik jemput, lalu buat permintaan di Minta pengiriman (boleh diproses sejak pesanan DP 50%).",
   "Pilih penanggung ongkir: bila ditanggung perusahaan (F&A langsung / ditalangi karyawan), ajukan opsi ongkir ke F&A; bila ditanggung customer, info biaya ke Sales → customer lalu langsung booking (tanpa perlu approval F&A).",
   "Lakukan pemesanan ekspedisi maks. 1×24 jam, catat nama ekspedisi & no. resi (berikan resi ke Sales → customer), serta nama & no. HP pengirim dan penerima.",

@@ -190,8 +190,23 @@ function drawSignatures(pdf: JsPdfInstance, yStart: number, parties: { role: str
   });
 }
 
+export type PdfOutputMode = "preview" | "download";
+
+function outputPdf(pdf: import("jspdf").jsPDF, filename: string, mode: PdfOutputMode = "download") {
+  if (mode === "preview" && typeof window !== "undefined") {
+    const blobUrl = pdf.output("bloburl");
+    const opened = window.open(String(blobUrl), "_blank", "noopener,noreferrer");
+    if (opened) return;
+  }
+  pdf.save(filename);
+}
+
 // 1. Cetak PDF Work Order (WO) Servis / Perbaikan
-export async function downloadWorkOrderPdf(ticket: AfterSalesTicket, printedBy: string) {
+export async function downloadWorkOrderPdf(
+  ticket: AfterSalesTicket,
+  printedBy: string,
+  mode: PdfOutputMode = "download",
+) {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const today = todayJakarta();
@@ -249,7 +264,7 @@ export async function downloadWorkOrderPdf(ticket: AfterSalesTicket, printedBy: 
     { role: "Mengetahui Pelanggan", name: customer },
   ]);
 
-  pdf.save(`WO-${safeFileSlug(docNo)}-${safeFileSlug(customer)}.pdf`);
+  outputPdf(pdf, `WO-${safeFileSlug(docNo)}-${safeFileSlug(customer)}.pdf`, mode);
 }
 
 // 2. Cetak PDF Penawaran Biaya Servis (wajib klausul Non-PKP, hitam-putih)
@@ -258,6 +273,7 @@ export async function downloadServiceQuotePdf(
   opts: {
     items?: ServiceQuoteItem[];
     notes?: string;
+    mode?: PdfOutputMode;
     printedBy: string;
   },
 ) {
@@ -350,13 +366,13 @@ export async function downloadServiceQuotePdf(
     { role: "Disetujui oleh Pelanggan", name: customer },
   ]);
 
-  pdf.save(`Penawaran-Servis-${safeFileSlug(ticket.number)}-${safeFileSlug(customer)}.pdf`);
+  outputPdf(pdf, `Penawaran-Servis-${safeFileSlug(ticket.number)}-${safeFileSlug(customer)}.pdf`, opts.mode ?? "download");
 }
 
 // 3. Cetak PDF Berita Acara (BA) Perbaikan & Serah Terima (hitam-putih, komponen khusus tiket ini)
 export async function downloadRepairBaPdf(
   ticket: AfterSalesTicket,
-  opts: { swaps?: AssetComponentSwap[]; printedBy: string },
+  opts: { swaps?: AssetComponentSwap[]; printedBy: string; mode?: PdfOutputMode },
 ) {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
@@ -442,5 +458,5 @@ export async function downloadRepairBaPdf(
     { role: "Pelanggan / Penerima", name: customer },
   ]);
 
-  pdf.save(`BA-Perbaikan-${safeFileSlug(ticket.number)}-${safeFileSlug(customer)}.pdf`);
+  outputPdf(pdf, `BA-Perbaikan-${safeFileSlug(ticket.number)}-${safeFileSlug(customer)}.pdf`, opts.mode ?? "download");
 }

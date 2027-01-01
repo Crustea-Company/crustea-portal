@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate, formatNumber } from "@/lib/format";
 import { PRODUCT_TYPE_LABEL, formatPct, productMetrics, type Product, type ProductMetrics } from "@/lib/commission";
+import { normalizeText, searchTerms } from "@/lib/search";
 import ProductEditor from "./ProductEditor";
 
 const rp = (n: number) => `${n < 0 ? "-" : ""}Rp${formatNumber(Math.abs(n))}`;
@@ -109,47 +110,107 @@ const TH = "whitespace-nowrap px-3 py-2 text-left text-xs font-semibold text-sla
 const TD = "whitespace-nowrap px-3 py-2 text-right tabular-nums";
 
 function ProductTable({ items, current }: { items: Item[]; current: boolean }) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
   return (
     <div className={`overflow-x-auto rounded-2xl border bg-white shadow-sm ${current ? "border-slate-200" : "border-dashed border-slate-300"}`}>
       <table className="min-w-full text-sm">
         <thead className="bg-slate-50">
           <tr>
-            <th className={`${TH} sticky left-0 bg-slate-50`}>Produk</th>
+            <th className={`${TH} min-w-[14rem] sm:min-w-[18rem]`}>Produk</th>
             <th className={TH}>Tipe</th>
             <th className={`${TH} text-right`}>Harga jual</th>
             <th className={`${TH} text-right`}>HPP/unit</th>
-            <th className={`${TH} text-right`}>Profit/unit</th>
             <th className={`${TH} text-right`}>GM</th>
-            <th className={`${TH} text-right`}>% komisi</th>
             <th className={`${TH} text-right`}>Komisi/unit</th>
-            <th className={`${TH} text-right`}>Diskon maks</th>
-            <th className={`${TH} text-right`}>Harga minimal</th>
-            <th className={`${TH} text-right`}>Komisi di harga min.</th>
-            <th className={`${TH} text-right`}>Promo brosur</th>
             <th className={TH}>Berlaku</th>
+            <th className={`${TH} w-10 text-center`}>Rincian</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {items.map(({ p, m }) => (
-            <tr key={p.id} className="hover:bg-slate-50">
-              <td className="sticky left-0 max-w-[14rem] bg-white px-3 py-2 font-medium text-slate-900">
-                {p.name}
-                {p.notes && <span className="block text-xs font-normal text-orange-800">{p.notes}</span>}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2">{PRODUCT_TYPE_LABEL[p.type]}</td>
-              <td className={`${TD} font-semibold text-slate-900`}>{rp(p.price)}</td>
-              <td className={TD}>{rp(p.hpp)}</td>
-              <td className={TD}>{rp(m.profit)}</td>
-              <td className={TD}>{formatPct(m.margin)}</td>
-              <td className={TD}>{formatPct(p.commission_pct)}</td>
-              <td className={`${TD} font-semibold text-slate-900`}>{rp(m.commission)}</td>
-              <td className={TD}>{formatPct(p.max_discount)}</td>
-              <td className={TD}>{rp(m.min_price)}</td>
-              <td className={TD}>{rp(m.min_commission)}</td>
-              <td className={TD}>{p.promo_price !== null ? rp(p.promo_price) : "-"}</td>
-              <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-600">{period(p)}</td>
-            </tr>
-          ))}
+          {items.map(({ p, m }) => {
+            const isOpen = expandedId === p.id;
+            return (
+              <Fragment key={p.id}>
+                <tr
+                  onClick={() => setExpandedId(isOpen ? null : p.id)}
+                  className={`cursor-pointer transition-colors ${isOpen ? "bg-brand-50/40" : "hover:bg-slate-50"}`}
+                >
+                  <td className="min-w-[14rem] px-3 py-2.5 font-medium text-slate-900 sm:min-w-[18rem]">
+                    <div>{p.name}</div>
+                    {p.notes && <span className="mt-0.5 block text-xs font-normal text-orange-800">{p.notes}</span>}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5">
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                      {PRODUCT_TYPE_LABEL[p.type]}
+                    </span>
+                  </td>
+                  <td className={`${TD} font-semibold text-slate-900`}>{rp(p.price)}</td>
+                  <td className={TD}>{rp(p.hpp)}</td>
+                  <td className={TD}>{formatPct(m.margin)}</td>
+                  <td className={`${TD} font-semibold text-brand-800`} title={`% komisi: ${formatPct(p.commission_pct)}`}>
+                    {rp(m.commission)}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-xs text-slate-600">{period(p)}</td>
+                  <td className="px-3 py-2.5 text-center text-xs text-slate-500">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-label={`Rincian ${p.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExpandedId(isOpen ? null : p.id);
+                      }}
+                      className="rounded px-1.5 py-0.5 hover:bg-slate-200/70"
+                    >
+                      {isOpen ? "▴" : "▾"}
+                    </button>
+                  </td>
+                </tr>
+                {isOpen && (
+                  <tr className="bg-slate-50/70">
+                    <td colSpan={8} className="px-4 py-3">
+                      <div className="flex flex-col gap-2 text-xs">
+                        {p.bundle_items && (
+                          <p className="text-slate-700">
+                            <span className="font-semibold">Isi paket:</span> {p.bundle_items}
+                          </p>
+                        )}
+                        <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-3 lg:grid-cols-6">
+                          <div>
+                            <dt className="text-slate-500">Profit/unit</dt>
+                            <dd className="font-semibold tabular-nums text-slate-900">{rp(m.profit)}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-slate-500">% komisi</dt>
+                            <dd className="font-semibold tabular-nums text-slate-900">{formatPct(p.commission_pct)}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-slate-500">Diskon maks</dt>
+                            <dd className="font-semibold tabular-nums text-slate-900">{formatPct(p.max_discount)}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-slate-500">Harga minimal</dt>
+                            <dd className="font-semibold tabular-nums text-slate-900">{rp(m.min_price)}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-slate-500">Komisi di harga min.</dt>
+                            <dd className="font-semibold tabular-nums text-slate-900">{rp(m.min_commission)}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-slate-500">Promo brosur</dt>
+                            <dd className="font-semibold tabular-nums text-slate-900">
+                              {p.promo_price !== null ? rp(p.promo_price) : "-"}
+                            </dd>
+                          </div>
+                        </dl>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -170,6 +231,8 @@ export default function ProductBrowser({
 }) {
   const [view, setView] = useState<View>("grid");
   const [sort, setSort] = useState(SORTS[0].key);
+  const [q, setQ] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"all" | Product["type"]>("all");
 
   useEffect(() => {
     try {
@@ -188,9 +251,16 @@ export default function ProductBrowser({
     }
   };
 
+  const terms = useMemo(() => searchTerms(q), [q]);
   const by = SORTS.find((s) => s.key === sort) ?? SORTS[0];
   const arrange = (list: Product[]): Item[] =>
     list
+      .filter((p) => {
+        if (typeFilter !== "all" && p.type !== typeFilter) return false;
+        if (!terms.length) return true;
+        const hay = normalizeText(`${p.code} ${p.name} ${PRODUCT_TYPE_LABEL[p.type]} ${p.bundle_items ?? ""} ${p.notes ?? ""}`);
+        return terms.every((t) => hay.includes(t));
+      })
       .map((p) => ({ p, m: productMetrics(p) }))
       .sort((a, b) => {
         const x = by.value(a);
@@ -199,6 +269,9 @@ export default function ProductBrowser({
         const cmp = x < y ? -1 : 1;
         return by.desc ? -cmp : cmp;
       });
+  const filteredCurrent = arrange(current);
+  const filteredOthers = arrange(others);
+  const hasFilter = Boolean(q.trim()) || typeFilter !== "all";
 
   const section = (items: Item[], isCurrent: boolean) =>
     view === "table" ? (
@@ -224,36 +297,99 @@ export default function ProductBrowser({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex overflow-hidden rounded-lg ring-1 ring-slate-300">
-          {btn("grid", "Grid")}
-          {btn("table", "Tabel")}
+      <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative min-w-[12rem] flex-1">
+          <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+            🔍
+          </span>
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Cari nama produk, kode, isi paket, atau catatan…"
+            aria-label="Cari produk"
+            className="w-full rounded-xl border border-slate-300 bg-slate-50/70 py-2 pl-9 pr-8 text-sm text-slate-900 outline-none focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
+          />
+          {q && (
+            <button
+              type="button"
+              onClick={() => setQ("")}
+              aria-label="Bersihkan pencarian produk"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded px-1 text-xs font-semibold text-slate-400 hover:text-slate-700"
+            >
+              ✕
+            </button>
+          )}
         </div>
-        <div className="flex items-center gap-2 text-sm text-slate-700">
-          <span>Urutkan</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchableSelect
+            value={typeFilter}
+            onChange={(v) => setTypeFilter(v as "all" | Product["type"])}
+            searchable={false}
+            ariaLabel="Filter tipe produk"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            options={[
+              { value: "all", label: "Semua tipe" },
+              ...(Object.entries(PRODUCT_TYPE_LABEL) as [Product["type"], string][])
+                .sort((a, b) => a[1].localeCompare(b[1], "id"))
+                .map(([k, lbl]) => ({ value: k, label: lbl })),
+            ]}
+          />
           <SearchableSelect
             value={sort}
             onChange={setSort}
             searchable={false}
             ariaLabel="Urutkan produk"
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-            options={SORTS.map((s) => ({ value: s.key, label: s.label }))}
+            options={SORTS.map((s) => ({ value: s.key, label: `Urut: ${s.label}` }))}
           />
+          <div className="flex overflow-hidden rounded-lg ring-1 ring-slate-300">
+            {btn("grid", "Grid")}
+            {btn("table", "Tabel")}
+          </div>
+          {hasFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                setQ("");
+                setTypeFilter("all");
+              }}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100"
+            >
+              Reset
+            </button>
+          )}
         </div>
       </div>
-      {view === "table" && canEdit && (
-        <p className="-mt-2 text-xs text-slate-500">Untuk mengubah produk, pindah ke tampilan Grid.</p>
+      {view === "table" && (
+        <p className="-mt-2 text-xs text-slate-500">
+          Klik baris untuk melihat rincian profit, diskon maksimal, dan harga minimal.{canEdit ? " Untuk mengubah produk, pindah ke tampilan Grid." : ""}
+        </p>
       )}
 
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Berlaku hari ini ({current.length})</h2>
-      {current.length === 0 ? <p className="text-sm text-slate-600">Belum ada produk yang berlaku.</p> : section(arrange(current), true)}
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+        Berlaku hari ini ({filteredCurrent.length}{hasFilter ? ` dari ${current.length}` : ""})
+      </h2>
+      {filteredCurrent.length === 0 ? (
+        <p className="text-sm text-slate-600">
+          {hasFilter ? "Tidak ada produk berlaku yang cocok dengan pencarian/filter." : "Belum ada produk yang berlaku."}
+        </p>
+      ) : (
+        section(filteredCurrent, true)
+      )}
 
       {others.length > 0 && (
-        <details>
+        <details open={hasFilter && filteredOthers.length > 0}>
           <summary className="cursor-pointer text-sm font-semibold text-brand-700">
-            Versi lain / belum atau sudah tidak berlaku ({others.length})
+            Versi lain / belum atau sudah tidak berlaku ({filteredOthers.length}{hasFilter ? ` dari ${others.length}` : ""})
           </summary>
-          <div className="mt-3">{section(arrange(others), false)}</div>
+          <div className="mt-3">
+            {filteredOthers.length === 0 ? (
+              <p className="text-sm text-slate-600">Tidak ada versi lain yang cocok dengan pencarian/filter.</p>
+            ) : (
+              section(filteredOthers, false)
+            )}
+          </div>
         </details>
       )}
     </div>

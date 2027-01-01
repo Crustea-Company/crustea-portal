@@ -16,6 +16,7 @@ import {
   SHIPMENT_TABS,
   inShipmentTab,
   itemsLabel,
+  needsNota,
   paidByText,
   sortShipments,
   type Shipment,
@@ -26,7 +27,13 @@ import BulkShipmentSheet from "./BulkShipmentSheet";
 
 const rp = (n: number) => `Rp${formatNumber(n)}`;
 const COLS =
-  "sm:grid-cols-[56px_minmax(0,1.4fr)_minmax(0,1.1fr)_100px_128px_16px]";
+  "sm:grid-cols-[56px_minmax(0,1.4fr)_minmax(0,1.1fr)_100px_152px_16px]";
+
+const showLeadSuffix = (s: Shipment) =>
+  Boolean(s.lead?.number && !s.purpose.toLowerCase().includes(s.lead.number.toLowerCase()));
+
+const stageBadgeLabel = (s: Shipment) =>
+  needsNota(s) ? "Diterima (Nota belum lengkap)" : SHIPMENT_STAGE_LABEL[s.stage];
 
 const TAB_KEYS = Object.keys(SHIPMENT_TABS) as ShipmentTab[];
 
@@ -289,16 +296,44 @@ export default function ShipmentList({
 
       {/* Isi daftar */}
       {rows.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-500">
-          <p>Tidak ada pengiriman di filter ini.</p>
-          {hasActiveFilter && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              Tampilkan semua pengiriman ({formatNumber(shipments.length)})
-            </button>
+        <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-sm text-slate-500">
+          {tab === "open" && !q.trim() && tabCounts.nota > 0 ? (
+            <>
+              <p className="text-slate-700">
+                Tidak ada pengiriman yang sedang berjalan. Ada{" "}
+                <strong className="font-semibold text-orange-800">{formatNumber(tabCounts.nota)} pengiriman</strong>{" "}
+                yang sudah diterima tetapi nota ongkirnya belum lengkap.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => changeTab("nota")}
+                  className="rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-orange-700"
+                >
+                  Buka Nota belum lengkap ({formatNumber(tabCounts.nota)})
+                </button>
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Tampilkan semua pengiriman ({formatNumber(shipments.length)})
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p>Tidak ada pengiriman di filter ini.</p>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Tampilkan semua pengiriman ({formatNumber(shipments.length)})
+                </button>
+              )}
+            </>
           )}
         </div>
       ) : viewMode === "pic" ? (
@@ -342,13 +377,13 @@ export default function ShipmentList({
                             </span>
                             <span className="block truncate text-xs text-slate-500">
                               <Highlight text={s.purpose} terms={terms} />
-                              {s.lead ? ` · ${s.lead.number}` : ""}
+                              {showLeadSuffix(s) ? ` · ${s.lead!.number}` : ""}
                             </span>
                           </span>
                           <span
-                            className={`justify-self-end rounded-full px-2 py-0.5 text-center text-xs font-semibold sm:order-5 sm:justify-self-center ${SHIPMENT_STAGE_STYLE[s.stage]}`}
+                            className={`justify-self-end rounded-full px-2 py-0.5 text-center text-[11px] font-semibold leading-tight sm:order-5 sm:justify-self-center ${needsNota(s) ? "bg-orange-100 text-orange-800" : SHIPMENT_STAGE_STYLE[s.stage]}`}
                           >
-                            {SHIPMENT_STAGE_LABEL[s.stage]}
+                            {stageBadgeLabel(s)}
                           </span>
                           <span className="min-w-0 truncate text-xs text-slate-500 sm:order-3">
                             <Highlight
@@ -416,13 +451,13 @@ export default function ShipmentList({
                       </span>
                       <span className="block truncate text-xs text-slate-500">
                         <Highlight text={s.purpose} terms={terms} />
-                        {s.lead ? ` · ${s.lead.number}` : ""}
+                        {showLeadSuffix(s) ? ` · ${s.lead!.number}` : ""}
                       </span>
                     </span>
                     <span
-                      className={`justify-self-end rounded-full px-2 py-0.5 text-center text-xs font-semibold sm:order-5 sm:justify-self-center ${SHIPMENT_STAGE_STYLE[s.stage]}`}
+                      className={`justify-self-end rounded-full px-2 py-0.5 text-center text-[11px] font-semibold leading-tight sm:order-5 sm:justify-self-center ${needsNota(s) ? "bg-orange-100 text-orange-800" : SHIPMENT_STAGE_STYLE[s.stage]}`}
                     >
-                      {SHIPMENT_STAGE_LABEL[s.stage]}
+                      {stageBadgeLabel(s)}
                     </span>
                     <span className="min-w-0 truncate text-xs text-slate-500 sm:order-3">
                       <Highlight

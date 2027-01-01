@@ -3,12 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import CollapsibleCard from "@/components/CollapsibleCard";
+import DatePreview from "@/components/DatePreview";
 import MentionTextarea from "@/components/MentionTextarea";
 import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import { deletePendingDriveUpload } from "@/lib/drive-client";
 import type { MentionPerson } from "@/lib/mentions";
-import { formatNumber } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { formItemsToModuleAttachments } from "@/lib/module-attachments";
 import { LEAD_STAGES, STAGE_LABEL, WON_RANK, leadSlaStatus, stageRank, type LeadStage } from "@/lib/sales";
 import {
@@ -35,6 +36,7 @@ const DANGER = "border border-red-300 bg-white text-red-700 hover:bg-red-50";
 export function StagePanel({
   id,
   leadNumber = null,
+  leadDate = null,
   customer = "",
   employeeId,
   canUploadDocs = false,
@@ -53,6 +55,7 @@ export function StagePanel({
 }: {
   id: string;
   leadNumber?: string | null;
+  leadDate?: string | null;
   customer?: string;
   employeeId?: string;
   canUploadDocs?: boolean;
@@ -260,8 +263,14 @@ export function StagePanel({
           <label className={lblCls}>
             Tanggal closing
             <input type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} className={fieldCls} />
+            <DatePreview value={date} compact />
           </label>
         </div>
+        {leadDate && date && date < leadDate && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+            ⚠ Tanggal closing ({formatDate(date)}) lebih awal daripada tanggal lead masuk ({formatDate(leadDate)}). Pastikan sudah benar.
+          </p>
+        )}
         <p className="text-xs text-slate-600">Pastikan produk, unit, dan nilai di data lead sudah final: setelah closing terkunci.</p>
         <button
           type="button"
@@ -291,6 +300,7 @@ export function StagePanel({
         }
         button={hasDpWithRest ? `Catat sisa Rp${formatNumber(remainingAmount)} & Tandai Lunas` : "Tandai lunas"}
         today={today}
+        leadDate={leadDate}
         date={date}
         setDate={setDate}
         pending={pending}
@@ -318,7 +328,7 @@ export function StagePanel({
   }
   if (stage === "work_order" && (own || techops)) {
     blocks.push(
-      <DateAction key="inst" label="Tanggal instalasi & BAST" button="Tandai terpasang" today={today} date={date}
+      <DateAction key="inst" label="Tanggal instalasi & BAST" button="Tandai terpasang" today={today} leadDate={leadDate} date={date}
         setDate={setDate} pending={pending} fieldCls={fieldCls} lblCls={lblCls} btnCls={btnCls} onClick={() => run("installed", { installed_on: date })} />,
     );
   }
@@ -436,6 +446,7 @@ function DateAction(props: {
   hint?: string;
   button: string;
   today: string;
+  leadDate?: string | null;
   date: string;
   setDate: (d: string) => void;
   pending: boolean;
@@ -444,13 +455,20 @@ function DateAction(props: {
   btnCls: string;
   onClick: () => void;
 }) {
+  const earlierThanLead = Boolean(props.leadDate && props.date && props.date < props.leadDate);
   return (
     <div className="flex flex-col gap-2 rounded-xl bg-slate-50 p-3">
       {props.hint && <p className="text-xs md:text-sm text-amber-900">{props.hint}</p>}
       <label className={props.lblCls}>
         {props.label}
         <input type="date" max={props.today} value={props.date} onChange={(e) => props.setDate(e.target.value)} className={props.fieldCls} />
+        <DatePreview value={props.date} compact />
       </label>
+      {earlierThanLead && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+          ⚠ {props.label} ({formatDate(props.date)}) lebih awal daripada tanggal lead masuk ({formatDate(props.leadDate)}). Pastikan sudah benar.
+        </p>
+      )}
       <button type="button" disabled={props.pending || !props.date} onClick={props.onClick}
         className={`self-start ${props.btnCls} ${PRIMARY}`}>
         {props.button}

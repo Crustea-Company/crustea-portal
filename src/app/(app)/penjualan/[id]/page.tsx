@@ -193,7 +193,9 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
         <h1 className="text-xl font-bold text-slate-900">{lead.customer}</h1>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-900">
-            <span>Order Owner ({channelInfo.ownerRole}):</span>
+            <span>
+              {channelInfo.ownerRole.trim().toLowerCase() === "order owner" ? "Order Owner:" : `Order Owner (${channelInfo.ownerRole}):`}
+            </span>
             <span>{lead.sales?.full_name ?? "-"}</span>
           </span>
           {lead.project && (
@@ -233,13 +235,15 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
       )}
 
       {/* Langkah pipeline */}
-      <ol className="flex gap-1 overflow-x-auto pb-1">
+      <ol className="flex gap-1 overflow-x-auto pb-1" aria-label="Progres tahap pipeline">
         {LEAD_STAGES.map((s, i) => {
           const reached = lead.stage !== "lost" && i <= rank;
+          const stepLabel = `Tahap ${i + 1}: ${STAGE_LABEL[s]}`;
           return (
             <li
               key={s}
-              title={STAGE_LABEL[s]}
+              title={stepLabel}
+              aria-label={stepLabel}
               className={`h-2 min-w-6 flex-1 rounded-full ${reached ? "anim-bar-grow bg-brand-600" : "bg-slate-200"}`}
               style={reached ? { animationDelay: `${i * 35}ms`, animationFillMode: "backwards" } : undefined}
             />
@@ -358,6 +362,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
       <LeadDocumentsPanel
         leadId={lead.id}
         leadNumber={lead.number}
+        leadDate={lead.lead_date}
         customer={lead.customer}
         stage={lead.stage}
         closedOn={lead.closed_on}
@@ -373,6 +378,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
         key={`${lead.stage}-${lead.paid_on ?? ""}`}
         id={lead.id}
         leadNumber={lead.number}
+        leadDate={lead.lead_date}
         customer={lead.customer}
         employeeId={me.id}
         canUploadDocs={canUploadDocs}

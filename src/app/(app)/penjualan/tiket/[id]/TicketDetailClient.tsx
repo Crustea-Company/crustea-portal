@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import CollapsibleCard from "@/components/CollapsibleCard";
+import DatePreview from "@/components/DatePreview";
 import SearchableSelect from "@/components/SearchableSelect";
 import ModuleAttachmentList from "@/components/drive/ModuleAttachmentList";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -39,6 +40,7 @@ import {
   downloadRepairBaPdf,
   downloadServiceQuotePdf,
   downloadWorkOrderPdf,
+  type PdfOutputMode,
 } from "@/lib/after-sales-pdf";
 import type { AssetComponentSwap } from "@/lib/asset-iot";
 import {
@@ -133,6 +135,7 @@ export default function TicketDetailClient({
   const [savedMsg, setSavedMsg] = useState("");
   const [slaCalcMsg, setSlaCalcMsg] = useState("");
   const [pdfBusy, setPdfBusy] = useState<"" | "wo" | "quote" | "ba">("");
+  const [pdfMode, setPdfMode] = useState<PdfOutputMode>("preview");
 
   const prio = TICKET_PRIORITIES[ticket.priority];
   const lvl = TICKET_LEVELS[ticket.level];
@@ -295,11 +298,11 @@ export default function TicketDetailClient({
         service_quote_amount: quoteTotal,
       };
       if (kind === "wo") {
-        await downloadWorkOrderPdf(liveTicket, me.full_name);
+        await downloadWorkOrderPdf(liveTicket, me.full_name, pdfMode);
       } else if (kind === "quote") {
-        await downloadServiceQuotePdf(liveTicket, { items: quoteItems, printedBy: me.full_name });
+        await downloadServiceQuotePdf(liveTicket, { items: quoteItems, printedBy: me.full_name, mode: pdfMode });
       } else {
-        await downloadRepairBaPdf(liveTicket, { swaps, printedBy: me.full_name });
+        await downloadRepairBaPdf(liveTicket, { swaps, printedBy: me.full_name, mode: pdfMode });
       }
     } finally {
       setPdfBusy("");
@@ -394,12 +397,29 @@ export default function TicketDetailClient({
         size="sm"
         bodyClassName="flex flex-col gap-2.5"
       >
-        {/* Baris 1: 3 tombol PDF + Baris 2: WA & Ajukan Pembayaran HSP */}
+        {/* Baris 1: 3 tombol PDF + pilihan Pratinjau/Unduh + WA & Ajukan Pembayaran HSP */}
         <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold" role="group" aria-label="Mode buka PDF">
+            <button
+              type="button"
+              onClick={() => setPdfMode("preview")}
+              className={`rounded-md px-2 py-1 transition ${pdfMode === "preview" ? "bg-white text-brand-800 shadow-xs" : "text-slate-600 hover:text-slate-900"}`}
+            >
+              Pratinjau
+            </button>
+            <button
+              type="button"
+              onClick={() => setPdfMode("download")}
+              className={`rounded-md px-2 py-1 transition ${pdfMode === "download" ? "bg-white text-brand-800 shadow-xs" : "text-slate-600 hover:text-slate-900"}`}
+            >
+              Unduh
+            </button>
+          </div>
           <button
             type="button"
             disabled={pdfBusy !== ""}
             onClick={() => void runPdf("wo")}
+            title={pdfMode === "preview" ? "Buka pratinjau PDF WO di tab baru" : "Unduh PDF WO"}
             className="rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
           >
             {pdfBusy === "wo" ? "Membuat…" : "📄 PDF WO"}
@@ -408,6 +428,7 @@ export default function TicketDetailClient({
             type="button"
             disabled={pdfBusy !== ""}
             onClick={() => void runPdf("quote")}
+            title={pdfMode === "preview" ? "Buka pratinjau PDF Penawaran di tab baru" : "Unduh PDF Penawaran"}
             className="rounded-lg border border-brand-300 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-900 hover:bg-brand-100 disabled:opacity-60"
           >
             {pdfBusy === "quote" ? "Membuat…" : "💰 PDF Penawaran (Non-PKP)"}
@@ -416,6 +437,7 @@ export default function TicketDetailClient({
             type="button"
             disabled={pdfBusy !== ""}
             onClick={() => void runPdf("ba")}
+            title={pdfMode === "preview" ? "Buka pratinjau PDF Berita Acara di tab baru" : "Unduh PDF Berita Acara"}
             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
           >
             {pdfBusy === "ba" ? "Membuat…" : "📋 PDF Berita Acara"}
@@ -706,6 +728,7 @@ export default function TicketDetailClient({
                     }}
                     className={inputCls}
                   />
+                  <DatePreview value={slaDueOn} compact />
                   {slaCalcMsg && (
                     <p
                       className={`text-[11px] font-normal ${
@@ -761,6 +784,7 @@ export default function TicketDetailClient({
                     }}
                     className={inputCls}
                   />
+                  <DatePreview value={servicePaidAt} compact />
                 </label>
                 <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700 sm:col-span-2 lg:col-span-3">
                   Alasan keputusan garansi

@@ -71,6 +71,20 @@ export async function createAfterSalesTicket(input: {
   }
 
   const supabase = await createClient();
+
+  // CL4-01: Sinkronkan customer_id tiket dengan customer_id dari lead sumber agar relasi pelanggan tidak terpecah.
+  let resolvedCustomerId = input.customerId || null;
+  if (input.leadId) {
+    const { data: leadRow } = await supabase
+      .from("sales_leads")
+      .select("customer_id")
+      .eq("id", input.leadId)
+      .maybeSingle();
+    if (leadRow?.customer_id) {
+      resolvedCustomerId = leadRow.customer_id as string;
+    }
+  }
+
   const { data, error } = await supabase.rpc("create_after_sales_ticket", {
     p_lead_id: input.leadId || null,
     p_priority: input.priority,
@@ -79,7 +93,7 @@ export async function createAfterSalesTicket(input: {
     p_precheck: input.precheck,
     p_asset_id: input.assetId || null,
     p_program_label: input.programLabel?.trim() || null,
-    p_customer_id: input.customerId || null,
+    p_customer_id: resolvedCustomerId,
     p_customer_name: input.customerName?.trim() || null,
     p_sla_category: input.slaCategory || null,
     p_warranty_decision: input.warrantyDecision || "pending",

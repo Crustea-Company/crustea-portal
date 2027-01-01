@@ -258,11 +258,13 @@ export function buildFolderSegments(input: {
   }
   if (input.module === "sales_lead") {
     const leadFolder = input.sublabel ? sanitizeSegment(input.sublabel, "Lead", 70) : monthLabel;
+    // CL4-04: Gunakan tahun dari kode lead (mis. LD-2026-041) bila tersedia agar tidak tercampur ke tahun kalender berjalan.
+    const leadYear = input.sublabel?.match(/\bLD-(20\d{2})\b/i)?.[1] ?? year;
     const purposeKey = (input.purpose ?? "").trim().toLowerCase();
     const stageFolder =
       SALES_DOC_FOLDER[purposeKey] ??
       (purposeKey ? sanitizeSegment(purposeKey, "13-Feedback-Lainnya", 40) : "13-Feedback-Lainnya");
-    return [root, year, leadFolder, stageFolder];
+    return [root, leadYear, leadFolder, stageFolder];
   }
   if (input.module === "after_sales_ticket") {
     const ticketFolder = input.sublabel ? sanitizeSegment(input.sublabel, "Tiket", 70) : monthLabel;

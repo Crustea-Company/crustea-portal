@@ -34,6 +34,7 @@ const STATUS_BADGE: Record<SalesDocGroupStatus, { label: string; style: string }
 export default function LeadDocumentsPanel({
   leadId,
   leadNumber,
+  leadDate = null,
   customer,
   stage,
   closedOn,
@@ -46,6 +47,7 @@ export default function LeadDocumentsPanel({
 }: {
   leadId: string;
   leadNumber: string | null;
+  leadDate?: string | null;
   customer: string;
   stage: LeadStage;
   closedOn: string | null;
@@ -66,6 +68,10 @@ export default function LeadDocumentsPanel({
   const [notice, setNotice] = useState("");
 
   const sublabel = useMemo(() => buildLeadDriveSublabel(leadNumber, customer), [leadNumber, customer]);
+  const driveYear = useMemo(
+    () => leadNumber?.match(/\bLD-(20\d{2})\b/i)?.[1] ?? (leadDate?.slice(0, 4) || today.slice(0, 4)),
+    [leadNumber, leadDate, today],
+  );
 
   const byGroup = useMemo(() => {
     const map: Record<SalesDocGroupKey, ModuleAttachmentRow[]> = {
@@ -184,7 +190,7 @@ export default function LeadDocumentsPanel({
                 : "Tahap awal — belum ada dokumen yang disarankan (boleh unggah lebih awal)"}
           </span>
           <span className="font-mono text-[11px] text-slate-500">
-            Drive: Penjualan/{today.slice(0, 4)}/{sublabel}
+            Drive: Penjualan/{driveYear}/{sublabel}
           </span>
         </div>
         {summary.totalExpected > 0 && (

@@ -461,8 +461,7 @@ export default function SalesPaymentPanel({
 
       {rows.length === 0 && lockedRows.length === 0 && (
         <p className="rounded-lg border border-dashed border-amber-300 bg-white/80 px-3 py-2 text-slate-600">
-          Belum ada catatan DP/termin. Klik <strong>DP 30% + Pelunasan</strong>, <strong>DP 50% + Pelunasan</strong>, atau{" "}
-          <strong>+ Tambah DP / termin</strong> di atas untuk mencatat uang masuk sebagian ke KPI.
+          Belum ada catatan DP/termin. Klik <strong>+ Tambah DP / termin</strong> di atas untuk mencatat uang masuk sebagian ke KPI.
         </p>
       )}
 

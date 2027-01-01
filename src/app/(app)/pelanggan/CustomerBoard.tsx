@@ -546,6 +546,11 @@ export default function CustomerBoard({
                 </span>
               </div>
               <span className="mt-1.5 text-[11px] font-semibold tabular-nums text-slate-700 md:text-xs">{st.sub}</span>
+              {t.key === "beli" && (
+                <span className="mt-0.5 text-[10px] font-normal text-slate-500">
+                  Termasuk Closing (SO) &amp; Lunas
+                </span>
+              )}
             </button>
           );
         })}

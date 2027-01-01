@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import CollapsibleCard from "@/components/CollapsibleCard";
+import DatePreview from "@/components/DatePreview";
 import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
@@ -127,6 +128,7 @@ export default function StagePanel({
       <label className={labelClass}>
         Tanggal kirim
         <input type="date" value={shipDate} onChange={(e) => setShipDate(e.target.value)} className={inputClass} />
+        <DatePreview value={shipDate} compact />
       </label>
     </div>
   );
@@ -180,6 +182,7 @@ export default function StagePanel({
             <label className={labelClass}>
               Tanggal terima
               <input type="date" max={today} value={recvDate} onChange={(e) => setRecvDate(e.target.value)} className={inputClass} />
+              <DatePreview value={recvDate} compact />
             </label>
             <label className={labelClass}>
               <span>

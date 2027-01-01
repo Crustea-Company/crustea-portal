@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import DatePreview from "@/components/DatePreview";
 import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
@@ -105,6 +106,9 @@ export default function AssetForm({
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!form.name.trim()) return setError("Nama aset wajib diisi.");
+    if (!form.received_on) return setError("Tanggal serah terima (BAST) wajib diisi.");
+    if (form.received_on > today) return setError("Tanggal serah terima (BAST) tidak boleh melewati hari ini.");
     if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
     setError("");
     setPending(true);
@@ -121,9 +125,11 @@ export default function AssetForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4">
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       <label className={labelClass}>
-        Nama aset
+        <span>
+          Nama aset <span className="text-red-600">*</span>
+        </span>
         <input type="text" required value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="mis. EBII System unit #3 / PLTS 20 kWp" className={inputClass} />
       </label>
       <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
@@ -135,7 +141,15 @@ export default function AssetForm({
             onChange={(v) => set({ category: v as AssetCategory })}
             searchPlaceholder="Cari kategori…"
             className={selectClass}
-            options={Object.entries(ASSET_CATEGORIES).map(([k, v]) => ({ value: k, label: v }))}
+            options={(Object.keys(ASSET_CATEGORIES) as AssetCategory[])
+              .sort((a, b) =>
+                a === "other"
+                  ? 1
+                  : b === "other"
+                    ? -1
+                    : ASSET_CATEGORIES[a].localeCompare(ASSET_CATEGORIES[b], "id"),
+              )
+              .map((k) => ({ value: k, label: ASSET_CATEGORIES[k] }))}
           />
         </div>
         {products.length > 0 && (
@@ -157,7 +171,9 @@ export default function AssetForm({
           </div>
         )}
         <label className={labelClass}>
-          Tanggal serah terima (BAST)
+          <span>
+            Tanggal serah terima (BAST) <span className="text-red-600">*</span>
+          </span>
           <input
             type="date"
             required
@@ -174,6 +190,7 @@ export default function AssetForm({
             }}
             className={selectClass}
           />
+          <DatePreview value={form.received_on} compact />
         </label>
         <label className={labelClass}>
           <span>Lokasi</span>
@@ -287,6 +304,7 @@ export default function AssetForm({
               }}
               className={selectClass}
             />
+            <DatePreview value={form.warranty_expires_on} compact />
             {warrantyHint && <p className="text-xs font-normal text-brand-800">✓ {warrantyHint}</p>}
           </div>
           <label className={labelClass}>
@@ -443,6 +461,7 @@ export default function AssetForm({
               onChange={(e) => set({ data_plan_expires_on: e.target.value })}
               className={selectClass}
             />
+            <DatePreview value={form.data_plan_expires_on} compact />
           </label>
           <div className={`${labelClass} sm:col-span-2`}>
             <span>Penanggung biaya paket data</span>

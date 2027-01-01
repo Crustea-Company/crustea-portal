@@ -81,6 +81,45 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const canManage = canManageTicket(me, ticket, ticket.lead?.sales_id ?? null);
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || "https://internal.crustea.id").replace(/\/$/, "");
 
+  // CL4-03: Jika asset_id kosong, deteksi kode aset (AST-...) pada judul/gejala dan cek aset terkait lead.
+  const mentionedAssetCodes = !ticket.asset_id
+    ? [...new Set(`${ticket.title} ${ticket.symptoms ?? ""}`.match(/\bAST-\d{4}-\d+\b/gi)?.map((c) => c.toUpperCase()) ?? [])]
+    : [];
+
+  const suggestedAssets: { id: string; code: string | null; name: string; device_uid: string | null }[] = [];
+  if (!ticket.asset_id && (ticket.lead_id || mentionedAssetCodes.length > 0)) {
+    const queries = [];
+    if (ticket.lead_id) {
+      queries.push(
+        supabase
+          .from("assets")
+          .select("id, code, name, device_uid")
+          .eq("lead_id", ticket.lead_id)
+          .neq("status", "disposed")
+          .limit(5),
+      );
+    }
+    if (mentionedAssetCodes.length > 0) {
+      queries.push(
+        supabase
+          .from("assets")
+          .select("id, code, name, device_uid")
+          .in("code", mentionedAssetCodes)
+          .limit(5),
+      );
+    }
+    const results = await Promise.all(queries);
+    const seen = new Set<string>();
+    for (const r of results) {
+      for (const row of (r.data ?? []) as { id: string; code: string | null; name: string; device_uid: string | null }[]) {
+        if (!seen.has(row.id)) {
+          seen.add(row.id);
+          suggestedAssets.push(row);
+        }
+      }
+    }
+  }
+
   return (
     <main className="mx-auto flex max-w-4xl flex-col gap-4 px-4 py-6">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -114,6 +153,38 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
           )}
         </div>
       </div>
+
+      {!ticket.asset_id && (suggestedAssets.length > 0 || mentionedAssetCodes.length > 0) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold">Aset belum ditautkan resmi ke tiket ini.</span>
+            {suggestedAssets.length > 0 ? (
+              <>
+                <span>Ditemukan aset terkait:</span>
+                {suggestedAssets.map((a) => (
+                  <Link
+                    key={a.id}
+                    href={`/aset/${a.id}`}
+                    className="rounded-md border border-amber-300 bg-white px-2 py-0.5 font-semibold text-brand-800 hover:bg-brand-50"
+                  >
+                    {[a.code, a.name].filter(Boolean).join(" · ")} ↗
+                  </Link>
+                ))}
+              </>
+            ) : (
+              <span>
+                Kode aset <code className="rounded bg-white px-1.5 py-0.5 font-mono font-semibold">{mentionedAssetCodes.join(", ")}</code> disebut di deskripsi.
+              </span>
+            )}
+          </div>
+          <Link
+            href={`/aset?q=${encodeURIComponent(mentionedAssetCodes[0] ?? ticket.lead?.customer ?? "")}`}
+            className="shrink-0 font-semibold text-brand-800 underline underline-offset-2 hover:text-brand-900"
+          >
+            Cari di daftar Aset ↗
+          </Link>
+        </div>
+      )}
 
       {!migration124Ready && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">

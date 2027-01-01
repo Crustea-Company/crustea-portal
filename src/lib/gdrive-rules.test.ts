@@ -85,6 +85,14 @@ describe("buildFolderSegments & buildDriveFileName", () => {
     ).toEqual(["Penjualan", "2026", "LD-2026-002 - CV Laut Jaya", "12-Instalasi-BAST"]);
     expect(
       buildFolderSegments({
+        module: "sales_lead",
+        dateYmd: "2027-01-01",
+        sublabel: "LD-2026-041 - Tambak Pak Budi",
+        purpose: "paid",
+      }),
+    ).toEqual(["Penjualan", "2026", "LD-2026-041 - Tambak Pak Budi", "10-Pembayaran-Invoice"]);
+    expect(
+      buildFolderSegments({
         module: "template",
         dateYmd: "2026-12-22",
         sublabel: "legal_contract",

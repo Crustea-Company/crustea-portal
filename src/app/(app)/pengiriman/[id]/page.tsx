@@ -102,6 +102,11 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
   const bookingSla = shipmentSlaStatus(s.stage, s.stage_since);
   const handoverAttachments = shipmentAttachments.filter((a) => a.purpose === "handover");
   const notaAttachments = rights.manage ? shipmentAttachments.filter((a) => a.purpose === "nota") : [];
+  const totalAttachmentCount =
+    handoverAttachments.length +
+    notaAttachments.length +
+    (s.handover_url && handoverAttachments.length === 0 ? 1 : 0) +
+    (rights.manage && s.nota_url && notaAttachments.length === 0 ? 1 : 0);
   const canEditPostAttachments =
     (s.stage === "received" && rights.own) || (s.stage === "done" && (rights.own || rights.manage));
 
@@ -182,7 +187,20 @@ export default async function PengirimanDetailPage({ params }: { params: Promise
         )}
       </div>
 
-      <CollapsibleCard title="Detail pengiriman" bodyClassName="flex flex-col gap-3">
+      <CollapsibleCard
+        title="Detail pengiriman"
+        bodyClassName="flex flex-col gap-3"
+        actions={
+          totalAttachmentCount > 0 ? (
+            <Link
+              href={`/pengiriman/${s.id}/lampiran`}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-brand-700 hover:bg-slate-100"
+            >
+              📁 Galeri lampiran ({totalAttachmentCount})
+            </Link>
+          ) : undefined
+        }
+      >
 
         <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
           <Party title="Pengirim / titik jemput" name={s.sender_name} phone={s.sender_phone} location={s.sender_location} address={s.sender_address} />
