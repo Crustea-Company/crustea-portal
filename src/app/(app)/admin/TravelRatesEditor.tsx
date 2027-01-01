@@ -60,7 +60,7 @@ export default function TravelRatesEditor({ rates: initialRates, params: initial
       <div className="flex flex-col gap-2">
         {rates.map((r) => (
           <CollapsibleCard key={r.grade} title={r.label} size="sm">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-4">
               {RATE_FIELDS.map((f) => (
                 <label key={f.key} className="flex flex-col gap-1 text-xs text-slate-600">
                   {f.label}

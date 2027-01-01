@@ -111,7 +111,7 @@ export default function FeedbackForm({
           searchable={false}
           ariaLabel="Kategori"
           className={inputClass}
-          options={(Object.keys(CATEGORY_LABEL) as FeedbackCategory[]).map((c) => ({
+          options={(["apresiasi", "keluhan", "saran", "lainnya"] as FeedbackCategory[]).map((c) => ({
             value: c,
             label: CATEGORY_LABEL[c],
           }))}
@@ -134,16 +134,50 @@ export default function FeedbackForm({
         />
       </label>
 
-      <label className="flex items-start gap-2 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
-        <input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-700" />
-        <span>
-          <span className="font-semibold">Kirim sebagai anonim</span>
-          <span className="block text-xs text-slate-600">
-            Nama Anda tidak terlihat oleh Corporate Affairs. Anda tetap bisa melihat masukan ini dan menerima kabar statusnya di
-            &quot;Masukan saya&quot;. Hindari menulis hal yang menunjukkan identitas Anda di isi masukan.
-          </span>
-        </span>
-      </label>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-sm font-medium text-slate-700">Identitas pengirim</legend>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label
+            className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-sm ${
+              !anonymous ? "border-brand-600 bg-brand-50 text-brand-950" : "border-slate-200 bg-slate-50 text-slate-700"
+            }`}
+          >
+            <input
+              type="radio"
+              name="anonymity"
+              checked={!anonymous}
+              onChange={() => setAnonymous(false)}
+              className="mt-0.5 h-4 w-4 accent-brand-700"
+            />
+            <span>
+              <span className="font-semibold">Kirim dengan nama saya</span>
+              <span className="mt-0.5 block text-xs text-slate-600">
+                Nama Anda terlihat oleh Corporate Affairs agar mudah dihubungi jika butuh klarifikasi.
+              </span>
+            </span>
+          </label>
+          <label
+            className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-sm ${
+              anonymous ? "border-brand-600 bg-brand-50 text-brand-950" : "border-slate-200 bg-slate-50 text-slate-700"
+            }`}
+          >
+            <input
+              type="radio"
+              name="anonymity"
+              checked={anonymous}
+              onChange={() => setAnonymous(true)}
+              className="mt-0.5 h-4 w-4 accent-brand-700"
+            />
+            <span>
+              <span className="font-semibold">Kirim sebagai anonim</span>
+              <span className="mt-0.5 block text-xs text-slate-600">
+                Nama Anda tidak terlihat oleh Corporate Affairs. Anda tetap bisa memantau status di &quot;Masukan saya&quot;.
+                Hindari menulis petunjuk identitas di isi masukan.
+              </span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
 
       {error && <p className="text-sm text-red-700">{error}</p>}
       <button

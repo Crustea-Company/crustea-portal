@@ -52,6 +52,9 @@ export default async function HandoverPage({ searchParams }: { searchParams: Sea
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6">
+      <Link href="/admin?bagian=karyawan" className="self-start text-sm font-medium text-brand-700 hover:underline">
+        ← Kembali ke Admin
+      </Link>
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Admin</p>
         <h1 className="text-2xl font-bold text-slate-900">Serah terima: {emp.full_name}</h1>

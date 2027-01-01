@@ -113,6 +113,7 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
   }
 
   function handleFlushNow() {
+    if (!confirm("Kirim seluruh antrean pesan WhatsApp yang menunggu ke grup WA sekarang?")) return;
     setBanner(null);
     setBusyKey("flush");
     startTransition(async () => {
@@ -154,6 +155,7 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
   }
 
   function handleTest(code: string) {
+    if (!confirm(`Kirim pesan uji nyata ke grup WhatsApp divisi ${code} sekarang?`)) return;
     setBusyKey(`test-${code}`);
     startTransition(async () => {
       const res = await sendWaTestMessage(code);
@@ -163,6 +165,8 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
   }
 
   function handleBriefTest(code: string, slot: "morning" | "afternoon") {
+    const slotLabel = slot === "morning" ? "Morning Brief" : "Afternoon Brief";
+    if (!confirm(`Kirim pesan uji ${slotLabel} nyata ke grup WhatsApp divisi ${code} sekarang?`)) return;
     setBusyKey(`brief-${slot}-${code}`);
     startTransition(async () => {
       const res = await sendWaBriefTestAction(code, slot);
@@ -195,7 +199,7 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
               type="button"
               onClick={handleFlushNow}
               disabled={isPending || !status.configured}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
             >
               {busyKey === "flush" ? "Mengirim…" : `Kirim antrean sekarang${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
             </button>
@@ -323,8 +327,8 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
                   </label>
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap gap-4 text-xs text-slate-700">
+                <div className="mt-3 flex flex-col gap-3">
+                  <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-700">
                     <label className="flex cursor-pointer items-center gap-2">
                       <input
                         type="checkbox"
@@ -359,13 +363,13 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
                     </label>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-2.5">
                     <button
                       type="button"
                       onClick={() => handleBriefTest(dept.code, "morning")}
                       disabled={isPending || !canTest}
                       title={canTest ? "Kirim pratinjau Morning Brief divisi ini ke grup WA" : "Hubungkan WAHA & simpan ID grup dulu"}
-                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                      className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-40"
                     >
                       {busyKey === `brief-morning-${dept.code}` ? "Mengirim…" : "Tes Pagi"}
                     </button>
@@ -374,7 +378,7 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
                       onClick={() => handleBriefTest(dept.code, "afternoon")}
                       disabled={isPending || !canTest}
                       title={canTest ? "Kirim pratinjau Afternoon Brief divisi ini ke grup WA" : "Hubungkan WAHA & simpan ID grup dulu"}
-                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                      className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-40"
                     >
                       {busyKey === `brief-afternoon-${dept.code}` ? "Mengirim…" : "Tes Sore"}
                     </button>
@@ -383,7 +387,7 @@ export default function WhatsAppManager({ departments, channels, outbox, initial
                       onClick={() => handleTest(dept.code)}
                       disabled={isPending || !canTest}
                       title={canTest ? "Kirim pesan uji koneksi ke grup tersimpan" : "Hubungkan WAHA & simpan ID grup dulu"}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                      className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-40"
                     >
                       {busyKey === `test-${dept.code}` ? "Mengirim…" : "Kirim Tes"}
                     </button>

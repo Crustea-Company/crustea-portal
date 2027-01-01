@@ -12,6 +12,7 @@ export async function loadTravelSetup(supabase: Supabase, fromDate: string) {
   ]);
   const rates = ((rateRes.data ?? []) as TravelRate[]).map((r) => ({
     ...r,
+    label: r.label.replace(/\bPart-time\b/gi, "Part Time"),
     daily: Number(r.daily),
     hotel: Number(r.hotel),
     local_transport: Number(r.local_transport),

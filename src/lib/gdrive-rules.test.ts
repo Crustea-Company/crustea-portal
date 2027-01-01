@@ -132,6 +132,7 @@ describe("formatBytesId, canDisplayInline & quotaAlertLevel", () => {
     expect(formatBytesId(2048)).toBe("2 KB");
     expect(formatBytesId(2.5 * 1024 * 1024)).toBe("2,5 MB");
     expect(formatBytesId(15 * 1024 * 1024 * 1024)).toBe("15,00 GB");
+    expect(formatBytesId(2048 * 1024 * 1024 * 1024)).toBe("2.048,00 GB");
   });
 
   it("menentukan level peringatan kuota (80% kuning, 90% merah)", () => {

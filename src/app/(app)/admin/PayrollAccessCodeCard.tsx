@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import CollapsibleCard from "@/components/CollapsibleCard";
+import DatePreview from "@/components/DatePreview";
 import SearchableSelect from "@/components/SearchableSelect";
 import { formatDate, formatDateTime } from "@/lib/format";
 import {
@@ -35,7 +36,16 @@ export default function PayrollAccessCodeCard({
   const activeCodes = codes.filter((c) => !c.revokedAt);
   const revokedCodes = codes.filter((c) => c.revokedAt);
 
-  const create = () =>
+  const create = () => {
+    if (accessMode === "review") {
+      if (
+        !confirm(
+          `Buat kode akses berizin penuh "Review & setujui (CEO)" untuk "${label.trim()}"? Pemegang kode dapat mengubah catatan, penyesuaian, dan menyetujui rekap gaji.`,
+        )
+      ) {
+        return;
+      }
+    }
     start(async () => {
       const res = await createPayrollAccessCode({ label, expiresOn: expiresOn || null, accessMode });
       setMsg({ ok: res.ok, text: res.message });
@@ -45,6 +55,7 @@ export default function PayrollAccessCodeCard({
         router.refresh();
       }
     });
+  };
 
   const revoke = (id: string) =>
     start(async () => {
@@ -128,16 +139,28 @@ export default function PayrollAccessCodeCard({
             onChange={(e) => setExpiresOn(e.target.value)}
             className={inputClass}
           />
+          <DatePreview value={expiresOn} compact />
         </div>
         <button
           type="button"
           onClick={create}
           disabled={pending || !label.trim()}
-          className="rounded-lg bg-brand-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-800 disabled:opacity-40"
+          className={`rounded-lg px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40 ${
+            accessMode === "review"
+              ? "bg-amber-600 hover:bg-amber-700"
+              : "bg-brand-700 hover:bg-brand-800"
+          }`}
         >
           {pending ? "Membuat..." : "Buat kode baru"}
         </button>
       </div>
+
+      {accessMode === "review" && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Perhatian: Mode <strong>Review &amp; setujui (CEO)</strong> memberi izin mengubah catatan/penyesuaian dan
+          menyetujui rekap gaji tanpa login. Pilih <strong>Hanya baca</strong> jika hanya untuk melihat rekap.
+        </p>
+      )}
 
       {newCode && (
         <div className="rounded-xl border border-brand-200 bg-brand-50 p-3 text-xs text-brand-900">

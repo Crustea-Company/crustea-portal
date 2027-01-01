@@ -19,7 +19,7 @@ export function PayrollDeltaBadge({
     return <span className="text-slate-500">(sama dgn bln lalu)</span>;
   }
   return (
-    <span className={diff > 0 ? "font-medium text-brand-700" : "font-medium text-amber-700"}>
+    <span className={`whitespace-nowrap font-medium ${diff > 0 ? "text-brand-700" : "text-amber-700"}`}>
       ({diff > 0 ? "+" : "-"}
       {rupiah(Math.abs(diff))})
     </span>

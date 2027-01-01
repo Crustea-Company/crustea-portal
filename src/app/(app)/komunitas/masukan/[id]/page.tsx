@@ -87,6 +87,12 @@ export default async function MasukanDetailPage({ params }: { params: Promise<{ 
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6">
+      <Link
+        href={reviewer && !mine ? "/komunitas/tinjau" : "/komunitas/masukan"}
+        className="self-start text-sm font-medium text-brand-700 hover:underline"
+      >
+        ← {reviewer && !mine ? "Kembali ke Tinjauan CA" : "Kembali ke Daftar Masukan"}
+      </Link>
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
           <span className="font-mono font-semibold text-slate-700">{f.number}</span>

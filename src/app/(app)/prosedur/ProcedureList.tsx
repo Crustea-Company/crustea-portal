@@ -170,8 +170,12 @@ function ProcedureCard({
           )}
         </div>
         {!selectMode && (
-          <span className="mt-1 shrink-0 text-xs text-slate-400" aria-hidden>
-            {isOpen ? "▴" : "▾"}
+          <span
+            className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+            aria-hidden
+          >
+            <span>{isOpen ? "Tutup" : "Ringkasan"}</span>
+            <span className="text-sm leading-none text-slate-700">{isOpen ? "▴" : "▾"}</span>
           </span>
         )}
       </button>

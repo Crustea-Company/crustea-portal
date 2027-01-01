@@ -288,13 +288,21 @@ export function canDisplayInline(mimeType: string): boolean {
   );
 }
 
-// Format ukuran byte dengan gaya Indonesia (koma desimal).
+// Format ukuran byte dengan gaya Indonesia (titik ribuan & koma desimal).
 export function formatBytesId(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "-";
-  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(2).replace(".", ",")} GB`;
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
-  if (bytes >= 1024) return `${Math.ceil(bytes / 1024)} KB`;
-  return `${bytes} B`;
+  if (bytes >= 1024 * 1024 * 1024) {
+    const gb = bytes / 1024 / 1024 / 1024;
+    return `${new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(gb)} GB`;
+  }
+  if (bytes >= 1024 * 1024) {
+    const mb = bytes / 1024 / 1024;
+    return `${new Intl.NumberFormat("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(mb)} MB`;
+  }
+  if (bytes >= 1024) {
+    return `${new Intl.NumberFormat("id-ID").format(Math.ceil(bytes / 1024))} KB`;
+  }
+  return `${new Intl.NumberFormat("id-ID").format(bytes)} B`;
 }
 
 // Persentase pemakaian kuota Google Drive dan level peringatannya.

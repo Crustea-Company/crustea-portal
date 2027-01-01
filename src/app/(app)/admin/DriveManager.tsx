@@ -61,6 +61,13 @@ export default function DriveManager({
   }
 
   function handleTestConnection() {
+    if (
+      !confirm(
+        "Jalankan Uji Koneksi Google Drive? Sistem akan mengunggah 1 file uji kecil lalu langsung menghapusnya kembali.",
+      )
+    ) {
+      return;
+    }
     setBanner(null);
     setBusy("test");
     startTransition(async () => {
@@ -72,6 +79,13 @@ export default function DriveManager({
   }
 
   function handleCleanupPending() {
+    if (
+      !confirm(
+        "Bersihkan file sementara Google Drive yang berusia lebih dari 24 jam? File akan dipindahkan ke Trash Google Drive.",
+      )
+    ) {
+      return;
+    }
     setBanner(null);
     setBusy("cleanup");
     startTransition(async () => {
@@ -228,7 +242,7 @@ export default function DriveManager({
               type="button"
               onClick={handleTestConnection}
               disabled={isPending}
-              className="rounded-lg border border-brand-300 bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-800 hover:bg-brand-100 disabled:opacity-50"
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
             >
               {busy === "test" ? "Menguji koneksi…" : "Uji Koneksi (Upload & Hapus Tes)"}
             </button>
@@ -236,7 +250,7 @@ export default function DriveManager({
               type="button"
               onClick={handleCleanupPending}
               disabled={isPending}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
             >
               {busy === "cleanup" ? "Membersihkan…" : "Bersihkan File Sementara (> 24 Jam)"}
             </button>

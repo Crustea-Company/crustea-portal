@@ -1007,3 +1007,13 @@ export function exportProceduresHtml(docs: ProcedurePdfDoc[]): string {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return filename;
 }
+
+/** Buka pratinjau HTML cetak/offline SOP di tab baru tanpa langsung mengunduh berkas. */
+export function previewProceduresHtml(docs: ProcedurePdfDoc[]): boolean {
+  const html = buildProcedureOfflineHtml(docs);
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const win = window.open(url, "_blank", "noopener,noreferrer");
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return Boolean(win);
+}

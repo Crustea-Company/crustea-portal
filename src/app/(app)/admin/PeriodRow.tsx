@@ -61,7 +61,11 @@ export default function PeriodRow({ period }: { period: PeriodInfo }) {
             <button
               type="button"
               onClick={() => setOpen(true)}
-              className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              className={
+                period.state === "locked"
+                  ? "rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                  : "rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              }
             >
               {actionLabel}
             </button>
@@ -72,12 +76,13 @@ export default function PeriodRow({ period }: { period: PeriodInfo }) {
       <p className="mt-1 text-xs text-slate-500">
         Snapshot: {period.snapshotCount} karyawan
         {period.lockedAt && ` · ditutup ${period.lockedAt}`}
+        {period.state === "running" && " · Dapat ditutup setelah periode berakhir"}
       </p>
 
       {open && (
         <div className="mt-3 flex flex-col gap-2 border-t border-slate-100 pt-3">
           {period.state === "locked" ? (
-            <p className="text-xs text-slate-600">
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
               Membuka periode membuat karyawan bisa kembali mengubah dan menghapus log di periode ini.
               Snapshot yang sudah ada tetap tersimpan dan tidak dihitung ulang.
             </p>
@@ -104,7 +109,11 @@ export default function PeriodRow({ period }: { period: PeriodInfo }) {
               type="button"
               onClick={submit}
               disabled={pending || (reasonRequired && !reason.trim())}
-              className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-50"
+              className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${
+                period.state === "locked"
+                  ? "bg-amber-600 hover:bg-amber-700"
+                  : "bg-brand-700 hover:bg-brand-800"
+              }`}
             >
               {pending ? "Memproses..." : actionLabel}
             </button>

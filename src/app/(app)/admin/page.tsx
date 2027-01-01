@@ -13,6 +13,7 @@ import SalaryEditor, { type SalaryRow } from "./SalaryEditor";
 import PayrollRecap from "./PayrollRecap";
 import WhatsAppManager, { type WaOutboxViewRow } from "./WhatsAppManager";
 import DriveManager from "./DriveManager";
+import AuditLogList, { type AuditViewItem } from "./AuditLogList";
 import { loadTravelSetup } from "@/lib/travel-data";
 import { handoverSummary } from "@/lib/handover";
 import { getWahaStatus } from "@/lib/waha";
@@ -206,6 +207,82 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   }
 
   const audit = (auditRes.data ?? []) as AuditRow[];
+  const auditItems: AuditViewItem[] = audit.map((a) => {
+    const actionLabel = ACTION_LABEL[a.action] ?? a.action;
+    const title = `${actionLabel}${a.table_name === "periods" ? ` ${periodLabel(a.row_id)}` : ""}`;
+    const actorName = a.actor ? (nameOf.get(a.actor) ?? "?") : "sistem";
+    let detailText: string | null = null;
+    let detailChanges: { label: string; from: string; to: string }[] = [];
+    let linkHref: string | null = null;
+    let linkLabel: string | null = null;
+
+    if (a.table_name === "work_logs" && a.old_data) {
+      const empName = nameOf.get(a.old_data.employee_id ?? "") ?? "?";
+      detailText = `Log ${empName}, ${formatDate(a.old_data.log_date)}, ${a.old_data.minutes} menit${
+        a.new_data ? ` → ${formatDate(a.new_data.log_date)}, ${a.new_data.minutes} menit` : ""
+      }`;
+      linkHref = logLink(a);
+      linkLabel = "Buka Log Kerja";
+    } else if (a.action === "employee_handover") {
+      detailText = `${String(a.old_data?.from_name ?? "?")} → ${String(a.new_data?.to_name ?? "?")}: ${handoverSummary(
+        (a.new_data?.moved ?? {}) as Record<string, number>,
+      )}`;
+      linkHref = "/admin?bagian=karyawan";
+      linkLabel = "Lihat Karyawan";
+    } else if (a.table_name === "employees") {
+      const empName = String((a.new_data ?? a.old_data)?.full_name ?? "?");
+      if (a.action === "employee_create" && a.new_data) {
+        detailText = `${empName} · ${showEmployeeValue("dept_code", a.new_data.dept_code)} · ${showEmployeeValue("emp_status", a.new_data.emp_status)} · ${showEmployeeValue("app_role", a.new_data.app_role)}`;
+      } else {
+        detailText = empName;
+      }
+      if (a.old_data && a.new_data) {
+        detailChanges = EMPLOYEE_FIELDS.filter(
+          ([f]) => JSON.stringify(a.old_data?.[f] ?? null) !== JSON.stringify(a.new_data?.[f] ?? null),
+        ).map(([f, label]) => ({
+          label,
+          from: showEmployeeValue(f, a.old_data?.[f]),
+          to: showEmployeeValue(f, a.new_data?.[f]),
+        }));
+      }
+      if (a.action !== "employee_delete") {
+        linkHref = "/admin?bagian=karyawan";
+        linkLabel = "Lihat Karyawan";
+      }
+    } else if (a.table_name === "periods") {
+      linkHref = "/admin?bagian=periode";
+      linkLabel = "Lihat Periode ATS";
+    } else if (a.action === "org_update") {
+      linkHref = "/struktur-organisasi";
+      linkLabel = "Lihat Struktur Organisasi";
+    }
+
+    const searchText = [
+      title,
+      actionLabel,
+      detailText ?? "",
+      ...detailChanges.map((c) => `${c.label} ${c.from} ${c.to}`),
+      actorName,
+      a.reason ?? "",
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    return {
+      id: a.id,
+      action: a.action,
+      actionLabel,
+      title,
+      atLabel: formatDateTime(a.at),
+      actorName,
+      reason: a.reason,
+      detailText,
+      detailChanges,
+      linkHref,
+      linkLabel,
+      searchText,
+    };
+  });
 
   // Rekap gaji: periode yang punya snapshot + periode berjalan (agar bisa direview sebelum ditutup).
   const recapPeriods = [...new Set([currentPeriod, ...snapshotCount.keys()])].sort().reverse();
@@ -286,6 +363,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
             </p>
           ) : (
             <SalaryEditor
+              departments={departmentsRes.data ?? []}
               rows={(employeesRes.data ?? [])
                 .filter((e) => e.is_active)
                 .map((e): SalaryRow => ({
@@ -394,75 +472,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       {tab === "riwayat" && (
       <section>
         <h2 className="mb-3 font-semibold text-slate-900">Riwayat perubahan (30 terakhir)</h2>
-        {audit.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-            Belum ada perubahan yang tercatat.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {audit.map((a) => (
-              <li key={a.id} className="rounded-xl border border-slate-200 bg-white p-3 text-sm">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="font-semibold text-slate-900">
-                    {ACTION_LABEL[a.action] ?? a.action}
-                    {a.table_name === "periods" && ` ${periodLabel(a.row_id)}`}
-                  </p>
-                  <p className="text-xs text-slate-500">{formatDateTime(a.at)}</p>
-                </div>
-                {a.table_name === "work_logs" && a.old_data && (
-                  <p className="text-xs text-slate-600">
-                    Log{" "}
-                    <Link
-                      href={logLink(a)}
-                      className="font-medium text-brand-700 underline underline-offset-2 hover:text-brand-900"
-                    >
-                      {nameOf.get(a.old_data.employee_id ?? "") ?? "?"}, {formatDate(a.old_data.log_date)}
-                    </Link>
-                    , {a.old_data.minutes} menit
-                    {a.new_data &&
-                      ` → ${formatDate(a.new_data.log_date)}, ${a.new_data.minutes} menit`}
-                  </p>
-                )}
-                {a.action === "employee_handover" && (
-                  <p className="text-xs text-slate-600">
-                    {String(a.old_data?.from_name ?? "?")} → {String(a.new_data?.to_name ?? "?")}:{" "}
-                    {handoverSummary((a.new_data?.moved ?? {}) as Record<string, number>)}
-                  </p>
-                )}
-                {a.table_name === "employees" && a.action !== "employee_handover" && (
-                  <div className="text-xs text-slate-600">
-                    <p className="font-medium text-slate-800">
-                      {String((a.new_data ?? a.old_data)?.full_name ?? "?")}
-                    </p>
-                    {a.action === "employee_create" && a.new_data && (
-                      <p>
-                        {showEmployeeValue("dept_code", a.new_data.dept_code)} ·{" "}
-                        {showEmployeeValue("emp_status", a.new_data.emp_status)} ·{" "}
-                        {showEmployeeValue("app_role", a.new_data.app_role)}
-                      </p>
-                    )}
-                    {a.old_data && a.new_data && (
-                      <ul className="mt-0.5 space-y-0.5">
-                        {EMPLOYEE_FIELDS.filter(
-                          ([f]) => JSON.stringify(a.old_data?.[f] ?? null) !== JSON.stringify(a.new_data?.[f] ?? null),
-                        ).map(([f, label]) => (
-                          <li key={f}>
-                            <span className="font-semibold">{label}:</span> {showEmployeeValue(f, a.old_data?.[f])} →{" "}
-                            {showEmployeeValue(f, a.new_data?.[f])}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
-                <p className="text-xs text-slate-600">
-                  Oleh: {a.actor ? (nameOf.get(a.actor) ?? "?") : "sistem"}
-                  {a.reason && ` · Alasan: ${a.reason}`}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
+        <AuditLogList items={auditItems} />
       </section>
       )}
     </main>

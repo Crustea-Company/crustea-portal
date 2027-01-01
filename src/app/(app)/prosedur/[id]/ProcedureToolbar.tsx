@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { exportProceduresHtml } from "@/lib/procedure-html";
+import { exportProceduresHtml, previewProceduresHtml } from "@/lib/procedure-html";
 import { exportProceduresPdf, type ProcedurePdfDoc } from "@/lib/procedure-pdf";
 import { showToast } from "@/lib/toast";
 
@@ -18,6 +18,17 @@ export default function ProcedureToolbar({ doc }: { doc: ProcedurePdfDoc }) {
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Abaikan jika browser memblokir clipboard.
+    }
+  };
+
+  const previewHtml = () => {
+    try {
+      const opened = previewProceduresHtml([doc]);
+      if (!opened) {
+        showToast("Pop-up diblokir browser. Izinkan tab baru untuk membuka pratinjau.", { variant: "error" });
+      }
+    } catch {
+      showToast("Gagal membuka pratinjau HTML. Coba lagi.", { variant: "error" });
     }
   };
 
@@ -52,6 +63,14 @@ export default function ProcedureToolbar({ doc }: { doc: ProcedurePdfDoc }) {
       >
         <span>{copied ? "✓" : "🔗"}</span>
         <span>{copied ? "Link tersalin" : "Salin link"}</span>
+      </button>
+      <button
+        type="button"
+        onClick={previewHtml}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+      >
+        <span>👁️</span>
+        <span>Pratinjau Cetak/HTML</span>
       </button>
       <button
         type="button"
