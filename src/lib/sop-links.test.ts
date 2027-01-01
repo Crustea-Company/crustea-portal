@@ -15,4 +15,19 @@ describe("findProcedureFor", () => {
   it("null bila belum ada prosedurnya", () => {
     expect(findProcedureFor(rows.slice(0, 1), "travel")).toBeNull();
   });
+  it("tidak salah menangkap kata 'koordinasi' sebagai SOP dinas", () => {
+    const withWfa = [
+      { id: "wfa", title: "SOP Aturan Koordinasi, Eskalasi & Komunikasi WFA", sop_code: "SOP-CA-01" },
+      { id: "dinas", title: "SOP Perjalanan Dinas Karyawan", sop_code: "SOP-CA-05" },
+    ];
+    expect(findProcedureFor(withWfa, "travel")?.id).toBe("dinas");
+    expect(findProcedureFor([withWfa[0]], "travel")).toBeNull();
+  });
+  it("memprioritaskan frasa 'perjalanan dinas' dibanding kata 'dinas' saja", () => {
+    const mixed = [
+      { id: "a", title: "Tata Tertib Pakaian Dinas Harian", sop_code: null },
+      { id: "b", title: "Prosedur Perjalanan Dinas", sop_code: "SOP-CA-05" },
+    ];
+    expect(findProcedureFor(mixed, "travel")?.id).toBe("b");
+  });
 });

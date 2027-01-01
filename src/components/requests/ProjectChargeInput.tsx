@@ -21,9 +21,23 @@ export default function ProjectChargeInput({
   kind: RequestKind;
 }) {
   const project = projects.find((p) => p.id === value.project_id) ?? null;
+
+  // Hitung nama proyek yang muncul lebih dari sekali (mis. "Operasional Rutin") agar diberi pembeda departemen.
+  const nameCounts = new Map<string, number>();
+  for (const p of projects) {
+    const k = p.name.trim().toLowerCase();
+    nameCounts.set(k, (nameCounts.get(k) ?? 0) + 1);
+  }
+  const sortedProjects = [...projects].sort(
+    (a, b) =>
+      a.name.localeCompare(b.name, "id") ||
+      (a.dept_code ?? "").localeCompare(b.dept_code ?? "", "id") ||
+      a.number.localeCompare(b.number, "id"),
+  );
+
   return (
-    <fieldset className="flex flex-col gap-2 rounded-xl border border-slate-200 p-3">
-      <legend className="px-1 text-sm font-medium text-slate-700">
+    <fieldset className="flex flex-col gap-2 rounded-xl border border-slate-200 px-3 pb-3 pt-2">
+      <legend className="px-1.5 text-sm font-medium leading-tight text-slate-700">
         Biaya proyek? <span className="font-normal text-slate-500">(opsional)</span>
       </legend>
       <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
@@ -36,10 +50,14 @@ export default function ProjectChargeInput({
           className={inputClass}
           options={[
             { value: "", label: "Bukan biaya proyek" },
-            ...projects.map((p) => ({
-              value: p.id,
-              label: `${p.number ? `${p.number} · ` : ""}${p.name}`,
-            })),
+            ...sortedProjects.map((p) => {
+              const dup = (nameCounts.get(p.name.trim().toLowerCase()) ?? 0) > 1;
+              const deptSuffix = dup ? ` (${p.dept_code || "Lintas Divisi"})` : p.dept_code ? ` · ${p.dept_code}` : "";
+              return {
+                value: p.id,
+                label: `${p.name}${deptSuffix}${p.number ? ` · ${p.number}` : ""}`,
+              };
+            }),
           ]}
         />
       </div>

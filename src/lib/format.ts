@@ -13,6 +13,22 @@ export function formatDate(date: string | null | undefined): string {
   return dateFormatter.format(new Date(`${date}T00:00:00Z`));
 }
 
+const dateLongFormatter = new Intl.DateTimeFormat("id-ID", {
+  weekday: "long",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+// "2027-01-04" -> "Senin, 4 Jan 2027"
+export function formatDateLong(date: string | null | undefined): string {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
+  const d = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return "";
+  return dateLongFormatter.format(d);
+}
+
 const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
   day: "numeric",
   month: "short",

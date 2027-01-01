@@ -160,7 +160,9 @@ export default function MyRequestsBrowser({ rows, waiting }: Props) {
                     : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                 }`}
               >
-                <span aria-hidden>⛃</span>
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="M3 5h18l-7 8v5l-4 2v-7L3 5z" />
+                </svg>
                 <span>Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
               </button>
 
@@ -188,7 +190,9 @@ export default function MyRequestsBrowser({ rows, waiting }: Props) {
                   selectedLabel={(n) => `${n} jenis`}
                   ariaLabel="Jenis pengajuan"
                   className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
-                  options={(Object.entries(KIND_LABEL) as [RequestKind, string][]).map(([k, lbl]) => ({ value: k, label: lbl }))}
+                  options={(Object.entries(KIND_LABEL) as [RequestKind, string][])
+                    .sort((a, b) => a[1].localeCompare(b[1], "id"))
+                    .map(([k, lbl]) => ({ value: k, label: lbl }))}
                 />
               </div>
 

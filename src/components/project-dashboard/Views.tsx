@@ -94,7 +94,7 @@ export function SummaryCards({ budget, profit }: { budget: BudgetReport; profit:
               <p className={`text-sm font-bold leading-tight tabular-nums sm:text-[15px] ${i.tone ?? "text-slate-900"}`}>{i.value}</p>
             </div>
             {i.bar && <Bar value={i.bar.value} max={i.bar.max} thin />}
-            {i.sub && <p className="truncate text-[11px] leading-snug text-slate-500" title={i.sub}>{i.sub}</p>}
+            {i.sub && <p className="break-words text-[11px] leading-snug text-slate-500" title={i.sub}>{i.sub}</p>}
           </div>
         ))}
       </div>

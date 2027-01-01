@@ -120,8 +120,21 @@ function SearchableTaskSelect({
     onChangeNewProjectName?.(v);
   };
 
+  const containerRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+
+  // Tutup dropdown hanya saat klik/tap di luar kontainer agar tidak menutup sendiri ketika digulir di HP.
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handleOutside);
+    return () => document.removeEventListener("pointerdown", handleOutside);
+  }, [open]);
 
   useEffect(() => {
     if (resetSignal) {
@@ -266,12 +279,11 @@ function SearchableTaskSelect({
           </p>
         </div>
       ) : (
-        <div className="relative">
+        <div ref={containerRef} className="relative">
           <input
             type="text"
             value={query}
             onFocus={() => setOpen(true)}
-            onBlur={() => setTimeout(() => setOpen(false), 160)}
             onChange={(e) => {
               setQuery(e.target.value);
               setOpen(true);
@@ -467,7 +479,7 @@ function LinkSelect({
   );
 }
 
-// Kolom isian untuk form ubah (uncontrolled seperti semula).
+// Kolom isian untuk form ubah (dengan validasi & auto-rapikan menit >= 60 seperti LogForm).
 function EditLogFields({
   today,
   employeeId,
@@ -477,6 +489,7 @@ function EditLogFields({
   currentTask,
   currentProject,
   onUploadingChange,
+  onValidationChange,
 }: {
   today: string;
   employeeId: string;
@@ -486,7 +499,11 @@ function EditLogFields({
   currentTask?: Choice | null;
   currentProject?: Choice | null;
   onUploadingChange?: (uploading: boolean) => void;
+  onValidationChange?: (hasError: boolean) => void;
 }) {
+  const [logDate, setLogDate] = useState(defaults.log_date ?? today);
+  const [hours, setHours] = useState(String(Math.floor(defaults.minutes / 60)));
+  const [minutes, setMinutes] = useState(String(defaults.minutes % 60));
   const [kpiId, setKpiId] = useState<string>(defaults.kpi_item_id != null ? String(defaults.kpi_item_id) : "");
   const [kpiFromTask, setKpiFromTask] = useState(false);
   const [editTaskMode, setEditTaskMode] = useState<LogTaskMode>("");
@@ -494,6 +511,32 @@ function EditLogFields({
   const [attachments, setAttachments] = useState<AttachmentItem[]>(() =>
     initialAttachments ? moduleAttachmentsToFormItems(initialAttachments, employeeId) : [],
   );
+
+  const parsedHours = Math.max(0, Math.floor(Number(hours) || 0));
+  const parsedMins = Math.max(0, Math.floor(Number(minutes) || 0));
+  const totalDurationMins = parsedHours * 60 + parsedMins;
+  const dateError = logDate && logDate > today ? "Tanggal tidak boleh di masa depan." : "";
+  const durationError =
+    totalDurationMins > 1440
+      ? "Durasi melebihi 24 jam dalam satu catatan."
+      : totalDurationMins === 0
+        ? "Isi durasi minimal 1 menit."
+        : "";
+
+  useEffect(() => {
+    onValidationChange?.(Boolean(dateError || durationError));
+  }, [dateError, durationError, onValidationChange]);
+
+  const normalizeOverflowMinutes = () => {
+    const m = Math.floor(Number(minutes) || 0);
+    if (m >= 60) {
+      const extraHours = Math.floor(m / 60);
+      const remMins = m % 60;
+      const nextHours = Math.max(0, Math.floor(Number(hours) || 0)) + extraHours;
+      setHours(String(nextHours));
+      setMinutes(remMins > 0 ? String(remMins) : "0");
+    }
+  };
 
   const handleTaskSelect = (task: LogTaskChoice | null) => {
     if (task?.kpi_item_id != null) {
@@ -514,11 +557,13 @@ function EditLogFields({
             <input
               type="date"
               name="log_date"
-              defaultValue={defaults.log_date ?? today}
+              value={logDate}
+              onChange={(e) => setLogDate(e.target.value)}
               max={today}
               required
               className={inputClass}
             />
+            {dateError && <span className="text-xs font-normal text-red-600">{dateError}</span>}
           </label>
           <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
             Durasi
@@ -532,7 +577,8 @@ function EditLogFields({
                 inputMode="numeric"
                 placeholder="0"
                 aria-label="Jam"
-                defaultValue={Math.floor(defaults.minutes / 60)}
+                value={hours}
+                onChange={(e) => setHours(e.target.value)}
                 className={numberClass}
               />
               <span className="text-slate-500">jam</span>
@@ -540,16 +586,18 @@ function EditLogFields({
                 type="number"
                 name="minutes"
                 min={0}
-                max={59}
                 step={1}
                 inputMode="numeric"
                 placeholder="0"
                 aria-label="Menit"
-                defaultValue={defaults.minutes % 60}
+                value={minutes}
+                onChange={(e) => setMinutes(e.target.value)}
+                onBlur={normalizeOverflowMinutes}
                 className={numberClass}
               />
               <span className="text-slate-500">menit</span>
             </div>
+            {durationError && <span className="text-xs font-normal text-red-600">{durationError}</span>}
           </div>
         </div>
       </div>
@@ -1260,6 +1308,7 @@ export function EditLogForm({
     null,
   );
   const [uploading, setUploading] = useState(false);
+  const [hasValidationError, setHasValidationError] = useState(false);
 
   useEffect(() => {
     if (state?.ok) {
@@ -1281,6 +1330,7 @@ export function EditLogForm({
         currentTask={currentTask}
         currentProject={currentProject}
         onUploadingChange={setUploading}
+        onValidationChange={setHasValidationError}
       />
 
       {adminMode && (
@@ -1295,7 +1345,7 @@ export function EditLogForm({
       <div className="flex gap-2">
         <button
           type="submit"
-          disabled={pending || uploading}
+          disabled={pending || uploading || hasValidationError}
           className="flex-1 rounded-lg bg-brand-700 px-4 py-2.5 font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
         >
           {pending ? "Menyimpan..." : uploading ? "Menunggu unggahan..." : "Simpan perubahan"}

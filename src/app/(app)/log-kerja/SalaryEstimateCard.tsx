@@ -34,8 +34,7 @@ export default function SalaryEstimateCard({
         />
       </div>
       <p className="mt-2 text-sm text-slate-600">
-        dari gaji {rupiah(salary)} · ketercapaian {formatPercent(r.achievement)} · Rp
-        {new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(r.perMinute)}/menit
+        dari gaji {rupiah(salary)} · ketercapaian {formatPercent(r.achievement)} · {rupiah(r.perMinute)}/menit
       </p>
       {r.full ? (
         <p className="mt-2 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800">
@@ -43,7 +42,7 @@ export default function SalaryEstimateCard({
         </p>
       ) : (
         <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Penuhi jam kerjamu: masih kurang {formatHours(minutesLeft)} jam
+          Penuhi jam kerja Anda: masih kurang {formatHours(minutesLeft)} jam
         </p>
       )}
       <p className="mt-1.5 text-xs text-slate-500">

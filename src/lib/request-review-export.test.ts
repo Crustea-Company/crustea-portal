@@ -417,9 +417,59 @@ describe("Meja Kerja Finance (migrasi 092)", () => {
     expect(matchesWorkbenchTab(partial, "proses_tf")).toBe(true);
     expect(matchesWorkbenchTab(partial, "perlu_cek")).toBe(false);
     expect(matchesWorkbenchTab(commApproved, "proses_tf")).toBe(false); // komisi via slip gaji
+    expect(matchesWorkbenchTab(commApproved, "lunas")).toBe(true);
     expect(matchesWorkbenchTab(lunas, "lunas")).toBe(true);
     expect(matchesWorkbenchTab(rev, "revisi_ditolak")).toBe(true);
     expect(matchesWorkbenchTab(lunas, "semua")).toBe(true);
+  });
+
+  it("memetakan setiap kombinasi (kind, status) non-draft ke tepat 1 tab utama agar rekonsiliasi 100% dengan Semua", () => {
+    const kinds = ["reimburse", "payment", "procurement", "travel", "commission", "aqua_plan"] as const;
+    const statuses = [
+      "draft",
+      "submitted",
+      "in_review",
+      "ceo_review",
+      "assigner_approved",
+      "st_issued",
+      "head_approved",
+      "vendor_compared",
+      "fa_verified",
+      "fa_approved",
+      "ceo_approved",
+      "po_issued",
+      "received",
+      "returned",
+      "payment_approved",
+      "approved",
+      "paid",
+      "completed",
+      "needs_revision",
+      "rejected",
+    ] as const;
+    const primaryTabs = ["perlu_cek", "proses_tf", "lunas", "revisi_ditolak"] as const;
+
+    for (const kind of kinds) {
+      for (const status of statuses) {
+        const row = baseRow({
+          kind,
+          status,
+          paid_on: status === "paid" ? "2026-12-10" : null,
+          data: kind === "travel" ? { advance: true } : {},
+        });
+        const matched = primaryTabs.filter((t) => matchesWorkbenchTab(row, t));
+        if (status === "draft") {
+          expect(matchesWorkbenchTab(row, "semua")).toBe(false);
+          expect(matched).toHaveLength(0);
+        } else {
+          expect(matchesWorkbenchTab(row, "semua")).toBe(true);
+          expect(matched).toHaveLength(1);
+          if (status === "rejected" || status === "needs_revision") {
+            expect(matched).toEqual(["revisi_ditolak"]);
+          }
+        }
+      }
+    }
   });
 
   it("aturan 1-klik Setujui & Langsung TF menolak pembayaran >= Rp5 juta dan pengajuan sendiri (non-admin)", () => {

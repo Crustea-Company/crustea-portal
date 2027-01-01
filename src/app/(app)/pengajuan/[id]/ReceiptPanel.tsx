@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import CollapsibleCard from "@/components/CollapsibleCard";
+import DatePreview from "@/components/DatePreview";
 import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -302,6 +303,7 @@ export function ReceiptForm({
       <label className={`${labelClass} sm:max-w-xs`}>
         Tanggal barang diterima
         <input type="date" max={today} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} className={inputClass} />
+        <DatePreview value={receivedOn} />
       </label>
 
       {error && <p className="anim-pop-in rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

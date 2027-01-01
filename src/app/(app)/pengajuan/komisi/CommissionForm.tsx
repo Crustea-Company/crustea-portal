@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import AutoUrlInput from "@/components/AutoUrlInput";
-import DraftBanner from "@/components/DraftBanner";
+import DatePreview from "@/components/DatePreview";
+import DraftBanner, { DraftFooterBar } from "@/components/DraftBanner";
 import SearchableSelect from "@/components/SearchableSelect";
 import { useFormDraft } from "@/lib/use-form-draft";
 import RupiahInput from "@/components/requests/RupiahInput";
@@ -117,8 +118,10 @@ export default function CommissionForm({
     },
   });
 
-  // Pilihan produk: satu per kode, nama dari versi terbaru.
-  const choices = [...new Map([...products].sort((a, b) => a.valid_from.localeCompare(b.valid_from)).map((p) => [p.code, p])).values()];
+  // Pilihan produk: satu per kode, nama dari versi terbaru, diurutkan A-Z.
+  const choices = [...new Map([...products].sort((a, b) => a.valid_from.localeCompare(b.valid_from)).map((p) => [p.code, p])).values()].sort(
+    (a, b) => a.name.localeCompare(b.name, "id"),
+  );
   const refName = new Map(referrals.map((r) => [r.code, r.name]));
 
   const update = (key: number, patch: Partial<CommissionLineInput>) =>
@@ -148,6 +151,7 @@ export default function CommissionForm({
       if (!l.product_code) return setError(`Baris ${i + 1}: pilih produk.`);
       if (!previews[i]) return setError(`Baris ${i + 1}: produk belum berlaku pada tanggal closing.`);
       if (l.sales_total <= 0) return setError(`Baris ${i + 1}: total penjualan belum diisi.`);
+      if (!l.justification.trim()) return setError(`Baris ${i + 1}: unggah file bukti leads atau tempel link justifikasi.`);
       const code = l.referral_code.trim().toUpperCase();
       if (code && !refName.has(code)) return setError(`Baris ${i + 1}: kode referral "${code}" tidak dikenal.`);
       // Sama dengan aturan database (migrasi 052): baris manual hanya dengan kode referral sendiri atau kosong.
@@ -201,7 +205,7 @@ export default function CommissionForm({
         Nama pengklaim: <span className="font-semibold text-slate-900">{fullName}</span>
       </div>
 
-      {availableLeads.length > 0 && lines.length < MAX_COMMISSION_LINES && (
+      {availableLeads.length > 0 && lines.length < MAX_COMMISSION_LINES ? (
         <div className="flex flex-col gap-2 rounded-xl border border-brand-200 bg-brand-50 p-3">
           <p className="text-sm font-semibold text-brand-900">Ambil dari modul Penjualan</p>
           <p className="text-xs text-brand-900/80">
@@ -224,7 +228,14 @@ export default function CommissionForm({
             ))}
           </ul>
         </div>
-      )}
+      ) : !initial && leads.length === 0 ? (
+        <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-xs text-slate-600">
+          <p className="font-semibold text-slate-800">Ambil dari modul Penjualan</p>
+          <p className="mt-0.5">
+            Belum ada penjualan closing dengan kode referral Anda (atau Anda sebagai PIC sales) yang siap diklaim otomatis. Anda tetap dapat mengisi rincian penjualan secara manual di bawah ini.
+          </p>
+        </div>
+      ) : null}
 
       {lines.map((l, i) => {
         const pv = previews[i];
@@ -289,6 +300,7 @@ export default function CommissionForm({
                   onChange={(e) => update(l.key, { closing_date: e.target.value })}
                   className={inputClass}
                 />
+                <DatePreview value={l.closing_date} />
               </label>
               <label className={labelClass}>
                 Jumlah unit
@@ -370,7 +382,6 @@ export default function CommissionForm({
               </div>
               <AutoUrlInput
                 ariaLabel="Link bukti komisi"
-                required
                 value={l.justification}
                 onChange={(v) => update(l.key, { justification: v })}
                 placeholder="Atau tempel link https://..."
@@ -456,6 +467,13 @@ export default function CommissionForm({
       </p>
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+      <DraftFooterBar
+        enabled={!initial && initialLeadIds.length === 0}
+        lastSavedAt={draft.lastSavedAt}
+        onSaveNow={draft.saveNow}
+        onDiscard={() => draft.discard(() => setLines([blank(0)]))}
+      />
 
       <button
         type="submit"

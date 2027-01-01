@@ -100,13 +100,14 @@ const ErrorText = ({ text }: { text: string }) => (text ? <p className="rounded-
 // ---------- Pilih proyek ----------
 export function ProjectPicker({ current, projects }: { current: string; projects: { id: string; number: string; name: string }[] }) {
   const router = useRouter();
+  const sorted = [...projects].sort((a, b) => a.name.localeCompare(b.name, "id"));
   return (
     <SearchableSelect
       ariaLabel="Pilih proyek"
       searchPlaceholder="Cari proyek…"
       value={current}
       onChange={(val) => router.push(`/projects/dashboard?proyek=${val}`)}
-      options={projects.map((p) => ({ value: p.id, label: `${p.number} · ${p.name}` }))}
+      options={sorted.map((p) => ({ value: p.id, label: `${p.name} (${p.number})` }))}
       className="max-w-full min-w-[13rem] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800 hover:border-brand-400"
     />
   );

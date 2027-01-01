@@ -12,7 +12,7 @@ export default async function ProjectUbahPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const me = (await getCurrentEmployee())!;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  if (!isAquaEditor(me)) redirect(`/projects/${id}`);
+  if (!isAquaEditor(me)) redirect(`/projects/${id}?akses=ditolak`);
   const supabase = await createClient();
   const [projectRes, peopleRes] = await Promise.all([
     supabase.from("aqua_projects").select(PROJECT_COLUMNS).eq("id", id).maybeSingle(),

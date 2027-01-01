@@ -144,13 +144,15 @@ function TravelDetails({ data, stNumber }: { data: TravelData; stNumber: string 
 function TravelCalcDetails({ data }: { data: TravelData }) {
   const c = data.calc;
   const pct = `${Math.round(c.factor * 100)}%`;
-  const rows: [string, number][] = [
-    [`Uang harian (${rp(data.rate.daily)} × ${pct} × ${c.days} hari)`, c.daily_total],
-    [`Hotel (${rp(data.rate.hotel)} × ${c.nights} malam)`, c.hotel],
-    [`Transport lokal (${rp(data.rate.local_transport)} × ${c.days} hari)`, c.local_transport],
-    ["Tiket pesawat/kereta/bus", c.ticket],
-    [`Kendaraan pribadi (${formatNumber(data.private_km)} km)`, c.private_vehicle],
-    ["Representasi", c.representation],
+  const hotelUnset = data.rate.hotel === 0 && c.hotel === 0;
+  const localTransUnset = data.rate.local_transport === 0 && c.local_transport === 0;
+  const rows: [string, string][] = [
+    [`Uang harian (${rp(data.rate.daily)} × ${pct} × ${c.days} hari)`, rp(c.daily_total)],
+    [hotelUnset ? "Hotel" : `Hotel (${rp(data.rate.hotel)} × ${c.nights} malam)`, hotelUnset ? "Sesuai bukti / tarif golongan belum diatur" : rp(c.hotel)],
+    [localTransUnset ? "Transport lokal" : `Transport lokal (${rp(data.rate.local_transport)} × ${c.days} hari)`, localTransUnset ? "Sesuai bukti / tarif golongan belum diatur" : rp(c.local_transport)],
+    ["Tiket pesawat/kereta/bus", rp(c.ticket)],
+    [`Kendaraan pribadi (${formatNumber(data.private_km)} km)`, rp(c.private_vehicle)],
+    ["Representasi", rp(c.representation)],
   ];
   return (
     <CollapsibleCard
@@ -162,7 +164,7 @@ function TravelCalcDetails({ data }: { data: TravelData }) {
         {rows.map(([label, value]) => (
           <div key={label} className="flex justify-between gap-3">
             <dt className="text-slate-600">{label}</dt>
-            <dd className="text-right tabular-nums">{rp(value)}</dd>
+            <dd className="text-right tabular-nums">{value}</dd>
           </div>
         ))}
         <div className="flex justify-between gap-3 border-t border-slate-200 pt-2 font-bold text-slate-900">
@@ -336,6 +338,7 @@ function MissionDetails({ data }: { data: ReimburseData }) {
 export default async function PengajuanDetailPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const sent = sp.terkirim === "1";
+  const fromReview = sp.dari === "review";
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const supabase = await createClient();
@@ -502,7 +505,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
           <span>· {KIND_LABEL[req.kind]}</span>
           <RequestStatusBadge status={req.status} kind={req.kind} />
           {isUrgent(req) && <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">Segera</span>}
-          <SlaLabel slaDue={req.sla_due} />
+          <SlaLabel slaDue={req.sla_due} showDueDate />
         </div>
         <h1 className="line-clamp-3 text-xl font-bold break-words text-slate-900">{req.title}</h1>
         <p className="text-2xl font-bold text-brand-800">Rp{formatNumber(req.amount)}</p>
@@ -563,7 +566,13 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
             {req.requester?.full_name ?? "-"}
             {req.dept_code ? ` (${req.dept_code})` : ""}
           </Field>
-          <Field label="Diajukan">{req.submitted_at ? formatDate(req.submitted_at.slice(0, 10)) : "Belum dikirim"}</Field>
+          <Field label="Diajukan">
+            {req.submitted_at
+              ? formatDate(req.submitted_at.slice(0, 10))
+              : req.status === "draft"
+                ? "Belum dikirim"
+                : `${formatDate((req.created_at || req.paid_on || "").slice(0, 10))} (data historis)`}
+          </Field>
           {req.kind === "reimburse" && <ReimburseDetails data={data} />}
           {req.kind === "payment" && <PaymentDetails data={payment} />}
           {travel && <TravelDetails data={travel} stNumber={req.st_number} />}
@@ -604,7 +613,7 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
             </Field>
           )}
         </dl>
-        {((!travel && !commission && !aquaPlan) || (commission && proofFiles.length > 0)) && (
+        {((!travel && !commission && !aquaPlan) || ((commission || travel) && proofFiles.length > 0)) && (
           <div className="mt-4">
             <p className="mb-1.5 text-xs font-medium text-slate-500">
               {req.kind === "payment"
@@ -613,7 +622,9 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
                   ? "Lampiran PR"
                   : commission
                     ? "Lampiran pendukung komisi"
-                    : "Bukti nota"}
+                    : travel
+                      ? "Lampiran pendukung dinas"
+                      : "Bukti nota"}
             </p>
             <RequestFileList files={proofFiles} folderHref={`/pengajuan/${req.id}/lampiran?bagian=proof`} />
           </div>
@@ -752,10 +763,10 @@ export default async function PengajuanDetailPage({ params, searchParams }: { pa
       </CollapsibleCard>
 
       <Link
-        href={isOwner ? "/pengajuan" : "/pengajuan/review"}
+        href={fromReview ? "/pengajuan/review" : "/pengajuan"}
         className="text-sm font-medium text-brand-700 hover:underline"
       >
-        ← {isOwner ? "Pengajuan saya" : "Review F&A"}
+        ← {fromReview ? "Review F&A" : "Pengajuan saya"}
       </Link>
     </main>
   );

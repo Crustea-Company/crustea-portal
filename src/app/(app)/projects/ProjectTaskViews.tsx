@@ -1118,7 +1118,8 @@ export default function ProjectTaskViews({
                                     <button
                                       type="button"
                                       onClick={() => onSelectTask(t.id)}
-                                      className={`block w-full text-left text-sm leading-snug font-medium hover:text-brand-800 hover:underline ${
+                                      title={t.title}
+                                      className={`line-clamp-2 w-full text-left text-sm leading-snug font-medium hover:text-brand-800 hover:underline ${
                                         t.status === "done" ? "text-slate-400 line-through" : "text-slate-900"
                                       }`}
                                     >

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import CollapsibleCard from "@/components/CollapsibleCard";
-import DraftBanner from "@/components/DraftBanner";
+import DatePreview from "@/components/DatePreview";
+import DraftBanner, { DraftFooterBar } from "@/components/DraftBanner";
 import { useFormDraft } from "@/lib/use-form-draft";
 import ProjectChargeInput from "@/components/requests/ProjectChargeInput";
 import { NO_CHARGE, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
@@ -329,6 +330,7 @@ export default function ReimburseForm({
         Tanggal transaksi
         <span className={hintClass}>Tanggal pembelian atau pembayaran, bukan tanggal pengisian form ini.</span>
         <input type="date" required max={today} value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+        <DatePreview value={date} />
       </label>
 
       <label className={labelClass}>
@@ -428,7 +430,7 @@ export default function ReimburseForm({
           Kategori transaksi <span className={hintClass}>(boleh lebih dari satu)</span>
         </legend>
         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-          {REIMBURSE_CATEGORIES.map((c) => (
+          {[...REIMBURSE_CATEGORIES].sort((a, b) => a.localeCompare(b, "id")).map((c) => (
             <label key={c} className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">
               <input
                 type="checkbox"
@@ -528,6 +530,30 @@ export default function ReimburseForm({
       )}
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+      <DraftFooterBar
+        enabled={!initial && !shipment}
+        lastSavedAt={draft.lastSavedAt}
+        onSaveNow={draft.saveNow}
+        onDiscard={() =>
+          draft.discard(() => {
+            setDate("");
+            setDescription("");
+            setDetails("");
+            setCategories([]);
+            setOtherOn(false);
+            setOther("");
+            setItems([]);
+            setAmount(0);
+            setCharge(NO_CHARGE);
+            setNoMission(false);
+            setMission(EMPTY_MISSION);
+            setReason("");
+            setCustomBank(false);
+            setBankAccount("");
+          })
+        }
+      />
 
       <button
         type="submit"

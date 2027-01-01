@@ -3,9 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import CollapsibleCard from "@/components/CollapsibleCard";
-import DraftBanner from "@/components/DraftBanner";
+import DatePreview from "@/components/DatePreview";
+import DraftBanner, { DraftFooterBar } from "@/components/DraftBanner";
 import SearchableSelect from "@/components/SearchableSelect";
 import { useFormDraft } from "@/lib/use-form-draft";
+import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { formatDate, formatNumber } from "@/lib/format";
 import {
@@ -26,7 +28,7 @@ const labelClass = "flex flex-col gap-1 text-sm font-medium text-slate-700";
 const hintClass = "font-normal text-slate-500";
 
 export type Assigner = { id: string; full_name: string; job_title: string | null };
-export type TravelInitial = { id?: string; input: TravelInput; charge?: ChargeInput };
+export type TravelInitial = { id?: string; input: TravelInput; charge?: ChargeInput; attachments?: AttachmentItem[] };
 
 const EMPTY: TravelInput = {
   assigner_id: "",
@@ -92,6 +94,8 @@ export default function TravelForm({
   const router = useRouter();
   const [input, setInput] = useState<TravelInput>(initial?.input ?? EMPTY);
   const [charge, setCharge] = useState<ChargeInput>(initial?.charge ?? NO_CHARGE);
+  const [attachments, setAttachments] = useState<AttachmentItem[]>(initial?.attachments ?? []);
+  const [uploading, setUploading] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const set = <K extends keyof TravelInput>(key: K, value: TravelInput[K]) => setInput((v) => ({ ...v, [key]: value }));
@@ -138,11 +142,19 @@ export default function TravelForm({
     if (!calc) return setError("Tanggal kembali tidak boleh sebelum tanggal berangkat.");
     if (overRep) return setError("Representasi melebihi plafon golongan Anda.");
     if (!calc.meets_notice && !input.emergency_reason.trim()) return setError("Tuliskan alasan darurat.");
+    if (uploading) return setError("Tunggu proses unggah file selesai terlebih dahulu.");
     setPending(true);
-    const res = await submitTravel(input, [], initial?.id ?? null, charge);
+    const files = await resolveAttachments(attachments, meId);
+    if (!files.ok) {
+      setError(files.message);
+      setPending(false);
+      return;
+    }
+    const res = await submitTravel(input, files.list, initial?.id ?? null, charge);
     if (!res.ok) {
       setError(res.message);
       setPending(false);
+      setAttachments(files.list.map((a, i) => ({ ...a, key: attachments[i].key })));
       return;
     }
     draft.clear();
@@ -214,7 +226,7 @@ export default function TravelForm({
         />
       </label>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className={labelClass}>
           Tanggal berangkat
           <input
@@ -224,6 +236,7 @@ export default function TravelForm({
             onChange={(e) => set("depart_date", e.target.value)}
             className={inputClass}
           />
+          <DatePreview value={input.depart_date} />
         </label>
         <label className={labelClass}>
           Tanggal kembali
@@ -235,6 +248,7 @@ export default function TravelForm({
             onChange={(e) => set("return_date", e.target.value)}
             className={inputClass}
           />
+          <DatePreview value={input.return_date} />
         </label>
       </div>
 
@@ -323,8 +337,14 @@ export default function TravelForm({
             <Row label="Jumlah hari" value={`${calc.days} hari (${calc.nights} malam)`} />
             <Row label="Zona" value={`${ZONE_LABEL[calc.zone]} · faktor ${Math.round(calc.factor * 100)}%`} />
             <Row label={`Uang harian (${rp(rate.daily)} × ${Math.round(calc.factor * 100)}% × ${calc.days})`} value={rp(calc.daily_total)} />
-            <Row label={`Hotel (${rp(rate.hotel)} × ${calc.nights} malam)`} value={rp(calc.hotel)} />
-            <Row label={`Transport lokal (${rp(rate.local_transport)} × ${calc.days})`} value={rp(calc.local_transport)} />
+            <Row
+              label={rate.hotel === 0 && calc.hotel === 0 ? "Hotel" : `Hotel (${rp(rate.hotel)} × ${calc.nights} malam)`}
+              value={rate.hotel === 0 && calc.hotel === 0 ? "Sesuai bukti / tarif golongan belum diatur" : rp(calc.hotel)}
+            />
+            <Row
+              label={rate.local_transport === 0 && calc.local_transport === 0 ? "Transport lokal" : `Transport lokal (${rp(rate.local_transport)} × ${calc.days})`}
+              value={rate.local_transport === 0 && calc.local_transport === 0 ? "Sesuai bukti / tarif golongan belum diatur" : rp(calc.local_transport)}
+            />
             <Row label="Tiket" value={rp(calc.ticket)} />
             <Row label="Kendaraan pribadi" value={rp(calc.private_vehicle)} />
             <Row label="Representasi" value={rp(calc.representation)} />
@@ -339,9 +359,33 @@ export default function TravelForm({
         )}
       </CollapsibleCard>
 
+      <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
+        <span>
+          Lampiran pendukung <span className={hintClass}>(opsional: undangan, surat tugas, jadwal, dll.)</span>
+        </span>
+        <FileOrLinkInput
+          items={attachments}
+          onChange={setAttachments}
+          uploadContext={{ module: "request", purpose: "proof", sublabel: "travel", employeeId: meId }}
+          onUploadingChange={setUploading}
+        />
+      </div>
+
       <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} kind="travel" />
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+      <DraftFooterBar
+        enabled={!initial && Boolean(rate)}
+        lastSavedAt={draft.lastSavedAt}
+        onSaveNow={draft.saveNow}
+        onDiscard={() =>
+          draft.discard(() => {
+            setInput(EMPTY);
+            setCharge(NO_CHARGE);
+          })
+        }
+      />
 
       <button
         type="submit"

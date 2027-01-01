@@ -126,23 +126,32 @@ export function transferBadgeInfo(
   return { state: "unpaid", label: "BELUM TF" };
 }
 
+// Memetakan setiap pengajuan non-draft ke tepat 1 tab utama agar hitungan 4 tab selalu rekonsiliasi 100% dengan "Semua".
+export function workbenchTabOf(
+  r: Pick<ReviewRequestRow, "kind" | "status" | "paid_on" | "amount" | "payment_items" | "data">,
+): Exclude<ReviewWorkbenchTab, "semua"> | null {
+  if (r.status === "draft") return null;
+  if (r.status === "needs_revision" || r.status === "rejected") return "revisi_ditolak";
+  if (
+    isTransferred(r) ||
+    r.status === "completed" ||
+    (r.kind === "aqua_plan" && r.status === "approved") ||
+    (r.kind === "commission" && r.status === "approved")
+  ) {
+    return "lunas";
+  }
+  if (isReadyToTransfer(r) || isPartiallyTransferred(r)) return "proses_tf";
+  return "perlu_cek";
+}
+
 export function matchesWorkbenchTab(
   r: Pick<ReviewRequestRow, "kind" | "status" | "paid_on" | "amount" | "payment_items" | "data">,
   tab: ReviewWorkbenchTab,
 ): boolean {
-  if (tab === "semua") return r.status !== "draft";
-  if (tab === "revisi_ditolak") return r.status === "needs_revision" || r.status === "rejected";
-  if (tab === "lunas") return isTransferred(r) || r.status === "completed";
-  const partial = isPartiallyTransferred(r);
-  if (tab === "proses_tf") return isReadyToTransfer(r) || partial;
-  // perlu_cek: pengajuan aktif yang belum lunas, belum siap TF, dan belum dibayar sebagian.
-  if (r.status === "draft" || r.status === "needs_revision" || r.status === "rejected" || r.status === "completed") {
-    return false;
-  }
-  if (isTransferred(r) || isReadyToTransfer(r) || partial) return false;
-  if (r.kind === "commission" && r.status === "approved") return false;
-  if (r.kind === "aqua_plan" && r.status === "approved") return false;
-  return true;
+  const assigned = workbenchTabOf(r);
+  if (!assigned) return false;
+  if (tab === "semua") return true;
+  return assigned === tab;
 }
 
 export function remainingAmountOf(

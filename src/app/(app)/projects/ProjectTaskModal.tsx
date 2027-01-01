@@ -8,8 +8,10 @@ import SearchableSelect from "@/components/SearchableSelect";
 import MentionTextarea from "@/components/MentionTextarea";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import type { Employee } from "@/lib/auth";
+import { formatDuration } from "@/lib/ats";
 import { formatDateTime } from "@/lib/format";
 import type { MentionPerson } from "@/lib/mentions";
+import type { TaskLogSummary } from "@/lib/task-logs";
 import {
   formItemsToModuleAttachments,
   moduleAttachmentsToFormItems,
@@ -45,6 +47,8 @@ export default function ProjectTaskModal({
   task,
   notes,
   attachments = [],
+  logSummary,
+  timerState = "none",
   projects,
   sprints,
   employees,
@@ -57,10 +61,14 @@ export default function ProjectTaskModal({
   onTaskDeleted,
   onNotesUpdated,
   onAttachmentsUpdated,
+  onTimerClick,
+  onOpenQuickLog,
 }: {
   task: Task | null;
   notes: TaskNote[];
   attachments?: ModuleAttachmentRow[];
+  logSummary?: TaskLogSummary;
+  timerState?: "none" | "running" | "paused";
   projects: AquaProject[];
   sprints: Sprint[];
   employees: EmployeeLite[];
@@ -73,8 +81,12 @@ export default function ProjectTaskModal({
   onTaskDeleted: (taskId: string) => void;
   onNotesUpdated: (taskId: string, nextNotes: TaskNote[]) => void;
   onAttachmentsUpdated?: (taskId: string, nextAttachments: ModuleAttachmentRow[]) => void;
+  onTimerClick?: (task: Task) => void;
+  onOpenQuickLog?: (task: Task) => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleInputRef = useRef<HTMLTextAreaElement>(null);
+  const outputInputRef = useRef<HTMLTextAreaElement>(null);
   const titleId = useId();
 
   const [title, setTitle] = useState("");
@@ -88,6 +100,7 @@ export default function ProjectTaskModal({
   const [taskAttachmentItems, setTaskAttachmentItems] = useState<AttachmentItem[]>([]);
   const [uploadingTaskFiles, setUploadingTaskFiles] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDeleteCommentId, setConfirmDeleteCommentId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -134,12 +147,22 @@ export default function ProjectTaskModal({
       setShowPeoplePicker(false);
       setEditingTaskAttachments(false);
       setConfirmDelete(false);
+      setConfirmDeleteCommentId(null);
       setErr(null);
       if (!dlg.open) dlg.showModal();
     } else if (dlg.open) {
       dlg.close();
     }
   }, [task]);
+
+  // Auto-resize textarea judul & Target Output agar teks panjang terbaca utuh tanpa terpotong ke kanan.
+  useEffect(() => {
+    for (const el of [titleInputRef.current, outputInputRef.current]) {
+      if (!el) continue;
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    }
+  }, [title, outputText, task?.id]);
 
   if (!task) {
     return (
@@ -288,18 +311,22 @@ export default function ProjectTaskModal({
           {/* Judul besar (klik/edit langsung) */}
           <div>
             {editable ? (
-              <input
+              <textarea
+                ref={titleInputRef}
                 id={titleId}
-                type="text"
+                rows={1}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 onBlur={() => {
                   if (title.trim() && title.trim() !== task.title) patchTask({ title: title.trim() });
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    (e.target as HTMLTextAreaElement).blur();
+                  }
                 }}
-                className="w-full rounded-lg border border-transparent px-1.5 py-1 text-xl font-bold text-slate-900 outline-none hover:border-slate-200 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
+                className="w-full resize-none overflow-hidden rounded-lg border border-transparent px-1.5 py-1 text-xl leading-snug font-bold text-slate-900 outline-none hover:border-slate-200 focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
               />
             ) : (
               <h1 id={titleId} className="text-xl font-bold text-slate-900">
@@ -526,6 +553,54 @@ export default function ProjectTaskModal({
             </div>
           </div>
 
+          {/* Blok ringkas Log Kerja & Timer */}
+          {(onTimerClick || onOpenQuickLog || logSummary) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-slate-600">
+                <span className="font-semibold text-slate-800">Log Kerja &amp; Timer</span>
+                <span className="text-slate-300">·</span>
+                {logSummary && logSummary.totalMinutes > 0 ? (
+                  <span>
+                    Total tercatat <strong className="tabular-nums text-slate-900">{formatDuration(logSummary.totalMinutes)}</strong>
+                    {logSummary.count > 0 && ` (${logSummary.count} log)`}
+                  </span>
+                ) : (
+                  <span className="text-slate-500">Belum ada log kerja tercatat</span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {onTimerClick && (
+                  <button
+                    type="button"
+                    onClick={() => onTimerClick(task)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                      timerState === "running"
+                        ? "bg-brand-700 text-white hover:bg-brand-800"
+                        : timerState === "paused"
+                          ? "border border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                          : "border border-brand-300 bg-white text-brand-800 hover:bg-brand-50"
+                    }`}
+                  >
+                    {timerState === "running"
+                      ? "⏹ Selesai Timer"
+                      : timerState === "paused"
+                        ? "⏸ Timer Dijeda"
+                        : "▶ Mulai Timer"}
+                  </button>
+                )}
+                {onOpenQuickLog && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenQuickLog(task)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    + Catat Log Kerja
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Deskripsi / Objective & Output */}
           <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
@@ -547,8 +622,9 @@ export default function ProjectTaskModal({
 
             <label className="flex flex-col gap-1 text-xs font-semibold text-slate-700">
               <span>Target Output</span>
-              <input
-                type="text"
+              <textarea
+                ref={outputInputRef}
+                rows={1}
                 disabled={!editable}
                 value={outputText}
                 onChange={(e) => setOutputText(e.target.value)}
@@ -558,7 +634,7 @@ export default function ProjectTaskModal({
                   }
                 }}
                 placeholder="Mis. Pitch Deck, Dokumen PKS, Katalog Produk..."
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 disabled:bg-slate-50"
+                className="w-full resize-none overflow-hidden rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm leading-snug font-normal text-slate-800 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20 disabled:bg-slate-50"
               />
             </label>
           </div>
@@ -717,20 +793,46 @@ export default function ProjectTaskModal({
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] text-slate-400">{formatDateTime(n.created_at)}</span>
                       {(n.author_id === me.id || me.app_role === "admin") && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteComment(n.id)}
-                          className="text-slate-400 hover:text-red-600"
-                          title="Hapus komentar"
-                        >
-                          ✕
-                        </button>
+                        confirmDeleteCommentId === n.id ? (
+                          <span className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-[11px]">
+                            <span className="font-medium text-red-700">Hapus?</span>
+                            <button
+                              type="button"
+                              disabled={pending}
+                              onClick={() => {
+                                setConfirmDeleteCommentId(null);
+                                handleDeleteComment(n.id);
+                              }}
+                              className="rounded bg-red-600 px-1.5 py-0.5 font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                            >
+                              Ya
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteCommentId(null)}
+                              className="px-1 text-slate-600 hover:underline"
+                            >
+                              Batal
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteCommentId(n.id)}
+                            className="text-slate-400 hover:text-red-600"
+                            title="Hapus komentar"
+                          >
+                            ✕
+                          </button>
+                        )
                       )}
                     </div>
                   </div>
-                  <p className="mt-1.5 whitespace-pre-wrap text-slate-700">
-                    <MentionText text={n.body} />
-                  </p>
+                  <MentionText
+                    text={n.body}
+                    people={mentionPeople}
+                    className="mt-1.5 whitespace-pre-wrap text-slate-700"
+                  />
                 </div>
               ))
             )}

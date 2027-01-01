@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import DraftBanner from "@/components/DraftBanner";
+import DatePreview from "@/components/DatePreview";
+import DraftBanner, { DraftFooterBar } from "@/components/DraftBanner";
 import { useFormDraft } from "@/lib/use-form-draft";
 import ProjectChargeInput from "@/components/requests/ProjectChargeInput";
 import { NO_CHARGE, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
@@ -230,6 +231,7 @@ export default function ProcurementForm({
           onChange={(e) => setNeededDate(e.target.value)}
           className={inputClass}
         />
+        <DatePreview value={neededDate} />
       </label>
 
       <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
@@ -247,6 +249,24 @@ export default function ProcurementForm({
       <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} kind="procurement" />
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+      <DraftFooterBar
+        enabled={!initial}
+        lastSavedAt={draft.lastSavedAt}
+        onSaveNow={draft.saveNow}
+        onDiscard={() =>
+          draft.discard(() => {
+            setTitle("");
+            setSpecification("");
+            setQuantity("");
+            setUnit("");
+            setEstimate(0);
+            setBudgeted(null);
+            setNeededDate("");
+            setCharge(NO_CHARGE);
+          })
+        }
+      />
 
       <button
         type="submit"

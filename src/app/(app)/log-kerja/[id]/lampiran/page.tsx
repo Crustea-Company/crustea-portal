@@ -82,7 +82,7 @@ export default async function LogKerjaLampiranFolderPage({ params }: { params: P
     <AttachmentGalleryView
       backHref={`/log-kerja#log-${log.id}`}
       backLabel="Kembali ke Log Kerja"
-      secondaryBackHref="/tugas"
+      secondaryBackHref="/projects?tab=tasks"
       secondaryBackLabel="Halaman Tugas"
       eyebrow="Folder Lampiran · Log Kerja (ATS)"
       title={log.activity}

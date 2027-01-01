@@ -25,16 +25,20 @@ export function useFormDraft<T>({
   onRestore: (draft: T) => void;
 }) {
   const [restoredAt, setRestoredAt] = useState<number | null>(null);
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const hydratedRef = useRef(false);
   const onRestoreRef = useRef(onRestore);
   onRestoreRef.current = onRestore;
   const hasContentRef = useRef(hasContent);
   hasContentRef.current = hasContent;
+  const valueRef = useRef(value);
+  valueRef.current = value;
 
   // 1. Pulihkan draf sekali saat form dimuat (hanya di browser & bila enabled).
   useEffect(() => {
     hydratedRef.current = false;
     setRestoredAt(null);
+    setLastSavedAt(null);
     if (!enabled || !employeeId || !formKey) {
       hydratedRef.current = true;
       return;
@@ -43,6 +47,7 @@ export function useFormDraft<T>({
     if (found && hasContentRef.current(found.data)) {
       onRestoreRef.current(found.data);
       setRestoredAt(found.savedAt);
+      setLastSavedAt(found.savedAt);
     }
     hydratedRef.current = true;
   }, [employeeId, formKey, enabled]);
@@ -52,18 +57,32 @@ export function useFormDraft<T>({
     if (!enabled || !hydratedRef.current || !employeeId || !formKey) return;
     const timer = window.setTimeout(() => {
       if (hasContentRef.current(value)) {
-        saveDraft(employeeId, formKey, value);
+        const now = Date.now();
+        if (saveDraft(employeeId, formKey, value, { nowMs: now })) {
+          setLastSavedAt(now);
+        }
       } else {
         clearDraft(employeeId, formKey);
+        setLastSavedAt(null);
       }
     }, 450);
     return () => window.clearTimeout(timer);
   }, [employeeId, formKey, enabled, value]);
 
+  const saveNow = useCallback((): boolean => {
+    if (!enabled || !employeeId || !formKey) return false;
+    if (!hasContentRef.current(valueRef.current)) return false;
+    const now = Date.now();
+    const ok = saveDraft(employeeId, formKey, valueRef.current, { nowMs: now });
+    if (ok) setLastSavedAt(now);
+    return ok;
+  }, [employeeId, formKey, enabled]);
+
   const discard = useCallback(
     (resetFn?: () => void) => {
       if (employeeId && formKey) clearDraft(employeeId, formKey);
       setRestoredAt(null);
+      setLastSavedAt(null);
       resetFn?.();
     },
     [employeeId, formKey],
@@ -72,7 +91,8 @@ export function useFormDraft<T>({
   const clear = useCallback(() => {
     if (employeeId && formKey) clearDraft(employeeId, formKey);
     setRestoredAt(null);
+    setLastSavedAt(null);
   }, [employeeId, formKey]);
 
-  return { restoredAt, discard, clear };
+  return { restoredAt, lastSavedAt, saveNow, discard, clear };
 }

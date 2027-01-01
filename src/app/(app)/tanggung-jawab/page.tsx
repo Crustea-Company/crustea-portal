@@ -5,7 +5,7 @@ import Link from "next/link";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, todayJakarta } from "@/lib/format";
-import { STATUS_LABEL, STATUS_STYLE, isOverdue, type TaskStatus } from "@/lib/tasks";
+import { STATUS_LABEL, STATUS_STYLE, isOverdue, taskPath, type TaskStatus } from "@/lib/tasks";
 import { TYPE_LABEL, stageLabelFor, type AquaStage, type ProjectType } from "@/lib/aquaculture";
 import { jobdescTerms, matchesJobdesc, type JobdescItem } from "@/lib/jobdesc";
 import JobdescEditor from "./JobdescEditor";
@@ -20,7 +20,7 @@ type TaskRow = {
 type MemberRow = { project_id: string; role: string | null; is_lead: boolean };
 type ProjectRow = { id: string; number: string; name: string; type: ProjectType; stage: AquaStage; pic_id: string };
 type KpiRow = { id: number; objective_code: string; item: string; dept_code: string; is_done: boolean };
-type Flag = { kind: string; label: string; href: string; note: string };
+type Flag = { id: string; kind: string; label: string; href: string; note: string };
 
 // Tanggung jawab per orang: jobdesc, proyek & program, KPI, tugas berjalan, riwayat tugas selesai.
 // Admin & CEO juga melihat penugasan yang tidak cocok dengan jobdesc.
@@ -62,7 +62,7 @@ export default async function TanggungJawabPage({ searchParams }: { searchParams
 
   const running = tasks.filter((t) => t.task!.status !== "done").sort((a, b) => (a.task!.deadline ?? "9999").localeCompare(b.task!.deadline ?? "9999"));
   const done = tasks.filter((t) => t.task!.status === "done").sort((a, b) => (b.task!.deadline ?? "").localeCompare(a.task!.deadline ?? ""));
-  const taskHref = (t: NonNullable<TaskRow["task"]>) => `/tugas?dept=${t.dept_code}&sprint=semua#task-${t.id}`;
+  const taskHref = (t: NonNullable<TaskRow["task"]>) => taskPath(t.id);
 
   // Penugasan aktif yang tidak memuat kata kunci jobdesc (hanya untuk admin & CEO).
   const terms = jobdescTerms(jobdesc);
@@ -72,10 +72,11 @@ export default async function TanggungJawabPage({ searchParams }: { searchParams
     : [
         ...running
           .filter((t) => t.role === "pic" && !matchesJobdesc(`${t.task!.title} ${t.task!.workstream ?? ""}`, terms))
-          .map((t) => ({ kind: "Tugas", label: `${t.task!.code ?? ""} ${t.task!.title}`.trim(), href: taskHref(t.task!), note: `PIC${otherDept(t.task!.dept_code)}` })),
+          .map((t) => ({ id: `task-${t.task!.id}`, kind: "Tugas", label: `${t.task!.code ?? ""} ${t.task!.title}`.trim(), href: taskHref(t.task!), note: `PIC${otherDept(t.task!.dept_code)}` })),
         ...myProjects
           .filter(({ project: p, role }) => !matchesJobdesc(`${p.name} ${TYPE_LABEL[p.type]} ${role ?? ""}`, terms))
           .map(({ project: p, isLead, role }) => ({
+            id: `proj-${p.id}`,
             kind: p.type === "workspace" ? "Program" : "Proyek",
             label: `${p.number} ${p.name}`,
             href: `/projects?proyek=${p.id}`,
@@ -83,7 +84,7 @@ export default async function TanggungJawabPage({ searchParams }: { searchParams
           })),
         ...kpis
           .filter((k) => !k.is_done && !matchesJobdesc(k.item, terms))
-          .map((k) => ({ kind: "KPI", label: `${k.objective_code} ${k.item}`, href: `/kpi?dept=${k.dept_code}`, note: `PIC${otherDept(k.dept_code)}` })),
+          .map((k) => ({ id: `kpi-${k.id}`, kind: "KPI", label: `${k.objective_code} ${k.item}`, href: `/kpi?dept=${k.dept_code}`, note: `PIC${otherDept(k.dept_code)}` })),
       ];
 
   const section = (title: string, count: number, children: React.ReactNode, open = false, tone = "border-slate-200") => (
@@ -157,7 +158,7 @@ export default async function TanggungJawabPage({ searchParams }: { searchParams
               <p className="text-xs text-slate-500">Penugasan aktif yang tidak memuat kata kunci jobdesc. Periksa apakah memang perlu, atau tambahkan ke jobdesc.</p>
               <ul className="flex flex-col divide-y divide-slate-100">
                 {flags.map((f) => (
-                  <li key={`${f.kind}-${f.href}`} className="py-1.5 text-sm">
+                  <li key={f.id} className="py-1.5 text-sm">
                     <span className="mr-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">{f.kind}</span>
                     <Link href={f.href} className="hover:text-brand-800 hover:underline">
                       {f.label}

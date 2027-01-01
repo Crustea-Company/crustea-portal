@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import CollapsibleCard from "@/components/CollapsibleCard";
+import DatePreview from "@/components/DatePreview";
 import DraftBanner from "@/components/DraftBanner";
 import PicGroupCard from "@/components/PicGroupCard";
 import SearchableSelect from "@/components/SearchableSelect";
@@ -685,6 +686,7 @@ function LeaveRequestForm({
             }}
             className={inputClass}
           />
+          <DatePreview value={startDate} />
         </label>
         <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
           Tanggal selesai
@@ -696,6 +698,7 @@ function LeaveRequestForm({
             onChange={(e) => setEndDate(e.target.value)}
             className={inputClass}
           />
+          <DatePreview value={endDate} />
         </label>
       </div>
 
@@ -774,6 +777,12 @@ function LeaveRequestForm({
           uploadContext={{ module: "leave", purpose: "proof", employeeId: me.id }}
         />
       </div>
+
+      {needDoc && attachments.length === 0 && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+          Pengajuan <strong>Sakit</strong> lebih dari 1 hari kerja ({workDays} hari) wajib melampirkan surat keterangan dokter sebelum dapat dikirim.
+        </p>
+      )}
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
@@ -1062,7 +1071,17 @@ function QuotaManager({
   const [editEmpId, setEditEmpId] = useState<string | null>(null);
   const [days, setDays] = useState("12");
   const [note, setNote] = useState("");
+  const [search, setSearch] = useState("");
   const [busy, start] = useTransition();
+
+  const filteredEmployees = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return employees;
+    return employees.filter((e) => {
+      const hay = `${e.full_name} ${e.dept_code ?? ""} ${e.emp_status}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [employees, search]);
 
   const startEdit = (e: LeaveEmployeeLite) => {
     const q = quotas.get(e.id);
@@ -1090,6 +1109,19 @@ function QuotaManager({
       <p className="text-xs text-slate-600">
         Bawaan sistem: <strong>PKWTT = 12 hari/tahun</strong>, <strong>PKWT &amp; Intern = 0 hari</strong>. Corporate Affairs (HR) dapat menyesuaikan jatah manual per karyawan untuk tahun {year}.
       </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <input
+          type="search"
+          value={search}
+          onChange={(ev) => setSearch(ev.target.value)}
+          placeholder="Cari nama karyawan, divisi, atau status..."
+          aria-label="Cari nama karyawan"
+          className="w-full max-w-sm rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
+        />
+        <span className="text-xs text-slate-500">
+          Menampilkan {filteredEmployees.length} dari {employees.length} karyawan
+        </span>
+      </div>
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500">
@@ -1103,7 +1135,14 @@ function QuotaManager({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {employees.map((e) => {
+            {filteredEmployees.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-3 py-6 text-center text-sm text-slate-500">
+                  Tidak ada karyawan yang cocok dengan &ldquo;{search.trim()}&rdquo;.
+                </td>
+              </tr>
+            ) : (
+              filteredEmployees.map((e) => {
               const custom = quotas.get(e.id);
               const baseDays = custom?.annual_days ?? defaultAnnualQuota(e.emp_status);
               const empReqs = requests.filter((r) => r.employee_id === e.id);
@@ -1181,7 +1220,8 @@ function QuotaManager({
                   </td>
                 </tr>
               );
-            })}
+            })
+            )}
           </tbody>
         </table>
       </div>

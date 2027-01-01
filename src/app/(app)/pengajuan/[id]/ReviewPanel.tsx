@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import DatePreview from "@/components/DatePreview";
 import { useState } from "react";
 import CollapsibleCard from "@/components/CollapsibleCard";
 import MentionTextarea from "@/components/MentionTextarea";
@@ -324,6 +325,7 @@ export function ReviewPanel({
               </span>
             )}
             <input type="date" required max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={fieldInput} />
+            <DatePreview value={paidOn} compact={compact} />
           </label>
           <div className={`flex flex-col gap-1 ${labelText} font-medium text-slate-700`}>
             Bukti transfer <span className="font-normal text-slate-500">(boleh kosong: unggah file atau tempel link)</span>

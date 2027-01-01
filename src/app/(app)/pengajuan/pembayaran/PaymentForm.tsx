@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import DraftBanner from "@/components/DraftBanner";
+import DatePreview from "@/components/DatePreview";
+import DraftBanner, { DraftFooterBar } from "@/components/DraftBanner";
 import { useFormDraft } from "@/lib/use-form-draft";
 import ProjectChargeInput from "@/components/requests/ProjectChargeInput";
 import { NO_CHARGE, type ChargeInput, type ChargeProject } from "@/lib/project-charge";
@@ -175,11 +176,17 @@ export default function PaymentForm({
             {label}
           </label>
         ))}
+        {priority === "urgent" && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Prioritas <strong>Segera</strong>: F&amp;A memprioritaskan peninjauan hari ini (maks. 1 hari kerja). Pastikan invoice dan nomor rekening sudah benar agar tidak tertunda revisi.
+          </p>
+        )}
       </fieldset>
 
       <label className={labelClass}>
         Tanggal pembayaran
         <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+        <DatePreview value={date} />
       </label>
 
       <fieldset className="flex flex-col gap-1.5">
@@ -250,7 +257,8 @@ export default function PaymentForm({
       </label>
 
       <div className="flex flex-col gap-1 text-sm font-medium text-slate-700">
-        Invoice atau dokumen pendukung
+        <span>Invoice atau dokumen pendukung</span>
+        <span className={hintClass}>Unggah file langsung (PDF/foto/Office, maks. 25 MB) atau tempel link Google Drive/Docs.</span>
         <FileOrLinkInput
           items={attachments}
           onChange={setAttachments}
@@ -279,6 +287,26 @@ export default function PaymentForm({
       <ProjectChargeInput projects={projects} value={charge} onChange={setCharge} kind="payment" />
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+      <DraftFooterBar
+        enabled={!initial}
+        lastSavedAt={draft.lastSavedAt}
+        onSaveNow={draft.saveNow}
+        onDiscard={() =>
+          draft.discard(() => {
+            setPriority("");
+            setDate("");
+            setMethod("");
+            setMethodOther("");
+            setAmount(0);
+            setVendor("");
+            setAccount("");
+            setPurpose("");
+            setContract([]);
+            setCharge(NO_CHARGE);
+          })
+        }
+      />
 
       <button
         type="submit"

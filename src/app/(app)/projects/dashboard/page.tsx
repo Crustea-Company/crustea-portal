@@ -6,7 +6,7 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { todayJakarta } from "@/lib/format";
-import { STAGE_LABEL, STAGE_STYLE, TYPE_LABEL, isAquaEditor, type AquaStage, type ProjectType, type RabData } from "@/lib/aquaculture";
+import { STAGE_STYLE, TYPE_LABEL, isAquaEditor, stageLabelFor, type AquaStage, type ProjectType, type RabData } from "@/lib/aquaculture";
 import {
   BUDGET_COLUMNS,
   STOCK_ITEM_COLUMNS,
@@ -193,7 +193,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
   };
 
   return (
-    <main className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-4 sm:py-5">
+    <main className="mx-auto flex max-w-5xl flex-col gap-3 px-4 pt-4 pb-16 sm:pt-5">
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link href="/projects/dashboard" className="text-xs font-medium text-brand-700 hover:underline">
@@ -208,7 +208,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
               <span className="text-slate-300">·</span>
               <span className="font-mono font-semibold text-slate-700">{project.number}</span>
               <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">{project.category || TYPE_LABEL[project.type]}</span>
-              <span className={`rounded-md px-1.5 py-0.5 text-[11px] ${STAGE_STYLE[project.stage]}`}>{STAGE_LABEL[project.stage]}</span>
+              <span className={`rounded-md px-1.5 py-0.5 text-[11px] ${STAGE_STYLE[project.stage]}`}>{stageLabelFor(project.type, project.stage)}</span>
             </div>
             <h1 className="mt-0.5 truncate text-xl font-bold text-slate-900 sm:text-2xl">{project.name}</h1>
           </div>

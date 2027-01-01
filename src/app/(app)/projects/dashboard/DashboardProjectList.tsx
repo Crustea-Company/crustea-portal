@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { formatNumber } from "@/lib/format";
-import { PROJECT_TYPES, STAGE_LABEL, STAGE_STYLE, TYPE_LABEL, type AquaStage, type ProjectType } from "@/lib/aquaculture";
+import { PROJECT_TYPES, STAGE_STYLE, TYPE_LABEL, stageLabelFor, type AquaStage, type ProjectType } from "@/lib/aquaculture";
 
 const rp = (n: number) => `${n < 0 ? "-" : ""}Rp${formatNumber(Math.abs(n))}`;
 
@@ -23,9 +23,12 @@ export default function DashboardProjectList({ projects }: { projects: Dashboard
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<ProjectType | "">("");
 
-  // Jenis proyek yang benar-benar ada di daftar (urut sesuai PROJECT_TYPES)
+  // Jenis proyek yang benar-benar ada di daftar (urut alfabetis A-Z)
   const availableTypes = useMemo(
-    () => PROJECT_TYPES.filter((t) => projects.some((p) => p.type === t)),
+    () =>
+      PROJECT_TYPES.filter((t) => projects.some((p) => p.type === t)).sort((a, b) =>
+        TYPE_LABEL[a].localeCompare(TYPE_LABEL[b], "id"),
+      ),
     [projects],
   );
 
@@ -34,7 +37,7 @@ export default function DashboardProjectList({ projects }: { projects: Dashboard
     return projects.filter((p) => {
       if (typeFilter && p.type !== typeFilter) return false;
       if (q) {
-        const hay = [p.number, p.name, p.category ?? "", TYPE_LABEL[p.type], STAGE_LABEL[p.stage]].join(" ").toLowerCase();
+        const hay = [p.number, p.name, p.category ?? "", TYPE_LABEL[p.type], stageLabelFor(p.type, p.stage)].join(" ").toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -57,7 +60,7 @@ export default function DashboardProjectList({ projects }: { projects: Dashboard
             <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
               {p.category || TYPE_LABEL[p.type]}
             </span>
-            <span className={`rounded-full px-2 py-0.5 ${STAGE_STYLE[p.stage]}`}>{STAGE_LABEL[p.stage]}</span>
+            <span className={`rounded-full px-2 py-0.5 ${STAGE_STYLE[p.stage]}`}>{stageLabelFor(p.type, p.stage)}</span>
           </div>
           <p className="mt-1 font-semibold text-slate-900">{p.name}</p>
         </div>

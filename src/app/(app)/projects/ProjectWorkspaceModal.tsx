@@ -244,11 +244,11 @@ export default function ProjectWorkspaceModal({
       onClick={(e) => {
         if (e.target === dialogRef.current) onClose();
       }}
-      className="m-auto w-[min(94vw,40rem)] max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-900/45 backdrop:backdrop-blur-[1px]"
+      className="m-auto w-[min(94vw,40rem)] max-h-[90dvh] overflow-hidden overscroll-contain rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl backdrop:bg-slate-900/45 backdrop:backdrop-blur-[1px]"
     >
-      <form onSubmit={handleSubmit} className="flex flex-col">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-5 py-3.5">
-          <div>
+      <form onSubmit={handleSubmit} className="flex max-h-[90dvh] flex-col">
+        <div className="sticky top-0 z-10 flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3.5">
+          <div className="min-w-0">
             <h1 id={titleId} className="text-base font-bold text-slate-900">
               {isNew ? "Buat Ruang Kerja / Proyek Baru" : `Pengaturan · ${project.name}`}
             </h1>
@@ -260,13 +260,13 @@ export default function ProjectWorkspaceModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup dialog"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+            className="shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
           >
             ✕
           </button>
         </div>
 
-        <div className="flex flex-col gap-4 p-5">
+        <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5">
           {err && (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
               {err}
@@ -602,7 +602,7 @@ export default function ProjectWorkspaceModal({
           </div>
         </div>
 
-        <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
+        <div className="sticky bottom-0 shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
           <div>
             {canDelete && !confirmDelete && (
               <button

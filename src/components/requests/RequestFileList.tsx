@@ -15,14 +15,14 @@ export default function RequestFileList({
   if (files.length === 0) return <p className="text-sm text-slate-500">Tidak ada lampiran.</p>;
   return (
     <div className="flex flex-col gap-2">
-      {folderHref && files.length > 1 && (
+      {folderHref && files.length > 0 && (
         <div>
           <Link
             href={folderHref}
             className="inline-flex items-center gap-1.5 rounded-lg border border-brand-600 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-800 hover:bg-brand-100"
           >
             <span aria-hidden>📁</span>
-            <span>Buka Folder / Galeri ({files.length} file)</span>
+            <span>Buka galeri lampiran ({files.length} lampiran)</span>
           </Link>
         </div>
       )}

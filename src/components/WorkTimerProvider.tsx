@@ -162,7 +162,6 @@ export function WorkTimerProvider({
   }, []);
 
   const discard = useCallback(async () => {
-    if (!window.confirm("Batalkan timer yang sedang aktif tanpa menyimpan ke Log Kerja?")) return;
     startTransition(async () => {
       const res = await discardWorkTimer();
       if (!res.ok) return setToast({ ok: false, text: res.message });
@@ -229,6 +228,7 @@ export function WorkTimerProvider({
 /** Bar ringkas yang tampil di bawah header pada semua halaman ketika timer sedang aktif. */
 export function WorkTimerBar({ today }: { today: string }) {
   const { timer, elapsedSeconds, busy, pause, resume, discard, openFinish } = useWorkTimer();
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   if (!timer) return null;
 
   const isRunning = Boolean(timer.running_since);
@@ -294,15 +294,40 @@ export function WorkTimerBar({ today }: { today: string }) {
           >
             Selesai &amp; Simpan
           </button>
-          <button
-            type="button"
-            onClick={discard}
-            disabled={busy}
-            title="Batalkan timer tanpa menyimpan"
-            className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-white/70 hover:text-red-700 disabled:opacity-50"
-          >
-            Batal
-          </button>
+          {confirmDiscard ? (
+            <span className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2 py-0.5 text-xs">
+              <span className="font-medium text-red-700">Batalkan timer?</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDiscard(false);
+                  void discard();
+                }}
+                disabled={busy}
+                className="rounded bg-red-600 px-1.5 py-0.5 font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                Ya
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDiscard(false)}
+                disabled={busy}
+                className="rounded px-1.5 py-0.5 font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+              >
+                Tidak
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDiscard(true)}
+              disabled={busy}
+              title="Batalkan timer tanpa menyimpan"
+              className="rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-white/70 hover:text-red-700 disabled:opacity-50"
+            >
+              Batal
+            </button>
+          )}
         </div>
       </div>
     </div>

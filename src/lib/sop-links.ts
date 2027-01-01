@@ -11,8 +11,24 @@ export const SOP_KEYWORDS: Record<SopForm, string[]> = {
 
 export type ProcedureStub = { id: string; title: string; sop_code: string | null };
 
-/** Prosedur pertama (menurut urutan daftar) yang judulnya memuat salah satu kata kunci; null bila belum ada. */
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchesKeyword(normalizedTitle: string, keyword: string): boolean {
+  const re = new RegExp(`\\b${escapeRegExp(keyword)}\\b`, "i");
+  return re.test(normalizedTitle);
+}
+
+/**
+ * Prosedur pertama yang judulnya memuat kata kunci (prioritas sesuai urutan SOP_KEYWORDS,
+ * menggunakan batas kata agar "koordinasi" tidak tertangkap sebagai "dinas").
+ */
 export function findProcedureFor<T extends ProcedureStub>(rows: T[], form: SopForm): T | null {
   const words = SOP_KEYWORDS[form];
-  return rows.find((r) => words.some((w) => normalizeText(r.title).includes(w))) ?? null;
+  for (const w of words) {
+    const hit = rows.find((r) => matchesKeyword(normalizeText(r.title), w));
+    if (hit) return hit;
+  }
+  return null;
 }

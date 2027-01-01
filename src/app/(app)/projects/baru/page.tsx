@@ -13,7 +13,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function ProjectBaruPage({ searchParams }: { searchParams: SearchParams }) {
   const me = (await getCurrentEmployee())!;
-  if (!isAquaEditor(me)) redirect("/projects");
+  if (!isAquaEditor(me)) redirect("/projects?akses=ditolak");
   const sp = await searchParams;
   const type = typeof sp.jenis === "string" && (PROJECT_TYPES as readonly string[]).includes(sp.jenis) ? (sp.jenis as ProjectType) : undefined;
   const supabase = await createClient();
@@ -37,7 +37,7 @@ export default async function ProjectBaruPage({ searchParams }: { searchParams: 
         />
       </div>
       <Link href="/projects" className="text-sm font-medium text-brand-700 hover:underline">
-        ← Project berjalan
+        ← Kembali ke Proyek
       </Link>
     </main>
   );

@@ -96,6 +96,7 @@ export default function RabEditor({
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [lastAdded, setLastAdded] = useState<string | null>(null);
+  const [confirmRemoveKey, setConfirmRemoveKey] = useState<string | null>(null);
   const r = useMemo(() => computeRab(d), [d]);
   const ro = readOnly;
 
@@ -109,8 +110,27 @@ export default function RabEditor({
     setD((x) => ({ ...x, [key]: { ...(x[key] as object), ...value } }));
   const setLine = <S extends Section | "revenue">(s: S, i: number, value: Partial<RabData[S][number]>) =>
     setD((x) => ({ ...x, [s]: (x[s] as RabData[S][number][]).map((l, j) => (j === i ? { ...l, ...value } : l)) }));
-  const removeLine = (s: Section | "revenue", i: number) =>
+  const isLineFilled = (s: Section | "revenue", i: number) => {
+    const line = d[s][i];
+    if (!line) return false;
+    if (s === "revenue") {
+      const rev = line as RabData["revenue"][number];
+      return Boolean(rev.desc.trim() || rev.commodity.trim() || rev.note.trim() || rev.price > 0);
+    }
+    const cost = line as CostLine;
+    return Boolean(cost.desc.trim() || cost.uom.trim() || cost.note.trim() || cost.price > 0);
+  };
+  const removeLine = (s: Section | "revenue", i: number) => {
+    setConfirmRemoveKey(null);
     setD((x) => ({ ...x, [s]: (x[s] as unknown[]).filter((_, j) => j !== i) }));
+  };
+  const requestRemoveLine = (s: Section | "revenue", i: number) => {
+    if (!isLineFilled(s, i)) {
+      removeLine(s, i);
+      return;
+    }
+    setConfirmRemoveKey(`${s}-${i}`);
+  };
   const addLine = (s: Section | "revenue") => {
     setLastAdded(`${s}-${(d[s] as unknown[]).length}`);
     setD((x) => {
@@ -201,9 +221,21 @@ export default function RabEditor({
                   className={inputClass}
                 />
                 {!ro && (
-                  <button type="button" onClick={() => removeLine(s, i)} className="mt-1 rounded-lg px-2 py-1.5 text-sm text-red-700 hover:bg-red-50" aria-label="Hapus baris">
-                    ✕
-                  </button>
+                  confirmRemoveKey === `${s}-${i}` ? (
+                    <span className="mt-1 inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-white px-2 py-1 text-xs">
+                      <span className="font-medium text-red-700">Hapus?</span>
+                      <button type="button" onClick={() => removeLine(s, i)} className="rounded bg-red-600 px-1.5 py-0.5 font-semibold text-white hover:bg-red-700">
+                        Ya
+                      </button>
+                      <button type="button" onClick={() => setConfirmRemoveKey(null)} className="rounded px-1.5 py-0.5 font-medium text-slate-600 hover:bg-slate-100">
+                        Batal
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" onClick={() => requestRemoveLine(s, i)} className="mt-1 rounded-lg px-2 py-1.5 text-sm text-red-700 hover:bg-red-50" aria-label="Hapus baris">
+                      ✕
+                    </button>
+                  )
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
@@ -228,7 +260,7 @@ export default function RabEditor({
                     onChange={(n) => setLine("capex", i, { salvage: n })}
                   />
                   <NumInput
-                    label="Lifetime (bulan)"
+                    label="Umur (bulan)"
                     step="1"
                     value={(l as CapexLine).lifetime_months}
                     disabled={ro}
@@ -385,9 +417,21 @@ export default function RabEditor({
                 <span className="mt-2.5 w-6 shrink-0 text-xs font-semibold text-slate-500">{i + 1}.</span>
                 <input type="text" aria-label="Uraian pendapatan" placeholder="Uraian (mis. Panen parsial 1)" disabled={ro} value={l.desc} onChange={(e) => setLine("revenue", i, { desc: e.target.value })} className={inputClass} />
                 {!ro && (
-                  <button type="button" onClick={() => removeLine("revenue", i)} className="mt-1 rounded-lg px-2 py-1.5 text-sm text-red-700 hover:bg-red-50" aria-label="Hapus baris">
-                    ✕
-                  </button>
+                  confirmRemoveKey === `revenue-${i}` ? (
+                    <span className="mt-1 inline-flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-white px-2 py-1 text-xs">
+                      <span className="font-medium text-red-700">Hapus?</span>
+                      <button type="button" onClick={() => removeLine("revenue", i)} className="rounded bg-red-600 px-1.5 py-0.5 font-semibold text-white hover:bg-red-700">
+                        Ya
+                      </button>
+                      <button type="button" onClick={() => setConfirmRemoveKey(null)} className="rounded px-1.5 py-0.5 font-medium text-slate-600 hover:bg-slate-100">
+                        Batal
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" onClick={() => requestRemoveLine("revenue", i)} className="mt-1 rounded-lg px-2 py-1.5 text-sm text-red-700 hover:bg-red-50" aria-label="Hapus baris">
+                      ✕
+                    </button>
+                  )
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">

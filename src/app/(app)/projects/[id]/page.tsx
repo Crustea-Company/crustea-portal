@@ -101,8 +101,15 @@ function Num({ label, value, strong }: { label: string; value: string; strong?: 
   );
 }
 
-export default async function ProjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function ProjectDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const accessDenied = sp.akses === "ditolak";
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createClient();
   const [meRes, projectRes, eventRes, incomeRes, labelRes, capitalRes, customer, projectAttachments, mentionPeople] = await Promise.all([
@@ -195,8 +202,17 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   }
   const canEditDocs = editor || me.dept_code === "FA" || p.pic_id === me.id;
 
+  const useRabCapital = p.contract_value === null && p.estimated_value === 0 && calc !== null && calc.capital > 0;
+  const headlineValue = p.contract_value !== null ? p.contract_value : useRabCapital ? calc.capital : p.estimated_value;
+  const headlineLabel = p.contract_value !== null ? "Nilai kontrak" : useRabCapital ? "Total modal RAB" : "Perkiraan nilai";
+
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6">
+      {accessDenied && (
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+          Anda tidak memiliki izin untuk mengubah data proyek ini.
+        </p>
+      )}
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
           <span className="font-mono font-semibold text-slate-700">{p.number}</span>
@@ -209,8 +225,8 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         </div>
         <h1 className="text-xl font-bold text-slate-900">{p.name}</h1>
         <CustomerLink customer={customer} label="Mitra / klien" />
-        <p className="text-2xl font-bold text-brand-800">{rp(p.contract_value ?? p.estimated_value)}</p>
-        <p className="-mt-1 text-xs text-slate-500">{p.contract_value !== null ? "Nilai kontrak" : "Perkiraan nilai"}</p>
+        <p className="text-2xl font-bold text-brand-800">{rp(headlineValue)}</p>
+        <p className="-mt-1 text-xs text-slate-500">{headlineLabel}</p>
         {STAGE_HINT[p.stage] && (
           <p className="text-sm text-slate-600">
             {simple && p.stage === "opportunity" ? "Lengkapi data peluang, lalu mulai susun proposal." : STAGE_HINT[p.stage]}
@@ -570,7 +586,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       </CollapsibleCard>
 
       <Link href={`/projects?jenis=${p.type}`} className="text-sm font-medium text-brand-700 hover:underline">
-        ← Project berjalan
+        ← Kembali ke Proyek
       </Link>
     </main>
   );

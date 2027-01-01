@@ -70,13 +70,26 @@ function Legend({ items }: { items: { name: string; swatch: string }[] }) {
   );
 }
 
-function Tooltip({ x, y, width, children }: { x: number; y: number; width: number; children: React.ReactNode }) {
+function Tooltip({ x, y, width, onClose, children }: { x: number; y: number; width: number; onClose?: () => void; children: React.ReactNode }) {
   const left = Math.min(Math.max(x, 8), Math.max(8, width - 188));
   return (
     <div
-      className="anim-pop-in pointer-events-none absolute z-10 w-44 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs shadow-lg transition-[left] duration-100 ease-out"
+      className="anim-pop-in pointer-events-auto absolute z-10 w-44 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs shadow-lg transition-[left] duration-100 ease-out"
       style={{ left, top: Math.max(0, y) }}
     >
+      {onClose && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+          }}
+          aria-label="Tutup tooltip"
+          className="absolute right-1 top-1 rounded px-1 py-0.5 text-[10px] leading-none text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+        >
+          ✕
+        </button>
+      )}
       {children}
     </div>
   );
@@ -153,7 +166,7 @@ function ColumnChart({ labels, series, ariaLabel }: { labels: string[]; series: 
                   height={innerH}
                   fill="transparent"
                   onMouseEnter={() => setHover(i)}
-                  onClick={() => setHover(i)}
+                  onClick={() => setHover((cur) => (cur === i ? null : i))}
                 />
               </g>
             );
@@ -161,8 +174,8 @@ function ColumnChart({ labels, series, ariaLabel }: { labels: string[]; series: 
         </svg>
       )}
       {hover !== null && width > 0 && (
-        <Tooltip x={PAD.left + band * hover + band / 2 + 8} y={PAD.top} width={width}>
-          <p className="mb-1 font-semibold text-slate-900">{labels[hover]}</p>
+        <Tooltip x={PAD.left + band * hover + band / 2 + 8} y={PAD.top} width={width} onClose={() => setHover(null)}>
+          <p className="mb-1 pr-4 font-semibold text-slate-900">{labels[hover]}</p>
           {series.map((s) => (
             <p key={s.name} className="flex items-center justify-between gap-2 text-slate-600">
               <span className="flex items-center gap-1.5">
@@ -191,16 +204,28 @@ function CashLine({ points }: { points: { date: string; cash: number }[] }) {
   const y = (v: number) => PAD.top + ((hi - v) / (hi - lo)) * innerH;
   // Garis bertangga: saldo berubah pada tanggal transaksi.
   const path = points.map((p, i) => (i === 0 ? `M${x(p.date)},${y(p.cash)}` : `H${x(p.date)}V${y(p.cash)}`)).join("");
-  const xTicks = [points[0], points[Math.floor(points.length / 2)], points[points.length - 1]].filter((p, i, a) => a.findIndex((q) => q.date === p.date) === i);
+  const rawTicks = [points[0], points[Math.floor(points.length / 2)], points[points.length - 1]].filter((p, i, a) => a.findIndex((q) => q.date === p.date) === i);
+  const xTicks = rawTicks.length === 3 && (Math.abs(x(rawTicks[1].date) - x(rawTicks[0].date)) < 70 || Math.abs(x(rawTicks[2].date) - x(rawTicks[1].date)) < 70)
+    ? [rawTicks[0], rawTicks[2]]
+    : rawTicks;
 
-  function onMove(e: React.MouseEvent<SVGRectElement>) {
+  function nearestPointIndex(e: React.MouseEvent<SVGRectElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
     const mx = e.clientX - rect.left + PAD.left;
     let best = 0;
     points.forEach((p, i) => {
       if (Math.abs(x(p.date) - mx) < Math.abs(x(points[best].date) - mx)) best = i;
     });
-    setHover(best);
+    return best;
+  }
+
+  function onMove(e: React.MouseEvent<SVGRectElement>) {
+    setHover(nearestPointIndex(e));
+  }
+
+  function onToggleClick(e: React.MouseEvent<SVGRectElement>) {
+    const best = nearestPointIndex(e);
+    setHover((cur) => (cur === best ? null : best));
   }
 
   const last = points[points.length - 1];
@@ -235,12 +260,12 @@ function CashLine({ points }: { points: { date: string; cash: number }[] }) {
               <circle cx={x(points[hover].date)} cy={y(points[hover].cash)} r={5} strokeWidth={2} className="fill-brand-600 stroke-white transition-all duration-100" />
             </>
           )}
-          <rect x={PAD.left} y={PAD.top} width={innerW} height={innerH} fill="transparent" onMouseMove={onMove} onClick={onMove} />
+          <rect x={PAD.left} y={PAD.top} width={innerW} height={innerH} fill="transparent" onMouseMove={onMove} onClick={onToggleClick} />
         </svg>
       )}
       {hover !== null && width > 0 && (
-        <Tooltip x={x(points[hover].date) + 10} y={PAD.top} width={width}>
-          <p className="font-semibold text-slate-900">{formatDate(points[hover].date)}</p>
+        <Tooltip x={x(points[hover].date) + 10} y={PAD.top} width={width} onClose={() => setHover(null)}>
+          <p className="pr-4 font-semibold text-slate-900">{formatDate(points[hover].date)}</p>
           <p className="flex justify-between gap-2 text-slate-600">
             Saldo kas <span className="font-semibold tabular-nums text-slate-900">{rp(points[hover].cash)}</span>
           </p>

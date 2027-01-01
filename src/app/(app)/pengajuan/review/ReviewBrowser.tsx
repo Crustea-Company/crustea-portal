@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
 import CollapsibleCard from "@/components/CollapsibleCard";
+import DatePreview from "@/components/DatePreview";
 import SearchableMultiSelect from "@/components/SearchableMultiSelect";
 import SearchableSelect from "@/components/SearchableSelect";
 import PaymentProgressPanel from "@/components/requests/PaymentProgressPanel";
@@ -243,7 +244,7 @@ function FileLinks({ files, requestId }: { files: ReviewRequestFile[] | null | u
     return (
       <li key={f.id}>
         <Link
-          href={`/pengajuan/${requestId}`}
+          href={`/pengajuan/${requestId}?dari=review`}
           onClick={(e) => e.stopPropagation()}
           className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-slate-700 hover:bg-slate-200 hover:text-brand-800"
         >
@@ -388,7 +389,7 @@ function ExpandedReviewBody({
                 onClick={() => onCopyAccount(r.id, s.copyableAccount || s.account)}
                 className="rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-700 hover:border-brand-600"
               >
-                {copiedId === r.id ? "Tersalin" : "Salin"}
+                {copiedId === r.id ? "Tersalin" : "Salin Rekening"}
               </button>
             </div>
           )}
@@ -425,7 +426,7 @@ function ExpandedReviewBody({
                   : "Untuk menandai pengadaan ini selesai, catat penerimaan barang ke Stok/Aset di halaman detail terlebih dahulu."}
             </span>
             <Link
-              href={`/pengajuan/${r.id}`}
+              href={`/pengajuan/${r.id}?dari=review`}
               className="shrink-0 rounded-lg bg-brand-700 px-3 py-1.5 font-semibold text-white hover:bg-brand-800"
             >
               Buka halaman detail →
@@ -452,13 +453,13 @@ function ExpandedReviewBody({
 
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
           <Link
-            href={`/pengajuan/${r.id}`}
+            href={`/pengajuan/${r.id}?dari=review`}
             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-brand-600 hover:text-brand-800"
           >
             Lihat halaman detail &amp; riwayat lengkap
           </Link>
           <a
-            href={`/pengajuan/${r.id}`}
+            href={`/pengajuan/${r.id}?dari=review`}
             target="_blank"
             rel="noreferrer"
             className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-brand-600 hover:text-brand-800"
@@ -502,6 +503,7 @@ export default function ReviewBrowser({
     initialMonth ? initialMonth.split(",").filter(Boolean) : [],
   );
   const [tfFilter, setTfFilter] = useState<"" | "belum" | "sebagian" | "lunas">("");
+  const [priorityFilter, setPriorityFilter] = useState<"" | "urgent" | "normal">("");
   const [ceoOnly, setCeoOnly] = useState<boolean>(initialStatusFilter === "ceo_review");
   const [groupByPerson, setGroupByPerson] = useState<boolean>(false);
   const [view, setView] = useState<ViewMode>("table");
@@ -592,6 +594,11 @@ export default function ReviewBrowser({
 
   const tabRows = useMemo(() => {
     let list = scopedByKindMonth.filter((r) => matchesWorkbenchTab(r, tab));
+    if (priorityFilter === "urgent") {
+      list = list.filter((r) => isUrgent(r));
+    } else if (priorityFilter === "normal") {
+      list = list.filter((r) => !isUrgent(r));
+    }
     if (tab === "perlu_cek" && ceoOnly) {
       list = list.filter((r) => r.status === "ceo_review");
     }
@@ -630,7 +637,7 @@ export default function ReviewBrowser({
       }
     }
     return list;
-  }, [scopedByKindMonth, tab, ceoOnly, tfFilter, sortBy]);
+  }, [scopedByKindMonth, tab, priorityFilter, ceoOnly, tfFilter, sortBy]);
 
   const visible = useMemo(
     () => filterAndSortReviewRows(tabRows, query, sortBy, sortDir),
@@ -899,12 +906,12 @@ export default function ReviewBrowser({
 
       {/* Bilah Filter Ringkas */}
       <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari nomor, pemohon, judul, poin, catatan..."
+            placeholder="Cari nomor, pemohon, judul..."
             aria-label="Cari pengajuan"
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
           />
@@ -920,7 +927,25 @@ export default function ReviewBrowser({
             selectedLabel={(n) => `${n} jenis pengajuan`}
             ariaLabel="Filter jenis pengajuan"
             className={selectClass}
-            options={(Object.entries(KIND_LABEL) as [RequestKind, string][]).map(([value, label]) => ({ value, label }))}
+            options={(Object.entries(KIND_LABEL) as [RequestKind, string][])
+              .sort(([, a], [, b]) => a.localeCompare(b, "id"))
+              .map(([value, label]) => ({ value, label }))}
+          />
+
+          <SearchableSelect
+            value={priorityFilter}
+            onChange={(val) => {
+              setPriorityFilter(val as "" | "urgent" | "normal");
+              setSelected(new Set());
+            }}
+            searchable={false}
+            ariaLabel="Filter prioritas"
+            className={selectClass}
+            options={[
+              { value: "", label: "Semua prioritas" },
+              { value: "urgent", label: "Segera" },
+              { value: "normal", label: "Normal" },
+            ]}
           />
 
           <SearchableMultiSelect
@@ -1072,7 +1097,7 @@ export default function ReviewBrowser({
           )}
           {months.length > 0 && ` · ${months.map(formatMonthLabel).join(", ")}`}
         </p>
-        <p className="text-slate-500">Klik baris untuk membuka rincian nota, checklist poin, dan catatan progres.</p>
+        <p className="text-slate-500">Klik baris untuk membuka rincian nota, ceklist poin, dan catatan progres.</p>
       </div>
 
       {/* Konten Utama */}
@@ -1135,7 +1160,7 @@ export default function ReviewBrowser({
                           onClick={() => copyAccount(`grp-${g.requesterId}`, g.copyableAccount)}
                           className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:border-brand-600"
                         >
-                          {copiedId === `grp-${g.requesterId}` ? "Tersalin" : "Salin No. Rek"}
+                          {copiedId === `grp-${g.requesterId}` ? "Tersalin" : "Salin Rekening"}
                         </button>
                       )}
                     </>
@@ -1272,7 +1297,7 @@ export default function ReviewBrowser({
                         }}
                         className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700"
                       >
-                        {copiedId === r.id ? "Tersalin" : "Salin Rek"}
+                        {copiedId === r.id ? "Tersalin" : "Salin Rekening"}
                       </button>
                     )}
                   </div>
@@ -1411,7 +1436,7 @@ export default function ReviewBrowser({
                               }}
                               className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:border-brand-600"
                             >
-                              {copiedId === r.id ? "Tersalin" : "Salin"}
+                              {copiedId === r.id ? "Tersalin" : "Salin Rekening"}
                             </button>
                           </div>
                         ) : (
@@ -1431,7 +1456,7 @@ export default function ReviewBrowser({
                         <div className="flex flex-col items-end gap-1.5">
                           {renderQuickActions(r)}
                           <Link
-                            href={`/pengajuan/${r.id}`}
+                            href={`/pengajuan/${r.id}?dari=review`}
                             className="text-[11px] font-medium text-slate-500 hover:text-brand-800 hover:underline"
                           >
                             Buka detail →
@@ -1493,16 +1518,19 @@ export default function ReviewBrowser({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
-                Tgl TF:
-                <input
-                  type="date"
-                  max={today}
-                  value={batchPaidOn}
-                  onChange={(e) => setBatchPaidOn(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
-                />
-              </label>
+              <div className="flex flex-col gap-0.5">
+                <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                  Tgl TF:
+                  <input
+                    type="date"
+                    max={today}
+                    value={batchPaidOn}
+                    onChange={(e) => setBatchPaidOn(e.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                  />
+                </label>
+                <DatePreview value={batchPaidOn} />
+              </div>
               <button
                 type="button"
                 disabled={!migration092Ready || batchPending || !batchPaidOn}

@@ -125,6 +125,7 @@ export default async function UbahPengajuanPage({ params }: { params: Params }) 
             initial={{
               id: req.id as string,
               charge,
+              attachments,
               input: {
                 assigner_id: (req.assigner_id as string | null) ?? "",
                 destination: travel.destination,

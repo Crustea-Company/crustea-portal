@@ -99,7 +99,7 @@ export const PROJECT_HEALTH_STYLE: Record<ProjectHealth, string> = {
 };
 
 // Saran kategori Proyek lain (boleh diketik bebas).
-export const OTHER_CATEGORIES = ["Aquatour", "Webinar", "Smallholder", "Event P4G", "Krasty Food"];
+export const OTHER_CATEGORIES = ["Aquatour", "Event P4G", "Krasty Food", "Smallholder", "Webinar"];
 
 // Ruang Kerja / Program (migrasi 119): ruang kolaborasi ringan fokus tugas, milestone & laporan status.
 export const isWorkspaceType = (t: ProjectType) => t === "workspace";

@@ -128,6 +128,16 @@ export default function ProjectWorkspace({
     return () => clearTimeout(id);
   }, [toast]);
 
+  // Tampilkan pemberitahuan singkat saat pengguna tanpa izin dialihkan dari /projects/baru atau /ubah.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("akses") === "ditolak") {
+      setToast("Anda tidak memiliki izin untuk membuat atau mengubah proyek tersebut.");
+      url.searchParams.delete("akses");
+      window.history.replaceState(null, "", url.pathname + url.search);
+    }
+  }, []);
+
   const logsByTask = useMemo(() => groupLogsByTask(workLogs, me.id), [workLogs, me.id]);
   const recurrenceMap = useMemo(() => new Map(recurrences.map((r) => [r.id, r])), [recurrences]);
   const activeRecurrenceCount = useMemo(() => recurrences.filter((r) => r.is_active).length, [recurrences]);
@@ -292,7 +302,7 @@ export default function ProjectWorkspace({
   useEffect(() => {
     const url = new URL(window.location.href);
     if (selectedScope === "all") {
-      url.searchParams.delete("proyek");
+      url.searchParams.set("proyek", "semua");
       if (allTab !== "projects") url.searchParams.set("tab", allTab);
       else url.searchParams.delete("tab");
     } else if (selectedScope === "mine") {
@@ -500,6 +510,11 @@ export default function ProjectWorkspace({
     setModalOpen(true);
   };
 
+  const canCreateAnyProject = useMemo(
+    () => canCreateProjectInDept(null, me) || departments.some((d) => canCreateProjectInDept(d.code, me)),
+    [departments, me],
+  );
+
   const canQuickAddInCurrentScope = selectedProject
     ? isProjectMember(selectedProject, me) ||
       canManageProject(selectedProject, me) ||
@@ -509,15 +524,17 @@ export default function ProjectWorkspace({
   // Konten Sidebar (dipakai baik di desktop kiri maupun drawer mobile)
   const sidebarContent = (
     <div className="flex h-full flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => openNewModal(undefined)}
-          className="flex-1 rounded-xl bg-brand-700 px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-800"
-        >
-          + Buat Ruang Kerja / Proyek
-        </button>
-      </div>
+      {canCreateAnyProject && (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openNewModal(undefined)}
+            className="flex-1 rounded-xl bg-brand-700 px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-800"
+          >
+            + Buat Ruang Kerja / Proyek
+          </button>
+        </div>
+      )}
 
       <input
         type="search"
@@ -760,13 +777,15 @@ export default function ProjectWorkspace({
           >
             ⋯
           </button>
-          <button
-            type="button"
-            onClick={() => openNewModal(undefined)}
-            className="h-8 rounded-lg bg-brand-700 px-3 text-xs font-semibold text-white"
-          >
-            + Baru
-          </button>
+          {canCreateAnyProject && (
+            <button
+              type="button"
+              onClick={() => openNewModal(undefined)}
+              className="h-8 rounded-lg bg-brand-700 px-3 text-xs font-semibold text-white"
+            >
+              + Baru
+            </button>
+          )}
         </div>
       </div>
 
@@ -1544,6 +1563,8 @@ export default function ProjectWorkspace({
           task={activeTask}
           notes={notesByTask.get(activeTask.id) ?? []}
           attachments={attachmentsByTask[activeTask.id] ?? []}
+          logSummary={logsByTask.get(activeTask.id)}
+          timerState={timerStateOf(activeTask.id)}
           projects={projects}
           sprints={sprintsState}
           employees={employees}
@@ -1552,6 +1573,8 @@ export default function ProjectWorkspace({
           memberProjectIds={memberProjectIds}
           leadProjectIds={leadProjectIds}
           onClose={() => setActiveTaskId(null)}
+          onTimerClick={handleTaskTimer}
+          onOpenQuickLog={(t) => setQuickLogTask(t)}
           onTaskUpdated={(updated) => {
             setTasks((cur) => {
               const prev = cur.find((x) => x.id === updated.id);

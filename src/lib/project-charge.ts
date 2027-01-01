@@ -9,7 +9,14 @@ export const CHARGE_KINDS: readonly RequestKind[] = ["reimburse", "payment", "pr
 
 export type ChargeLine = { id: string; kind: "capex" | "expense"; grp: string; item: string; amount: number };
 // closed = Batal/Selesai: tidak bisa dipilih lagi (sama dengan check_request_project), kecuali sudah terpilih.
-export type ChargeProject = { id: string; number: string; name: string; closed: boolean; lines: ChargeLine[] };
+export type ChargeProject = {
+  id: string;
+  number: string;
+  name: string;
+  dept_code?: string | null;
+  closed: boolean;
+  lines: ChargeLine[];
+};
 
 // Isian form: "" = tidak dipilih.
 export type ChargeInput = { project_id: string; budget_line_id: string };
@@ -54,7 +61,7 @@ export function chargeLineLabel(line: Pick<ChargeLine, "grp" | "item">): string 
 
 // Baris anggaran dari database -> pilihan pos (pos pendapatan tidak bisa dipilih).
 export function groupChargeProjects(
-  projects: { id: string; number: string | null; name: string; stage: string }[],
+  projects: { id: string; number: string | null; name: string; dept_code?: string | null; stage: string }[],
   lines: { id: string; project_id: string; kind: string; grp: string; item: string; amount: number | string | null }[],
 ): ChargeProject[] {
   const byProject = new Map<string, ChargeLine[]>();
@@ -68,6 +75,7 @@ export function groupChargeProjects(
     id: p.id,
     number: p.number ?? "",
     name: p.name,
+    dept_code: p.dept_code ?? null,
     closed: p.stage === "cancelled" || p.stage === "completed",
     lines: byProject.get(p.id) ?? [],
   }));
