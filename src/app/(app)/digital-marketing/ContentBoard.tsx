@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import AutoUrlInput from "@/components/AutoUrlInput";
+import DatePreview from "@/components/DatePreview";
 import Highlight from "@/components/Highlight";
 import PicGroupCard from "@/components/PicGroupCard";
 import SearchableSelect from "@/components/SearchableSelect";
@@ -518,7 +519,12 @@ export default function ContentBoard({
                 onChange={setPillarFilter}
                 options={[
                   { value: "", label: "Semua pilar" },
-                  ...DM_PILLAR_KEYS.map((k) => ({ value: k, label: DM_PILLAR_LABEL[k] })),
+                  ...[...DM_PILLAR_KEYS]
+                    .sort((a, b) => {
+                      if (a === "lainnya" || b === "lainnya") return a === "lainnya" ? 1 : -1;
+                      return DM_PILLAR_LABEL[a].localeCompare(DM_PILLAR_LABEL[b], "id");
+                    })
+                    .map((k) => ({ value: k, label: DM_PILLAR_LABEL[k] })),
                 ]}
                 searchPlaceholder="Cari pilar…"
                 className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
@@ -531,7 +537,7 @@ export default function ContentBoard({
                 onChange={setPlatformFilter}
                 options={[
                   { value: "", label: "Semua platform" },
-                  ...DM_PLATFORMS.map((p) => ({ value: p, label: p })),
+                  ...[...DM_PLATFORMS].sort((a, b) => a.localeCompare(b, "id")).map((p) => ({ value: p, label: p })),
                 ]}
                 searchPlaceholder="Cari platform…"
                 className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800"
@@ -1413,7 +1419,12 @@ export default function ContentBoard({
                   <SearchableSelect
                     value={form.pillar}
                     onChange={(v) => setForm({ ...form, pillar: v as DmPillar })}
-                    options={DM_PILLAR_KEYS.map((k) => ({ value: k, label: DM_PILLAR_LABEL[k] }))}
+                    options={[...DM_PILLAR_KEYS]
+                      .sort((a, b) => {
+                        if (a === "lainnya" || b === "lainnya") return a === "lainnya" ? 1 : -1;
+                        return DM_PILLAR_LABEL[a].localeCompare(DM_PILLAR_LABEL[b], "id");
+                      })
+                      .map((k) => ({ value: k, label: DM_PILLAR_LABEL[k] }))}
                     searchPlaceholder="Cari pilar…"
                     className={inputClass}
                   />
@@ -1435,7 +1446,7 @@ export default function ContentBoard({
               <div className="flex flex-col gap-1.5">
                 <span className="text-xs font-semibold text-slate-700">Platform / Format (boleh pilih lebih dari satu)</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {DM_PLATFORMS.map((plat) => {
+                  {[...DM_PLATFORMS].sort((a, b) => a.localeCompare(b, "id")).map((plat) => {
                     const checked = form.platforms.includes(plat);
                     return (
                       <button
@@ -1465,6 +1476,7 @@ export default function ContentBoard({
                     onChange={(e) => setForm({ ...form, publish_date: e.target.value })}
                     className={inputClass}
                   />
+                  <DatePreview value={form.publish_date} compact />
                 </label>
 
                 <div className={labelClass}>
@@ -1731,13 +1743,14 @@ export default function ContentBoard({
                     onChange={(e) => setReqForm({ ...reqForm, publish_date: e.target.value })}
                     className={inputClass}
                   />
+                  <DatePreview value={reqForm.publish_date} compact />
                 </label>
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <span className="text-xs font-semibold text-slate-700">Usulan platform (opsional)</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {DM_PLATFORMS.map((plat) => {
+                  {[...DM_PLATFORMS].sort((a, b) => a.localeCompare(b, "id")).map((plat) => {
                     const checked = reqForm.platforms.includes(plat);
                     return (
                       <button

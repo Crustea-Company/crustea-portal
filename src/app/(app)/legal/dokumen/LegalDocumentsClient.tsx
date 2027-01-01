@@ -23,6 +23,7 @@ import {
 } from "@/lib/legal-docs";
 import type { SheetSyncPreview } from "@/lib/legal-sheets-sync";
 import AutoUrlInput from "@/components/AutoUrlInput";
+import DatePreview from "@/components/DatePreview";
 import SearchableSelect from "@/components/SearchableSelect";
 import MultiFilterPills, { toggleMultiFilter } from "../MultiFilterPills";
 import {
@@ -171,6 +172,7 @@ export default function LegalDocumentsClient({
   const [search, setSearch] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+  const [onlyActionNeeded, setOnlyActionNeeded] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>("expiring_soon");
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [selectedScopes, setSelectedScopes] = useState<string[]>([]);
@@ -182,6 +184,7 @@ export default function LegalDocumentsClient({
     const saved = loadPageFilters<{
       selectedCategories: string[];
       selectedStatuses: string[];
+      onlyActionNeeded?: boolean;
       sortBy: SortKey;
       selectedScopes: string[];
       selectedStages: string[];
@@ -190,6 +193,7 @@ export default function LegalDocumentsClient({
     if (saved) {
       if (Array.isArray(saved.selectedCategories)) setSelectedCategories(saved.selectedCategories);
       if (Array.isArray(saved.selectedStatuses)) setSelectedStatuses(saved.selectedStatuses);
+      if (typeof saved.onlyActionNeeded === "boolean") setOnlyActionNeeded(saved.onlyActionNeeded);
       if (saved.sortBy && ["expiring_soon", "newest", "title_asc", "end_desc"].includes(saved.sortBy)) {
         setSortBy(saved.sortBy);
       }
@@ -205,12 +209,22 @@ export default function LegalDocumentsClient({
     savePageFilters("legal-dokumen", {
       selectedCategories,
       selectedStatuses,
+      onlyActionNeeded,
       sortBy,
       selectedScopes,
       selectedStages,
       selectedSigs,
     });
-  }, [filterHydrated, selectedCategories, selectedStatuses, sortBy, selectedScopes, selectedStages, selectedSigs]);
+  }, [
+    filterHydrated,
+    selectedCategories,
+    selectedStatuses,
+    onlyActionNeeded,
+    sortBy,
+    selectedScopes,
+    selectedStages,
+    selectedSigs,
+  ]);
 
   const [banner, setBanner] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -295,19 +309,34 @@ export default function LegalDocumentsClient({
     return { total: enriched.length, aktif, warning, expired, belumEfektif, perluTindakan };
   }, [enriched]);
 
+  // Normalisasi kategori agar tidak duplikat (mis. MoU vs MOU) dan kunci "Lainnya" di paling bawah A-Z
   const categoryOptions = useMemo(() => {
-    const set = new Set<string>(LEGAL_DOC_CATEGORIES);
-    for (const r of initialRows) {
-      if (r.category) set.add(r.category);
+    const map = new Map<string, string>();
+    for (const c of LEGAL_DOC_CATEGORIES) {
+      const key = c.trim().toLowerCase();
+      if (key && !map.has(key)) map.set(key, c.trim());
     }
-    return [...set].sort((a, b) => a.localeCompare(b, "id"));
+    for (const r of initialRows) {
+      const raw = r.category?.trim();
+      if (!raw) continue;
+      const key = raw.toLowerCase();
+      if (!map.has(key)) map.set(key, raw);
+    }
+    return [...map.values()].sort((a, b) => {
+      const aOther = a.toLowerCase() === "lainnya";
+      const bOther = b.toLowerCase() === "lainnya";
+      if (aOther !== bOther) return aOther ? 1 : -1;
+      return a.localeCompare(b, "id");
+    });
   }, [initialRows]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const selectedCatKeys = new Set(selectedCategories.map((c) => c.trim().toLowerCase()));
     const list = enriched.filter((r) => {
-      if (selectedCategories.length > 0 && !selectedCategories.includes(r.category)) return false;
+      if (selectedCatKeys.size > 0 && !selectedCatKeys.has(r.category.trim().toLowerCase())) return false;
       if (selectedStatuses.length > 0 && !selectedStatuses.includes(r.computedStatus)) return false;
+      if (onlyActionNeeded && r.actionNeeded === "-") return false;
       if (selectedScopes.length > 0 && !selectedScopes.includes(r.doc_scope)) return false;
       if (selectedStages.length > 0 && !selectedStages.includes(r.stage)) return false;
       if (selectedSigs.length > 0 && !selectedSigs.includes(r.signature_status)) return false;
@@ -334,11 +363,28 @@ export default function LegalDocumentsClient({
       }
     });
     return list;
-  }, [enriched, search, selectedCategories, selectedStatuses, selectedScopes, selectedStages, selectedSigs, sortBy]);
+  }, [
+    enriched,
+    search,
+    selectedCategories,
+    selectedStatuses,
+    onlyActionNeeded,
+    selectedScopes,
+    selectedStages,
+    selectedSigs,
+    sortBy,
+  ]);
 
   const anyUploading = draftItems.some((d) => d.uploading);
   const activeExtraCount = selectedScopes.length + selectedStages.length + selectedSigs.length;
-  const totalActiveFilters = selectedCategories.length + selectedStatuses.length + activeExtraCount;
+  const totalActiveFilters =
+    selectedCategories.length + selectedStatuses.length + (onlyActionNeeded ? 1 : 0) + activeExtraCount;
+  const isSingleStatusActive = (st: LegalContractStatus) =>
+    !onlyActionNeeded && selectedStatuses.length === 1 && selectedStatuses[0] === st;
+  const toggleSingleStatusCard = (st: LegalContractStatus) => {
+    setOnlyActionNeeded(false);
+    setSelectedStatuses((prev) => (prev.length === 1 && prev[0] === st ? [] : [st]));
+  };
 
   function openCreateModal() {
     setEditingRow(null);
@@ -620,32 +666,77 @@ export default function LegalDocumentsClient({
         </div>
       )}
 
-      {/* Ringkasan KPI */}
+      {/* Ringkasan KPI (klik untuk menyaring tabel) */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedStatuses([]);
+            setOnlyActionNeeded(false);
+          }}
+          className={`rounded-xl border bg-white p-3 text-left transition hover:border-brand-300 hover:bg-brand-50/30 ${
+            selectedStatuses.length === 0 && !onlyActionNeeded
+              ? "border-brand-400 ring-2 ring-brand-500/30"
+              : "border-slate-200"
+          }`}
+        >
           <p className="text-[11px] text-slate-500">Total Dokumen</p>
           <p className="mt-1 text-xl font-bold text-slate-900">{kpi.total}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleSingleStatusCard("Aktif")}
+          className={`rounded-xl border bg-white p-3 text-left transition hover:border-brand-300 hover:bg-brand-50/30 ${
+            isSingleStatusActive("Aktif") ? "border-brand-500 ring-2 ring-brand-500/30" : "border-slate-200"
+          }`}
+        >
           <p className="text-[11px] text-slate-500">Aktif</p>
           <p className="mt-1 text-xl font-bold text-brand-700">{kpi.aktif}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleSingleStatusCard("Warning <30 Hari")}
+          className={`rounded-xl border bg-white p-3 text-left transition hover:border-amber-300 hover:bg-amber-50/30 ${
+            isSingleStatusActive("Warning <30 Hari") ? "border-amber-500 ring-2 ring-amber-500/30" : "border-slate-200"
+          }`}
+        >
           <p className="text-[11px] text-slate-500">Warning &lt;30 Hari</p>
           <p className="mt-1 text-xl font-bold text-amber-600">{kpi.warning}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleSingleStatusCard("Expired")}
+          className={`rounded-xl border bg-white p-3 text-left transition hover:border-red-300 hover:bg-red-50/30 ${
+            isSingleStatusActive("Expired") ? "border-red-500 ring-2 ring-red-500/30" : "border-slate-200"
+          }`}
+        >
           <p className="text-[11px] text-slate-500">Expired</p>
           <p className="mt-1 text-xl font-bold text-red-600">{kpi.expired}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleSingleStatusCard("Belum Efektif")}
+          className={`rounded-xl border bg-white p-3 text-left transition hover:border-sky-300 hover:bg-sky-50/30 ${
+            isSingleStatusActive("Belum Efektif") ? "border-sky-500 ring-2 ring-sky-500/30" : "border-slate-200"
+          }`}
+        >
           <p className="text-[11px] text-slate-500">Belum Efektif</p>
           <p className="mt-1 text-xl font-bold text-sky-700">{kpi.belumEfektif}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3">
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedStatuses([]);
+            setOnlyActionNeeded((v) => !v);
+          }}
+          title="Menampilkan semua dokumen yang memiliki catatan tindak lanjut"
+          className={`rounded-xl border bg-white p-3 text-left transition hover:border-orange-300 hover:bg-orange-50/30 ${
+            onlyActionNeeded ? "border-orange-500 ring-2 ring-orange-500/30" : "border-slate-200"
+          }`}
+        >
           <p className="text-[11px] text-slate-500">Perlu Tindakan</p>
           <p className="mt-1 text-xl font-bold text-orange-600">{kpi.perluTindakan}</p>
-        </div>
+        </button>
       </div>
 
       {/* Pencarian, Urutan, dan Tombol Filter Multi-Select */}
@@ -689,6 +780,7 @@ export default function LegalDocumentsClient({
                 setSearch("");
                 setSelectedCategories([]);
                 setSelectedStatuses([]);
+                setOnlyActionNeeded(false);
                 setSelectedScopes([]);
                 setSelectedStages([]);
                 setSelectedSigs([]);
@@ -864,24 +956,22 @@ export default function LegalDocumentsClient({
               ))}
             </div>
 
-            {/* Tampilan desktop & tablet */}
-            <table className="hidden w-full min-w-[920px] text-left text-xs md:table">
+            {/* Tampilan desktop & tablet (kolom dipadatkan agar tidak overflow di 1265px) */}
+            <table className="hidden w-full text-left text-xs md:table">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
-                  <th className="px-3 py-2.5 font-semibold">Nama Perjanjian &amp; Para Pihak</th>
-                  <th className="px-3 py-2.5 font-semibold">Kategori</th>
+                  <th className="px-3 py-2.5 font-semibold">Perjanjian, Pihak &amp; Kategori</th>
                   <th className="px-3 py-2.5 font-semibold">Periode</th>
                   <th className="px-3 py-2.5 font-semibold">Status &amp; Sisa</th>
-                  <th className="px-3 py-2.5 font-semibold">Tahap / TTD</th>
-                  <th className="px-3 py-2.5 font-semibold">Dokumen</th>
+                  <th className="px-3 py-2.5 font-semibold">Tahap, TTD &amp; Dokumen</th>
                   {canManage && <th className="px-3 py-2.5 text-right font-semibold">Aksi</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((row) => (
                   <tr key={row.id} className="hover:bg-slate-50/70">
-                    <td className="px-3 py-2.5 max-w-[300px]">
-                      <div className="font-semibold text-slate-900">
+                    <td className="max-w-[290px] px-3 py-2.5 align-top">
+                      <div className="break-words font-semibold text-slate-900">
                         {row.title}
                         {row.sheet_row && (
                           <span className="ml-1.5 text-[10px] font-normal text-slate-400" title="Baris Google Sheets">
@@ -889,30 +979,30 @@ export default function LegalDocumentsClient({
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-600">{row.parties}</div>
-                      {row.linkedLetter && (
-                        <div className="mt-0.5">
+                      <div className="break-words text-[11px] text-slate-600">{row.parties}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
+                          {row.category}
+                        </span>
+                        <span className="rounded bg-slate-50 px-1.5 py-0.5 text-[10px] text-slate-500">
+                          {row.doc_scope === "hr" ? "Folder HR" : "Folder Legal"}
+                        </span>
+                        {row.linkedLetter && (
                           <Link
                             href="/legal/surat"
-                            className="inline-block rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-800 hover:bg-brand-100"
+                            className="inline-block rounded bg-brand-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-800 hover:bg-brand-100"
                           >
                             Surat: {row.linkedLetter.letter_number}
                           </Link>
-                        </div>
-                      )}
+                        )}
+                      </div>
                       {row.notes && <div className="mt-0.5 text-[11px] text-slate-500 line-clamp-1">{row.notes}</div>}
                     </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      <div className="font-medium text-slate-800">{row.category}</div>
-                      <div className="text-[10px] text-slate-500">
-                        {row.doc_scope === "hr" ? "Folder HR" : "Folder Legal"}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">
+                    <td className="px-3 py-2.5 align-top whitespace-nowrap text-slate-600">
                       <div>Mulai: {row.start_date ? formatDate(row.start_date) : row.start_date_note || "-"}</div>
                       <div>Habis: {row.end_date ? formatDate(row.end_date) : "-"}</div>
                     </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
+                    <td className="max-w-[175px] px-3 py-2.5 align-top">
                       <span
                         className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${badgeClassForStatus(
                           row.computedStatus,
@@ -922,44 +1012,46 @@ export default function LegalDocumentsClient({
                       </span>
                       <div className="mt-0.5 text-[11px] text-slate-500">{row.remainingLabel}</div>
                       {row.actionNeeded !== "-" && (
-                        <div className="text-[10px] font-medium text-orange-700">{row.actionNeeded}</div>
+                        <div className="break-words text-[10px] font-medium text-orange-700">{row.actionNeeded}</div>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap text-slate-700">
-                      <div>{row.stage}</div>
+                    <td className="px-3 py-2.5 align-top whitespace-nowrap text-slate-700">
+                      <div className="font-medium">{row.stage}</div>
                       <div className="text-[11px] text-slate-500">TTD: {row.signature_status}</div>
-                    </td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      {row.document_url ? (
-                        <a
-                          href={row.document_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="font-medium text-brand-700 underline hover:text-brand-800"
-                        >
-                          Buka dokumen ↗
-                        </a>
-                      ) : (
-                        <span className="text-slate-400">Belum ada</span>
-                      )}
+                      <div className="mt-0.5">
+                        {row.document_url ? (
+                          <a
+                            href={row.document_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-medium text-brand-700 underline hover:text-brand-800"
+                          >
+                            Buka dokumen ↗
+                          </a>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">Belum ada dokumen</span>
+                        )}
+                      </div>
                     </td>
                     {canManage && (
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(row)}
-                          className="rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(row)}
-                          disabled={isPending}
-                          className="ml-1.5 rounded border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
-                        >
-                          Hapus
-                        </button>
+                      <td className="px-3 py-2.5 align-top text-right whitespace-nowrap">
+                        <div className="flex flex-wrap justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(row)}
+                            className="rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(row)}
+                            disabled={isPending}
+                            className="rounded border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                          >
+                            Hapus
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -973,8 +1065,8 @@ export default function LegalDocumentsClient({
       {/* Modal Tambah (bisa multi-dokumen dalam 1 form) / Edit Dokumen Legal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
-            <div className="flex items-start justify-between gap-2">
+          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+            <div className="flex shrink-0 items-start justify-between gap-2 border-b border-slate-100 bg-white px-5 py-4">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
                   {editingRow
@@ -998,7 +1090,8 @@ export default function LegalDocumentsClient({
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="mt-4 space-y-4 text-xs">
+            <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col text-xs">
+              <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
               {draftItems.map((item, idx) => (
                 <div
                   key={item.key}
@@ -1056,8 +1149,8 @@ export default function LegalDocumentsClient({
                           }));
                         }}
                         options={[
-                          { value: "hr", label: "Kontrak Kerja & NDA Karyawan ([Kontrak Kerja 2026 Updated])" },
-                          { value: "legal", label: "PKS / MOU / NDA Mitra / BAST (Folder PKS/MOU/NDA)" },
+                          { value: "hr", label: "Kontrak Kerja & NDA Karyawan — Kontrak Kerja 2026" },
+                          { value: "legal", label: "PKS / MOU / NDA Mitra / BAST — Folder PKS/MOU/NDA" },
                         ]}
                         className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 hover:border-brand-400"
                       />
@@ -1131,6 +1224,9 @@ export default function LegalDocumentsClient({
                         onChange={(e) => handleStartOrDurationChange(item.key, e.target.value, item.form.durationMonths)}
                         className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
                       />
+                      <div className="mt-0.5">
+                        <DatePreview value={item.form.startDate} compact />
+                      </div>
                     </label>
                     <label className="block">
                       <span className="font-medium text-slate-700">Durasi (Bulan)</span>
@@ -1158,6 +1254,9 @@ export default function LegalDocumentsClient({
                         }}
                         className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
                       />
+                      <div className="mt-0.5">
+                        <DatePreview value={item.form.endDate} compact />
+                      </div>
                     </label>
                   </div>
 
@@ -1201,7 +1300,7 @@ export default function LegalDocumentsClient({
                   {/* Unggah file langsung ke folder Drive yang sudah ada */}
                   <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
                     <p className="font-semibold text-slate-800">
-                      Unggah File ke Google Drive ({item.form.docScope === "hr" ? "[Kontrak Kerja 2026 Updated]" : "PKS/MOU/NDA"})
+                      Unggah File ke Google Drive — {item.form.docScope === "hr" ? "Kontrak Kerja 2026" : "PKS/MOU/NDA"}
                     </p>
                     <input
                       type="file"
@@ -1353,7 +1452,8 @@ export default function LegalDocumentsClient({
                 </button>
               )}
 
-              <div className="flex justify-end gap-2 pt-2">
+              </div>
+              <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-white px-5 py-3">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}

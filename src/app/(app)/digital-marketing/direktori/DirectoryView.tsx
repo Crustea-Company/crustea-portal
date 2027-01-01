@@ -9,6 +9,8 @@ import { normalizeText, searchTerms } from "@/lib/search";
 import {
   DM_COMMUNITY_STATUS_INFO,
   DM_INFLUENCER_STATUS_INFO,
+  formatFollowerCount,
+  formatInfluencerHandle,
   parseFollowerCount,
   type DmCommunity,
   type DmCommunityStatus,
@@ -447,7 +449,7 @@ export default function DirectoryView({
                         </span>
                         {inf.followers && (
                           <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-900">
-                            {inf.followers} followers
+                            {formatFollowerCount(inf.followers)} followers
                           </span>
                         )}
                         {inf.ratecard && !isOpen && (
@@ -457,7 +459,7 @@ export default function DirectoryView({
                         )}
                       </div>
                       <h2 className="mt-1.5 text-base font-bold text-slate-900">
-                        <Highlight text={inf.name} terms={qTerms} />
+                        <Highlight text={formatInfluencerHandle(inf.name)} terms={qTerms} />
                       </h2>
                       {inf.niche && !isOpen && (
                         <p className="mt-0.5 line-clamp-1 text-xs text-slate-600">

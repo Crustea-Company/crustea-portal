@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import AutoUrlInput from "@/components/AutoUrlInput";
 import CollapsibleCard from "@/components/CollapsibleCard";
+import DatePreview from "@/components/DatePreview";
 import FormattedNumberInput from "@/components/FormattedNumberInput";
 import SearchableSelect from "@/components/SearchableSelect";
 import FileOrLinkInput, { type AttachmentItem } from "@/components/requests/FileOrLinkInput";
@@ -967,7 +968,7 @@ export default function SurveyBoard({
                           <dt className="text-slate-500">Tagihan / Bulan</dt>
                           <dd className="min-w-0 break-words">
                             {s.tech_baseline.monthly_bill_rp
-                              ? `Rp ${formatNumber(Math.round(s.tech_baseline.monthly_bill_rp))}`
+                              ? `Rp${formatNumber(Math.round(s.tech_baseline.monthly_bill_rp))}`
                               : "—"}
                           </dd>
                           <dt className="text-slate-500">Aerator Eksisting</dt>
@@ -1418,6 +1419,7 @@ export default function SurveyBoard({
                         onChange={(e) => setSurveyForm({ ...surveyForm, survey_date: e.target.value })}
                         className={inputCls}
                       />
+                      <DatePreview value={surveyForm.survey_date} compact />
                     </div>
                     <div>
                       <label className={labelCls}>Tujuan Kunjungan</label>

@@ -17,6 +17,7 @@ import {
 } from "@/lib/legal-docs";
 import type { SheetSyncPreview } from "@/lib/legal-sheets-sync";
 import AutoUrlInput from "@/components/AutoUrlInput";
+import DatePreview from "@/components/DatePreview";
 import SearchableSelect from "@/components/SearchableSelect";
 import MultiFilterPills, { toggleMultiFilter } from "../MultiFilterPills";
 import {
@@ -129,6 +130,7 @@ export default function LetterNumbersClient({
 
   // Filter pencarian, multi-select button, & urutan (otomatis diingat di perangkat)
   const [search, setSearch] = useState("");
+  const [selectedYears, setSelectedYears] = useState<string[]>([]);
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<SortKey>("seq_desc");
@@ -136,11 +138,13 @@ export default function LetterNumbersClient({
 
   useEffect(() => {
     const saved = loadPageFilters<{
+      selectedYears?: string[];
       selectedTypes: string[];
       selectedStatuses: string[];
       sortBy: SortKey;
     }>("legal-surat");
     if (saved) {
+      if (Array.isArray(saved.selectedYears)) setSelectedYears(saved.selectedYears);
       if (Array.isArray(saved.selectedTypes)) setSelectedTypes(saved.selectedTypes);
       if (Array.isArray(saved.selectedStatuses)) setSelectedStatuses(saved.selectedStatuses);
       if (saved.sortBy && ["seq_desc", "seq_asc", "date_desc", "date_asc"].includes(saved.sortBy)) {
@@ -152,8 +156,8 @@ export default function LetterNumbersClient({
 
   useEffect(() => {
     if (!filterHydrated) return;
-    savePageFilters("legal-surat", { selectedTypes, selectedStatuses, sortBy });
-  }, [filterHydrated, selectedTypes, selectedStatuses, sortBy]);
+    savePageFilters("legal-surat", { selectedYears, selectedTypes, selectedStatuses, sortBy });
+  }, [filterHydrated, selectedYears, selectedTypes, selectedStatuses, sortBy]);
 
   // Banner umpan balik
   const [banner, setBanner] = useState<{ ok: boolean; text: string } | null>(null);
@@ -194,6 +198,15 @@ export default function LetterNumbersClient({
     return { total: enriched.length, lengkap, belumLampiran, perluTindakan };
   }, [enriched]);
 
+  // Daftar tahun unik untuk tombol filter (terbaru ke terlama)
+  const filterYears = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of initialRows) {
+      if (r.seq_year) set.add(String(r.seq_year));
+    }
+    return [...set].sort((a, b) => b.localeCompare(a));
+  }, [initialRows]);
+
   // Daftar jenis surat unik untuk tombol filter (diurutkan A-Z)
   const filterTypes = useMemo(() => {
     const set = new Set<string>(LETTER_TYPES.map((t) => t.label));
@@ -206,6 +219,7 @@ export default function LetterNumbersClient({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = enriched.filter((r) => {
+      if (selectedYears.length > 0 && !selectedYears.includes(String(r.seq_year))) return false;
       if (selectedTypes.length > 0 && !selectedTypes.includes(r.letter_type)) return false;
       if (selectedStatuses.length > 0 && !selectedStatuses.includes(r.archiveStatus)) return false;
       if (q) {
@@ -228,7 +242,7 @@ export default function LetterNumbersClient({
       }
     });
     return list;
-  }, [enriched, search, selectedTypes, selectedStatuses, sortBy]);
+  }, [enriched, search, selectedYears, selectedTypes, selectedStatuses, sortBy]);
 
   // Hitung nomor urut terakhir per tahun agar pratinjau batch akurat (001, 002, dst.)
   const maxSeqByYear = useMemo(() => {
@@ -260,7 +274,19 @@ export default function LetterNumbersClient({
   }, [editingRow, draftItems, maxSeqByYear, todayYmd]);
 
   const anyUploading = draftItems.some((d) => d.uploading);
-  const activeFilterCount = selectedTypes.length + selectedStatuses.length;
+  const activeFilterCount = selectedYears.length + selectedTypes.length + selectedStatuses.length;
+  const ACTION_NEEDED_STATUSES: LetterArchiveStatus[] = [
+    "Belum Ada Lampiran",
+    "Data Belum Lengkap",
+    "Tujuan Kosong",
+  ];
+  const isStatusCardActive = (targets: LetterArchiveStatus[]) =>
+    selectedStatuses.length === targets.length && targets.every((t) => selectedStatuses.includes(t));
+  const toggleStatusCard = (targets: LetterArchiveStatus[]) => {
+    setSelectedStatuses((prev) =>
+      prev.length === targets.length && targets.every((t) => prev.includes(t)) ? [] : targets,
+    );
+  };
 
   function openCreateModal() {
     setEditingRow(null);
@@ -475,24 +501,50 @@ export default function LetterNumbersClient({
         </div>
       )}
 
-      {/* Ringkasan KPI */}
+      {/* Ringkasan KPI (klik untuk menyaring tabel) */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+        <button
+          type="button"
+          onClick={() => setSelectedStatuses([])}
+          className={`rounded-xl border bg-white p-3.5 text-left transition hover:border-brand-300 hover:bg-brand-50/30 ${
+            selectedStatuses.length === 0 ? "border-brand-400 ring-2 ring-brand-500/30" : "border-slate-200"
+          }`}
+        >
           <p className="text-xs text-slate-500">Total Surat</p>
           <p className="mt-1 text-2xl font-bold text-slate-900">{kpi.total}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleStatusCard(["Lengkap"])}
+          className={`rounded-xl border bg-white p-3.5 text-left transition hover:border-brand-300 hover:bg-brand-50/30 ${
+            isStatusCardActive(["Lengkap"]) ? "border-brand-500 ring-2 ring-brand-500/30" : "border-slate-200"
+          }`}
+        >
           <p className="text-xs text-slate-500">Arsip Lengkap</p>
           <p className="mt-1 text-2xl font-bold text-brand-700">{kpi.lengkap}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleStatusCard(["Belum Ada Lampiran"])}
+          className={`rounded-xl border bg-white p-3.5 text-left transition hover:border-amber-300 hover:bg-amber-50/30 ${
+            isStatusCardActive(["Belum Ada Lampiran"]) ? "border-amber-500 ring-2 ring-amber-500/30" : "border-slate-200"
+          }`}
+        >
           <p className="text-xs text-slate-500">Belum Ada Lampiran</p>
           <p className="mt-1 text-2xl font-bold text-amber-600">{kpi.belumLampiran}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+        </button>
+        <button
+          type="button"
+          onClick={() => toggleStatusCard(ACTION_NEEDED_STATUSES)}
+          title="Total surat yang statusnya belum Lengkap (Belum Ada Lampiran + Tujuan Kosong + Data Belum Lengkap)."
+          className={`rounded-xl border bg-white p-3.5 text-left transition hover:border-red-300 hover:bg-red-50/30 ${
+            isStatusCardActive(ACTION_NEEDED_STATUSES) ? "border-red-500 ring-2 ring-red-500/30" : "border-slate-200"
+          }`}
+        >
           <p className="text-xs text-slate-500">Perlu Tindakan</p>
           <p className="mt-1 text-2xl font-bold text-red-600">{kpi.perluTindakan}</p>
-        </div>
+          <p className="mt-0.5 text-[10px] text-slate-400">Total surat selain Arsip Lengkap</p>
+        </button>
       </div>
 
       {/* Pencarian, Urutan, dan Tombol Filter Multi-Select */}
@@ -523,6 +575,7 @@ export default function LetterNumbersClient({
               type="button"
               onClick={() => {
                 setSearch("");
+                setSelectedYears([]);
                 setSelectedTypes([]);
                 setSelectedStatuses([]);
                 setSortBy("seq_desc");
@@ -537,6 +590,15 @@ export default function LetterNumbersClient({
         </div>
 
         <div className="space-y-2 border-t border-slate-100 pt-2.5">
+          {filterYears.length > 0 && (
+            <MultiFilterPills
+              label="Tahun"
+              options={filterYears.map((y) => ({ value: y, label: y }))}
+              selected={selectedYears}
+              onToggle={(v) => setSelectedYears((prev) => toggleMultiFilter(prev, v))}
+              onClear={() => setSelectedYears([])}
+            />
+          )}
           <MultiFilterPills
             label="Status"
             options={ARCHIVE_STATUS_OPTIONS.map((s) => ({ value: s, label: s }))}
@@ -671,13 +733,11 @@ export default function LetterNumbersClient({
               })}
             </div>
 
-            {/* Tampilan desktop & tablet */}
-            <table className="hidden w-full min-w-[760px] text-left text-xs md:table">
+            {/* Tampilan desktop & tablet (kolom dipadatkan agar tidak overflow di 1265px) */}
+            <table className="hidden w-full text-left text-xs md:table">
               <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
                 <tr>
-                  <th className="px-3 py-2.5 font-semibold">Nomor Surat</th>
-                  <th className="px-3 py-2.5 font-semibold">Tanggal</th>
-                  <th className="px-3 py-2.5 font-semibold">Requester</th>
+                  <th className="px-3 py-2.5 font-semibold">Nomor, Tanggal &amp; Requester</th>
                   <th className="px-3 py-2.5 font-semibold">Jenis &amp; Perihal</th>
                   <th className="px-3 py-2.5 font-semibold">Lampiran</th>
                   <th className="px-3 py-2.5 font-semibold">Status</th>
@@ -689,39 +749,45 @@ export default function LetterNumbersClient({
                   const canEdit = canManage || row.created_by === currentUserId;
                   return (
                     <tr key={row.id} className="hover:bg-slate-50/70">
-                      <td className="px-3 py-2.5 font-mono font-semibold text-slate-900 whitespace-nowrap">
-                        {row.letter_number}
-                        {row.sheet_row && (
-                          <span className="ml-1.5 text-[10px] font-normal text-slate-400" title="Tersinkron ke baris Sheets">
-                            #{row.sheet_row}
-                          </span>
-                        )}
+                      <td className="px-3 py-2.5 align-top whitespace-nowrap">
+                        <div className="font-mono font-semibold text-slate-900">
+                          {row.letter_number}
+                          {row.sheet_row && (
+                            <span className="ml-1.5 font-sans text-[10px] font-normal text-slate-400" title="Tersinkron ke baris Sheets">
+                              #{row.sheet_row}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-500">
+                          {formatDate(row.letter_date)} · <span className="text-slate-700">{row.requester_name}</span>
+                        </div>
                       </td>
-                      <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">{formatDate(row.letter_date)}</td>
-                      <td className="px-3 py-2.5 text-slate-700 whitespace-nowrap">{row.requester_name}</td>
-                      <td className="px-3 py-2.5">
-                        <div className="font-medium text-slate-900">
+                      <td className="max-w-[260px] px-3 py-2.5 align-top">
+                        <div className="break-words font-medium text-slate-900">
                           {row.subject || <span className="italic text-slate-400">Tujuan belum diisi</span>}
                         </div>
                         <div className="text-[11px] text-slate-500">{row.letter_type}</div>
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="max-w-[160px] px-3 py-2.5 align-top">
                         {row.attachment_url ? (
                           <a
                             href={row.attachment_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="font-medium text-brand-700 underline hover:text-brand-800"
+                            title={row.attachment_label || "Buka dokumen"}
+                            className="block truncate font-medium text-brand-700 underline hover:text-brand-800"
                           >
                             {row.attachment_label || "Buka dokumen"} ↗
                           </a>
                         ) : row.attachment_label ? (
-                          <span className="text-slate-700">{row.attachment_label}</span>
+                          <span className="block truncate text-slate-700" title={row.attachment_label}>
+                            {row.attachment_label}
+                          </span>
                         ) : (
                           <span className="text-slate-400">-</span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
+                      <td className="px-3 py-2.5 align-top whitespace-nowrap">
                         <span
                           className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${badgeClassForArchive(
                             row.archiveStatus,
@@ -730,46 +796,48 @@ export default function LetterNumbersClient({
                           {row.archiveStatus}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                        {trackedSet.has(row.id) ? (
-                          <Link
-                            href="/legal/dokumen"
-                            className="mr-1.5 inline-block rounded border border-brand-200 bg-brand-50 px-2 py-1 text-[11px] font-medium text-brand-800 hover:bg-brand-100"
-                            title="Sudah tercatat di Tracker Dokumen Legal"
-                          >
-                            Di Tracker
-                          </Link>
-                        ) : (
-                          canManage &&
-                          isTrackableLetterType(row.letter_type) && (
+                      <td className="px-3 py-2.5 align-top text-right whitespace-nowrap">
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {trackedSet.has(row.id) ? (
                             <Link
-                              href={`/legal/dokumen?dari_surat=${row.id}`}
-                              className="mr-1.5 inline-block rounded border border-brand-300 bg-white px-2 py-1 text-[11px] font-medium text-brand-700 hover:bg-brand-50"
-                              title="Catat surat ini ke Tracker Dokumen Legal"
+                              href="/legal/dokumen"
+                              className="inline-block rounded border border-brand-200 bg-brand-50 px-2 py-1 text-[11px] font-medium text-brand-800 hover:bg-brand-100"
+                              title="Sudah tercatat di Tracker Dokumen Legal"
                             >
-                              + Tracker
+                              Di Tracker
                             </Link>
-                          )
-                        )}
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(row)}
-                            className="rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
-                          >
-                            Edit
-                          </button>
-                        )}
-                        {canManage && (
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(row)}
-                            disabled={isPending}
-                            className="ml-1.5 rounded border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
-                          >
-                            Hapus
-                          </button>
-                        )}
+                          ) : (
+                            canManage &&
+                            isTrackableLetterType(row.letter_type) && (
+                              <Link
+                                href={`/legal/dokumen?dari_surat=${row.id}`}
+                                className="inline-block rounded border border-brand-300 bg-white px-2 py-1 text-[11px] font-medium text-brand-700 hover:bg-brand-50"
+                                title="Catat surat ini ke Tracker Dokumen Legal"
+                              >
+                                + Tracker
+                              </Link>
+                            )
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(row)}
+                              className="rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {canManage && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(row)}
+                              disabled={isPending}
+                              className="rounded border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                            >
+                              Hapus
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -783,8 +851,8 @@ export default function LetterNumbersClient({
       {/* Modal Tambah (bisa multi-surat dalam 1 form) / Edit Nomor Surat */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
-            <div className="flex items-start justify-between gap-2">
+          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
+            <div className="flex shrink-0 items-start justify-between gap-2 border-b border-slate-100 bg-white px-5 py-4">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
                   {editingRow
@@ -808,7 +876,8 @@ export default function LetterNumbersClient({
               </button>
             </div>
 
-            <form onSubmit={handleSaveLetter} className="mt-4 space-y-4 text-xs">
+            <form onSubmit={handleSaveLetter} className="flex min-h-0 flex-1 flex-col text-xs">
+              <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
               {draftItems.map((item, idx) => (
                 <div
                   key={item.key}
@@ -875,6 +944,9 @@ export default function LetterNumbersClient({
                         }}
                         className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900"
                       />
+                      <div className="mt-0.5">
+                        <DatePreview value={item.form.letterDate} compact />
+                      </div>
                     </label>
                   </div>
 
@@ -1010,7 +1082,8 @@ export default function LetterNumbersClient({
                 </button>
               )}
 
-              <div className="flex justify-end gap-2 pt-2">
+              </div>
+              <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-white px-5 py-3">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}

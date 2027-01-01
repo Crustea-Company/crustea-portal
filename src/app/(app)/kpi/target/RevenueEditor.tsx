@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import DatePreview from "@/components/DatePreview";
 import SearchableSelect from "@/components/SearchableSelect";
 import RupiahInput from "@/components/requests/RupiahInput";
 import { REVENUE_STATUS, type Revenue } from "@/lib/kpi";
@@ -124,6 +125,7 @@ export default function RevenueEditor({
           <label className={labelClass}>
             Tanggal
             <input type="date" value={form.revenue_date} disabled={fromJournal} onChange={(e) => set({ revenue_date: e.target.value })} className={inputClass} />
+            <DatePreview value={form.revenue_date} compact />
           </label>
           <label className={labelClass}>
             Nilai (Rp)

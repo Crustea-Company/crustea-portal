@@ -211,6 +211,17 @@ export default async function KpiPage({ searchParams }: { searchParams: SearchPa
 
       <GuideBox code="APP-18" title="Panduan singkat cara membaca & mengisi KPI" />
 
+      {!targetRow && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-2.5 text-xs text-amber-950">
+          <span>
+            Target kuartal untuk <strong>Q{quarter.quarter} {quarter.year}</strong> belum dibuat di halaman Target Kuartal, sehingga realisasi otomatis dari target belum tersedia.
+          </span>
+          <Link href="/kpi/target" className="shrink-0 font-semibold text-amber-900 underline hover:text-amber-700">
+            Buka Target Kuartal →
+          </Link>
+        </div>
+      )}
+
       <KpiWorkspace
         me={{ id: me.id, full_name: me.full_name, dept_code: me.dept_code, app_role: me.app_role }}
         allItems={all}

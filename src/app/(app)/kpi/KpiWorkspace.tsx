@@ -117,9 +117,11 @@ export default function KpiWorkspace({
   );
   const needsFillCount = useMemo(() => allItems.filter(needsFillItem).length, [allItems, needsFillItem]);
 
+  const sortedDeptOrder = useMemo(() => [...DEPT_ORDER].sort((a, b) => a.localeCompare(b, "id")), []);
+
   // Scorecard per departemen (berdasarkan seluruh item agar bisa dibandingkan antar departemen)
   const deptCards = useMemo(() => {
-    return DEPT_ORDER.map((code) => {
+    return sortedDeptOrder.map((code) => {
       const items = allItems.filter((k) => k.dept_code === code);
       const done = items.filter((k) => k.is_done).length;
       return {
@@ -131,7 +133,7 @@ export default function KpiWorkspace({
         avg: calcAvgAchievement(items, realNowById),
       };
     }).filter((d) => d.total > 0);
-  }, [allItems, deptNames, realNowById]);
+  }, [allItems, deptNames, realNowById, sortedDeptOrder]);
 
   // Pilihan PIC
   const picOptions = useMemo(() => {
@@ -177,7 +179,7 @@ export default function KpiWorkspace({
     const byCodeNum = (a: KpiItem, b: KpiItem) =>
       a.objective_code.localeCompare(b.objective_code, "id", { numeric: true }) || a.id - b.id;
 
-    return DEPT_ORDER.map((code) => {
+    return sortedDeptOrder.map((code) => {
       const items = [...filtered.filter((k) => k.dept_code === code)].sort(byCodeNum);
       const objMap = new Map<string, KpiItem[]>();
       for (const k of items) {
@@ -193,7 +195,7 @@ export default function KpiWorkspace({
         objectives: [...objMap.entries()],
       };
     }).filter((d) => d.items.length > 0);
-  }, [filtered, deptNames, realNowById]);
+  }, [filtered, deptNames, realNowById, sortedDeptOrder]);
 
   const groupedByPic = useMemo(() => {
     if (groupMode !== "pic") return [];
@@ -340,7 +342,7 @@ export default function KpiWorkspace({
             ) : undefined
           }
         >
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-flow-col lg:auto-cols-fr">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
             {deptCards.map((d, i) => {
               const active = dept === d.code;
               return (
@@ -348,7 +350,7 @@ export default function KpiWorkspace({
                   key={d.code}
                   type="button"
                   onClick={() => setDept(active ? "" : d.code)}
-                  className={`card-hover flex flex-col gap-1.5 rounded-xl border p-3 text-left transition-colors ${
+                  className={`card-hover flex flex-col justify-between gap-1.5 rounded-xl border p-3 text-left transition-colors ${
                     active
                       ? "border-brand-700 bg-brand-800 text-white"
                       : "border-slate-200 bg-white text-slate-800 hover:border-brand-300 hover:bg-brand-50/40"
@@ -360,7 +362,7 @@ export default function KpiWorkspace({
                       {d.pctDone}%
                     </span>
                   </div>
-                  <p className={`truncate text-xs ${active ? "text-brand-100" : "text-slate-500"}`} title={d.name}>
+                  <p className={`line-clamp-2 text-xs leading-snug ${active ? "text-brand-100" : "text-slate-500"}`} title={d.name}>
                     {d.name}
                   </p>
                   <div className={`h-1.5 w-full overflow-hidden rounded-full ${active ? "bg-brand-950/40" : "bg-slate-100"}`}>

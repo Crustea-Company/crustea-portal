@@ -125,8 +125,10 @@ export default function TargetDashboard({
   const other = realMap.get(OTHER_KEY) ?? [0, 0, 0];
   const monthTotalsAll = useMemo(() => months.map((_, i) => sum([...realMap.values()].map((r) => r[i]))), [months, realMap]);
 
+  const sortedDivisions = useMemo(() => [...TARGET_DIVISIONS].sort((a, b) => a.localeCompare(b, "id")), []);
+
   const allDivisions = useMemo(() => {
-    return TARGET_DIVISIONS.filter((d) => sources.some((s) => s.division === d)).map((d) => {
+    return sortedDivisions.filter((d) => sources.some((s) => s.division === d)).map((d) => {
       const ss = sources.filter((s) => s.division === d);
       return {
         division: d,
@@ -138,7 +140,7 @@ export default function TargetDashboard({
         real: ss.reduce((s, x) => s + sourceReal(x), 0),
       };
     });
-  }, [sources, picked.total, sourceReal]);
+  }, [sources, picked.total, sourceReal, sortedDivisions]);
 
   // Perhitungan sesuai filter divisi aktif
   const shown = useMemo(() => (division ? sources.filter((s) => s.division === division) : sources), [division, sources]);
@@ -220,8 +222,10 @@ export default function TargetDashboard({
   // Skala grafik bulanan
   const maxMonthVal = Math.max(...shownMonths, 1);
 
+  const fixedTargetSources = useMemo(() => shown.filter((s) => s.weight == null && hasTarget(s)), [shown]);
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5 pb-16">
       {feedback && (
         <div className="anim-pop-in flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-sm font-medium text-brand-900">
           <span>✓ {feedback}</span>
@@ -451,7 +455,7 @@ export default function TargetDashboard({
       {/* 3. Bilah Filter Divisi & Switcher Mode Tampilan */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="Filter divisi">
-          {[null, ...TARGET_DIVISIONS].map((d) => {
+          {[null, ...sortedDivisions].map((d) => {
             const active = d === division;
             return (
               <button
@@ -770,6 +774,15 @@ export default function TargetDashboard({
                 </tbody>
               </table>
             </div>
+            {!division && shownTarget !== picked.total && (
+              <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-700">
+                Catatan: Jumlah Target alokasi (<strong>{rp(shownTarget)}</strong>) berbeda{" "}
+                <strong>{rp(Math.abs(shownTarget - picked.total))}</strong> dari Target kuartal (<strong>{rp(picked.total)}</strong>)
+                {fixedTargetSources.length > 0
+                  ? ` karena terdapat sumber dengan target tetap tanpa bobot persentase (${fixedTargetSources.map((s) => s.name).join(", ")}).`
+                  : " karena total bobot alokasi saat ini tidak sama dengan 100%."}
+              </p>
+            )}
           </CollapsibleCard>
 
           <CollapsibleCard

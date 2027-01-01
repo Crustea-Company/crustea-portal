@@ -99,7 +99,7 @@ export default function KpiItemForm({
       {/* Kelompok 1: Identitas & Objective */}
       <div className="flex flex-col gap-3">
         <p className="text-xs font-semibold text-brand-900">1. Objective & uraian KPI</p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[8rem_11rem_1fr]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[8rem_11rem_1fr] sm:items-end">
           <div className={labelClass}>
             <span>Departemen</span>
             <SearchableSelect
@@ -108,7 +108,7 @@ export default function KpiItemForm({
               value={f.dept_code}
               onChange={(v) => set({ dept_code: v })}
               className={inputClass}
-              options={DEPT_ORDER.filter((d) => options.depts.includes(d)).map((d) => ({ value: d, label: d }))}
+              options={[...DEPT_ORDER].sort((a, b) => a.localeCompare(b, "id")).filter((d) => options.depts.includes(d)).map((d) => ({ value: d, label: d }))}
             />
           </div>
           <label className={labelClass}>

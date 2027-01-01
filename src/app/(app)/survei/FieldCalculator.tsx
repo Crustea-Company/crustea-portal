@@ -58,6 +58,10 @@ function numVal(v: string, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function formatDec(n: number, maxFractionDigits = 2): string {
+  return n.toLocaleString("id-ID", { maximumFractionDigits: maxFractionDigits });
+}
+
 export default function FieldCalculator({
   catalog,
   locations,
@@ -351,7 +355,7 @@ export default function FieldCalculator({
                   budResult.layak ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
                 }`}
               >
-                R/C {budResult.rc_ratio} ({budResult.layak ? "Layak" : "Perlu Evaluasi"})
+                R/C {formatDec(budResult.rc_ratio)} ({budResult.layak ? "Layak" : "Perlu Evaluasi"})
               </span>
             </div>
 
@@ -370,7 +374,7 @@ export default function FieldCalculator({
               </div>
               <div className="rounded-lg bg-white p-2.5 border border-slate-200">
                 <p className="text-[11px] text-slate-500">Kebutuhan Oksigen</p>
-                <p className="text-sm font-bold text-slate-900">{budResult.kebutuhan_oksigen_kg_per_jam} kg O₂/jam</p>
+                <p className="text-sm font-bold text-slate-900">{formatDec(budResult.kebutuhan_oksigen_kg_per_jam)} kg O₂/jam</p>
               </div>
             </div>
 
@@ -398,11 +402,11 @@ export default function FieldCalculator({
             <dl className="grid grid-cols-2 gap-y-1 border-t border-brand-200/70 pt-2.5 text-xs">
               <dt className="text-slate-600">Total Pengeluaran</dt>
               <dd className="text-right font-medium text-slate-900">
-                Rp {formatNumber(budResult.total_pengeluaran_rp)}
+                Rp{formatNumber(budResult.total_pengeluaran_rp)}
               </dd>
               <dt className="text-slate-600">Pendapatan Kotor</dt>
               <dd className="text-right font-medium text-slate-900">
-                Rp {formatNumber(budResult.pendapatan_kotor_rp)}
+                Rp{formatNumber(budResult.pendapatan_kotor_rp)}
               </dd>
               <dt className="font-semibold text-slate-800">Pendapatan Bersih</dt>
               <dd
@@ -410,7 +414,7 @@ export default function FieldCalculator({
                   budResult.pendapatan_bersih_rp >= 0 ? "text-emerald-700" : "text-rose-700"
                 }`}
               >
-                Rp {formatNumber(budResult.pendapatan_bersih_rp)}
+                Rp{formatNumber(budResult.pendapatan_bersih_rp)}
               </dd>
             </dl>
           </div>
@@ -499,7 +503,7 @@ export default function FieldCalculator({
               <SearchableSelect
                 value={pltsInput.city_id}
                 onChange={(v) => setPltsInput({ ...pltsInput, city_id: v, custom_psh: null })}
-                options={PLTS_CITIES.map((c) => ({ value: c.id, label: `${c.label} · PSH ${c.psh}` }))}
+                options={PLTS_CITIES.map((c) => ({ value: c.id, label: `${c.label} · PSH ${formatDec(c.psh)}` }))}
                 searchPlaceholder="Cari kota/wilayah…"
                 className={inputCls}
               />
@@ -575,7 +579,7 @@ export default function FieldCalculator({
                 onChange={(v) => setPltsInput({ ...pltsInput, tariff_group: v })}
                 options={Object.entries(PLTS_TARIFF_RATES).map(([g, rate]) => ({
                   value: g,
-                  label: `${g} · Rp ${formatNumber(rate)}/kWh`,
+                  label: `${g} · Rp${formatNumber(rate)}/kWh`,
                 }))}
                 searchPlaceholder="Cari golongan tarif…"
                 className={inputCls}
@@ -651,7 +655,7 @@ export default function FieldCalculator({
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">Estimasi Sistem PLTS</h3>
               <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                {pltsResult.phase_label} · PSH {pltsResult.psh}
+                {pltsResult.phase_label} · PSH {formatDec(pltsResult.psh)}
               </span>
             </div>
 
@@ -664,17 +668,17 @@ export default function FieldCalculator({
             <div className="grid grid-cols-2 gap-2.5">
               <div className="rounded-lg border border-slate-200 bg-white p-2.5">
                 <p className="text-[11px] text-slate-500">Kapasitas Sistem PV</p>
-                <p className="text-base font-bold text-slate-900">{pltsResult.system_kwp} kWp</p>
+                <p className="text-base font-bold text-slate-900">{formatDec(pltsResult.system_kwp)} kWp</p>
               </div>
               <div className="rounded-lg border border-slate-200 bg-white p-2.5">
                 <p className="text-[11px] text-slate-500">Jumlah Modul</p>
                 <p className="text-base font-bold text-slate-900">
-                  {pltsResult.module_count} × {pltsResult.module_wp} Wp
+                  {formatNumber(pltsResult.module_count)} × {formatNumber(pltsResult.module_wp)} Wp
                 </p>
               </div>
               <div className="rounded-lg border border-slate-200 bg-white p-2.5">
                 <p className="text-[11px] text-slate-500">Kebutuhan Area Panel</p>
-                <p className="text-sm font-bold text-slate-900">±{pltsResult.required_area_m2} m²</p>
+                <p className="text-sm font-bold text-slate-900">±{formatDec(pltsResult.required_area_m2)} m²</p>
               </div>
               <div className="rounded-lg border border-slate-200 bg-white p-2.5">
                 <p className="text-[11px] text-slate-500">
@@ -682,7 +686,7 @@ export default function FieldCalculator({
                 </p>
                 <p className="text-sm font-bold text-slate-900">
                   {pltsResult.battery_kwh > 0
-                    ? `${pltsResult.battery_kwh} kWh`
+                    ? `${formatDec(pltsResult.battery_kwh)} kWh`
                     : `${formatNumber(pltsResult.monthly_production_kwh)} kWh`}
                 </p>
               </div>
@@ -691,15 +695,15 @@ export default function FieldCalculator({
             <dl className="grid grid-cols-2 gap-y-1.5 border-t border-amber-200/80 pt-2.5 text-xs">
               <dt className="text-slate-600">Estimasi Penghematan / Bln</dt>
               <dd className="text-right font-semibold text-emerald-700">
-                Rp {formatNumber(pltsResult.monthly_saving_rp)}
+                Rp{formatNumber(pltsResult.monthly_saving_rp)}
               </dd>
               <dt className="text-slate-600">Estimasi Biaya Sistem</dt>
               <dd className="text-right font-bold text-slate-900">
-                Rp {formatNumber(pltsResult.estimated_cost_rp)}
+                Rp{formatNumber(pltsResult.estimated_cost_rp)}
               </dd>
               <dt className="text-slate-600">Estimasi Payback</dt>
               <dd className="text-right font-medium text-slate-900">
-                {pltsResult.payback_years ? `${pltsResult.payback_years} tahun` : "—"}
+                {pltsResult.payback_years ? `${formatDec(pltsResult.payback_years, 1)} tahun` : "—"}
               </dd>
               <dt className="text-slate-600">CO₂ Dihindari / Tahun</dt>
               <dd className="text-right font-medium text-slate-900">
@@ -738,11 +742,11 @@ export default function FieldCalculator({
               {rec.matchedProduct && (
                 <div className="mt-3 border-t border-slate-200 pt-2 text-xs text-slate-700">
                   <p className="text-[11px] text-slate-500">
-                    Katalog: {rec.matchedProduct.code} — {rec.matchedProduct.name}
+                    Katalog: {rec.matchedProduct.name}
                   </p>
                   {rec.estimatedSubtotalRp ? (
                     <p className="font-semibold text-slate-900">
-                      Est. Rp {formatNumber(rec.estimatedSubtotalRp)}
+                      Est. Rp{formatNumber(rec.estimatedSubtotalRp)}
                     </p>
                   ) : null}
                 </div>

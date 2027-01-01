@@ -270,19 +270,46 @@ export const DM_CONTENT_SORTS = {
 } as const;
 export type DmContentSort = keyof typeof DM_CONTENT_SORTS;
 
-// Ubah teks followers ("21.6K", "303k", "7.480", "1.2M") ke angka agar bisa diurutkan akurat.
+// Ubah teks followers ("21.6K", "303k", "21,6 rb", "7.480", "1.2M") ke angka agar bisa diurutkan akurat.
 export function parseFollowerCount(raw: string | null | undefined): number {
   const s = (raw ?? "").trim().toLowerCase().replace(/\s+/g, "");
   if (!s) return -1;
-  const suffixMatch = s.match(/^([0-9]+(?:[.,][0-9]+)?)([km])$/);
+  const suffixMatch = s.match(/^([0-9]+(?:[.,][0-9]+)?)(rb|jt|[km])$/);
   if (suffixMatch) {
     const num = Number(suffixMatch[1].replace(",", "."));
     if (!Number.isFinite(num)) return -1;
-    return Math.round(num * (suffixMatch[2] === "m" ? 1_000_000 : 1_000));
+    const mult = suffixMatch[2] === "m" || suffixMatch[2] === "jt" ? 1_000_000 : 1_000;
+    return Math.round(num * mult);
   }
   const digitsOnly = s.replace(/[.,]/g, "");
   const plain = Number(digitsOnly);
   return Number.isFinite(plain) && digitsOnly.length > 0 ? plain : -1;
+}
+
+// Standarkan tampilan jumlah pengikut ("303 rb", "21,6 rb", "7.480", "1,2 jt") tanpa mengubah data asli.
+export function formatFollowerCount(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "";
+  const n = parseFollowerCount(trimmed);
+  if (n < 0) return trimmed;
+  if (n >= 1_000_000) {
+    const v = n / 1_000_000;
+    return `${v.toLocaleString("id-ID", { maximumFractionDigits: v >= 100 ? 0 : 1 })} jt`;
+  }
+  if (n >= 10_000) {
+    const v = n / 1_000;
+    return `${v.toLocaleString("id-ID", { maximumFractionDigits: v >= 100 ? 0 : 1 })} rb`;
+  }
+  return n.toLocaleString("id-ID");
+}
+
+// Normalisasi tampilan awalan "@" pada handle akun tanpa mengubah database.
+export function formatInfluencerHandle(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("@")) return `@${trimmed.replace(/^@+/, "")}`;
+  if (/^[a-zA-Z0-9._-]+$/.test(trimmed)) return `@${trimmed}`;
+  return trimmed;
 }
 
 export function filterDmContentItems(

@@ -84,6 +84,7 @@ export type PayrollRow = {
   bankAccount?: { bank_name: string; account_number: string; account_holder: string } | null; // rekening bank (migrasi 092; tidak masuk slip PDF)
   hrNote?: string | null;
   hrNoteAt?: string | null;
+  hrNoteBy?: string | null;
   ceoNote?: string | null;
   ceoNoteAt?: string | null;
   ceoNoteBy?: string | null;

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
 import CollapsibleCard from "@/components/CollapsibleCard";
 import PayrollHistorySection, { PayrollDeltaBadge } from "@/components/payroll/PayrollHistorySection";
@@ -15,6 +15,7 @@ import {
   PAYROLL_SORTS,
   atsTopUpAmount,
   hasChangesAfterApproval,
+  shiftPeriodMonth,
   sortPayroll,
   type AdjustmentKind,
   type PayrollPeriodReview,
@@ -223,9 +224,16 @@ function CeoEmployeeCard({
   const [msg, setMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
 
+  useEffect(() => {
+    setCeoNote(row.ceoNote ?? "");
+    setMsg(null);
+  }, [period, row.ceoNote]);
+
   const dirty = ceoNote.trim() !== (row.ceoNote ?? "").trim();
   const value =
     row.net !== null ? rupiah(row.net) : row.kind === "nosnap" ? "belum dihitung" : "gaji belum diisi";
+  const expectedPrevPeriod = shiftPeriodMonth(period, -1);
+  const isOlderSlipComparison = Boolean(row.prevPeriod && row.prevPeriod !== expectedPrevPeriod);
 
   const saveNote = () =>
     start(async () => {
@@ -236,7 +244,7 @@ function CeoEmployeeCard({
 
   return (
     <li className="rounded-xl border border-slate-200 bg-white text-sm shadow-2xs">
-      <details>
+      <details className="group">
         <summary className="flex cursor-pointer list-none flex-col gap-1.5 p-3.5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
@@ -274,7 +282,7 @@ function CeoEmployeeCard({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             {row.prevNet !== null && row.prevNet !== undefined ? (
               <span className="text-slate-500">
-                Bln lalu ({row.prevPeriod ? formatPeriodLabel(row.prevPeriod) : "-"}):{" "}
+                {isOlderSlipComparison ? "Slip terakhir" : "Bln lalu"} ({row.prevPeriod ? formatPeriodLabel(row.prevPeriod) : "-"}):{" "}
                 <span className="font-medium tabular-nums text-slate-700">{rupiah(row.prevNet)}</span>{" "}
                 <PayrollDeltaBadge current={row.net} previous={row.prevNet} />
               </span>
@@ -289,7 +297,7 @@ function CeoEmployeeCard({
           </div>
 
           {row.hrNote && (
-            <div className="mt-0.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700">
+            <div className="mt-0.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700 group-open:hidden">
               <span className="font-semibold text-slate-800">Catatan HR:</span>{" "}
               <span className="whitespace-pre-wrap">{row.hrNote}</span>
             </div>
@@ -318,12 +326,15 @@ function CeoEmployeeCard({
 
           {row.hrNote && (
             <div className="mt-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800">
-              <p className="font-semibold text-slate-700">
-                Catatan HR
-                {row.hrNoteAt && (
-                  <span className="ml-1.5 font-normal text-slate-400">· {formatDateTime(row.hrNoteAt)}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-slate-700">Catatan HR</p>
+                {(row.hrNoteBy || row.hrNoteAt) && (
+                  <span className="text-[11px] text-slate-400">
+                    {row.hrNoteBy ? `Oleh ${row.hrNoteBy}` : "Diperbarui"}
+                    {row.hrNoteAt ? ` · ${formatDateTime(row.hrNoteAt)}` : ""}
+                  </span>
                 )}
-              </p>
+              </div>
               <p className="mt-0.5 whitespace-pre-wrap">{row.hrNote}</p>
             </div>
           )}
@@ -414,6 +425,15 @@ export default function ReviewClient({
   const [summaryMsg, setSummaryMsg] = useState<Msg>(null);
   const [approvalMsg, setApprovalMsg] = useState<Msg>(null);
   const [pending, start] = useTransition();
+
+  useEffect(() => {
+    setCeoSummary(periodReview?.ceoSummary ?? "");
+    setSummaryMsg(null);
+    setApprovalMsg(null);
+  }, [selectedPeriod, periodReview?.ceoSummary]);
+
+  const expectedPrevPeriod = shiftPeriodMonth(selectedPeriod, -1);
+  const isOlderTotalComparison = Boolean(prevTotalPeriod && prevTotalPeriod !== expectedPrevPeriod);
 
   const sorted = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -522,8 +542,15 @@ export default function ReviewClient({
           <p className="text-xl font-bold text-brand-700">{rupiah(totals.net)}</p>
           {prevTotalNet !== null && (
             <p className="mt-0.5 text-xs text-slate-500">
-              {prevTotalPeriod ? formatPeriodLabel(prevTotalPeriod) : "Bln lalu"}: {rupiah(prevTotalNet)}{" "}
-              <PayrollDeltaBadge current={totals.net} previous={prevTotalNet} />
+              {prevTotalPeriod
+                ? `${isOlderTotalComparison ? "Slip terakhir " : ""}${formatPeriodLabel(prevTotalPeriod)}`
+                : "Bln lalu"}
+              : {rupiah(prevTotalNet)} <PayrollDeltaBadge current={totals.net} previous={prevTotalNet} />
+              {isOlderTotalComparison && (
+                <span className="block text-[11px] text-slate-400">
+                  Pembanding memakai slip terakhir yang sudah diterbitkan.
+                </span>
+              )}
             </p>
           )}
         </div>
@@ -722,7 +749,12 @@ export default function ReviewClient({
           </p>
           <ul className="flex flex-col gap-2">
             {sorted.map((r) => (
-              <CeoEmployeeCard key={r.employeeId} row={r} period={selectedPeriod} canEdit={canEdit} />
+              <CeoEmployeeCard
+                key={`${selectedPeriod}-${r.employeeId}`}
+                row={r}
+                period={selectedPeriod}
+                canEdit={canEdit}
+              />
             ))}
           </ul>
         </>

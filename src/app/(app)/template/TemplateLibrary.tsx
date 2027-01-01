@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import AutoUrlInput from "@/components/AutoUrlInput";
+import DatePreview from "@/components/DatePreview";
 import Highlight from "@/components/Highlight";
 import SearchableMultiSelect from "@/components/SearchableMultiSelect";
 import SearchableSelect from "@/components/SearchableSelect";
@@ -44,6 +45,13 @@ import {
 const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
 const labelClass = "flex flex-col gap-1 text-xs font-semibold text-slate-700";
+
+const SORTED_TEMPLATE_CATEGORIES = [...TEMPLATE_CATEGORIES].sort((a, b) => {
+  const aOther = a.key === "other_verify" || a.shortLabel.toLowerCase().includes("lainnya");
+  const bOther = b.key === "other_verify" || b.shortLabel.toLowerCase().includes("lainnya");
+  if (aOther !== bOther) return aOther ? 1 : -1;
+  return a.shortLabel.localeCompare(b.shortLabel, "id");
+});
 
 function emptyDraft(today: string, defaultCategory: TemplateCategory = "template_form"): TemplateInput {
   return {
@@ -223,6 +231,9 @@ export default function TemplateLibrary({
     e.preventDefault();
     setFormError("");
     if (uploading) return setFormError("Tunggu proses unggah file selesai terlebih dahulu.");
+    if (!form.external_url.trim() && formItems.length === 0) {
+      return setFormError("Wajib mengisi minimal 1 tautan eksternal atau melampirkan file sebelum menyimpan.");
+    }
     setSaving(true);
     const res = await saveCompanyTemplate(form, editingId, formItemsToModuleAttachments(formItems));
     setSaving(false);
@@ -486,7 +497,7 @@ export default function TemplateLibrary({
           >
             Semua kategori ({countsByCategory.total})
           </button>
-          {TEMPLATE_CATEGORIES.filter((c) => (countsByCategory.map.get(c.key) ?? 0) > 0 || categories.includes(c.key)).map(
+          {SORTED_TEMPLATE_CATEGORIES.filter((c) => (countsByCategory.map.get(c.key) ?? 0) > 0 || categories.includes(c.key)).map(
             (c) => {
               const count = countsByCategory.map.get(c.key) ?? 0;
               const active = categories.includes(c.key);
@@ -760,6 +771,12 @@ export default function TemplateLibrary({
                           </ul>
                         </div>
                       )}
+
+                      {!item.external_url && atts.length === 0 && (
+                        <p className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
+                          Tautan belum tersedia — hubungi pembuat
+                        </p>
+                      )}
                     </div>
 
                     {/* Footer metadata + aksi cepat pengelola */}
@@ -874,7 +891,7 @@ export default function TemplateLibrary({
                     ariaLabel="Kategori"
                     searchPlaceholder="Cari kategori…"
                     className={inputClass}
-                    options={TEMPLATE_CATEGORIES.map((c) => ({ value: c.key, label: c.label }))}
+                    options={SORTED_TEMPLATE_CATEGORIES.map((c) => ({ value: c.key, label: c.label }))}
                   />
                   <span className="font-normal text-[11px] text-slate-500">
                     {TEMPLATE_CATEGORY_MAP[form.category].hint}
@@ -933,6 +950,7 @@ export default function TemplateLibrary({
                     onChange={(e) => setForm({ ...form, last_updated_on: e.target.value })}
                     className={inputClass}
                   />
+                  <DatePreview value={form.last_updated_on} compact />
                 </label>
               </div>
 

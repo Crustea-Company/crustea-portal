@@ -17,15 +17,22 @@ import {
 import { TASK_SELECT, type Task } from "@/lib/tasks";
 import CollapsibleSection from "@/components/CollapsibleSection";
 
-export const metadata: Metadata = { title: "Dashboard tim - Crustea Portal" };
+export const metadata: Metadata = { title: "Dashboard Tim - Crustea Portal" };
 
 type DashEmployee = Pick<Employee, "id" | "full_name" | "dept_code" | "emp_status" | "app_role">;
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  const rawDept = typeof sp.dept === "string" ? sp.dept.trim().toUpperCase() : "";
   const supabase = await createClient();
   const today = todayJakarta();
   const week = weekRange(today);
   const currentPeriod = periodOf(today);
+  const weekCrossesPeriod = periodOf(week.start) !== periodOf(week.end);
 
   // Jalankan cek karyawan bersamaan dengan seluruh query utama (hemat ~200 ms latensi Sydney);
   // penyaringan daftar karyawan ATS menurut peran dilakukan setelahnya di memori.
@@ -99,17 +106,22 @@ export default async function DashboardPage() {
     );
   }
 
+  const allDepts = (departmentsRes.data ?? []).map((d) => ({ code: d.code as string, name: d.name as string }));
+  const selectedDept = rawDept && allDepts.some((d) => d.code === rawDept) ? rawDept : "";
+
   // ---------- Tugas per departemen ----------
   // Terlambat = deadline sebelum hari ini; jatuh tempo minggu ini = deadline hari ini s.d. Minggu.
-  const taskRows = (departmentsRes.data ?? []).map((d) => {
-    const open = tasksRes.data.filter((t) => t.dept_code === d.code);
-    return {
-      code: d.code as string,
-      name: d.name as string,
-      overdue: open.filter((t) => t.deadline && t.deadline < today).length,
-      dueThisWeek: open.filter((t) => t.deadline && t.deadline >= today && t.deadline <= week.end).length,
-    };
-  });
+  const taskRows = allDepts
+    .filter((d) => !selectedDept || d.code === selectedDept)
+    .map((d) => {
+      const open = tasksRes.data.filter((t) => t.dept_code === d.code);
+      return {
+        code: d.code,
+        name: d.name,
+        overdue: open.filter((t) => t.deadline && t.deadline < today).length,
+        dueThisWeek: open.filter((t) => t.deadline && t.deadline >= today && t.deadline <= week.end).length,
+      };
+    });
   const totalOverdue = taskRows.reduce((t, r) => t + r.overdue, 0);
   const totalDue = taskRows.reduce((t, r) => t + r.dueThisWeek, 0);
 
@@ -136,13 +148,15 @@ export default async function DashboardPage() {
       last: lastAchievement.get(e.id),
     };
   });
-  const atsByDept = (departmentsRes.data ?? [])
-    .map((d) => ({ code: d.code as string, name: d.name as string, rows: atsRows.filter((r) => r.dept_code === d.code) }))
+  const atsByDept = allDepts
+    .filter((d) => !selectedDept || d.code === selectedDept)
+    .map((d) => ({ code: d.code, name: d.name, rows: atsRows.filter((r) => r.dept_code === d.code) }))
     .filter((g) => g.rows.length > 0);
 
   const canOpenLogs = me.app_role === "admin";
-  const atsScope =
-    me.app_role === "admin" || me.app_role === "ceo"
+  const atsScope = selectedDept
+    ? `Departemen ${selectedDept}`
+    : me.app_role === "admin" || me.app_role === "ceo"
       ? "Semua karyawan"
       : me.app_role === "head"
         ? `Departemen ${me.dept_code}`
@@ -150,11 +164,41 @@ export default async function DashboardPage() {
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Dashboard tim</h1>
-        <p className="text-sm text-slate-600">
-          Minggu ini: {formatDate(week.start)} - {formatDate(week.end)}
-        </p>
+      <div className="flex flex-col gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Dashboard Tim</h1>
+          <p className="text-sm text-slate-600">
+            Minggu ini: {formatDate(week.start)} - {formatDate(week.end)}
+          </p>
+        </div>
+        {allDepts.length > 1 && (
+          <nav aria-label="Filter departemen" className="flex flex-wrap items-center gap-1.5 text-xs">
+            <Link
+              href="/dashboard"
+              className={`rounded-full border px-3 py-1 font-medium transition ${
+                !selectedDept
+                  ? "border-brand-700 bg-brand-700 text-white"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              Semua departemen
+            </Link>
+            {allDepts.map((d) => (
+              <Link
+                key={d.code}
+                href={`/dashboard?dept=${encodeURIComponent(d.code)}`}
+                title={d.name}
+                className={`rounded-full border px-3 py-1 font-medium transition ${
+                  selectedDept === d.code
+                    ? "border-brand-700 bg-brand-700 text-white"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                {d.code}
+              </Link>
+            ))}
+          </nav>
+        )}
       </div>
 
       <CollapsibleSection
@@ -222,6 +266,16 @@ export default async function DashboardPage() {
         title="Ketercapaian ATS"
         summary={`${atsScope} · periode berjalan ${periodLabelWithRange(currentPeriod)}`}
       >
+        <div className="mb-3 flex flex-col gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+          {weekCrossesPeriod && (
+            <p>
+              <span className="font-semibold text-slate-800">Catatan peralihan periode:</span> Rentang minggu ini (
+              {formatDate(week.start)} – {formatDate(week.end)}) melintasi tanggal 28, sehingga jam kerja sebelum tanggal
+              29 masuk ke periode sebelumnya dan tidak ikut terhitung di total periode berjalan.
+            </p>
+          )}
+          <p>Hanya menampilkan karyawan yang wajib mengisi ATS (karyawan non-ATS tidak ditampilkan di daftar ini).</p>
+        </div>
         {atsByDept.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
             Tidak ada karyawan wajib ATS yang bisa Anda lihat.

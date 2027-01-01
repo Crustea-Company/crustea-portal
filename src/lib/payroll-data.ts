@@ -213,6 +213,9 @@ export async function loadPayroll(
       {
         hrNote: (n.hr_note as string | null) ?? null,
         hrNoteAt: (n.hr_updated_at as string | null) ?? null,
+        hrNoteBy:
+          (n.hr_updated_label as string | null | undefined) ??
+          (n.hr_updated_by ? (empById.get(n.hr_updated_by as string)?.full_name ?? null) : null),
         ceoNote: (n.ceo_note as string | null) ?? null,
         ceoNoteAt: (n.ceo_updated_at as string | null) ?? null,
         ceoNoteBy:
@@ -253,6 +256,7 @@ export async function loadPayroll(
       ...r,
       hrNote: note?.hrNote ?? null,
       hrNoteAt: note?.hrNoteAt ?? null,
+      hrNoteBy: note?.hrNoteBy ?? null,
       ceoNote: note?.ceoNote ?? null,
       ceoNoteAt: note?.ceoNoteAt ?? null,
       ceoNoteBy: note?.ceoNoteBy ?? null,

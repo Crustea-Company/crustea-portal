@@ -344,8 +344,8 @@ export function buildNavSections(flags: NavFlags): NavSectionConfig[] {
             },
             {
               href: "/legal/dokumen",
-              label: "Tracker dokumen legal",
-              keywords: ["tracker legal", "kontrak", "pkwt", "pkwtt", "nda", "pks", "mou", "bast", "spk"],
+              label: "Tracker dokumen",
+              keywords: ["tracker legal", "tracker dokumen legal", "kontrak", "pkwt", "pkwtt", "nda", "pks", "mou", "bast", "spk"],
             },
           ],
         },
