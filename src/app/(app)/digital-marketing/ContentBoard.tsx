@@ -1246,6 +1246,7 @@ export default function ContentBoard({
               <button
                 type="button"
                 onClick={() => setDetailItem(null)}
+                aria-label="Tutup"
                 className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
               >
                 ✕
@@ -1375,7 +1376,7 @@ export default function ContentBoard({
               <h2 className="text-lg font-bold text-slate-900">
                 {editingId ? "Detail & Ubah Konten" : "Buat Konten Baru"}
               </h2>
-              <button type="button" onClick={closeEditor} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">
+              <button type="button" onClick={closeEditor} aria-label="Tutup" className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">
                 ✕
               </button>
             </div>
@@ -1704,7 +1705,7 @@ export default function ContentBoard({
                   Permintaan akan masuk ke kolom <strong>Ide / Brief</strong> dan otomatis mengirim notifikasi ke tim Digital Marketing.
                 </p>
               </div>
-              <button type="button" onClick={closeRequest} className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">
+              <button type="button" onClick={closeRequest} aria-label="Tutup" className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100">
                 ✕
               </button>
             </div>

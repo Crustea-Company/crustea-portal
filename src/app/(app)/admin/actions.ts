@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { friendlySupabaseError } from "@/lib/supabase-error";
 import { TRAVEL_PARAM_KEYS, defaultGrade, type TravelParams, type TravelRate } from "@/lib/travel";
 import { ADJUSTMENT_LABEL, commissionIdsOf, slipOf, type AdjustmentKind } from "@/lib/payroll";
 import { loadPayroll } from "@/lib/payroll-data";
@@ -24,7 +25,7 @@ export async function closePeriod(periodMonth: string, reason: string): Promise<
     p_month: periodMonth,
     p_reason: reason.trim() || null,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal menutup periode.") };
 
   revalidatePath("/admin");
   revalidatePath("/log-kerja");
@@ -39,7 +40,7 @@ export async function reopenPeriod(periodMonth: string, reason: string): Promise
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("reopen_period", { p_month: periodMonth, p_reason: reason.trim() });
-  if (error) return { ok: false, message: error.message };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal membuka kembali periode.") };
 
   revalidatePath("/admin");
   revalidatePath("/log-kerja");
@@ -102,7 +103,10 @@ export async function saveEmployee(input: EmployeeInput, id: string | null): Pro
   if (error) {
     return {
       ok: false,
-      message: error.code === "23505" ? "Email ini sudah terdaftar untuk karyawan lain." : `Gagal menyimpan: ${error.message}`,
+      message:
+        error.code === "23505"
+          ? "Email ini sudah terdaftar untuk karyawan lain."
+          : friendlySupabaseError(error, "Gagal menyimpan data karyawan."),
     };
   }
   if (!data?.length) return { ok: false, message: "Data karyawan tidak ditemukan." };
@@ -124,7 +128,7 @@ export async function setEmployeeActive(id: string, active: boolean, leftAt: str
     .update({ is_active: active, left_at: active ? null : leftAt })
     .eq("id", id)
     .select("full_name");
-  if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal memperbarui status karyawan.") };
   if (!data?.length) return { ok: false, message: "Data karyawan tidak ditemukan." };
 
   revalidatePath("/admin");
@@ -151,7 +155,7 @@ export async function handoverWork(fromId: string, toId: string, parts: string[]
       message:
         error.code === "PGRST202"
           ? "Jalankan dulu migrasi 084_serah_terima_karyawan.sql di Supabase."
-          : `Gagal memindahkan: ${error.message}`,
+          : friendlySupabaseError(error, "Gagal memindahkan pekerjaan."),
     };
   }
   for (const path of ["/admin", "/tugas", "/penjualan", "/projects", "/kpi", "/program", "/kalender", "/pengajuan", "/tanggung-jawab"]) {
@@ -176,11 +180,11 @@ export async function saveTravelRates(rates: TravelRate[], params: TravelParams)
       .from("travel_rates")
       .update({ daily: r.daily, hotel: r.hotel, local_transport: r.local_transport, representation: r.representation })
       .eq("grade", r.grade);
-    if (error) return { ok: false, message: `Gagal menyimpan tarif: ${error.message}` };
+    if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal menyimpan tarif dinas.") };
   }
   for (const k of TRAVEL_PARAM_KEYS) {
     const { error } = await supabase.from("travel_params").update({ value: params[k] }).eq("key", k);
-    if (error) return { ok: false, message: `Gagal menyimpan parameter: ${error.message}` };
+    if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal menyimpan parameter dinas.") };
   }
   revalidatePath("/admin");
   return { ok: true, message: "Tarif dinas disimpan." };
@@ -201,7 +205,7 @@ export async function saveSalary(employeeId: string, salary: number | null): Pro
         .from("employee_salaries")
         .upsert({ employee_id: employeeId, monthly_salary: salary, updated_by: me.id, updated_at: new Date().toISOString() })
     : await supabase.from("employee_salaries").delete().eq("employee_id", employeeId);
-  if (error) return { ok: false, message: `Gagal menyimpan gaji: ${error.message}` };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal menyimpan gaji.") };
 
   revalidatePath("/admin");
   revalidatePath("/log-kerja");
@@ -226,7 +230,7 @@ async function importedPeriodBlock(
     .eq("period_month", periodMonth)
     .eq("data->>source", "import")
     .limit(1);
-  if (error) return `Gagal memeriksa apakah periode ini hasil impor: ${error.message}. Coba lagi.`;
+  if (error) return friendlySupabaseError(error, "Gagal memeriksa status periode impor. Silakan coba lagi.");
   return (data ?? []).length > 0 ? IMPORTED_PERIOD_MSG : null;
 }
 
@@ -239,7 +243,7 @@ async function ensurePeriodRow(
   const { error } = await supabase
     .from("periods")
     .upsert({ period_month: periodMonth }, { onConflict: "period_month", ignoreDuplicates: true });
-  return error ? `Gagal menyiapkan periode: ${error.message}` : null;
+  return error ? friendlySupabaseError(error, "Gagal menyiapkan periode.") : null;
 }
 
 export type AdjustmentInput = {
@@ -275,7 +279,7 @@ export async function addPayrollAdjustment(input: AdjustmentInput): Promise<Resu
     note,
     created_by: me.id,
   });
-  if (error) return { ok: false, message: `Gagal menyimpan: ${error.message}` };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal menyimpan potongan/tambahan.") };
 
   revalidatePath("/admin");
   revalidatePath("/review-gaji");
@@ -288,7 +292,7 @@ export async function deletePayrollAdjustment(id: number): Promise<Result> {
 
   const supabase = await createClient();
   const { error } = await supabase.from("payroll_adjustments").delete().eq("id", id);
-  if (error) return { ok: false, message: `Gagal menghapus: ${error.message}` };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal menghapus potongan/tambahan.") };
 
   revalidatePath("/admin");
   revalidatePath("/review-gaji");
@@ -322,7 +326,7 @@ export async function publishPayslips(periodMonth: string): Promise<Result> {
   if (slips.length === 0) return { ok: false, message: "Belum ada slip yang bisa diterbitkan (gaji belum diisi)." };
 
   const { error } = await supabase.from("payroll_slips").upsert(slips);
-  if (error) return { ok: false, message: `Gagal menerbitkan: ${error.message}` };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal menerbitkan slip gaji.") };
   // Komisi yang ikut slip: klaimnya menjadi Ditransfer lewat slip gaji periode ini (audit I-12, migrasi 083).
   const commissionIds = commissionIdsOf(slips.map((x) => x.data));
   let commissionNote = "";
@@ -332,7 +336,7 @@ export async function publishPayslips(periodMonth: string): Promise<Result> {
       p_ids: commissionIds,
     });
     commissionNote = commError
-      ? ` Slip terbit, tetapi status klaim komisi gagal diperbarui: ${commError.message}. Terbitkan ulang untuk mencoba lagi.`
+      ? ` Slip terbit, tetapi status klaim komisi gagal diperbarui (${friendlySupabaseError(commError, "kendala sistem")}). Terbitkan ulang untuk mencoba lagi.`
       : settled
         ? ` ${settled} klaim komisi dibayar lewat slip ini.`
         : "";
@@ -371,13 +375,13 @@ export async function unpublishPayslips(periodMonth: string): Promise<Result> {
   const blocked = await importedPeriodBlock(supabase, periodMonth);
   if (blocked) return { ok: false, message: blocked };
   const { error } = await supabase.from("payroll_slips").delete().eq("period_month", periodMonth);
-  if (error) return { ok: false, message: `Gagal menarik slip: ${error.message}` };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal menarik slip gaji.") };
   // Komisi yang dibayar lewat slip periode ini kembali menunggu slip (audit I-12). Sebelum migrasi 083 = dilewati.
   const { data: released, error: relError } = await supabase.rpc("release_payroll_commissions", { p_period: periodMonth });
   const relNote = relError
     ? relError.code === "PGRST202"
       ? ""
-      : ` Status klaim komisi gagal dikembalikan: ${relError.message}.`
+      : ` Status klaim komisi gagal dikembalikan (${friendlySupabaseError(relError, "kendala sistem")}).`
     : released
       ? ` ${released} klaim komisi kembali menunggu slip.`
       : "";
@@ -413,7 +417,7 @@ export async function saveHrPayrollNote(input: {
     },
     { onConflict: "period_month,employee_id" },
   );
-  if (error) return { ok: false, message: `Gagal menyimpan catatan HR: ${error.message}` };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal menyimpan catatan HR.") };
 
   revalidatePath("/admin");
   revalidatePath("/review-gaji");
@@ -441,7 +445,7 @@ export async function saveHrPeriodSummary(input: {
     },
     { onConflict: "period_month" },
   );
-  if (error) return { ok: false, message: `Gagal menyimpan catatan umum HR: ${error.message}` };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal menyimpan catatan umum HR.") };
 
   revalidatePath("/admin");
   revalidatePath("/review-gaji");
@@ -466,7 +470,7 @@ export async function createPayrollAccessCode(input: {
     p_expires: expiresOn,
     p_mode: accessMode,
   });
-  if (error) return { ok: false, message: `Gagal membuat kode akses: ${error.message}` };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal membuat kode akses.") };
 
   revalidatePath("/admin");
   return { ok: true, message: "Kode akses berhasil dibuat. Salin sekarang karena tidak tampil lagi.", code: String(data) };
@@ -478,7 +482,7 @@ export async function revokePayrollAccessCode(id: string): Promise<Result> {
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("revoke_payroll_access_code", { p_id: id });
-  if (error) return { ok: false, message: `Gagal mencabut kode akses: ${error.message}` };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal mencabut kode akses.") };
 
   revalidatePath("/admin");
   revalidatePath("/review-gaji");

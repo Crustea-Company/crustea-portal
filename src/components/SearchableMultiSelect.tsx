@@ -251,7 +251,8 @@ export default function SearchableMultiSelect({
                     setActiveIndex(0);
                   }}
                   placeholder={searchPlaceholder}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-brand-600 focus:bg-white"
+                  aria-label={searchPlaceholder}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-base text-slate-800 outline-none focus:border-brand-600 focus:bg-white sm:text-xs"
                 />
               </div>
             )}

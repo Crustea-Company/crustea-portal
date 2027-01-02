@@ -862,6 +862,7 @@ export default function TemplateLibrary({
               <button
                 type="button"
                 onClick={closeEditor}
+                aria-label="Tutup"
                 className="rounded-lg px-2.5 py-1 text-sm font-medium text-slate-500 hover:bg-slate-100"
               >
                 ✕

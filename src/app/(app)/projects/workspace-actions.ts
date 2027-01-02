@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { friendlySupabaseError } from "@/lib/supabase-error";
 import { todayJakarta } from "@/lib/format";
 import { isIsoDate } from "@/lib/travel";
 import {
@@ -53,10 +54,8 @@ type OkSimple = { ok: true };
 
 const SESSION_ENDED = "Sesi login berakhir. Silakan masuk lagi.";
 
-const friendlyErr = (msg: string) => {
-  if (/row-level security/i.test(msg)) return "Anda tidak memiliki izin untuk melakukan perubahan ini.";
-  return msg;
-};
+const friendlyErr = (err: { message?: string | null; code?: string | null } | string) =>
+  friendlySupabaseError(err, "Gagal memproses perubahan proyek. Silakan coba lagi.");
 
 function revalidateWorkspace(projectId?: string) {
   revalidatePath("/projects");
@@ -123,7 +122,7 @@ export async function quickCreateProjectWorkspace(input: {
     p_members: [{ employee_id: me.id, role: null, is_lead: true }],
   });
 
-  if (error) return { ok: false, message: friendlyErr(error.message) };
+  if (error) return { ok: false, message: friendlyErr(error) };
   const projectId = savedId as string;
 
   const { data: row, error: loadErr } = await supabase
@@ -219,7 +218,7 @@ export async function saveProjectWorkspace(
     p_members: membersList,
   });
 
-  if (error) return { ok: false, message: friendlyErr(error.message) };
+  if (error) return { ok: false, message: friendlyErr(error) };
   const projectId = savedId as string;
 
   const [loadedRes, membersRes, milestonesRes] = await Promise.all([
@@ -235,7 +234,12 @@ export async function saveProjectWorkspace(
   ]);
   if (loadedRes.error || !loadedRes.data) {
     revalidateWorkspace(projectId);
-    return { ok: false, message: loadedRes.error?.message ?? "Tersimpan, tetapi gagal memuat ulang data proyek." };
+    return {
+      ok: false,
+      message: loadedRes.error
+        ? friendlySupabaseError(loadedRes.error, "Tersimpan, tetapi gagal memuat ulang data proyek.")
+        : "Tersimpan, tetapi gagal memuat ulang data proyek.",
+    };
   }
 
   const hydrated: AquaProject = {
@@ -253,7 +257,7 @@ export async function deleteProjectWorkspace(id: string): Promise<OkSimple | Fai
   if (!me) return { ok: false, message: SESSION_ENDED };
   const supabase = await createClient();
   const { data, error } = await supabase.from("aqua_projects").delete().eq("id", id).select("id");
-  if (error) return { ok: false, message: friendlyErr(error.message) };
+  if (error) return { ok: false, message: friendlyErr(error) };
   if (!data?.length) {
     return { ok: false, message: "Proyek ini tidak bisa dihapus (hanya ketua/head/admin, dan tanpa catatan keuangan)." };
   }
@@ -269,7 +273,7 @@ export async function setProjectPriority(id: string, priority: number): Promise<
   if (!me) return { ok: false, message: SESSION_ENDED };
   const supabase = await createClient();
   const { error } = await supabase.from("aqua_projects").update({ priority, sort_order: 999 }).eq("id", id);
-  if (error) return { ok: false, message: friendlyErr(error.message) };
+  if (error) return { ok: false, message: friendlyErr(error) };
   revalidateWorkspace(id);
   return { ok: true };
 }
@@ -282,7 +286,7 @@ export async function moveProjectOrder(id: string, dir: -1 | 1): Promise<OkSimpl
     .from("aqua_projects")
     .select("id, name, priority, sort_order, stage")
     .not("stage", "in", "(completed,cancelled)");
-  if (error) return { ok: false, message: error.message };
+  if (error) return { ok: false, message: friendlyErr(error) };
   const rows = (data ?? []) as { id: string; name: string; priority: number; sort_order: number }[];
   const target = rows.find((p) => p.id === id);
   if (!target) return { ok: false, message: "Proyek tidak ditemukan." };
@@ -294,7 +298,7 @@ export async function moveProjectOrder(id: string, dir: -1 | 1): Promise<OkSimpl
   for (const [k, p] of group.entries()) {
     if (p.sort_order === k + 1) continue;
     const { error: e } = await supabase.from("aqua_projects").update({ sort_order: k + 1 }).eq("id", p.id);
-    if (e) return { ok: false, message: friendlyErr(e.message) };
+    if (e) return { ok: false, message: friendlyErr(e) };
   }
   revalidateWorkspace(id);
   return { ok: true };
@@ -323,7 +327,7 @@ export async function addProjectMilestone(
       ok: false,
       message: /row-level/i.test(error.message)
         ? "Hanya anggota proyek yang bisa menambah milestone."
-        : error.message,
+        : friendlyErr(error),
     };
   }
   revalidateWorkspace(projectId);
@@ -354,7 +358,7 @@ export async function toggleProjectMilestone(
     .update({ done_at: doneAt })
     .eq("id", milestoneId)
     .select("id");
-  if (error) return { ok: false, message: friendlyErr(error.message) };
+  if (error) return { ok: false, message: friendlyErr(error) };
   if (!data?.length) return { ok: false, message: "Hanya anggota proyek yang bisa mengubah milestone." };
   revalidateWorkspace(projectId);
   return { ok: true, done_at: doneAt };
@@ -365,7 +369,7 @@ export async function deleteProjectMilestone(projectId: string, milestoneId: num
   if (!me) return { ok: false, message: SESSION_ENDED };
   const supabase = await createClient();
   const { data, error } = await supabase.from("project_milestones").delete().eq("id", milestoneId).select("id");
-  if (error) return { ok: false, message: friendlyErr(error.message) };
+  if (error) return { ok: false, message: friendlyErr(error) };
   if (!data?.length) return { ok: false, message: "Hanya anggota proyek yang bisa menghapus milestone." };
   revalidateWorkspace(projectId);
   return { ok: true };
@@ -393,7 +397,7 @@ export async function addProjectUpdate(
       ok: false,
       message: /row-level/i.test(error.message)
         ? "Hanya anggota proyek yang bisa menulis laporan status."
-        : error.message,
+        : friendlyErr(error),
     };
   }
   revalidateWorkspace(projectId);
@@ -421,7 +425,7 @@ export async function loadProjectUpdatesAndKpis(projectId: string): Promise<{
       .order("dept_code")
       .order("id"),
   ]);
-  if (updRes.error) return { ok: false, message: updRes.error.message };
+  if (updRes.error) return { ok: false, message: friendlySupabaseError(updRes.error, "Gagal memuat laporan status proyek.") };
   return {
     ok: true,
     updates: (updRes.data ?? []) as unknown as ProjectUpdate[],
@@ -484,7 +488,7 @@ export async function quickCreateProjectTask(input: {
     p_supports: [],
   });
 
-  if (error) return { ok: false, message: friendlyErr(error.message) };
+  if (error) return { ok: false, message: friendlyErr(error) };
   const loaded = await reloadTask(taskId as string);
   if (!loaded) return { ok: false, message: "Tugas tersimpan, tetapi gagal memuat ulang." };
   revalidateWorkspace(input.project_id);
@@ -539,7 +543,7 @@ export async function inlineUpdateProjectTask(
     if (matched) clean.sprint_id = matched.id;
   }
   const { data, error } = await supabase.from("tasks").update(clean).eq("id", taskId).select(TASK_SELECT);
-  if (error) return { ok: false, message: friendlyErr(error.message) };
+  if (error) return { ok: false, message: friendlyErr(error) };
   if (!data || data.length === 0) {
     return { ok: false, message: "Anda tidak berhak mengubah tugas ini (daftar sebagai anggota proyek terlebih dahulu)." };
   }
@@ -586,7 +590,7 @@ export async function inlineSetTaskPeople(
     p_supports: cleanSupports,
   });
 
-  if (error) return { ok: false, message: friendlyErr(error.message) };
+  if (error) return { ok: false, message: friendlyErr(error) };
   const reloaded = await reloadTask(taskId);
   if (!reloaded) return { ok: false, message: "PIC diperbarui, tetapi gagal memuat ulang tugas." };
   revalidateWorkspace(reloaded.project_id ?? undefined);
@@ -598,7 +602,7 @@ export async function inlineDeleteProjectTask(taskId: string, projectId?: string
   if (!me) return { ok: false, message: SESSION_ENDED };
   const supabase = await createClient();
   const { data, error } = await supabase.from("tasks").delete().eq("id", taskId).select("id");
-  if (error) return { ok: false, message: friendlyErr(error.message) };
+  if (error) return { ok: false, message: friendlyErr(error) };
   if (!data?.length) return { ok: false, message: "Hapus tugas hanya untuk Admin, Head departemen, atau Ketua Proyek." };
   revalidateWorkspace(projectId ?? undefined);
   return { ok: true };
@@ -619,7 +623,7 @@ export async function addProjectTaskComment(
     .insert({ task_id: taskId, author_id: me.id, body: clean })
     .select("id, task_id, author_id, body, created_at, updated_at")
     .single();
-  if (error) return { ok: false, message: friendlyErr(error.message) };
+  if (error) return { ok: false, message: friendlyErr(error) };
 
   if (clean.includes("@")) {
     const [{ loadActiveMentionPeople, dispatchCommentMentions }, taskRes] = await Promise.all([
@@ -652,7 +656,7 @@ export async function deleteProjectTaskComment(noteId: string): Promise<OkSimple
   if (!me) return { ok: false, message: SESSION_ENDED };
   const supabase = await createClient();
   const { data, error } = await supabase.from("task_notes").delete().eq("id", noteId).select("id");
-  if (error) return { ok: false, message: friendlyErr(error.message) };
+  if (error) return { ok: false, message: friendlyErr(error) };
   if (!data?.length) return { ok: false, message: "Anda tidak berhak menghapus komentar ini." };
   revalidatePath("/projects");
   revalidatePath("/tugas");
@@ -681,7 +685,7 @@ export async function saveProjectTaskAttachments(
     .select("id, title")
     .eq("id", taskId)
     .maybeSingle();
-  if (taskErr) return { ok: false, message: friendlyErr(taskErr.message) };
+  if (taskErr) return { ok: false, message: friendlyErr(taskErr) };
   if (!taskRow) return { ok: false, message: "Tugas tidak ditemukan." };
 
   const syncRes = await syncModuleAttachments(supabase, {
@@ -722,7 +726,7 @@ export async function fetchProjectMilestonesForSheet(
       .from("project_milestones")
       .select(PROJECT_MS_SELECT)
       .in("id", list.slice(i, i + 100));
-    if (error) return { ok: false, message: `Gagal memuat milestone: ${error.message}` };
+    if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal memuat milestone.") };
     for (const r of (data ?? []) as unknown as ProjectMsRow[]) {
       rows.push({ m: r, programId: r.project_id, programName: r.project?.name ?? "" });
     }
@@ -742,7 +746,7 @@ export async function applyProjectMilestoneSheet(
     supabase.from("employees").select("id, full_name").eq("is_active", true),
   ]);
   if (projs.error || emps.error) {
-    return { ok: false, message: `Gagal memuat data pendukung: ${(projs.error ?? emps.error)!.message}` };
+    return { ok: false, message: friendlySupabaseError(projs.error ?? emps.error, "Gagal memuat data pendukung.") };
   }
   const ctx: MilestoneSheetCtx = { programs: projs.data ?? [], employees: emps.data ?? [] };
   const def = milestoneSheetDef(ctx);
@@ -778,7 +782,7 @@ export async function applyProjectMilestoneSheet(
               return res("skipped", `Bentrok: diubah di aplikasi sejak ekspor (${changed.map((c) => c.header).join(", ")}).`);
             }
             const r = await supabase.from("project_milestones").delete().eq("id", Number(op.id)).select("id");
-            if (r.error) return res("failed", r.error.message);
+            if (r.error) return res("failed", friendlyErr(r.error));
             return r.data?.length ? res("ok", "Dihapus.") : res("skipped", rightsMsg);
           }
           for (const ch of op.changes) {
@@ -803,17 +807,17 @@ export async function applyProjectMilestoneSheet(
           if (r.error) {
             return r.error.message.includes("row-level")
               ? res("skipped", "Hanya anggota proyek yang bisa menambah milestone.")
-              : res("failed", r.error.message);
+              : res("failed", friendlyErr(r.error));
           }
           return res("ok", "Ditambahkan.");
         }
         const patch: Record<string, unknown> = { ...fields };
         if (op.changes.some((c) => c.col === MH.done)) patch.done_at = m.done ? new Date().toISOString() : null;
         const r = await supabase.from("project_milestones").update(patch).eq("id", Number(op.id)).select("id");
-        if (r.error) return res("failed", r.error.message);
+        if (r.error) return res("failed", friendlyErr(r.error));
         return r.data?.length ? res("ok", "Diubah.") : res("skipped", rightsMsg);
       } catch (e) {
-        return res("failed", e instanceof Error ? e.message : "Kesalahan tak terduga.");
+        return res("failed", friendlySupabaseError(e instanceof Error ? e.message : null, "Kesalahan tak terduga."));
       }
     }),
   );

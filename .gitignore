@@ -82,3 +82,7 @@ scripts/wa-sync-config.json
 scripts/wa-sync-context.json
 scripts/wa-sync-plan.json
 scripts/wa-sync-history/
+
+# Skill pihak ketiga yang dipasang lokal (tidak perlu ikut ke repo publik)
+.agents/skills/unslop-anything/
+skills-lock.json

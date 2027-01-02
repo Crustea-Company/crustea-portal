@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { friendlySupabaseError } from "@/lib/supabase-error";
 import { isIsoDate } from "@/lib/travel";
 import { getCurrentEmployee } from "@/lib/auth";
 import { DEPT_ORDER, KPI_COLUMNS, TARGET_DIVISIONS, canEditKpi, canManageKpi, type KpiItem, type KpiRealization } from "@/lib/kpi";
@@ -16,13 +17,17 @@ import {
 
 type Result = { ok: true } | { ok: false; message: string };
 
-const denied = (msg: string) => (msg.includes("row-level") ? "Anda tidak berhak mengubah data ini." : msg);
+const denied = (err: { message?: string | null; code?: string | null } | string) => {
+  const raw = typeof err === "string" ? err : (err.message ?? "");
+  if (raw.includes("row-level")) return "Anda tidak berhak mengubah data ini.";
+  return friendlySupabaseError(err, "Gagal memproses perubahan KPI. Silakan coba lagi.");
+};
 
 // Centang selesai & catatan realisasi (PIC, head departemen, admin, CEO; dicek database).
 export async function updateKpiItem(id: number, isDone: boolean, note: string): Promise<Result> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("update_kpi_item", { p_id: id, p_is_done: isDone, p_note: note });
-  if (error) return { ok: false, message: error.message };
+  if (error) return { ok: false, message: denied(error) };
   revalidatePath("/kpi");
   return { ok: true };
 }
@@ -32,7 +37,7 @@ export async function setKpiRealization(id: number, year: number, quarter: numbe
   if (value != null && (!Number.isFinite(value) || value < 0)) return { ok: false, message: "Angka realisasi tidak valid." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_kpi_realization", { p_id: id, p_year: year, p_quarter: quarter, p_value: value, p_note: note });
-  if (error) return { ok: false, message: error.message };
+  if (error) return { ok: false, message: denied(error) };
   revalidatePath("/kpi");
   return { ok: true };
 }
@@ -129,7 +134,7 @@ export async function saveKpiItem(input: KpiInput, id: number | null): Promise<R
   const { data, error } = id
     ? await supabase.from("kpi_items").update(row).eq("id", id).select("id")
     : await supabase.from("kpi_items").insert(row).select("id");
-  if (error) return { ok: false, message: denied(error.message) };
+  if (error) return { ok: false, message: denied(error) };
   if (!data?.length) return { ok: false, message: "Anda tidak berhak mengubah item KPI ini." };
   revalidatePath("/kpi");
   return { ok: true };
@@ -138,7 +143,7 @@ export async function saveKpiItem(input: KpiInput, id: number | null): Promise<R
 export async function deleteKpiItem(id: number): Promise<Result> {
   const supabase = await createClient();
   const { data, error } = await supabase.from("kpi_items").delete().eq("id", id).select("id");
-  if (error) return { ok: false, message: denied(error.message) };
+  if (error) return { ok: false, message: denied(error) };
   if (!data?.length) return { ok: false, message: "Anda tidak berhak menghapus item KPI ini." };
   await trashModuleAttachmentsForRecord("kpi", kpiItemRecordUuid(id));
   revalidatePath("/kpi");
@@ -171,7 +176,7 @@ export async function saveRevenue(input: RevenueInput, id: string | null): Promi
   const { data, error } = id
     ? await supabase.from("revenues").update(row).eq("id", id).select("id")
     : await supabase.from("revenues").insert(row).select("id");
-  if (error) return { ok: false, message: denied(error.message) };
+  if (error) return { ok: false, message: denied(error) };
   if (!data?.length) return { ok: false, message: "Anda tidak berhak mencatat pendapatan." };
   revalidatePath("/kpi/target");
   return { ok: true };
@@ -180,7 +185,7 @@ export async function saveRevenue(input: RevenueInput, id: string | null): Promi
 export async function deleteRevenue(id: string): Promise<Result> {
   const supabase = await createClient();
   const { data, error } = await supabase.from("revenues").delete().eq("id", id).select("id");
-  if (error) return { ok: false, message: denied(error.message) };
+  if (error) return { ok: false, message: denied(error) };
   if (!data?.length) return { ok: false, message: "Anda tidak berhak menghapus pendapatan." };
   revalidatePath("/kpi/target");
   return { ok: true };
@@ -240,7 +245,7 @@ export async function saveTarget(targetId: number, input: TargetInput): Promise<
     .update({ total: input.total, notes: input.notes.trim() || null })
     .eq("id", targetId)
     .select("id");
-  if (tErr) return { ok: false, message: denied(tErr.message) };
+  if (tErr) return { ok: false, message: denied(tErr) };
   if (!t?.length) return { ok: false, message: "Hanya admin dan CEO yang boleh mengubah target." };
 
   const { data: existing } = await supabase.from("target_sources").select("id").eq("target_id", targetId);
@@ -248,7 +253,7 @@ export async function saveTarget(targetId: number, input: TargetInput): Promise<
   const drop = (existing ?? []).map((r) => r.id as number).filter((id) => !keep.has(id));
   if (drop.length) {
     const { error } = await supabase.from("target_sources").delete().in("id", drop);
-    if (error) return { ok: false, message: error.message };
+    if (error) return { ok: false, message: denied(error) };
   }
   // Lepas tanda from_sales dulu supaya indeks unik tidak bentrok saat dipindah ke sumber lain.
   await supabase.from("target_sources").update({ from_sales: false }).eq("target_id", targetId);
@@ -267,7 +272,7 @@ export async function saveTarget(targetId: number, input: TargetInput): Promise<
     const res = s.id
       ? await supabase.from("target_sources").update(row).eq("id", s.id).select("id").single()
       : await supabase.from("target_sources").insert(row).select("id").single();
-    if (res.error) return { ok: false, message: res.error.message };
+    if (res.error) return { ok: false, message: denied(res.error) };
     const sourceId = res.data.id as number;
 
     const { data: oldG } = await supabase.from("target_strategies").select("id").eq("source_id", sourceId);
@@ -287,7 +292,7 @@ export async function saveTarget(targetId: number, input: TargetInput): Promise<
       const gRes = g.id
         ? await supabase.from("target_strategies").update(gRow).eq("id", g.id)
         : await supabase.from("target_strategies").insert(gRow);
-      if (gRes.error) return { ok: false, message: gRes.error.message };
+      if (gRes.error) return { ok: false, message: denied(gRes.error) };
     }
   }
   revalidatePath("/kpi/target");
@@ -352,8 +357,8 @@ export async function fetchKpiForSheet(ids: number[], year: number, quarter: num
       supabase.from("kpi_items").select(KPI_COLUMNS).in("id", part),
       supabase.from("kpi_realizations").select("kpi_id, year, quarter, value, note").in("kpi_id", part).eq("year", year).eq("quarter", quarter),
     ]);
-    if (a.error) return { ok: false, message: `Gagal memuat KPI: ${a.error.message}` };
-    if (b.error) return { ok: false, message: `Gagal memuat realisasi: ${b.error.message}` };
+    if (a.error) return { ok: false, message: friendlySupabaseError(a.error, "Gagal memuat KPI.") };
+    if (b.error) return { ok: false, message: friendlySupabaseError(b.error, "Gagal memuat realisasi KPI.") };
     items.push(...(a.data as unknown as KpiItem[]));
     reals.push(...((b.data ?? []) as KpiRealization[]));
   }
@@ -402,7 +407,7 @@ export async function applyKpiSheet(year: number, quarter: number, ops: KpiSheet
         }
         return res("ok", "Diubah.");
       } catch (e) {
-        return res("failed", e instanceof Error ? e.message : "Kesalahan tak terduga.");
+        return res("failed", friendlySupabaseError(e instanceof Error ? e.message : null, "Kesalahan tak terduga."));
       }
     }),
   );
