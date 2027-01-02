@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { showToast } from "@/lib/toast";
 import { deleteProcedure } from "../actions";
 
 export default function DeleteProcedureButton({ id, title }: { id: string; title: string }) {
@@ -15,7 +16,10 @@ export default function DeleteProcedureButton({ id, title }: { id: string; title
         if (!window.confirm(`Hapus prosedur "${title}"? Tindakan ini tercatat di riwayat perubahan.`)) return;
         startTransition(async () => {
           const res = await deleteProcedure(id);
-          if (!res.ok) return window.alert(res.message);
+          if (!res.ok) {
+            showToast(res.message ?? "Gagal menghapus prosedur.", { variant: "error", durationMs: 5500 });
+            return;
+          }
           router.push("/prosedur");
         });
       }}

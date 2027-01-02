@@ -476,25 +476,27 @@ export default function RabEditor({
 
       {/* Laba rugi */}
       <CollapsibleCard title="Laba rugi (per siklus)" bodyClassName="flex flex-col gap-3">
-        <table className="w-full text-sm">
-          <tbody className="[&_td]:py-1.5 [&_tr]:border-b [&_tr]:border-slate-100">
-            <Row k="A" label="Capex" value={rp(r.capex)} />
-            <Row k="B" label="Modal kerja" value={rp(r.workcap)} />
-            <Row k="C" label="Opex" value={rp(r.opex)} />
-            <Row k="D" label="Total modal (A+B+C)" value={rp(r.capital)} bold />
-            <Row k="E" label="Pendapatan per siklus" value={rp(r.revenue)} />
-            <Row k="F" label="Laba kotor (E − B − C)" value={rp(r.grossProfit)} extra={pct(r.grossMargin)} bold />
-            <Row k="G" label={`Bonus tim teknis ${dec(d.params.bonus_pct)}%`} value={rp(r.bonus)} />
-            <Row k="" label={`Zakat (dana sosial) ${dec(d.params.zakat_pct)}%`} value={rp(r.zakat)} />
-            <Row k="H" label="Laba bersih" value={rp(r.netProfit)} extra={pct(r.netMargin)} bold />
-            {d.params.investor_pct > 0 && (
-              <>
-                <Row k="" label={`Investor ${dec(d.params.investor_pct)}%`} value={rp(r.investorShare)} />
-                <Row k="" label={`Crustea ${dec(100 - d.params.investor_pct)}%`} value={rp(r.crusteaShare)} />
-              </>
-            )}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <tbody className="[&_td]:py-1.5 [&_tr]:border-b [&_tr]:border-slate-100">
+              <Row k="A" label="Capex" value={rp(r.capex)} />
+              <Row k="B" label="Modal kerja" value={rp(r.workcap)} />
+              <Row k="C" label="Opex" value={rp(r.opex)} />
+              <Row k="D" label="Total modal (A+B+C)" value={rp(r.capital)} bold />
+              <Row k="E" label="Pendapatan per siklus" value={rp(r.revenue)} />
+              <Row k="F" label="Laba kotor (E − B − C)" value={rp(r.grossProfit)} extra={pct(r.grossMargin)} bold />
+              <Row k="G" label={`Bonus tim teknis ${dec(d.params.bonus_pct)}%`} value={rp(r.bonus)} />
+              <Row k="" label={`Zakat (dana sosial) ${dec(d.params.zakat_pct)}%`} value={rp(r.zakat)} />
+              <Row k="H" label="Laba bersih" value={rp(r.netProfit)} extra={pct(r.netMargin)} bold />
+              {d.params.investor_pct > 0 && (
+                <>
+                  <Row k="" label={`Investor ${dec(d.params.investor_pct)}%`} value={rp(r.investorShare)} />
+                  <Row k="" label={`Crustea ${dec(100 - d.params.investor_pct)}%`} value={rp(r.crusteaShare)} />
+                </>
+              )}
+            </tbody>
+          </table>
+        </div>
       </CollapsibleCard>
 
       <CollapsibleCard

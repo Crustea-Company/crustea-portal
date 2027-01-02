@@ -211,8 +211,8 @@ export function WorkTimerProvider({
       )}
       {toast && (
         <div
-          role="status"
-          className={`anim-pop-in fixed bottom-4 right-4 z-50 max-w-sm rounded-xl border px-4 py-2.5 text-sm font-medium shadow-lg ${
+          role={toast.ok ? "status" : "alert"}
+          className={`anim-pop-in fixed bottom-20 left-4 right-4 z-50 rounded-xl border px-4 py-2.5 text-sm font-medium shadow-lg sm:left-auto sm:max-w-sm lg:bottom-6 ${
             toast.ok
               ? "border-brand-300 bg-brand-800 text-white"
               : "border-red-300 bg-red-700 text-white"

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import MentionTextarea from "@/components/MentionTextarea";
 import type { MentionPerson } from "@/lib/mentions";
+import { showToast } from "@/lib/toast";
 import { addComment, deleteComment } from "../actions";
 
 export function CommentForm({
@@ -65,7 +66,10 @@ export function DeleteCommentButton({ postId, commentId }: { postId: string; com
     setPending(true);
     const res = await deleteComment(postId, commentId);
     setPending(false);
-    if (!res.ok) return alert(res.message);
+    if (!res.ok) {
+      showToast(res.message, { variant: "error", durationMs: 5500 });
+      return;
+    }
     router.refresh();
   }
 

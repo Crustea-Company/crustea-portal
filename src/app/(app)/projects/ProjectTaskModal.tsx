@@ -459,7 +459,7 @@ export default function ProjectTaskModal({
 
                 {showPeoplePicker && editable && (
                   <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-                    <div className="max-h-44 overflow-y-auto">
+                    <div className="max-h-44 overflow-auto">
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="border-b border-slate-100 text-left text-slate-500">

@@ -8,6 +8,7 @@ import MentionTextarea from "@/components/MentionTextarea";
 import type { MentionPerson } from "@/lib/mentions";
 import FileOrLinkInput, { resolveAttachments, type AttachmentItem } from "@/components/requests/FileOrLinkInput";
 import type { CancelMode, RequestKind, RequestStatus } from "@/lib/requests";
+import { showToast } from "@/lib/toast";
 import {
   addRequestNote,
   approveAndPayRequest,
@@ -457,7 +458,10 @@ export function DeleteDraftButton({ id }: { id: string }) {
     setPending(true);
     const res = await deleteDraft(id);
     setPending(false);
-    if (!res.ok) return window.alert(res.message);
+    if (!res.ok) {
+      showToast(res.message, { variant: "error", durationMs: 5500 });
+      return;
+    }
     router.push("/pengajuan");
     router.refresh();
   }
@@ -490,7 +494,10 @@ export function CancelRequestButton({ id, mode }: { id: string; mode: CancelMode
     setPending(true);
     const res = await cancelRequest(id, reason);
     setPending(false);
-    if (!res.ok) return window.alert(res.message);
+    if (!res.ok) {
+      showToast(res.message, { variant: "error", durationMs: 5500 });
+      return;
+    }
     router.refresh();
   }
   return (

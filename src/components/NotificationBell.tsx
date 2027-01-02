@@ -39,6 +39,8 @@ export default function NotificationBell({ pushKey }: { pushKey: string | null }
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unread, setUnread] = useState(0);
+  const [loadError, setLoadError] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const lastFetchRef = useRef<number>(0);
   const lastSyncRef = useRef<number>(0);
@@ -51,14 +53,19 @@ export default function NotificationBell({ pushKey }: { pushKey: string | null }
 
     const shouldSync = lastSyncRef.current === 0 || now - lastSyncRef.current >= SYNC_INTERVAL_MS;
     inFlightRef.current = true;
+    if (opts?.force) setRetrying(true);
     try {
       const res = await loadNotifications({ sync: shouldSync });
       lastFetchRef.current = Date.now();
       if (shouldSync) lastSyncRef.current = lastFetchRef.current;
       setItems(res.items);
       setUnread(res.unread);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
     } finally {
       inFlightRef.current = false;
+      setRetrying(false);
     }
   }, []);
 
@@ -185,7 +192,7 @@ export default function NotificationBell({ pushKey }: { pushKey: string | null }
       </button>
 
       {open && (
-        <div className="anim-pop-in fixed inset-x-2 top-16 z-40 max-h-[75vh] origin-top-right overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96">
+        <div className="anim-pop-in fixed inset-x-2 top-[calc(var(--app-header-h,64px)+0.5rem)] z-40 max-h-[75vh] origin-top-right overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96">
           <div className="sticky top-0 flex items-center justify-between border-b border-slate-100 bg-white px-3 py-2">
             <p className="font-semibold text-slate-900">Notifikasi</p>
             {unread > 0 && (
@@ -194,32 +201,59 @@ export default function NotificationBell({ pushKey }: { pushKey: string | null }
               </button>
             )}
           </div>
-          {items.length === 0 ? (
+          {loadError && items.length === 0 ? (
+            <div role="alert" className="flex flex-col items-center gap-2 p-6 text-center text-sm text-red-700">
+              <p>Gagal memuat notifikasi. Periksa koneksi internet Anda lalu coba lagi.</p>
+              <button
+                type="button"
+                disabled={retrying}
+                onClick={() => void refresh({ force: true })}
+                className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-60"
+              >
+                {retrying ? "Memuat..." : "Coba lagi"}
+              </button>
+            </div>
+          ) : items.length === 0 ? (
             <p className="p-6 text-center text-sm text-slate-500">Belum ada notifikasi.</p>
           ) : (
-            <ul>
-              {items.map((n) => {
-                const d = describe(n);
-                return (
-                  <li key={n.id}>
-                    <button
-                      type="button"
-                      onClick={() => openItem(n)}
-                      className={`flex w-full flex-col gap-0.5 border-b border-slate-100 px-3 py-2.5 text-left text-sm hover:bg-slate-50 ${
-                        n.read_at ? "" : "bg-brand-50/60"
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 text-xs">
-                        <span className={`rounded px-1.5 py-0.5 font-semibold ${LABEL_STYLE[n.kind]}`}>{d.label}</span>
-                        <span className="text-slate-500">{formatDateTime(n.created_at)}</span>
-                        {!n.read_at && <span className="ml-auto h-2 w-2 rounded-full bg-brand-600" aria-label="Belum dibaca" />}
-                      </span>
-                      <span className="text-slate-800">{d.text}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              {loadError && (
+                <div role="alert" className="flex items-center justify-between gap-2 border-b border-red-100 bg-red-50 px-3 py-2 text-xs text-red-800">
+                  <span>Gagal memperbarui notifikasi terbaru.</span>
+                  <button
+                    type="button"
+                    disabled={retrying}
+                    onClick={() => void refresh({ force: true })}
+                    className="shrink-0 font-semibold underline underline-offset-2 disabled:opacity-60"
+                  >
+                    {retrying ? "Memuat..." : "Coba lagi"}
+                  </button>
+                </div>
+              )}
+              <ul>
+                {items.map((n) => {
+                  const d = describe(n);
+                  return (
+                    <li key={n.id}>
+                      <button
+                        type="button"
+                        onClick={() => openItem(n)}
+                        className={`flex w-full flex-col gap-0.5 border-b border-slate-100 px-3 py-2.5 text-left text-sm hover:bg-slate-50 ${
+                          n.read_at ? "" : "bg-brand-50/60"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 text-xs">
+                          <span className={`rounded px-1.5 py-0.5 font-semibold ${LABEL_STYLE[n.kind]}`}>{d.label}</span>
+                          <span className="text-slate-500">{formatDateTime(n.created_at)}</span>
+                          {!n.read_at && <span className="ml-auto h-2 w-2 rounded-full bg-brand-600" aria-label="Belum dibaca" />}
+                        </span>
+                        <span className="text-slate-800">{d.text}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
           <div className="sticky bottom-0">
             <PushToggle publicKey={pushKey} compact />

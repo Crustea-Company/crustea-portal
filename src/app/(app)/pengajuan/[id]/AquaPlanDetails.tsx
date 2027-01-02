@@ -38,16 +38,18 @@ export default function AquaPlanDetails({ data, editable }: { data: RabData; edi
       subtitle={subtitle || undefined}
       bodyClassName="flex flex-col gap-3"
     >
-      <table className="w-full text-sm">
-        <tbody>
-          {rows.map(([k, v]) => (
-            <tr key={k} className="border-b border-slate-100 last:border-0">
-              <td className="py-1.5 pr-2 text-slate-600">{k}</td>
-              <td className="py-1.5 text-right font-semibold tabular-nums text-slate-900">{v}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <tbody>
+            {rows.map(([k, v]) => (
+              <tr key={k} className="border-b border-slate-100 last:border-0">
+                <td className="py-1.5 pr-2 text-slate-600">{k}</td>
+                <td className="py-1.5 text-right font-semibold tabular-nums text-slate-900">{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {data.summary && <p className="whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{data.summary}</p>}
       <div className="flex flex-wrap gap-2">
         <Link

@@ -2012,7 +2012,7 @@ export default function TaskBoard(props: Props) {
 
       {/* Tawaran Catat Log Kerja saat tugas ditandai Selesai */}
       {donePromptTask && !quickLogTask && !selectMode && (
-        <div className="anim-pop-in fixed bottom-4 right-4 z-40 max-w-sm rounded-2xl border border-brand-600 bg-white p-3.5 shadow-xl">
+        <div className="anim-pop-in fixed bottom-20 left-4 right-4 z-40 rounded-2xl border border-brand-600 bg-white p-3.5 shadow-xl sm:left-auto sm:max-w-sm lg:bottom-6">
           <p className="text-xs font-bold text-brand-800">Tugas ditandai Selesai!</p>
           <p className="mt-0.5 line-clamp-2 text-xs text-slate-700">
             Mau sekalian catat pekerjaan{" "}

@@ -129,7 +129,7 @@ export default function BulkBar({
   };
 
   return (
-    <div className="anim-sheet-up fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
+    <div className="anim-sheet-up fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
       {open && (
         <div className="anim-page-in mx-auto max-h-[60vh] max-w-6xl overflow-y-auto border-b border-slate-100 px-4 py-3">
           <p className="mb-2 text-sm font-semibold text-slate-800">Ubah {count} tugas terpilih</p>

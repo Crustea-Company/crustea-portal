@@ -146,23 +146,34 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
 // Catat pekerjaan: satu baris "Hari ini: x jam"; formnya terbuka otomatis di layar lebar.
 async function LogSection({ meId, deptCode, today }: { meId: string; deptCode: string | null; today: string }) {
   const supabase = await createClient();
-  const [{ data }, choices, shortcuts] = await Promise.all([
+  const [workLogsRes, choices, shortcuts] = await Promise.all([
     supabase.from("work_logs").select("minutes").eq("employee_id", meId).eq("log_date", today),
     loadLogChoices(supabase, meId, deptCode).catch(() => EMPTY_CHOICES),
     loadActivityShortcuts(supabase, meId).catch(() => []),
   ]);
-  const minutes = (data ?? []).reduce((t, r) => t + (r.minutes as number), 0);
+  const loadFailed = Boolean(workLogsRes.error);
+  const minutes = loadFailed ? 0 : (workLogsRes.data ?? []).reduce((t, r) => t + (r.minutes as number), 0);
   return (
     <OpenOnDesktop
       summary={
         <>
           <span className="text-base font-bold text-slate-900">
-            Hari ini: {formatHours(minutes)} jam <span className="font-semibold text-brand-700">· Catat</span>
+            {loadFailed ? (
+              <span className="text-red-700">Hari ini: gagal memuat</span>
+            ) : (
+              <>Hari ini: {formatHours(minutes)} jam</>
+            )}{" "}
+            <span className="font-semibold text-brand-700">· Catat</span>
           </span>
           <span className="text-sm text-slate-400 transition-transform group-open:rotate-180" aria-hidden>▾</span>
         </>
       }
     >
+      {loadFailed && (
+        <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+          Total jam kerja hari ini gagal dimuat. Muat ulang halaman atau cek langsung di menu Log Kerja.
+        </p>
+      )}
       <LogForm today={today} employeeId={meId} choices={choices} shortcuts={shortcuts} draftKey="beranda-log-kerja" />
       <Link href="/log-kerja" className="mt-3 inline-block text-[13px] font-medium md:text-xs text-brand-700 hover:underline">
         Log saya →

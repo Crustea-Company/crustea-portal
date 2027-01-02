@@ -189,33 +189,35 @@ export default function LeadDetailCard({
                 </Field>
               )}
             </dl>
-            <table className="mt-4 w-full text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
-                  <th className="py-1.5 pr-2 font-medium">Produk</th>
-                  <th className="py-1.5 pr-2 text-right font-medium">Unit</th>
-                  <th className="py-1.5 text-right font-medium">Nilai</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lead.items.map((it, i) => (
-                  <tr key={i} className="border-b border-slate-100">
-                    <td className="py-1.5 pr-2">{itemLabel(it, lead.notes, productName)}</td>
-                    <td className="py-1.5 pr-2 text-right tabular-nums">{formatNumber(it.units)}</td>
-                    <td className="py-1.5 text-right tabular-nums">{it.value ? rp(it.value) : "-"}</td>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
+                    <th className="py-1.5 pr-2 font-medium">Produk</th>
+                    <th className="py-1.5 pr-2 text-right font-medium">Unit</th>
+                    <th className="py-1.5 text-right font-medium">Nilai</th>
                   </tr>
-                ))}
-              </tbody>
-              {lead.items.length > 1 && (
-                <tfoot>
-                  <tr className="font-semibold text-slate-900">
-                    <td className="py-1.5 pr-2">Total</td>
-                    <td className="py-1.5 pr-2 text-right tabular-nums">{formatNumber(lead.units)}</td>
-                    <td className="py-1.5 text-right tabular-nums">{rp(lead.value)}</td>
-                  </tr>
-                </tfoot>
-              )}
-            </table>
+                </thead>
+                <tbody>
+                  {lead.items.map((it, i) => (
+                    <tr key={i} className="border-b border-slate-100">
+                      <td className="py-1.5 pr-2">{itemLabel(it, lead.notes, productName)}</td>
+                      <td className="py-1.5 pr-2 text-right tabular-nums">{formatNumber(it.units)}</td>
+                      <td className="py-1.5 text-right tabular-nums">{it.value ? rp(it.value) : "-"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                {lead.items.length > 1 && (
+                  <tfoot>
+                    <tr className="font-semibold text-slate-900">
+                      <td className="py-1.5 pr-2">Total</td>
+                      <td className="py-1.5 pr-2 text-right tabular-nums">{formatNumber(lead.units)}</td>
+                      <td className="py-1.5 text-right tabular-nums">{rp(lead.value)}</td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
             {lead.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{lead.notes}</p>}
           </CollapsibleCard>
 

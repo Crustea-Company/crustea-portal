@@ -1505,7 +1505,7 @@ export default function ReviewBrowser({
 
       {/* Bilah Transfer Massal (muncul saat >= 1 pengajuan Siap TF dicentang) */}
       {isReviewer && selectedPayableIds.length > 0 && (
-        <div className="anim-sheet-up fixed inset-x-0 bottom-0 z-40 border-t-2 border-brand-600 bg-white/95 px-4 py-3 shadow-2xl backdrop-blur">
+        <div className="anim-sheet-up fixed inset-x-0 bottom-0 z-40 border-t-2 border-brand-600 bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 shadow-2xl backdrop-blur">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
             <div className="text-sm">
               <span className="font-bold text-slate-900">

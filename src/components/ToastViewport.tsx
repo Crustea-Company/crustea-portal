@@ -51,22 +51,22 @@ export default function ToastViewport() {
           <button
             key={t.id}
             type="button"
-            role="status"
+            role={t.variant === "error" ? "alert" : "status"}
             onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
-            className={`anim-fade-in pointer-events-auto flex max-w-md items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-lg ${tone}`}
+            className={`anim-fade-in pointer-events-auto flex w-full max-w-md items-start gap-2 rounded-2xl border px-4 py-2.5 text-left text-sm font-medium shadow-lg sm:w-auto ${tone}`}
           >
             {t.variant === "success" && (
-              <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-logo-lime" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
+              <svg viewBox="0 0 20 20" className="mt-0.5 h-4 w-4 shrink-0 text-logo-lime" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
                 <path d="m4.5 10.5 3.5 3.5 7.5-7.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             )}
             {t.variant === "error" && (
-              <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-red-200" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+              <svg viewBox="0 0 20 20" className="mt-0.5 h-4 w-4 shrink-0 text-red-200" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
                 <circle cx="10" cy="10" r="7.5" />
                 <path d="M10 6.5v4M10 13.5h.01" strokeLinecap="round" />
               </svg>
             )}
-            <span className="truncate">{t.message}</span>
+            <span className="min-w-0 break-words leading-snug">{t.message}</span>
           </button>
         );
       })}
