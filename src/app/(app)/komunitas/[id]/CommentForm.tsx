@@ -64,13 +64,21 @@ export function DeleteCommentButton({ postId, commentId }: { postId: string; com
   async function remove() {
     if (!confirm("Hapus komentar ini?")) return;
     setPending(true);
-    const res = await deleteComment(postId, commentId);
-    setPending(false);
-    if (!res.ok) {
-      showToast(res.message, { variant: "error", durationMs: 5500 });
-      return;
+    try {
+      const res = await deleteComment(postId, commentId);
+      if (!res.ok) {
+        showToast(res.message, { variant: "error", durationMs: 5500 });
+        return;
+      }
+      router.refresh();
+    } catch {
+      showToast("Koneksi ke server terputus. Periksa sinyal internet Anda lalu coba lagi.", {
+        variant: "error",
+        durationMs: 5500,
+      });
+    } finally {
+      setPending(false);
     }
-    router.refresh();
   }
 
   return (

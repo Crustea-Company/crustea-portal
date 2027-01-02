@@ -717,19 +717,34 @@ export default function ProjectWorkspace({
       <div className="flex items-center justify-between gap-1.5 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs lg:hidden">
         <button
           type="button"
+          aria-expanded={mobileNavOpen}
           onClick={() => {
             setMobileNavOpen((v) => !v);
             setMobileMoreOpen(false);
             setMobileGuideOpen(false);
           }}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-xl px-1 py-0.5 text-left transition-colors hover:bg-slate-50"
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-sm font-bold text-brand-800">
-            ☰
+          <span
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-200 bg-brand-50 text-brand-800"
+            aria-hidden
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-4 w-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.1}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m7 15 5 5 5-5" />
+              <path d="m7 9 5-5 5 5" />
+            </svg>
           </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="text-[10px] font-medium text-slate-500">
-              {selectedProject ? deptNameOf(selectedProject.dept_code) : "Ruang Kerja"}
+              {selectedProject ? deptNameOf(selectedProject.dept_code) : "Pilih ruang kerja"}
             </p>
             <p className="truncate text-sm font-bold text-slate-900">
               {selectedProject
@@ -739,6 +754,20 @@ export default function ProjectWorkspace({
                   : "Semua Proyek & Tugas"}
             </p>
           </div>
+          <svg
+            viewBox="0 0 24 24"
+            className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+              mobileNavOpen ? "rotate-180 text-brand-700" : ""
+            }`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
         </button>
         <div className="flex shrink-0 items-center gap-1.5">
           {!selectedProject && guide && (

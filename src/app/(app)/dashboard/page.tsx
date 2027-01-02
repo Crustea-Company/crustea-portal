@@ -205,14 +205,17 @@ export default async function DashboardPage({
         title="Tugas per departemen"
         summary={`${formatNumber(totalOverdue)} terlambat · ${formatNumber(totalDue)} minggu ini`}
       >
-        <div className="mb-3 grid grid-cols-2 gap-3">
-          <div className="rounded-xl border border-red-200 bg-red-50 p-4">
-            <p className="text-sm font-medium text-red-800">Terlambat</p>
-            <p className="text-3xl font-bold text-red-700">{formatNumber(totalOverdue)}</p>
+        <div className="mb-3 grid grid-cols-2 gap-2.5">
+          <div className="flex items-baseline justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 sm:block sm:py-3">
+            <p className="text-xs font-medium text-red-800 sm:text-sm">Terlambat</p>
+            <p className="text-xl font-bold tabular-nums text-red-700 sm:mt-0.5 sm:text-2xl">{formatNumber(totalOverdue)}</p>
           </div>
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-            <p className="text-sm font-medium text-amber-800">Jatuh tempo minggu ini</p>
-            <p className="text-3xl font-bold text-amber-700">{formatNumber(totalDue)}</p>
+          <div className="flex items-baseline justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 sm:block sm:py-3">
+            <p className="text-xs font-medium text-amber-800 sm:text-sm">
+              <span className="sm:hidden">Minggu ini</span>
+              <span className="hidden sm:inline">Jatuh tempo minggu ini</span>
+            </p>
+            <p className="text-xl font-bold tabular-nums text-amber-700 sm:mt-0.5 sm:text-2xl">{formatNumber(totalDue)}</p>
           </div>
         </div>
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -264,18 +267,27 @@ export default async function DashboardPage({
 
       <CollapsibleSection
         title="Ketercapaian ATS"
-        summary={`${atsScope} · periode berjalan ${periodLabelWithRange(currentPeriod)}`}
+        summary={`${atsScope} · ${periodLabelWithRange(currentPeriod)}`}
       >
-        <div className="mb-3 flex flex-col gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
-          {weekCrossesPeriod && (
-            <p>
-              <span className="font-semibold text-slate-800">Catatan peralihan periode:</span> Rentang minggu ini (
-              {formatDate(week.start)} – {formatDate(week.end)}) melintasi tanggal 28, sehingga jam kerja sebelum tanggal
-              29 masuk ke periode sebelumnya dan tidak ikut terhitung di total periode berjalan.
-            </p>
-          )}
-          <p>Hanya menampilkan karyawan yang wajib mengisi ATS (karyawan non-ATS tidak ditampilkan di daftar ini).</p>
-        </div>
+        {weekCrossesPeriod ? (
+          <details className="group/note mb-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-2 font-medium text-slate-700 [&::-webkit-details-marker]:hidden">
+              <span>Info peralihan periode &amp; karyawan wajib ATS</span>
+              <span className="shrink-0 text-[11px] text-brand-700 group-open/note:hidden">Lihat</span>
+              <span className="hidden shrink-0 text-[11px] text-slate-500 group-open/note:inline">Tutup</span>
+            </summary>
+            <div className="mt-2 space-y-1 border-t border-slate-200/80 pt-2 leading-relaxed">
+              <p>
+                <span className="font-semibold text-slate-800">Peralihan periode:</span> Rentang minggu ini (
+                {formatDate(week.start)} – {formatDate(week.end)}) melintasi tgl 28; jam kerja sebelum tgl 29 masuk ke
+                periode sebelumnya.
+              </p>
+              <p>Daftar ini hanya menampilkan karyawan yang wajib mengisi ATS.</p>
+            </div>
+          </details>
+        ) : (
+          <p className="mb-3 text-xs text-slate-500">Hanya menampilkan karyawan yang wajib mengisi ATS.</p>
+        )}
         {atsByDept.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
             Tidak ada karyawan wajib ATS yang bisa Anda lihat.
@@ -309,7 +321,7 @@ export default async function DashboardPage({
                       </div>
                       <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
                         <div
-                          className={`h-full rounded-full ${r.achievement >= 1 ? "bg-brand-600" : "bg-sky-500"}`}
+                          className={`h-full rounded-full ${r.achievement >= 1 ? "bg-brand-600" : "bg-brand-400"}`}
                           style={{ width: `${Math.min(r.achievement, 1) * 100}%` }}
                         />
                       </div>

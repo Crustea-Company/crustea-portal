@@ -4,7 +4,9 @@ import GuideBox from "@/components/GuideBox";
 import { getCurrentEmployee } from "@/lib/auth";
 import { REQUEST_COLUMNS, canSeeAllRequests, isFaHead, isTechOps, type RequestRow } from "@/lib/requests";
 import { createClient } from "@/lib/supabase/server";
+import { friendlySupabaseError } from "@/lib/supabase-error";
 import MyRequestsBrowser from "./MyRequestsBrowser";
+import NewRequestMenu from "./NewRequestMenu";
 
 export const metadata: Metadata = { title: "Pengajuan - Crustea Portal" };
 
@@ -51,53 +53,24 @@ export default async function PengajuanPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-logo-leaf">Pengajuan</p>
           <h1 className="text-2xl font-bold text-slate-900">Pengajuan saya</h1>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {canSeeAllRequests(me) && (
             <Link
               href="/pengajuan/review"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
             >
               Review F&amp;A
             </Link>
           )}
-          <Link
-            href="/pengajuan/reimburse/baru"
-            className="rounded-lg bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800"
-          >
-            + Ajukan reimburse
-          </Link>
-          <Link
-            href="/pengajuan/pembayaran/baru"
-            className="rounded-lg bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800"
-          >
-            + Permintaan pembayaran
-          </Link>
-          <Link
-            href="/pengajuan/pengadaan/baru"
-            className="rounded-lg bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800"
-          >
-            + Pengadaan barang/jasa
-          </Link>
-          <Link
-            href="/pengajuan/dinas/baru"
-            className="rounded-lg bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800"
-          >
-            + Perjalanan dinas
-          </Link>
-          <Link
-            href="/pengajuan/komisi/baru"
-            className="rounded-lg bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800"
-          >
-            + Klaim komisi
-          </Link>
+          <NewRequestMenu />
         </div>
       </div>
 
       <GuideBox code="APP-03" title="Cara mengajukan" />
 
       {error && (
-        <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          Gagal memuat pengajuan: {error.message}
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Gagal memuat pengajuan: {friendlySupabaseError(error)}
         </p>
       )}
 

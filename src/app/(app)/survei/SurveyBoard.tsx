@@ -491,27 +491,27 @@ export default function SurveyBoard({
             Aquaculture dan Tech/Ops saling sinkron saat kunjungan.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
           <button
             type="button"
-            onClick={() => setShowGuide((v) => !v)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            onClick={() => openNewSurvey()}
+            className="rounded-lg bg-brand-700 px-3 py-2 text-center text-sm font-semibold text-white hover:bg-brand-800 sm:order-3 sm:px-3.5"
           >
-            {showGuide ? "Tutup panduan pertanyaan" : "Panduan pertanyaan lapangan"}
+            + Catat survei baru
           </button>
           <button
             type="button"
             onClick={openNewLocation}
-            className="rounded-lg border border-brand-300 bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-800 hover:bg-brand-100"
+            className="rounded-lg border border-brand-300 bg-brand-50 px-3 py-2 text-center text-sm font-semibold text-brand-800 hover:bg-brand-100 sm:order-2"
           >
             + Tambah lokasi
           </button>
           <button
             type="button"
-            onClick={() => openNewSurvey()}
-            className="rounded-lg bg-brand-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-brand-800"
+            onClick={() => setShowGuide((v) => !v)}
+            className="col-span-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-50 sm:order-1 sm:col-span-1"
           >
-            + Catat survei baru
+            {showGuide ? "Tutup panduan pertanyaan" : "Panduan pertanyaan lapangan"}
           </button>
         </div>
       </div>

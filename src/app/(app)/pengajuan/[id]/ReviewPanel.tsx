@@ -456,14 +456,22 @@ export function DeleteDraftButton({ id }: { id: string }) {
   async function remove() {
     if (!window.confirm("Hapus draf ini? Draf yang dihapus tidak bisa dikembalikan.")) return;
     setPending(true);
-    const res = await deleteDraft(id);
-    setPending(false);
-    if (!res.ok) {
-      showToast(res.message, { variant: "error", durationMs: 5500 });
-      return;
+    try {
+      const res = await deleteDraft(id);
+      if (!res.ok) {
+        showToast(res.message, { variant: "error", durationMs: 5500 });
+        return;
+      }
+      router.push("/pengajuan");
+      router.refresh();
+    } catch {
+      showToast("Koneksi ke server terputus. Periksa sinyal internet Anda lalu coba lagi.", {
+        variant: "error",
+        durationMs: 5500,
+      });
+    } finally {
+      setPending(false);
     }
-    router.push("/pengajuan");
-    router.refresh();
   }
   return (
     <button
@@ -492,13 +500,21 @@ export function CancelRequestButton({ id, mode }: { id: string; mode: CancelMode
       ?.trim();
     if (!reason) return;
     setPending(true);
-    const res = await cancelRequest(id, reason);
-    setPending(false);
-    if (!res.ok) {
-      showToast(res.message, { variant: "error", durationMs: 5500 });
-      return;
+    try {
+      const res = await cancelRequest(id, reason);
+      if (!res.ok) {
+        showToast(res.message, { variant: "error", durationMs: 5500 });
+        return;
+      }
+      router.refresh();
+    } catch {
+      showToast("Koneksi ke server terputus. Periksa sinyal internet Anda lalu coba lagi.", {
+        variant: "error",
+        durationMs: 5500,
+      });
+    } finally {
+      setPending(false);
     }
-    router.refresh();
   }
   return (
     <button

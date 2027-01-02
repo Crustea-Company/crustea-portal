@@ -160,33 +160,33 @@ export default function FieldCalculator({
             Kalkulator 1
           </span>
         }
-        actions={
+      >
+        {/* Preset cepat komoditas + tombol Reset angka sejajar rapi */}
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-medium text-slate-500">Isi cepat komoditas:</span>
+            {Object.keys(COMMODITY_PRESETS).map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => applyCommodityPreset(c)}
+                className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  budInput.commodity === c
+                    ? "border-brand-600 bg-brand-50 text-brand-800"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             onClick={() => setBudInput(defaultBudidayaInput())}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
             Reset angka
           </button>
-        }
-      >
-        {/* Preset cepat komoditas */}
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-medium text-slate-500">Isi cepat komoditas:</span>
-          {Object.keys(COMMODITY_PRESETS).map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => applyCommodityPreset(c)}
-              className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                budInput.commodity === c
-                  ? "border-brand-600 bg-brand-50 text-brand-800"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              {c}
-            </button>
-          ))}
         </div>
 
         <div className="mt-4 grid gap-5 lg:grid-cols-12">
@@ -431,18 +431,6 @@ export default function FieldCalculator({
             Kalkulator 2
           </span>
         }
-        actions={
-          <button
-            type="button"
-            onClick={() => {
-              setPltsInput(defaultPltsInput());
-              setBridgeNotice(null);
-            }}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Reset angka
-          </button>
-        }
       >
         {bridgeNotice && (
           <div className="mb-3 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-900">
@@ -454,7 +442,19 @@ export default function FieldCalculator({
           {/* Input PLTS */}
           <div className="grid gap-3 sm:grid-cols-2 lg:col-span-7">
             <div className="sm:col-span-2">
-              <label className={labelCls}>Jenis Sistem PLTS</label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="text-xs font-medium text-slate-700">Jenis Sistem PLTS</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPltsInput(defaultPltsInput());
+                    setBridgeNotice(null);
+                  }}
+                  className="shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Reset angka
+                </button>
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 {(Object.entries(PLTS_SYSTEM_TYPES) as [PltsSystemType, string][]).map(([k]) => (
                   <button

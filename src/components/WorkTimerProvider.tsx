@@ -246,7 +246,7 @@ export function WorkTimerBar({ today }: { today: string }) {
             : "border-slate-200 bg-slate-100 text-slate-800"
       }`}
     >
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+      <div className="mx-auto flex max-w-7xl flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <span
             className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
@@ -266,7 +266,7 @@ export function WorkTimerBar({ today }: { today: string }) {
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:shrink-0">
           {isRunning ? (
             <button
               type="button"

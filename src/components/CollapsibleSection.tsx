@@ -12,10 +12,10 @@ export default function CollapsibleSection({
 }) {
   return (
     <details open={defaultOpen} className="group/csec">
-      <summary className="mb-3 flex cursor-pointer select-none list-none items-center gap-2 rounded-lg py-0.5 hover:text-brand-800 [&::-webkit-details-marker]:hidden">
+      <summary className="mb-3 flex cursor-pointer select-none list-none items-start gap-2 rounded-lg py-0.5 hover:text-brand-800 [&::-webkit-details-marker]:hidden">
         <svg
           viewBox="0 0 24 24"
-          className="h-4 w-4 shrink-0 -rotate-90 text-slate-500 transition-transform duration-200 group-open/csec:rotate-0"
+          className="mt-1 h-4 w-4 shrink-0 -rotate-90 text-slate-500 transition-transform duration-200 group-open/csec:rotate-0"
           fill="none"
           stroke="currentColor"
           strokeWidth={2.2}
@@ -23,10 +23,12 @@ export default function CollapsibleSection({
         >
           <path d="m6 9 6 6 6-6" />
         </svg>
-        <span className="font-semibold text-slate-900">{title}</span>
-        {summary && <span className="ml-auto text-xs text-slate-500">{summary}</span>}
-        <span className="text-xs font-medium text-brand-700 group-open/csec:hidden">Buka</span>
-        <span className="hidden text-xs font-medium text-slate-500 group-open/csec:inline">Tutup</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+          <span className="font-semibold text-slate-900">{title}</span>
+          {summary && <span className="text-xs text-slate-500">{summary}</span>}
+        </div>
+        <span className="shrink-0 pt-0.5 text-xs font-medium text-brand-700 group-open/csec:hidden">Buka</span>
+        <span className="hidden shrink-0 pt-0.5 text-xs font-medium text-slate-500 group-open/csec:inline">Tutup</span>
       </summary>
       {children}
     </details>
