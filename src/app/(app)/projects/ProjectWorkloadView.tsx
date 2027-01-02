@@ -507,7 +507,7 @@ export default function ProjectWorkloadView({
                                     <p className="truncate text-[11px] text-slate-500">{proj.name}</p>
                                   )}
                                 </div>
-                                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 sm:shrink-0">
                                   <span
                                     className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${STATUS_STYLE[t.status]}`}
                                   >

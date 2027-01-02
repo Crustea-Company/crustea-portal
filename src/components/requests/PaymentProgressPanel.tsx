@@ -219,6 +219,7 @@ export default function PaymentProgressPanel({
       subtitle="Centang poin yang sudah ditransfer jika pembayaran dilakukan bertahap/sebagian."
       tone="amber"
       size="sm"
+      collapseRail={false}
       titleClassName="text-xs font-bold text-slate-900"
       bodyClassName="flex flex-col gap-3 text-xs"
       actions={

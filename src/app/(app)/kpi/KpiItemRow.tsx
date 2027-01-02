@@ -471,7 +471,7 @@ export default function KpiItemRow({
 
         {/* Kanan: Aksi tunggal yang jelas */}
         {(canEdit || manage || savedMsg) && !updateOpen && (
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-9 sm:pl-0">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 pl-9 sm:shrink-0 sm:pl-0">
             {savedMsg && (
               <span className="anim-pop-in rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-800">
                 ✓ {savedMsg}

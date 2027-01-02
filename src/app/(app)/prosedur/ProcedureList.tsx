@@ -554,7 +554,7 @@ export default function ProcedureList({
               className="h-10 w-full rounded-xl border border-slate-300 bg-slate-50/50 pl-9 pr-4 text-sm outline-none focus:border-brand-600 focus:bg-white focus:ring-2 focus:ring-brand-600/20"
             />
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:shrink-0">
             <SearchableSelect
               value={sort}
               onChange={(v) => setSort(v as ProcedureSort)}

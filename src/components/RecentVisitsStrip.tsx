@@ -100,6 +100,7 @@ export default function RecentVisitsStrip({ employeeId }: { employeeId: string }
     <CollapsibleCard
       ariaLabel="Terakhir dibuka"
       size="sm"
+      collapseRail={false}
       title={
         <span className="inline-flex items-center gap-1.5">
           <Icon name="clock" className="h-3.5 w-3.5 shrink-0 text-slate-400" />

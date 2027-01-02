@@ -212,7 +212,7 @@ export default async function ProjectDashboardPage({ searchParams }: { searchPar
             </div>
             <h1 className="mt-0.5 truncate text-xl font-bold text-slate-900 sm:text-2xl">{project.name}</h1>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-3 sm:shrink-0">
             <DashboardExportButton allowInternal loadPayload={getDashboardExportPayload.bind(null, project.id)} />
             <Link href={`/projects/${project.id}`} className="text-xs font-semibold text-brand-700 hover:underline">
               Buka proyek ↗

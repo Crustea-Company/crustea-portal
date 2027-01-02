@@ -22,12 +22,15 @@ const TONE_CLASS: Record<CollapsibleCardTone, string> = {
 };
 
 const PAD_CLASS = {
-  sm: { header: "px-3.5 py-2.5", body: "px-3.5 pb-3.5 pt-1" },
-  md: { header: "px-4 py-3", body: "px-4 pb-4 pt-1" },
+  sm: { header: "px-3.5 py-2.5", body: "px-3.5 pb-3.5 pt-1", bodyRail: "pl-2.5 pr-3.5 pb-3.5 pt-1 sm:pl-3" },
+  md: { header: "px-4 py-3", body: "px-4 pb-4 pt-1", bodyRail: "pl-3 pr-3.5 pb-4 pt-1 sm:pl-3.5 sm:pr-4" },
 } as const;
 
 /**
  * Kartu bagian halaman standar yang selalu bisa dibuka-tutup (expand/collapse).
+ * - Dilengkapi rel/garis vertikal tutup di sisi kiri (tombol "−" + garis sepanjang kartu)
+ *   seperti gaya Review F&A dan Pelanggan agar pengguna bisa langsung menutup kartu panjang
+ *   dari tengah atau bawah tanpa harus menggulir kembali ke atas.
  * - Tanpa `actions`: memakai elemen `<details>` bawaan browser (mendukung Ctrl+F
  *   bawaan dan aksesibilitas standar tanpa membungkus heading di dalam `<summary>`).
  * - Dengan `actions`: tombol buka-tutup terpisah dari tombol aksi di sisi kanan
@@ -43,6 +46,7 @@ export default function CollapsibleCard({
   defaultOpen = true,
   open: controlledOpen,
   onOpenChange,
+  collapseRail = true,
   tone = "default",
   size = "md",
   id,
@@ -59,6 +63,7 @@ export default function CollapsibleCard({
   defaultOpen?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  collapseRail?: boolean;
   tone?: CollapsibleCardTone;
   size?: "sm" | "md";
   id?: string;
@@ -98,6 +103,29 @@ export default function CollapsibleCard({
   const pad = PAD_CLASS[size];
   const shell = `min-w-0 rounded-2xl ${TONE_CLASS[tone]} ${className}`.trim();
 
+  const renderBody = () => {
+    if (!collapseRail) {
+      return <div className={`${pad.body} ${bodyClassName}`.trim()}>{children}</div>;
+    }
+    return (
+      <div className={`flex items-stretch gap-2 ${pad.bodyRail}`}>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          title="Tutup bagian ini"
+          aria-label="Tutup bagian ini"
+          className="group/rail no-press flex w-5 shrink-0 flex-col items-center pt-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600/40 sm:w-6"
+        >
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-slate-300 bg-white font-mono text-xs leading-none text-slate-600 transition-colors group-hover/rail:border-brand-600 group-hover/rail:bg-brand-50 group-hover/rail:text-brand-800">
+            −
+          </span>
+          <span className="mt-1 w-0.5 flex-1 rounded-full bg-slate-200 transition-colors group-hover/rail:bg-brand-600" />
+        </button>
+        <div className={`min-w-0 flex-1 ${bodyClassName}`.trim()}>{children}</div>
+      </div>
+    );
+  };
+
   // Mode dengan tombol/link aksi di header: tombol toggle & area aksi dibuat sejajar
   // (bukan bersarang) supaya aksesibel dan klik aksi tidak memicu collapse.
   if (actions) {
@@ -131,8 +159,12 @@ export default function CollapsibleCard({
             </button>
           </div>
         </div>
-        <div ref={bodyRef} hidden={isOpen ? undefined : ("until-found" as unknown as boolean)}>
-          <div className={`${pad.body} ${bodyClassName}`.trim()}>{children}</div>
+        <div
+          ref={bodyRef}
+          hidden={isOpen ? undefined : ("until-found" as unknown as boolean)}
+          className={isOpen ? "anim-page-in" : undefined}
+        >
+          {renderBody()}
         </div>
       </section>
     );
@@ -164,7 +196,7 @@ export default function CollapsibleCard({
         <span className="ml-2 shrink-0 pt-0.5 text-xs font-medium text-brand-700 group-open/ccard:hidden">Buka</span>
         <span className="ml-2 hidden shrink-0 pt-0.5 text-xs font-medium text-slate-500 group-open/ccard:inline">Tutup</span>
       </summary>
-      <div className={`${pad.body} ${bodyClassName}`.trim()}>{children}</div>
+      {renderBody()}
     </details>
   );
 }

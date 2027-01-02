@@ -17,6 +17,7 @@ import {
   type HomeBannerConfig,
 } from "@/lib/procedures";
 import HomeProcedureBanner from "@/components/HomeProcedureBanner";
+import HomeQuickApplyMenu from "@/components/HomeQuickApplyMenu";
 import RecentVisitsStrip from "@/components/RecentVisitsStrip";
 import LogForm from "./log-kerja/LogForm";
 import { loadLogChoices, EMPTY_CHOICES } from "@/lib/work-log-choices";
@@ -92,28 +93,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
                 <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                   Pintasan cepat
                 </span>
-                <details className="group relative">
-                  <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-lg border border-brand-300 bg-white px-2.5 py-1 text-xs font-semibold text-brand-800 hover:bg-brand-50 [&::-webkit-details-marker]:hidden">
-                    + Ajukan
-                    <span className="text-[11px] transition-transform group-open:rotate-180" aria-hidden>
-                      ▾
-                    </span>
-                  </summary>
-                  <ul className="anim-pop-in absolute right-0 top-full z-20 mt-1.5 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white text-sm shadow-lg">
-                    {REQUEST_LINKS.map((l) => (
-                      <li key={l.href} className="border-b border-slate-100 last:border-0">
-                        <Link href={l.href} className="block px-3 py-2 text-xs font-medium text-slate-700 hover:bg-brand-50 hover:text-brand-800">
-                          {l.label}
-                        </Link>
-                      </li>
-                    ))}
-                    <li className="bg-slate-50/70">
-                      <Link href="/pengajuan" className="block px-3 py-2 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800">
-                        Lihat pengajuan saya →
-                      </Link>
-                    </li>
-                  </ul>
-                </details>
+                <HomeQuickApplyMenu links={REQUEST_LINKS} />
               </div>
               <div className="flex flex-wrap gap-1.5">
                 <Link href="/tugas?pic=saya" className={chipPrimary}>
