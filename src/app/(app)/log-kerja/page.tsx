@@ -3,6 +3,7 @@ import CollapsibleCard from "@/components/CollapsibleCard";
 import GuideBox from "@/components/GuideBox";
 import { getCurrentEmployee, type Employee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { friendlySupabaseError } from "@/lib/supabase-error";
 import { formatDate, todayJakarta } from "@/lib/format";
 import {
   formatHours,
@@ -127,8 +128,8 @@ export default async function LogKerjaPage({ searchParams }: { searchParams: Sea
   if (error) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-6">
-        <p className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          Gagal memuat log kerja: {error.message}
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Gagal memuat log kerja: {friendlySupabaseError(error)}
         </p>
       </main>
     );

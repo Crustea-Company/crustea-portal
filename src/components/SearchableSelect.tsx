@@ -23,6 +23,7 @@ type Props = {
   searchable?: boolean;
   disabled?: boolean;
   required?: boolean;
+  requiredMessage?: string;
   className?: string;
   menuClassName?: string;
   ariaLabel?: string;
@@ -63,6 +64,7 @@ export default function SearchableSelect({
   searchable,
   disabled = false,
   required = false,
+  requiredMessage,
   className = "",
   menuClassName = "",
   ariaLabel,
@@ -79,10 +81,13 @@ export default function SearchableSelect({
   const [search, setSearch] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
   const [menuPos, setMenuPos] = useState<MenuPos | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const errorId = `${autoId}-error`;
+  const activeError = required && !disabled && !currentValue ? validationError : null;
 
   const showSearch = searchable ?? options.length > 7;
 
@@ -140,6 +145,7 @@ export default function SearchableSelect({
   const selectValue = useCallback(
     (nextVal: string) => {
       if (!isControlled) setInternalValue(nextVal);
+      if (nextVal) setValidationError(null);
       onChange?.(nextVal);
       closeMenu();
       triggerRef.current?.focus();
@@ -354,45 +360,83 @@ export default function SearchableSelect({
         )
       : null;
 
+  const handleInvalid = (e: React.InvalidEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const fallbackLabel = ariaLabel ? `Pilih ${ariaLabel.toLowerCase()} terlebih dahulu.` : "Pilihan ini wajib diisi.";
+    setValidationError(requiredMessage ?? fallbackLabel);
+
+    const form = e.currentTarget.form;
+    const firstInvalid = form?.querySelector(":invalid");
+    if (!firstInvalid || firstInvalid === e.currentTarget) {
+      triggerRef.current?.focus();
+      triggerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  };
+
+  const triggerButton = (
+    <button
+      ref={triggerRef}
+      id={id ?? autoId}
+      type="button"
+      disabled={disabled}
+      aria-haspopup="listbox"
+      aria-expanded={open}
+      aria-label={ariaLabel}
+      aria-describedby={activeError ? errorId : undefined}
+      onClick={() => {
+        if (disabled) return;
+        setOpen((v) => !v);
+        setSearch("");
+        setActiveIndex(-1);
+      }}
+      onKeyDown={handleKeyDown}
+      className={`inline-flex items-center justify-between gap-2 text-left transition outline-none focus:border-brand-600 disabled:cursor-not-allowed disabled:opacity-55 ${
+        className ||
+        "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 hover:border-brand-400"
+      } ${activeError ? "!border-red-500 ring-2 ring-red-500/20" : ""}`}
+    >
+      <span className="min-w-0 flex-1 truncate">
+        {prefix && <span className="mr-1 font-normal text-slate-500">{prefix}</span>}
+        <span className={isPlaceholder ? "text-slate-400" : ""}>{displayLabel}</span>
+      </span>
+      <span className="shrink-0 text-[10px] text-slate-400" aria-hidden>
+        {open ? "▲" : "▼"}
+      </span>
+    </button>
+  );
+
+  if (required) {
+    return (
+      <div className="relative flex w-full min-w-0 flex-col">
+        {name && <input type="hidden" name={name} value={currentValue} readOnly />}
+        {triggerButton}
+        {!disabled && (
+          <input
+            type="text"
+            tabIndex={-1}
+            aria-hidden="true"
+            required
+            value={currentValue}
+            onChange={() => {}}
+            onFocus={() => triggerRef.current?.focus()}
+            onInvalid={handleInvalid}
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-px opacity-0"
+          />
+        )}
+        {activeError && (
+          <p id={errorId} role="alert" className="mt-1 text-xs font-medium text-red-700">
+            {activeError}
+          </p>
+        )}
+        {menuNode}
+      </div>
+    );
+  }
+
   return (
     <>
-      {name && (
-        <input
-          type="hidden"
-          name={name}
-          value={currentValue}
-          required={required}
-          readOnly
-        />
-      )}
-      <button
-        ref={triggerRef}
-        id={id ?? autoId}
-        type="button"
-        disabled={disabled}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={ariaLabel}
-        onClick={() => {
-          if (disabled) return;
-          setOpen((v) => !v);
-          setSearch("");
-          setActiveIndex(-1);
-        }}
-        onKeyDown={handleKeyDown}
-        className={`inline-flex items-center justify-between gap-2 text-left transition outline-none focus:border-brand-600 disabled:cursor-not-allowed disabled:opacity-55 ${
-          className ||
-          "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 hover:border-brand-400"
-        }`}
-      >
-        <span className="min-w-0 flex-1 truncate">
-          {prefix && <span className="mr-1 font-normal text-slate-500">{prefix}</span>}
-          <span className={isPlaceholder ? "text-slate-400" : ""}>{displayLabel}</span>
-        </span>
-        <span className="shrink-0 text-[10px] text-slate-400" aria-hidden>
-          {open ? "▲" : "▼"}
-        </span>
-      </button>
+      {name && <input type="hidden" name={name} value={currentValue} readOnly />}
+      {triggerButton}
       {menuNode}
     </>
   );

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { friendlySupabaseError } from "@/lib/supabase-error";
 import { todayJakarta } from "@/lib/format";
 import { ASSIGNER_ROLES, loadTravelSetup } from "@/lib/travel-data";
 import { calcTravel, isIsoDate, type TravelData, type TravelInput } from "@/lib/travel";
@@ -74,7 +75,7 @@ async function syncAttachments(
     .select("id, kind, path, url, drive_upload_id")
     .eq("request_id", requestId)
     .eq("purpose", purpose);
-  if (readErr) return readErr.message;
+  if (readErr) return friendlySupabaseError(readErr, "Gagal membaca lampiran lama.");
 
   // Lampiran yang sama (link/path) tidak disimpan dua kali bila tombol diklik ulang (audit S-11).
   const plan = planAttachmentSync(existing ?? [], list, replace);
@@ -89,7 +90,7 @@ async function syncAttachments(
 
   if (plan.removeIds.length) {
     const { error } = await supabase.from("request_files").delete().in("id", plan.removeIds);
-    if (error) return error.message;
+    if (error) return friendlySupabaseError(error, "Gagal menghapus lampiran lama.");
     if (plan.removePaths.length) await supabase.storage.from(BUCKET).remove(plan.removePaths);
     if (plan.removeDriveUploadIds.length) await trashDriveUploadsByIds(plan.removeDriveUploadIds);
   }
@@ -110,7 +111,7 @@ async function syncAttachments(
           : { request_id: requestId, purpose, kind: "link", url: a.url.trim(), name: a.name.trim() || a.url.trim() },
       ),
     );
-    if (error) return error.message;
+    if (error) return friendlySupabaseError(error, "Gagal menyimpan lampiran baru.");
     if (newDriveIds.length) {
       await markDriveUploadsAttached({
         uploadIds: newDriveIds,
@@ -223,7 +224,7 @@ async function saveAndSubmit(
       delete rest.payment_items;
       res = await supabase.from("requests").update(rest).eq("id", requestId).select("id");
     }
-    if (res.error) return { ok: false, message: `Gagal menyimpan: ${res.error.message}` };
+    if (res.error) return { ok: false, message: `Gagal menyimpan: ${friendlySupabaseError(res.error)}` };
     if (!res.data?.length) return { ok: false, message: "Pengajuan ini tidak bisa diubah lagi." };
   } else {
     let res = await supabase
@@ -240,7 +241,12 @@ async function saveAndSubmit(
         .select("id")
         .single();
     }
-    if (res.error) return { ok: false, message: `Gagal menyimpan: ${res.error.message}` };
+    if (res.error) {
+      if (/requests_shipment_open_key/.test(res.error.message)) {
+        return { ok: false, message: "Ongkir kiriman ini sudah diajukan reimburse (yang belum ditolak)." };
+      }
+      return { ok: false, message: `Gagal menyimpan: ${friendlySupabaseError(res.error)}` };
+    }
     requestId = res.data.id as string;
   }
 
@@ -255,7 +261,7 @@ async function saveAndSubmit(
   const { error: submitErr } = await supabase.rpc("change_request_status", { p_id: requestId, p_to: "submitted" });
   if (submitErr) {
     if (!id) await supabase.from("requests").delete().eq("id", requestId);
-    return { ok: false, message: `Gagal mengirim: ${submitErr.message}` };
+    return { ok: false, message: `Gagal mengirim: ${friendlySupabaseError(submitErr)}` };
   }
 
   revalidateRequests(requestId);
@@ -372,7 +378,7 @@ export async function submitTravel(
     supabase.from("employees").select("grade").eq("id", me.id).single(),
     supabase.from("employees").select("id, full_name, job_title, is_active, app_role").eq("id", input.assigner_id).maybeSingle(),
   ]);
-  if (error) return { ok: false, message: `Gagal memuat tarif dinas: ${error}` };
+  if (error) return { ok: false, message: `Gagal memuat tarif dinas: ${friendlySupabaseError(error)}` };
   const rate = rates.find((r) => r.grade === meRes.data?.grade);
   if (!rate) return { ok: false, message: "Golongan jabatan Anda belum diatur. Hubungi admin." };
   const assigner = assignerRes.data;
@@ -612,7 +618,7 @@ export async function recordProcurementReceipt(
   if (error) {
     if (/record_procurement_receipt/.test(error.message))
       return { ok: false, message: "Fitur ini belum aktif: migrasi 034 belum dijalankan di Supabase." };
-    return { ok: false, message: error.message };
+    return { ok: false, message: friendlySupabaseError(error, "Gagal mencatat penerimaan barang.") };
   }
   revalidateRequests(id);
   revalidatePath("/stok");
@@ -636,7 +642,7 @@ async function runStatus(
     p_paid_on: paidOn,
     p_data: data,
   });
-  if (error) return { ok: false, message: error.message };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal mengubah status pengajuan.") };
   revalidateRequests(id);
   return { ok: true };
 }
@@ -661,7 +667,7 @@ export async function submitTravelReport(id: string, attachments: AttachmentInpu
   if (noteErr) {
     return {
       ok: false,
-      message: `Lampiran tersimpan, tetapi pemberitahuan ke F&A gagal (${noteErr.message}). Klik Simpan sekali lagi.`,
+      message: `Lampiran tersimpan, tetapi pemberitahuan ke F&A gagal (${friendlySupabaseError(noteErr)}). Klik Simpan sekali lagi.`,
     };
   }
   return { ok: true };
@@ -707,7 +713,7 @@ export async function addRequestNote(id: string, note: string): Promise<SimpleRe
   if (!me) return { ok: false, message: "Sesi login berakhir. Silakan masuk lagi." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("add_request_note", { p_id: id, p_note: note.trim() });
-  if (error) return { ok: false, message: error.message };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal menyimpan catatan.") };
 
   if (note.includes("@")) {
     const [{ allowedRequestMentionPeople }, { loadActiveMentionPeople, dispatchCommentMentions }, reqRes] =
@@ -752,7 +758,7 @@ export async function cancelRequest(id: string, reason: string): Promise<SimpleR
   if (!reason.trim()) return { ok: false, message: "Alasan wajib diisi." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_request", { p_id: id, p_reason: reason.trim() });
-  if (error) return { ok: false, message: error.message };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal membatalkan pengajuan.") };
   revalidateRequests(id);
   return { ok: true };
 }
@@ -765,7 +771,7 @@ export async function deleteDraft(id: string): Promise<SimpleResult> {
     .select("kind, path, drive_upload_id")
     .eq("request_id", id);
   const { data, error } = await supabase.from("requests").delete().eq("id", id).select("id");
-  if (error) return { ok: false, message: error.message };
+  if (error) return { ok: false, message: friendlySupabaseError(error, "Gagal menghapus draf.") };
   if (!data?.length) return { ok: false, message: "Hanya draf yang belum dikirim yang bisa dihapus." };
   const paths = (files ?? [])
     .filter((f) => f.kind === "file" && f.path && !f.drive_upload_id)
@@ -783,11 +789,12 @@ export async function deleteDraft(id: string): Promise<SimpleResult> {
 
 type CountResult = { ok: true; count: number } | { ok: false; message: string };
 
-function mapMigration092Error(msg: string): string {
+function mapMigration092Error(err: { message?: string | null; code?: string | null }): string {
+  const msg = err.message ?? "";
   if (/save_request_payment_progress|approve_and_pay_request|batch_mark_requests_paid|set_request_fa_note/.test(msg)) {
     return "Fitur ini belum aktif di database: jalankan migrasi 092 di Supabase terlebih dahulu.";
   }
-  return msg;
+  return friendlySupabaseError(err);
 }
 
 // 1 klik: Setujui & Langsung Tandai Ditransfer (reimburse atau permintaan pembayaran < Rp5 jt).
@@ -814,7 +821,7 @@ export async function approveAndPayRequest(
     p_paid_on: paidOn,
     p_note: note.trim() || null,
   });
-  if (error) return { ok: false, message: mapMigration092Error(error.message) };
+  if (error) return { ok: false, message: mapMigration092Error(error) };
   revalidateRequests(id);
   revalidatePath("/projects/dashboard");
   return { ok: true };
@@ -833,7 +840,7 @@ export async function batchMarkRequestsPaid(ids: string[], paidOn: string, note 
     p_paid_on: paidOn,
     p_note: note.trim() || null,
   });
-  if (error) return { ok: false, message: mapMigration092Error(error.message) };
+  if (error) return { ok: false, message: mapMigration092Error(error) };
   revalidateRequests();
   revalidatePath("/projects/dashboard");
   return { ok: true, count: Number(data ?? ids.length) };
@@ -860,7 +867,7 @@ export async function saveRequestPaymentProgress(
     p_fa_note: faNote.trim() || null,
     p_mark_paid_on: markPaidOn,
   });
-  if (error) return { ok: false, message: mapMigration092Error(error.message) };
+  if (error) return { ok: false, message: mapMigration092Error(error) };
   revalidateRequests(id);
   if (markPaidOn) revalidatePath("/projects/dashboard");
   return { ok: true };
@@ -876,7 +883,7 @@ export async function setRequestFaNote(id: string, note: string): Promise<Simple
     p_id: id,
     p_note: note.trim() || null,
   });
-  if (error) return { ok: false, message: mapMigration092Error(error.message) };
+  if (error) return { ok: false, message: mapMigration092Error(error) };
   revalidateRequests(id);
   return { ok: true };
 }
